@@ -49,7 +49,6 @@
 
 ## Platforms & Downloads
 
-- **Web / PWA (GitHub Pages):** [`https://widyatama-pro.github.io/OpenFormu/`](https://widyatama-pro.github.io/OpenFormu/)
 - **Windows Desktop (`.exe`):** `OpenFormu-Windows-x64-setup.exe` via [GitHub Releases](https://github.com/Widyatama-Pro/OpenFormu/releases) (Tauri v2)
 - **Android (`.apk`):** `OpenFormu-Android.apk` via [GitHub Releases](https://github.com/Widyatama-Pro/OpenFormu/releases) (Capacitor 8)
 - **Portable Offline ZIP:** `openformu-offline-portable.zip`
