@@ -108,6 +108,7 @@ export function AddEditIngredientModal({
         lys: null,
         met: null,
       },
+      isCustom: true,
       source: source.trim(),
     };
 

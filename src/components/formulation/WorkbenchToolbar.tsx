@@ -1122,7 +1122,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                   ? formatCurrencyIdr(result.costPerKg)
                   : isAntiSlop
                     ? "-"
-                    : "—"}
+                    : "-"}
               </span>
             </div>
 
@@ -1140,7 +1140,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                   ? formatCurrencyIdr(result.batchTotalCost)
                   : isAntiSlop
                     ? "-"
-                    : "—"}
+                    : "-"}
               </span>
             </div>
 

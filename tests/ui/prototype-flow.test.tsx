@@ -174,7 +174,7 @@ describe("OpenFormu Desktop UI Flow", () => {
     expect(screen.getByText(/Porsi Berat \(%\) vs Porsi Biaya \(%\)/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Harga Bayangan" }));
-    expect(screen.getByText(/Apa itu Harga Bayangan/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cara Membaca Harga Bayangan/i)).toBeInTheDocument();
     expect(screen.getByText(/Harga Bayangan Kendala Nutrisi/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "What-If" }));
@@ -218,7 +218,7 @@ describe("OpenFormu Desktop UI Flow", () => {
     expect(screen.queryByText(/Single-Mix/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Buka Harga Bayangan/i }));
-    expect(screen.getAllByText(/Apa itu Harga Bayangan/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Cara Membaca Harga Bayangan/i).length).toBeGreaterThan(0);
 
     // 5. Pengaturan: Dasar (Desimal & Bahasa) & Lanjutan (Tier/BETN/NDF/Anti-Nol/Presisi LP)
     await user.click(screen.getAllByRole("button", { name: /Pengaturan/i })[0]!);

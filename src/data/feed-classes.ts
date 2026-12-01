@@ -109,9 +109,9 @@ const DRY_ROUGHAGE_RE =
 const VITAMIN_RE = /\b(premix|vitamin|vit\.|ragi|yeast)\b/i;
 
 /**
- * Menentukan kode kelas bahan pakan standar (1–8) secara deterministik:
+ * Menentukan kode kelas bahan pakan standar (1-8) secara deterministik:
  * 1) Field eksplisit `feedClass` bila ada
- * 2) Nomor IFN resmi pada sitasi `source` (digit pertama IFN = kelas 1–8)
+ * 2) Nomor IFN resmi pada sitasi `source` (digit pertama IFN = kelas 1-8)
  * 3) Klasifikasi standar berdasarkan kategori, nama, kadar BK, dan PK/SK.
  */
 export function resolveFeedClass(ingredient: Ingredient): FeedClassCode {

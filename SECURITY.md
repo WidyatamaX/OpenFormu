@@ -11,7 +11,7 @@
 
 **Jangan** melaporkan kerentanan melalui issue publik.
 
-Gunakan fitur [GitHub Private Vulnerability Reporting](../../security/advisories/new) atau email **[EMAIL KEAMANAN]** dengan menyertakan:
+Gunakan fitur [GitHub Private Vulnerability Reporting](../../security/advisories/new) pada tab **Security → Advisories** repositori ini dengan menyertakan:
 
 - Deskripsi dan dampak kerentanan
 - Langkah reproduksi / proof-of-concept

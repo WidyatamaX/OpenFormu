@@ -35,19 +35,21 @@ import type { LpModel } from "./types";
 const VERIFY_TOL = 1e-6;
 const PRIMAL_ZERO_EPS = 1e-7;
 const DUAL_ZERO_EPS = 1e-6;
+/** Batas kewajaran nilai ekonomi (Rp/kg) agar dual non-moneter (Big-M / Chebyshev) tidak pernah tampil triliunan. */
+const MAX_SANE_ECONOMIC_PRICE = 1_000_000;
 
 function modelDeltaToAsFedPrice(
   valueModelObj: number,
   dryMatterPct: number,
   model: LpModel,
 ): number | null {
-  if (!Number.isFinite(valueModelObj) || model.costObjFactor <= 0) {
+  if (!Number.isFinite(valueModelObj) || model.costObjFactor <= 0 || !model.isPureCostObjective) {
     return null;
   }
   const modelBasisPrice = valueModelObj / model.costObjFactor;
   const afPrice =
     model.basis === "dry_matter" ? modelBasisPrice * (dryMatterPct / 100) : modelBasisPrice;
-  if (!Number.isFinite(afPrice)) return null;
+  if (!Number.isFinite(afPrice) || Math.abs(afPrice) > MAX_SANE_ECONOMIC_PRICE) return null;
   return Math.max(0, afPrice);
 }
 
@@ -212,7 +214,7 @@ export function parseHighsResult(
     const atBound = rowPrimal !== null && Math.abs(rowPrimal - row.meta.boundValue) <= 1e-6;
     const isActiveOrAtBound = solvedRow.Status !== "BS" || atBound;
 
-    // PR-02/PR-03: rentang RHS & dual — berlaku pada baris mengikat atau baris yang tepat menyentuh batas (degenerasi primal).
+    // PR-02/PR-03: rentang RHS & dual - berlaku pada baris mengikat atau baris yang tepat menyentuh batas (degenerasi primal).
     let zeroMarginDegenerate = false;
     if (!model.fractionalActive && ranging && isActiveOrAtBound) {
       const bDown = ranging.rowBoundDown[rIdx];
@@ -246,12 +248,13 @@ export function parseHighsResult(
       }
       return;
     }
-    if (model.costObjFactor <= 0 || model.fractionalActive) return;
+    if (model.costObjFactor <= 0 || model.fractionalActive || !model.isPureCostObjective) return;
 
     const rawDual = solvedRow.Dual;
     if (!Number.isFinite(rawDual)) return;
 
     const priceDual = rawDual / model.costObjFactor;
+    if (!Number.isFinite(priceDual) || Math.abs(priceDual) > MAX_SANE_ECONOMIC_PRICE) return;
 
     // PR-02: baris mengikat tapi dual ~0 ATAU rentang RHS satu sisi nol => sinyal degenerasi.
     if (Math.abs(priceDual) <= DUAL_ZERO_EPS || zeroMarginDegenerate) {
@@ -475,7 +478,13 @@ export function parseHighsResult(
       ...(priceRange ? { priceRange } : {}),
     });
 
-    if (!model.fractionalActive && col && "Status" in col && "Dual" in col) {
+    if (
+      model.isPureCostObjective &&
+      !model.fractionalActive &&
+      col &&
+      "Status" in col &&
+      "Dual" in col
+    ) {
       const colDualRaw = col.Dual;
       const reducedCostModel =
         model.costObjFactor > 0 && Number.isFinite(colDualRaw)
@@ -485,29 +494,34 @@ export function parseHighsResult(
       const reducedCostAf = reducedCostModel * afScale;
       const effectiveBounds = resolveEffectiveInclusion(rawIng, config);
 
-      if (col.Status === "LB" && frac <= PRIMAL_ZERO_EPS && reducedCostAf > DUAL_ZERO_EPS) {
-        opportunityCosts.push({
-          ingredientId: ingId,
-          currentPrice: effectivePriceAf,
-          opportunityPrice: Math.max(0, effectivePriceAf - reducedCostAf),
-          reducedCost: reducedCostAf,
-        });
-      } else if (
-        (col.Status === "LB" || col.Status === "UB" || col.Status === "FX") &&
-        Math.abs(reducedCostAf) > DUAL_ZERO_EPS &&
-        ((v.effectiveLowerPct !== undefined && v.effectiveLowerPct > 0) ||
-          col.Status === "UB" ||
-          col.Status === "FX" ||
-          effectiveBounds.isLocked)
+      if (
+        Number.isFinite(reducedCostAf) &&
+        Math.abs(reducedCostAf) <= MAX_SANE_ECONOMIC_PRICE
       ) {
-        const boundHit: BoundDualItem["boundHit"] =
-          col.Status === "UB" || (col.Status === "FX" && reducedCostAf < 0) ? "max" : "min";
+        if (col.Status === "LB" && frac <= PRIMAL_ZERO_EPS && reducedCostAf > DUAL_ZERO_EPS) {
+          opportunityCosts.push({
+            ingredientId: ingId,
+            currentPrice: effectivePriceAf,
+            opportunityPrice: Math.max(0, effectivePriceAf - reducedCostAf),
+            reducedCost: reducedCostAf,
+          });
+        } else if (
+          (col.Status === "LB" || col.Status === "UB" || col.Status === "FX") &&
+          Math.abs(reducedCostAf) > DUAL_ZERO_EPS &&
+          ((v.effectiveLowerPct !== undefined && v.effectiveLowerPct > 0) ||
+            col.Status === "UB" ||
+            col.Status === "FX" ||
+            effectiveBounds.isLocked)
+        ) {
+          const boundHit: BoundDualItem["boundHit"] =
+            col.Status === "UB" || (col.Status === "FX" && reducedCostAf < 0) ? "max" : "min";
 
-        boundDuals.push({
-          ingredientId: ingId,
-          boundHit,
-          dualValue: reducedCostAf / 100,
-        });
+          boundDuals.push({
+            ingredientId: ingId,
+            boundHit,
+            dualValue: reducedCostAf / 100,
+          });
+        }
       }
     }
   }

@@ -168,7 +168,7 @@ describe("Revisi 6 — OpenFormu Branding, Dynamic 2-Decimal Target Details, Sim
     const trakteer = screen.getByRole("link", { name: /Dukung via Trakteer/i });
     expect(trakteer.className).toContain("!from-amber-100/95");
     const primaryLabel = within(trakteer).getByText(/Dukung via Trakteer/i);
-    const subLabel = within(trakteer).getByText(/Traktir kopi kreator/i);
+    const subLabel = within(trakteer).getByText(/Traktir cendol kreator/i);
     expect(primaryLabel.className).toContain("text-amber-950");
     expect(primaryLabel.className).not.toMatch(/(?:^|\s)text-amber-100(?:\s|$)/);
     expect(subLabel.className).toContain("text-amber-900/85");

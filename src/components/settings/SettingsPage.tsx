@@ -334,10 +334,10 @@ export const SettingsPage = memo(function SettingsPage({
                         lang,
                         isAntiSlop
                           ? "1 desimal (xx,0, contoh 18,5%)"
-                          : "1 desimal (xx,0 — contoh 18,5%)",
+                          : "1 desimal (xx,0 - contoh 18,5%)",
                         isAntiSlop
                           ? "1 decimal (xx.0, e.g. 18.5%)"
-                          : "1 decimal (xx.0 — e.g. 18.5%)",
+                          : "1 decimal (xx.0 - e.g. 18.5%)",
                       ),
                     },
                     {
@@ -346,10 +346,10 @@ export const SettingsPage = memo(function SettingsPage({
                         lang,
                         isAntiSlop
                           ? "2 desimal (xx,00, contoh 18,50%)"
-                          : "2 desimal (xx,00 — contoh 18,50%)",
+                          : "2 desimal (xx,00 - contoh 18,50%)",
                         isAntiSlop
                           ? "2 decimals (xx.00, e.g. 18.50%)"
-                          : "2 decimals (xx.00 — e.g. 18.50%)",
+                          : "2 decimals (xx.00 - e.g. 18.50%)",
                       ),
                     },
                   ]}

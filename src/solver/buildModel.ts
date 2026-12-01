@@ -24,7 +24,7 @@ import { computeKappa, linearizeChanceConstraint } from "./stochastic";
 import type { BuildModelOptions, LpModel, LpRow, LpTerm, LpVariable } from "./types";
 
 const EPS = 1e-9;
-/** Lantai penyebut Charnes–Cooper (F-09+): Σ e_j x_j >= ε agar 0/0 tertutup. */
+/** Lantai penyebut Charnes-Cooper (F-09+): Σ e_j x_j >= ε agar 0/0 tertutup. */
 const DENOMINATOR_FLOOR = 1e-4;
 /** Batas toleransi kelebihan maksimal Serat Kasar (SK / cf): tidak boleh lebih dari +15% di atas max. */
 export const CRUDE_FIBER_MAX_OVER_TOLERANCE = 0.15;
@@ -595,7 +595,7 @@ export function buildLpModel(
     });
   }
 
-  // 6. PR-03: lantai penyebut fraksional Σ e_j x_j >= ε (guard 0/0 Charnes–Cooper).
+  // 6. PR-03: lantai penyebut fraksional Σ e_j x_j >= ε (guard 0/0 Charnes-Cooper).
   if (fractional) {
     const denTerms = filterNonZeroTerms(
       normalized.map((ing, idx) => ({
@@ -616,12 +616,16 @@ export function buildLpModel(
     });
   }
 
+  const isPureCostObjective =
+    !fractional && !useChebyshev && !useGoals && !elasticMode && costObjFactor === 1;
+
   return {
     basis: config.activeBasis,
     elasticMode,
     elasticPenaltyM,
     optimizationMode: config.optimizationMode,
     costObjFactor,
+    isPureCostObjective,
     fractionalActive: fractional != null,
     normalizedIngredients: normalized,
     ingredientVarMap,

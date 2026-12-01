@@ -1,11 +1,12 @@
 import { Coffee, ExternalLink, Heart } from "lucide-react";
 import { pickLang } from "../../i18n";
+import { DEFAULT_SUPPORT_REDIRECT_URL, getEffectiveSupportUrl } from "../../storage";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage } from "../../types";
 import { cn } from "../../utils/cn";
 import { handleExternalLinkClick } from "../../utils/external-link";
 
-export const TRAKTEER_SUPPORT_URL = "https://trakteer.id/reza_widya_utama/tip?open=true";
+export const TRAKTEER_SUPPORT_URL = DEFAULT_SUPPORT_REDIRECT_URL;
 
 export interface TrakteerSupportButtonProps {
   readonly variant?: "sidebar" | "settings";
@@ -24,11 +25,12 @@ export function TrakteerSupportButton({
   className,
 }: TrakteerSupportButtonProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const supportUrl = getEffectiveSupportUrl();
   const label = pickLang(language, "Dukung via Trakteer", "Support via Trakteer");
   const subtitle = pickLang(
     language,
-    "Traktir kopi & dukung riset OpenFormu",
-    "Buy a coffee & support OpenFormu",
+    "Traktir cendol & dukung riset OpenFormu",
+    "Treat creator to cendol & support OpenFormu",
   );
 
   if (variant === "settings") {
@@ -83,10 +85,10 @@ export function TrakteerSupportButton({
           </div>
 
           <a
-            href={TRAKTEER_SUPPORT_URL}
+            href={supportUrl}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={(e) => handleExternalLinkClick(e, TRAKTEER_SUPPORT_URL)}
+            onClick={(e) => handleExternalLinkClick(e, supportUrl)}
             aria-label={label}
             className={cn(
               "inline-flex w-full shrink-0 items-center justify-center gap-2 px-4 py-2 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:w-auto",
@@ -107,10 +109,10 @@ export function TrakteerSupportButton({
   if (compact) {
     return (
       <a
-        href={TRAKTEER_SUPPORT_URL}
+        href={supportUrl}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={(e) => handleExternalLinkClick(e, TRAKTEER_SUPPORT_URL)}
+        onClick={(e) => handleExternalLinkClick(e, supportUrl)}
         aria-label={label}
         title={label}
         className={cn(
@@ -149,10 +151,10 @@ export function TrakteerSupportButton({
 
   return (
     <a
-      href={TRAKTEER_SUPPORT_URL}
+      href={supportUrl}
       target="_blank"
       rel="noopener noreferrer"
-      onClick={(e) => handleExternalLinkClick(e, TRAKTEER_SUPPORT_URL)}
+      onClick={(e) => handleExternalLinkClick(e, supportUrl)}
       aria-label={label}
       title={subtitle}
       className={cn(
@@ -211,7 +213,7 @@ export function TrakteerSupportButton({
                 : "text-amber-200/80",
           )}
         >
-          {pickLang(language, "Traktir kopi kreator", "Buy creator a coffee")}
+          {pickLang(language, "Traktir cendol kreator", "Treat creator to cendol")}
         </span>
       </span>
       <ExternalLink

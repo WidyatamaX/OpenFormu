@@ -21,3 +21,5 @@ jobs:
       - run: npm run lint
       - run: npm run test
       - run: npm run build
+      - name: Security audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high

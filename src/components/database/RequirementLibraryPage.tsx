@@ -28,10 +28,10 @@ function formatBoundCell(
   min: number | undefined,
   max: number | undefined,
   digits: number,
-  emptyCell = "—",
+  emptyCell = "-",
 ): string {
   if (min !== undefined && max !== undefined) {
-    return `${formatNumberLocale(min, digits)}–${formatNumberLocale(max, digits)}`;
+    return `${formatNumberLocale(min, digits)}-${formatNumberLocale(max, digits)}`;
   }
   if (min !== undefined) return `≥ ${formatNumberLocale(min, digits)}`;
   if (max !== undefined) return `≤ ${formatNumberLocale(max, digits)}`;
@@ -46,7 +46,7 @@ function extractShortSource(req: Requirement, sanitizeEmDash = false): string {
   if (/NRC\s*\(1988\)/i.test(src)) return "NRC (1988)";
   if (/NRC.*1994/i.test(src)) return "NRC (1994)";
   if (/NRC.*2016/i.test(src)) return "NRC (2016)";
-  const cleaned = sanitizeEmDash ? src.replace(/\s*—\s*/g, ", ") : src;
+  const cleaned = sanitizeEmDash ? src.replace(/\s*-\s*/g, ", ") : src;
   return cleaned.length > 28 ? `${cleaned.slice(0, 26)}…` : cleaned || "Standar";
 }
 
@@ -64,7 +64,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
   onCreateProfile,
 }: RequirementLibraryPageProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
-  const emptyCell = isAntiSlop ? "-" : "—";
+  const emptyCell = isAntiSlop ? "-" : "-";
   const fieldId = useId();
   const [openCreate, setOpenCreate] = useState(false);
   const [name, setName] = useState("");

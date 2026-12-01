@@ -135,14 +135,20 @@ dist
 .yarn/install-state.gz
 .pnp.*
 
-# Local AI agent, Obsidian vault & analysis cache folders
+# Local AI agent, Obsidian vault, internal design specs & raw reference dumps
 .agent/
+.agents/
 .gemini/
 .obsidian/
 .omc/
 graphify-out/
 project-brief/
 AGENTS.md
+skills-lock.json
 *.base
 *.canvas
 Progress chart*.md
+docs/superpowers/
+docs/references/
+docs/DESIGN.md
+docs/anti-slop-design-direction.md

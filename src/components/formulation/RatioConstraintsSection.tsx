@@ -23,7 +23,7 @@ export function RatioConstraintsSection({
 }: RatioConstraintsSectionProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
   if (ratios.length === 0) return null;
-  const emptyVal = isAntiSlop ? "-" : "—";
+  const emptyVal = isAntiSlop ? "-" : "-";
 
   return (
     <div className="mt-4 space-y-2 border-t border-[var(--glass-border-tint,var(--border-subtle))] pt-3.5">

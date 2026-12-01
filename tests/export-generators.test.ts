@@ -116,7 +116,7 @@ describe("Task 2 — Pure TS CSV, OOXML .xlsx & PDF 1.4 Generators + Safety Gate
     expect(fullAscii.startsWith("%PDF-1.4")).toBe(true);
     expect(fullAscii).toContain("PROFIL NUTRIEN AKTUAL");
     expect(fullAscii).toContain("ANALISIS EKONOMI");
-    expect(fullAscii).toContain("TAIL KOP PENGESAHAN");
+    expect(fullAscii).toContain("PENGESAHAN, VERIFIKASI MUTU");
     expect(fullAscii).toContain("Konsumsi Harian");
     expect(fullAscii.trimEnd().endsWith("%%EOF")).toBe(true);
   });

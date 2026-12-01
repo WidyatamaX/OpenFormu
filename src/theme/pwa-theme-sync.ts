@@ -1,5 +1,5 @@
 /**
- * Portable Multi-Theme Design System — PWA Dynamic Meta & Manifest Sync
+ * Portable Multi-Theme Design System - PWA Dynamic Meta & Manifest Sync
  * Updates <meta name="theme-color">, Apple iOS status bar style, and MS tile nav color
  * cleanly whenever any of the 14 theme variants or AMOLED override changes.
  */

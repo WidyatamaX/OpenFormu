@@ -93,15 +93,15 @@ export function estimateDailyConsumption(
     } else if (lower.includes("itik") || lower.includes("duck")) {
       asFedEstimateKg = lower.includes("starter") ? 0.075 : 0.16;
     } else if (requirement?.species === "broiler") {
-      if (lower.includes("pre-starter") || lower.includes("1–7") || lower.includes("0–3")) {
+      if (lower.includes("pre-starter") || lower.includes("1-7") || lower.includes("0-3")) {
         asFedEstimateKg = 0.035;
-      } else if (lower.includes("starter") || lower.includes("8–21")) {
+      } else if (lower.includes("starter") || lower.includes("8-21")) {
         asFedEstimateKg = 0.085;
       } else {
         asFedEstimateKg = 0.155;
       }
     } else {
-      if (lower.includes("pre-starter") || lower.includes("0–6")) {
+      if (lower.includes("pre-starter") || lower.includes("0-6")) {
         asFedEstimateKg = 0.025;
       } else if (lower.includes("starter") || lower.includes("grower")) {
         asFedEstimateKg = 0.065;

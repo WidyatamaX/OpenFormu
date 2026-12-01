@@ -143,10 +143,13 @@ describe("Revisi 3 — Sidebar 1.5x, Hero Glass, Capaian Nutrien Hasil, Database
     await user.click(priceCheckbox);
     expect(screen.queryByRole("columnheader", { name: "Harga/kg" })).not.toBeInTheDocument();
 
-    // Navigasi keyboard ArrowRight pada tab 8 kelas bahan pakan
+    // Navigasi keyboard ArrowRight pada tab Bahan Custom & 8 kelas bahan pakan
     const allClassesTab = screen.getByRole("tab", { name: /Semua 8 Kelas/i });
     allClassesTab.focus();
     fireEvent.keyDown(allClassesTab, { key: "ArrowRight" });
+    const customTab = screen.getByRole("tab", { name: /Bahan Custom/i });
+    expect(customTab).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(customTab, { key: "ArrowRight" });
     expect(screen.getByRole("tab", { name: /1\. Hijauan Kering/i })).toHaveAttribute(
       "aria-selected",
       "true",

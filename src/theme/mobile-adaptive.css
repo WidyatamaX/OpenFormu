@@ -133,6 +133,28 @@
     min-height: calc(44px + var(--safe-area-top));
     padding-top: calc(var(--safe-area-top) + 0.25rem);
     padding-bottom: 0.35rem;
+    transition:
+      max-height 180ms ease,
+      min-height 180ms ease,
+      padding 180ms ease,
+      opacity 150ms ease;
+    max-height: 96px;
+  }
+
+  /* Saat di-scroll ke bawah di mode lanskap Android, sembunyikan header logo agar tab Bahan/Target/Hasil menempel di paling atas */
+  html[data-landscape-scrolled="true"] .landscape-compact-header {
+    max-height: 0 !important;
+    min-height: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    border-bottom-width: 0 !important;
+    opacity: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
+
+  html[data-landscape-scrolled="true"] .landscape-compact-toolbar {
+    display: none !important;
   }
 
   .landscape-compact-toolbar {

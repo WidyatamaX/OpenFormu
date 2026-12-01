@@ -12,6 +12,7 @@ export default tseslint.config(
       "graphify-out",
       ".omc",
       ".agent",
+      ".agents",
       "export-ai-performance-skills",
       "coverage",
       "android",

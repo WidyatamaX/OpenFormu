@@ -351,7 +351,7 @@ export function parseAndMergeIngredientsCsv(
         if (parsedDm === null || parsedDm <= 0 || parsedDm > 100) {
           errors.push({
             row: rowNumber,
-            message: `Bahan Kering '${dmRaw}' harus pada rentang (0–100].`,
+            message: `Bahan Kering '${dmRaw}' harus pada rentang (0-100].`,
           });
           rowHasError = true;
         } else {
@@ -384,7 +384,7 @@ export function parseAndMergeIngredientsCsv(
       if (minRaw) {
         const parsedMin = parseLocaleDecimal(minRaw, { treatSingleThousandDot: false });
         if (parsedMin === null || parsedMin < 0 || parsedMin > 100) {
-          errors.push({ row: rowNumber, message: `Batas Min '${minRaw}' harus 0–100.` });
+          errors.push({ row: rowNumber, message: `Batas Min '${minRaw}' harus 0-100.` });
           rowHasError = true;
         } else {
           minInc = parsedMin;
@@ -394,7 +394,7 @@ export function parseAndMergeIngredientsCsv(
       if (maxRaw) {
         const parsedMax = parseLocaleDecimal(maxRaw, { treatSingleThousandDot: false });
         if (parsedMax === null || parsedMax < 0 || parsedMax > 100) {
-          errors.push({ row: rowNumber, message: `Batas Max '${maxRaw}' harus 0–100.` });
+          errors.push({ row: rowNumber, message: `Batas Max '${maxRaw}' harus 0-100.` });
           rowHasError = true;
         } else {
           maxInc = parsedMax;
@@ -487,7 +487,7 @@ export function parseAndMergeIngredientsCsv(
     if (dmRaw) {
       const parsedDm = parseLocaleDecimal(dmRaw, { treatSingleThousandDot: false });
       if (parsedDm === null || parsedDm <= 0 || parsedDm > 100) {
-        errors.push({ row: rowNumber, message: `BK '${dmRaw}' harus pada rentang (0–100].` });
+        errors.push({ row: rowNumber, message: `BK '${dmRaw}' harus pada rentang (0-100].` });
         rowHasError = true;
       } else {
         dryMatter = parsedDm;

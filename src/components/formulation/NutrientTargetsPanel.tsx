@@ -111,7 +111,7 @@ function formatCompactBoundSummary(
   language: AppLanguage,
 ): string {
   if (min !== undefined && max !== undefined) {
-    return `${formatNumberLocale(min, digits)}–${formatNumberLocale(max, digits)}`;
+    return `${formatNumberLocale(min, digits)}-${formatNumberLocale(max, digits)}`;
   }
   if (min !== undefined) {
     return `≥ ${formatNumberLocale(min, digits)}`;
@@ -124,7 +124,7 @@ function formatCompactBoundSummary(
 
 /**
  * Panel Target Nutrien dengan 2 mode target:
- * - Mode Rentang ("range"): Min–Max standar, default ringkas & expand saat diklik
+ * - Mode Rentang ("range"): Min-Max standar, default ringkas & expand saat diklik
  * - Mode Pendekatan 1 Angka ("single"): 1 angka target presisi (SK batas maksimal tidak boleh lebih)
  * - Dilengkapi visual range track bercahaya + kapsul Aktual 3-layer Acrylic Glass
  */
@@ -736,7 +736,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                   : meter.tone === "exact"
                     ? "bg-[var(--status-success)]"
                     : "bg-[var(--text-muted)]";
-            const hintSep = isAntiSlop ? ": " : " — ";
+            const hintSep = isAntiSlop ? ": " : " - ";
             const meterHint =
               meter.tone === "exact"
                 ? pickLang(
@@ -818,6 +818,21 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                           <span className="text-[10px] text-[var(--text-secondary)]">
                             ({nut.unit})
                           </span>
+                          {c?.sourceType === "literature_range" && (
+                            <span
+                              title={
+                                c.sourceCitation ??
+                                pickLang(
+                                  language,
+                                  "Rentang normal dari literatur nutrisi pendukung",
+                                  "Normal physiological range from supplementary nutrition literature",
+                                )
+                              }
+                              className="shrink-0 rounded border border-amber-400/50 bg-amber-500/15 px-1 py-0.2 text-[8.5px] font-bold text-amber-700 dark:text-amber-300"
+                            >
+                              {pickLang(language, "Ref. Literatur", "Lit. Ref")}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-1 text-[10px] tabular-nums text-[var(--text-muted)]">
                           <span>
@@ -884,7 +899,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                             {pickLang(language, "Aktual", "Actual")}
                           </span>
                           <span className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
-                            {res ? formatNumberLocale(res.value, digits) : isAntiSlop ? "-" : "—"}
+                            {res ? formatNumberLocale(res.value, digits) : isAntiSlop ? "-" : "-"}
                           </span>
                         </div>
                         {isExpanded ? (
@@ -951,6 +966,14 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
 
                 {isExpanded && (
                   <div className="border-t border-[var(--border-subtle)] px-2 pt-1.5 pb-2">
+                    {c?.sourceType === "literature_range" && c.sourceCitation && (
+                      <p className="mb-1.5 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-[10px] leading-snug text-amber-800 dark:text-amber-200">
+                        <span className="font-bold">
+                          {pickLang(language, "Sumber rentang normal:", "Literature range source:")}{" "}
+                        </span>
+                        {c.sourceCitation}
+                      </p>
+                    )}
                     {singleMode ? (
                       <div>
                         <div className="mb-1 flex items-center justify-between gap-2">
@@ -960,19 +983,19 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                                   language,
                                   isAntiSlop
                                     ? `Batas Maksimal (${nut.unit}): tidak boleh lebih`
-                                    : `Batas Maksimal (${nut.unit}) — tidak boleh lebih`,
+                                    : `Batas Maksimal (${nut.unit}) - tidak boleh lebih`,
                                   isAntiSlop
                                     ? `Maximum Limit (${nut.unit}): must not exceed`
-                                    : `Maximum Limit (${nut.unit}) — must not exceed`,
+                                    : `Maximum Limit (${nut.unit}) - must not exceed`,
                                 )
                               : pickLang(
                                   language,
                                   isAntiSlop
                                     ? `Target Standar (${nut.unit}): pendekatan presisi`
-                                    : `Target Standar (${nut.unit}) — pendekatan presisi`,
+                                    : `Target Standar (${nut.unit}) - pendekatan presisi`,
                                   isAntiSlop
                                     ? `Target Standard (${nut.unit}): close approach`
-                                    : `Target Standard (${nut.unit}) — close approach`,
+                                    : `Target Standard (${nut.unit}) - close approach`,
                                 )}
                           </span>
                         </div>
@@ -1165,10 +1188,10 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                     language,
                     isAntiSlop
                       ? "Prioritas bahan yang mudah didapat di Indonesia. Hanya saran, pilih apakah ingin dimasukkan."
-                      : "Prioritas bahan yang mudah didapat di Indonesia. Hanya saran — pilih apakah ingin dimasukkan.",
+                      : "Prioritas bahan yang mudah didapat di Indonesia. Hanya saran - pilih apakah ingin dimasukkan.",
                     isAntiSlop
                       ? "Prioritizing widely available Indonesian feeds. Optional suggestion, choose Yes or No."
-                      : "Prioritizing widely available Indonesian feeds. Optional suggestion — choose Yes or No.",
+                      : "Prioritizing widely available Indonesian feeds. Optional suggestion - choose Yes or No.",
                   )}
                 </p>
               </div>

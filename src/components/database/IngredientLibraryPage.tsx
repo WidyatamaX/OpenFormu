@@ -8,11 +8,22 @@ import {
   type KeyboardEvent,
   type WheelEvent,
 } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Plus, Search, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Columns3,
+  Plus,
+  RefreshCw,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { motion } from "motion/react";
 import { FEED_CLASSES, getFeedClassLabel, resolveFeedClass } from "../../data/feed-classes";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
+import { fetchRemoteCatalogUpdate, isCustomIngredient } from "../../storage";
 import { useOptionalThemeContext } from "../../theme";
 import type {
   AppLanguage,
@@ -84,12 +95,18 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
   showBetn = false,
   onToggleActive,
   onOpenAdd,
+  onImportIngredients,
 }: IngredientLibraryPageProps) {
   const themeCtx = useOptionalThemeContext();
   const isAntiSlop = themeCtx?.uiMode === "anti-slop";
   const useGpuFlip = !isAntiSlop && (themeCtx?.motionEngine ?? "gpu_flip") === "gpu_flip";
   const [query, setQuery] = useState("");
-  const [classFilter, setClassFilter] = useState<"all" | FeedClassCode>("all");
+  const [classFilter, setClassFilter] = useState<"all" | "custom" | FeedClassCode>("all");
+  const [syncingDb, setSyncingDb] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<{
+    readonly tone: "success" | "info" | "error";
+    readonly text: string;
+  } | null>(null);
   const [collapsedClasses, setCollapsedClasses] = useState<ReadonlySet<FeedClassCode>>(
     () => new Set(),
   );
@@ -284,11 +301,65 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
     coreToggleItems.filter((c) => isColVisible(c.id)).length + visibleNutrients.length;
   const hasCustomOverrides = Object.keys(colOverrides).length > 0;
 
+  const customCount = useMemo(
+    () => ingredients.filter((ing) => isCustomIngredient(ing)).length,
+    [ingredients],
+  );
+
+  const handleUpdateDatabase = useCallback(async () => {
+    setSyncingDb(true);
+    setSyncNotice(null);
+    try {
+      const outcome = await fetchRemoteCatalogUpdate(ingredients);
+      if (outcome.status === "updated") {
+        onImportIngredients?.(outcome.merged);
+        setSyncNotice({
+          tone: "success",
+          text: pickLang(
+            language,
+            `Database diperbarui ke v${outcome.version}: +${outcome.addedCount} bahan baru, ${outcome.updatedCount} diperbarui. ${outcome.preservedCustomCount} bahan custom Anda tetap aman.`,
+            `Database updated to v${outcome.version}: +${outcome.addedCount} new feeds, ${outcome.updatedCount} updated. Your ${outcome.preservedCustomCount} custom feeds remain safe.`,
+          ),
+        });
+      } else if (outcome.status === "up_to_date") {
+        setSyncNotice({
+          tone: "info",
+          text: pickLang(
+            language,
+            `Database sudah versi terbaru (v${outcome.version}). ${outcome.preservedCustomCount} bahan custom Anda tetap tersimpan aman.`,
+            `Database is already up to date (v${outcome.version}). Your ${outcome.preservedCustomCount} custom feeds are safe.`,
+          ),
+        });
+      } else if (outcome.status === "offline") {
+        setSyncNotice({
+          tone: "info",
+          text: pickLang(
+            language,
+            outcome.message,
+            "Device is offline. Your local database and custom feeds remain fully usable offline.",
+          ),
+        });
+      } else {
+        setSyncNotice({
+          tone: "error",
+          text: outcome.message,
+        });
+      }
+    } finally {
+      setSyncingDb(false);
+    }
+  }, [ingredients, language, onImportIngredients]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return ingredients.filter((ing) => {
       const code = resolveFeedClass(ing);
-      const matchesClass = classFilter === "all" || code === classFilter;
+      const matchesClass =
+        classFilter === "all"
+          ? true
+          : classFilter === "custom"
+            ? isCustomIngredient(ing)
+            : code === classFilter;
       if (!matchesClass) return false;
       if (!q) return true;
       return (
@@ -312,7 +383,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
   }, [ingredients]);
 
   // Kelompokkan hasil filter ke dalam 8 kelas standar:
-  // Saat filter "Semua 8 Kelas" aktif, sembunyikan otomatis kelas yang jumlah bahannya 0.
+  // Saat filter "Semua 8 Kelas" atau "Bahan Custom" aktif, sembunyikan otomatis kelas yang jumlah bahannya 0.
   const groupedByClass = useMemo(() => {
     const groups = new Map<FeedClassCode, Ingredient[]>();
     for (const fc of FEED_CLASSES) groups.set(fc.code, []);
@@ -323,7 +394,11 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
     return FEED_CLASSES.map((fc) => ({
       meta: fc,
       items: groups.get(fc.code) ?? [],
-    })).filter((g) => (classFilter === "all" ? g.items.length > 0 : g.meta.code === classFilter));
+    })).filter((g) =>
+      classFilter === "all" || classFilter === "custom"
+        ? g.items.length > 0
+        : g.meta.code === classFilter,
+    );
   }, [filtered, classFilter]);
 
   const toggleGroupCollapse = (code: FeedClassCode) => {
@@ -353,8 +428,8 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
     }
   }, []);
 
-  const allTabKeys: ReadonlyArray<"all" | FeedClassCode> = useMemo(
-    () => ["all", ...FEED_CLASSES.map((fc) => fc.code)],
+  const allTabKeys: ReadonlyArray<"all" | "custom" | FeedClassCode> = useMemo(
+    () => ["all", "custom", ...FEED_CLASSES.map((fc) => fc.code)],
     [],
   );
 
@@ -395,13 +470,59 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={syncingDb}
+            onClick={() => void handleUpdateDatabase()}
+            title={pickLang(
+              language,
+              "Ambil pembaruan katalog bahan pakan resmi dari GitHub tanpa menghapus bahan custom Anda",
+              "Fetch official feed catalog updates from GitHub without removing your custom feeds",
+            )}
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", syncingDb && "animate-spin")}
+              aria-hidden="true"
+            />
+            <span>
+              {syncingDb
+                ? pickLang(language, "Memeriksa...", "Checking...")
+                : pickLang(language, "Update Database", "Update Database")}
+            </span>
+          </Button>
           <Button variant="primary" size="sm" onClick={onOpenAdd}>
             <Plus className="h-3.5 w-3.5" />
             <span>{pickLang(language, "Tambah Bahan", "Add Feed")}</span>
           </Button>
         </div>
       </div>
+
+      {syncNotice && (
+        <div
+          role={syncNotice.tone === "error" ? "alert" : "status"}
+          className={cn(
+            "flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-medium",
+            syncNotice.tone === "success" &&
+              "border-[var(--status-success-border)] bg-[var(--status-success-soft)] text-[var(--text-primary)]",
+            syncNotice.tone === "info" &&
+              "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]",
+            syncNotice.tone === "error" &&
+              "border-[var(--status-danger-border)] bg-[var(--status-danger-soft)] text-[var(--status-danger)]",
+          )}
+        >
+          <span>{syncNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setSyncNotice(null)}
+            aria-label={pickLang(language, "Tutup notifikasi", "Dismiss notice")}
+            className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-sunken)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* Pencarian, Baris Tab 8 Kelas yang Bisa Digulir, & Kontrol Tampilan Kolom (Dasar/Standar/Lanjutan) */}
       <div className="space-y-2.5">
@@ -488,6 +609,44 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
               </span>
             </button>
 
+            <button
+              type="button"
+              role="tab"
+              aria-selected={classFilter === "custom"}
+              onKeyDown={(e) => handleTabKeyDown(1, e)}
+              onClick={(e) => {
+                setClassFilter("custom");
+                if (typeof e.currentTarget.scrollIntoView === "function") {
+                  e.currentTarget.scrollIntoView({
+                    behavior: "smooth",
+                    inline: "center",
+                    block: "nearest",
+                  });
+                }
+              }}
+              className={cn(
+                "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-[background-color,color] duration-150 md:min-h-0",
+                !isAntiSlop &&
+                  "transition-[transform,background-color,color] active:scale-[0.97] motion-reduce:transform-none",
+                classFilter === "custom"
+                  ? "border-amber-500/70 bg-amber-400/90 text-amber-950 shadow-sm dark:bg-amber-400 dark:text-amber-950"
+                  : "border-amber-400/60 bg-amber-50/90 text-amber-900 hover:bg-amber-100/90 dark:border-amber-400/35 dark:bg-amber-950/35 dark:text-amber-200 dark:hover:bg-amber-950/55",
+              )}
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{pickLang(language, "Bahan Custom", "Custom Feeds")}</span>
+              <span
+                className={cn(
+                  "rounded px-1.5 py-0.2 text-[10px] tabular-nums",
+                  classFilter === "custom"
+                    ? "bg-amber-950/15 text-amber-950"
+                    : "bg-amber-400/25 text-amber-900 dark:text-amber-100",
+                )}
+              >
+                {customCount}
+              </span>
+            </button>
+
             {FEED_CLASSES.map((fc, idx) => {
               const active = classFilter === fc.code;
               const count = classCounts.get(fc.code) ?? 0;
@@ -497,7 +656,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onKeyDown={(e) => handleTabKeyDown(idx + 1, e)}
+                  onKeyDown={(e) => handleTabKeyDown(idx + 2, e)}
                   onClick={(e) => {
                     setClassFilter(fc.code);
                     if (typeof e.currentTarget.scrollIntoView === "function") {
@@ -867,11 +1026,17 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                       `Tidak ada bahan pakan yang cocok dengan pencarian “${query}”.`,
                       `No feed ingredients match “${query}”.`,
                     )
-                  : pickLang(
-                      language,
-                      "Tidak ada bahan pakan pada kelas yang dipilih.",
-                      "No feed ingredients found in the selected class.",
-                    )}
+                  : classFilter === "custom"
+                    ? pickLang(
+                        language,
+                        "Belum ada bahan custom. Klik 'Tambah Bahan' untuk menambahkan bahan pakan buatan Anda sendiri (ditandai warna kuning dan tidak terhapus saat Update Database).",
+                        "No custom feeds yet. Click 'Add Feed' to add your own feed ingredient (highlighted in yellow and preserved during Database Update).",
+                      )
+                    : pickLang(
+                        language,
+                        "Tidak ada bahan pakan pada kelas yang dipilih.",
+                        "No feed ingredients found in the selected class.",
+                      )}
             </p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               {ingredients.length === 0 && (
@@ -1092,6 +1257,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                       <tbody className="divide-y divide-[var(--border-subtle)]">
                         {items.map((ing) => {
                           const isActive = ing.isActive !== false;
+                          const isCustom = isCustomIngredient(ing);
                           const displayName =
                             language === "id" ? ing.name : (ing.nameEn ?? ing.name);
                           const minInc = ing.inclusion?.min ?? 0;
@@ -1100,12 +1266,22 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                           return (
                             <tr
                               key={ing.id}
+                              data-custom-ingredient={isCustom ? "true" : undefined}
                               className={cn(
                                 "transition-colors hover:bg-[var(--bg-sunken)]",
-                                isActive && "bg-[var(--status-success-soft)]",
+                                isCustom
+                                  ? "bg-amber-50/90 hover:bg-amber-100/75 dark:bg-amber-950/35 dark:hover:bg-amber-950/50"
+                                  : isActive && "bg-[var(--status-success-soft)]",
                               )}
                             >
-                              <td className="w-11 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-center md:sticky md:left-0 md:z-10 md:w-14 md:px-3">
+                              <td
+                                className={cn(
+                                  "w-11 border-r border-[var(--border-subtle)] px-2 py-1.5 text-center md:sticky md:left-0 md:z-10 md:w-14 md:px-3",
+                                  isCustom
+                                    ? "border-l-4 border-l-amber-400 bg-amber-50 dark:border-l-amber-400 dark:bg-amber-950/70"
+                                    : "bg-[var(--bg-surface)]",
+                                )}
+                              >
                                 <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center md:min-h-0 md:min-w-0">
                                   <input
                                     type="checkbox"
@@ -1117,7 +1293,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                                 </label>
                               </td>
                               <td
-                                title={`${displayName} — ${ing.source}`}
+                                title={`${displayName} - ${ing.source}`}
                                 onClick={() => setExpandNameCol((prev) => !prev)}
                                 style={
                                   expandNameCol
@@ -1128,7 +1304,12 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                                         maxWidth: `${nameColWidth}px`,
                                       }
                                 }
-                                className="cursor-pointer border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 md:sticky md:left-14 md:z-10 md:px-3"
+                                className={cn(
+                                  "cursor-pointer border-r border-[var(--border-subtle)] px-2 py-1.5 md:sticky md:left-14 md:z-10 md:px-3",
+                                  isCustom
+                                    ? "bg-amber-50 dark:bg-amber-950/70"
+                                    : "bg-[var(--bg-surface)]",
+                                )}
                               >
                                 <div className="flex items-start gap-2">
                                   <FeedClassIcon
@@ -1137,15 +1318,22 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                                     className="mt-0.5 shrink-0"
                                   />
                                   <div className="min-w-0 flex-1">
-                                    <div
-                                      className={cn(
-                                        "font-semibold text-[var(--text-primary)]",
-                                        expandNameCol || nameColWidth >= 260
-                                          ? "leading-snug break-words whitespace-normal"
-                                          : "truncate",
+                                    <div className="flex items-center gap-1.5">
+                                      <span
+                                        className={cn(
+                                          "min-w-0 font-semibold text-[var(--text-primary)]",
+                                          expandNameCol || nameColWidth >= 260
+                                            ? "leading-snug break-words whitespace-normal"
+                                            : "truncate",
+                                        )}
+                                      >
+                                        {displayName}
+                                      </span>
+                                      {isCustom && (
+                                        <Badge tone="amber" className="shrink-0">
+                                          {pickLang(language, "Custom", "Custom")}
+                                        </Badge>
                                       )}
-                                    >
-                                      {displayName}
                                     </div>
                                     <div
                                       className={cn(

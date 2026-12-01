@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "OpenFormu",
-  "version": "0.9.2",
+  "version": "1.0.0",
   "identifier": "io.github.widyatamapro.openformul",
   "build": {
     "frontendDist": "../dist",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "OpenFormu — Formulasi Pakan Ternak Presisi",
+        "title": "OpenFormu - Formulasi Pakan Ternak Presisi",
         "width": 1280,
         "height": 820,
         "minWidth": 390,
@@ -25,7 +25,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost https://widyatama-pro.github.io https://raw.githubusercontent.com data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     }
   },
   "bundle": {

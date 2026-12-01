@@ -295,8 +295,8 @@ export const FormulationCharts = memo(function FormulationCharts({
               )
             : pickLang(
                 language,
-                "Indikator Rentang Pencapaian Nutrien (Min–Max)",
-                "Nutrient Target Range Indicators (Min–Max)",
+                "Indikator Rentang Pencapaian Nutrien (Min-Max)",
+                "Nutrient Target Range Indicators (Min-Max)",
               )}
         </h3>
         {radarItems.length === 0 ? (

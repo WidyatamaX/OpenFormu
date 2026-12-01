@@ -7,9 +7,9 @@ export interface ProgressNode {
 }
 
 export interface NeumorphicProgressTrackProps {
-  /** Persentase kemajuan / posisi indikator (0–100). */
+  /** Persentase kemajuan / posisi indikator (0-100). */
   readonly percent: number;
-  /** Rentang aman opsional (left% dan width%) untuk visualisasi batas Min–Max nutrien. */
+  /** Rentang aman opsional (left% dan width%) untuk visualisasi batas Min-Max nutrien. */
   readonly rangeStartPct?: number | undefined;
   readonly rangeWidthPct?: number | undefined;
   readonly tone?: "emerald" | "amber" | "coral" | "petrol";

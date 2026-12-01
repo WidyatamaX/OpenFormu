@@ -1,4 +1,24 @@
 export {
+  DEFAULT_SUPPORT_REDIRECT_URL,
+  GITHUB_PAGES_CATALOG_URL,
+  GITHUB_PAGES_MANIFEST_URL,
+  GITHUB_RAW_CATALOG_URL,
+  GITHUB_RAW_MANIFEST_URL,
+  TRAKTEER_FALLBACK_URL,
+  fetchRemoteCatalogUpdate,
+  getCachedCatalogVersion,
+  getEffectiveSupportUrl,
+  isCustomIngredient,
+  mergeCatalogIngredients,
+  saveCachedCatalogVersion,
+  saveCachedSupportUrl,
+  validateCatalogIngredients,
+  validateCatalogManifest,
+  type CatalogManifest,
+  type CatalogMergeSummary,
+  type CatalogSyncOutcome,
+} from "./catalogSync";
+export {
   OPEN_FORMUL_DB_NAME,
   OPEN_FORMUL_DB_VERSION,
   clearAllUserData,
@@ -35,6 +55,7 @@ export {
   type IngredientDatabasePdfInput,
   type PdfExportInput,
   type PdfExportMode,
+  type PdfThemeStyle,
   type RecipePdfInput,
 } from "./exportPdf";
 export {

@@ -3,11 +3,11 @@ import type { Requirement } from "../types";
 /**
  * Standar kebutuhan nutrien ruminansia bersumber dari:
  * 1. Leonard C. Kearl (1982), "Nutrient Requirements of Ruminants in Developing Countries",
- *    International Feedstuffs Institute, Utah State University — Table 14 lengkap (hlm. 84–86,
- *    76 profil Sapi 150–600 kg untuk Pemeliharaan/Pertumbuhan, Kebuntingan 3 Bulan Terakhir,
- *    Laktasi 12 Minggu Pertama, & Sapi Kerja Sedang/Berat) + Table 15 (komposisi susu 2,5–6,0% lemak).
+ *    International Feedstuffs Institute, Utah State University - Table 14 lengkap (hlm. 84-86,
+ *    76 profil Sapi 150-600 kg untuk Pemeliharaan/Pertumbuhan, Kebuntingan 3 Bulan Terakhir,
+ *    Laktasi 12 Minggu Pertama, & Sapi Kerja Sedang/Berat) + Table 15 (komposisi susu 2,5-6,0% lemak).
  * 2. National Research Council / NRC (1988), "Nutrient Requirements of Dairy Cattle", 6th Revised Ed.
- *    — Table 6-1 (DMI), Table 6-2 (Pejantan 1100–1400 kg), Table 6-3 (Sapi Kering Bunting),
+ *    - Table 6-1 (DMI), Table 6-2 (Pejantan 1100-1400 kg), Table 6-3 (Sapi Kering Bunting),
  *    dan Table 6-4 (Sapi Perah Laktasi berbasis Absorbable Protein, intake 100% & 85%).
  *
  * Catatan Kearl Table 15 (kebutuhan tambahan per kg susu berdasarkan kadar lemak):
@@ -47,7 +47,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Growing Cattle, USU ETD 4183 — BB 200 kg, PBBH 0,75 kg/hr (BK 5,40 kg; TDN 3,20 kg = 59,3% BK; PK 622 g = 11,5% BK; Ca 21 g = 0,39% BK; P 15 g = 0,28% BK)",
+      "Kearl (1982) Growing Cattle, USU ETD 4183 - BB 200 kg, PBBH 0,75 kg/hr (BK 5,40 kg; TDN 3,20 kg = 59,3% BK; PK 622 g = 11,5% BK; Ca 21 g = 0,39% BK; P 15 g = 0,28% BK)",
   },
   {
     id: "kearl-beef-300-100",
@@ -73,7 +73,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Growing/Finishing Cattle, USU ETD 4183 — BB 300 kg, PBBH 1,00 kg/hr (BK 7,50 kg; TDN 5,00 kg = 66,7% BK; PK 819 g = 10,9% BK; Ca 28 g = 0,37% BK; P 21 g = 0,28% BK)",
+      "Kearl (1982) Growing/Finishing Cattle, USU ETD 4183 - BB 300 kg, PBBH 1,00 kg/hr (BK 7,50 kg; TDN 5,00 kg = 66,7% BK; PK 819 g = 10,9% BK; Ca 28 g = 0,37% BK; P 21 g = 0,28% BK)",
   },
   {
     id: "kearl-beef-400-075",
@@ -99,7 +99,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Growing Cattle, USU ETD 4183 — BB 400 kg, PBBH 0,75 kg/hr (BK 8,30 kg; TDN 4,80 kg = 57,8% BK; PK 806 g = 9,7% BK; Ca 25 g = 0,30% BK; P 18 g = 0,22% BK)",
+      "Kearl (1982) Growing Cattle, USU ETD 4183 - BB 400 kg, PBBH 0,75 kg/hr (BK 8,30 kg; TDN 4,80 kg = 57,8% BK; PK 806 g = 9,7% BK; Ca 25 g = 0,30% BK; P 18 g = 0,22% BK)",
   },
   {
     id: "kearl-dairy-400-10l",
@@ -125,7 +125,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Dairy Cattle, USU ETD 4183 — Induk 400 kg (hidup pokok: TDN 3,15 kg; PK 373 g; Ca 15 g; P 13 g) + 10 kg susu 4% FCM (+0,326 kg TDN; +87 g PK; +2,7 g Ca; +1,8 g P/kg susu; total BK 10,0 kg)",
+      "Kearl (1982) Dairy Cattle, USU ETD 4183 - Induk 400 kg (hidup pokok: TDN 3,15 kg; PK 373 g; Ca 15 g; P 13 g) + 10 kg susu 4% FCM (+0,326 kg TDN; +87 g PK; +2,7 g Ca; +1,8 g P/kg susu; total BK 10,0 kg)",
   },
   {
     id: "kearl-sheep-25-100",
@@ -151,7 +151,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Growing Sheep, USU ETD 4183 — BB 25 kg, PBBH 100 g/hr (BK 0,83 kg; TDN 0,55 kg = 66,3% BK; PK 85 g = 10,2% BK; Ca 4,2 g = 0,51% BK; P 2,8 g = 0,34% BK)",
+      "Kearl (1982) Growing Sheep, USU ETD 4183 - BB 25 kg, PBBH 100 g/hr (BK 0,83 kg; TDN 0,55 kg = 66,3% BK; PK 85 g = 10,2% BK; Ca 4,2 g = 0,51% BK; P 2,8 g = 0,34% BK)",
   },
   {
     id: "kearl-goat-20-075",
@@ -177,7 +177,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Growing Goats, USU ETD 4183 — BB 20 kg, PBBH 75 g/hr (BK 0,62 kg; TDN 0,41 kg = 66,1% BK; PK 63 g [DP 43 g] = 10,2% BK; Ca 2,4 g = 0,39% BK; P 1,9 g = 0,31% BK)",
+      "Kearl (1982) Growing Goats, USU ETD 4183 - BB 20 kg, PBBH 75 g/hr (BK 0,62 kg; TDN 0,41 kg = 66,1% BK; PK 63 g [DP 43 g] = 10,2% BK; Ca 2,4 g = 0,39% BK; P 1,9 g = 0,31% BK)",
   },
   {
     id: "kearl82-t14-mg-150-g000",
@@ -225,7 +225,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 150 kg; DMI 3.3 kg/hr (2.2% BB); ME 5.25 Mcal; TDN 1.6 kg (48.5% BK); PK 234 g (7.09% BK); DP 127 g; Ca 5 g (0.15% BK); P 5 g (0.15% BK); Vit A 6k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 150 kg; DMI 3.3 kg/hr (2.2% BB); ME 5.25 Mcal; TDN 1.6 kg (48.5% BK); PK 234 g (7.09% BK); DP 127 g; Ca 5 g (0.15% BK); P 5 g (0.15% BK); Vit A 6k IU",
   },
   {
     id: "kearl82-t14-mg-150-g025",
@@ -273,7 +273,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 150 kg; DMI 4.0 kg/hr (2.7% BB); ME 6.76 Mcal; TDN 1.9 kg (47.5% BK); PK 414 g (10.35% BK); DP 258 g; Ca 13 g (0.33% BK); P 11 g (0.27% BK); Vit A 8k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 150 kg; DMI 4.0 kg/hr (2.7% BB); ME 6.76 Mcal; TDN 1.9 kg (47.5% BK); PK 414 g (10.35% BK); DP 258 g; Ca 13 g (0.33% BK); P 11 g (0.27% BK); Vit A 8k IU",
   },
   {
     id: "kearl82-t14-mg-150-g050",
@@ -321,7 +321,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 150 kg; DMI 4.2 kg/hr (2.8% BB); ME 8.26 Mcal; TDN 2.3 kg (54.8% BK); PK 513 g (12.21% BK); DP 315 g; Ca 14 g (0.33% BK); P 12 g (0.29% BK); Vit A 9k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 150 kg; DMI 4.2 kg/hr (2.8% BB); ME 8.26 Mcal; TDN 2.3 kg (54.8% BK); PK 513 g (12.21% BK); DP 315 g; Ca 14 g (0.33% BK); P 12 g (0.29% BK); Vit A 9k IU",
   },
   {
     id: "kearl82-t14-mg-150-g075",
@@ -369,7 +369,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 150 kg; DMI 4.4 kg/hr (2.9% BB); ME 9.76 Mcal; TDN 2.7 kg (61.4% BK); PK 552 g (12.55% BK); DP 368 g; Ca 19 g (0.43% BK); P 15 g (0.34% BK); Vit A 9k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 150 kg; DMI 4.4 kg/hr (2.9% BB); ME 9.76 Mcal; TDN 2.7 kg (61.4% BK); PK 552 g (12.55% BK); DP 368 g; Ca 19 g (0.43% BK); P 15 g (0.34% BK); Vit A 9k IU",
   },
   {
     id: "kearl82-t14-mg-150-g100",
@@ -417,7 +417,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 150 kg; DMI 4.5 kg/hr (3.0% BB); ME 11.26 Mcal; TDN 3.1 kg (68.9% BK); PK 623 g (13.84% BK); DP 428 g; Ca 25 g (0.56% BK); P 18 g (0.4% BK); Vit A 9k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 150 kg; DMI 4.5 kg/hr (3.0% BB); ME 11.26 Mcal; TDN 3.1 kg (68.9% BK); PK 623 g (13.84% BK); DP 428 g; Ca 25 g (0.56% BK); P 18 g (0.4% BK); Vit A 9k IU",
   },
   {
     id: "kearl82-t14-mg-200-g000",
@@ -465,7 +465,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 200 kg; DMI 4.0 kg/hr (2.0% BB); ME 6.49 Mcal; TDN 1.8 kg (45.0% BK); PK 299 g (7.47% BK); DP 157 g; Ca 6 g (0.15% BK); P 6 g (0.15% BK); Vit A 8k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 200 kg; DMI 4.0 kg/hr (2.0% BB); ME 6.49 Mcal; TDN 1.8 kg (45.0% BK); PK 299 g (7.47% BK); DP 157 g; Ca 6 g (0.15% BK); P 6 g (0.15% BK); Vit A 8k IU",
   },
   {
     id: "kearl82-t14-mg-200-g025",
@@ -513,7 +513,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 200 kg; DMI 4.9 kg/hr (2.4% BB); ME 8.34 Mcal; TDN 2.3 kg (46.9% BK); PK 492 g (10.04% BK); DP 302 g; Ca 10 g (0.2% BK); P 10 g (0.2% BK); Vit A 12k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 200 kg; DMI 4.9 kg/hr (2.4% BB); ME 8.34 Mcal; TDN 2.3 kg (46.9% BK); PK 492 g (10.04% BK); DP 302 g; Ca 10 g (0.2% BK); P 10 g (0.2% BK); Vit A 12k IU",
   },
   {
     id: "kearl82-t14-mg-200-g050",
@@ -561,7 +561,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 200 kg; DMI 5.6 kg/hr (2.8% BB); ME 10.2 Mcal; TDN 2.8 kg (50.0% BK); PK 577 g (10.3% BK); DP 358 g; Ca 14 g (0.25% BK); P 13 g (0.23% BK); Vit A 13k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 200 kg; DMI 5.6 kg/hr (2.8% BB); ME 10.2 Mcal; TDN 2.8 kg (50.0% BK); PK 577 g (10.3% BK); DP 358 g; Ca 14 g (0.25% BK); P 13 g (0.23% BK); Vit A 13k IU",
   },
   {
     id: "kearl82-t14-mg-200-g075",
@@ -609,7 +609,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 200 kg; DMI 5.5 kg/hr (2.7% BB); ME 12.05 Mcal; TDN 3.3 kg (60.0% BK); PK 639 g (11.62% BK); DP 415 g; Ca 19 g (0.35% BK); P 16 g (0.29% BK); Vit A 13k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 200 kg; DMI 5.5 kg/hr (2.7% BB); ME 12.05 Mcal; TDN 3.3 kg (60.0% BK); PK 639 g (11.62% BK); DP 415 g; Ca 19 g (0.35% BK); P 16 g (0.29% BK); Vit A 13k IU",
   },
   {
     id: "kearl82-t14-mg-200-g100",
@@ -657,7 +657,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 200 kg; DMI 5.6 kg/hr (2.8% BB); ME 13.92 Mcal; TDN 3.8 kg (67.9% BK); PK 707 g (12.62% BK); DP 472 g; Ca 23 g (0.41% BK); P 18 g (0.32% BK); Vit A 13k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 200 kg; DMI 5.6 kg/hr (2.8% BB); ME 13.92 Mcal; TDN 3.8 kg (67.9% BK); PK 707 g (12.62% BK); DP 472 g; Ca 23 g (0.41% BK); P 18 g (0.32% BK); Vit A 13k IU",
   },
   {
     id: "kearl82-t14-mg-250-g000",
@@ -705,7 +705,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 250 kg; DMI 4.8 kg/hr (1.9% BB); ME 7.62 Mcal; TDN 2.1 kg (43.8% BK); PK 264 g (5.5% BK); DP 185 g; Ca 7 g (0.15% BK); P 7 g (0.15% BK); Vit A 9k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 250 kg; DMI 4.8 kg/hr (1.9% BB); ME 7.62 Mcal; TDN 2.1 kg (43.8% BK); PK 264 g (5.5% BK); DP 185 g; Ca 7 g (0.15% BK); P 7 g (0.15% BK); Vit A 9k IU",
   },
   {
     id: "kearl82-t14-mg-250-g025",
@@ -753,7 +753,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 250 kg; DMI 5.8 kg/hr (2.3% BB); ME 9.81 Mcal; TDN 2.7 kg (46.6% BK); PK 486 g (8.38% BK); DP 340 g; Ca 12 g (0.21% BK); P 12 g (0.21% BK); Vit A 14k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 250 kg; DMI 5.8 kg/hr (2.3% BB); ME 9.81 Mcal; TDN 2.7 kg (46.6% BK); PK 486 g (8.38% BK); DP 340 g; Ca 12 g (0.21% BK); P 12 g (0.21% BK); Vit A 14k IU",
   },
   {
     id: "kearl82-t14-mg-250-g050",
@@ -801,7 +801,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 250 kg; DMI 6.2 kg/hr (2.5% BB); ME 11.99 Mcal; TDN 3.3 kg (53.2% BK); PK 564 g (9.1% BK); DP 395 g; Ca 13 g (0.21% BK); P 13 g (0.21% BK); Vit A 14k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 250 kg; DMI 6.2 kg/hr (2.5% BB); ME 11.99 Mcal; TDN 3.3 kg (53.2% BK); PK 564 g (9.1% BK); DP 395 g; Ca 13 g (0.21% BK); P 13 g (0.21% BK); Vit A 14k IU",
   },
   {
     id: "kearl82-t14-mg-250-g075",
@@ -849,7 +849,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 250 kg; DMI 6.5 kg/hr (2.6% BB); ME 14.19 Mcal; TDN 3.9 kg (60.0% BK); PK 644 g (9.91% BK); DP 451 g; Ca 18 g (0.28% BK); P 15 g (0.23% BK); Vit A 14k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 250 kg; DMI 6.5 kg/hr (2.6% BB); ME 14.19 Mcal; TDN 3.9 kg (60.0% BK); PK 644 g (9.91% BK); DP 451 g; Ca 18 g (0.28% BK); P 15 g (0.23% BK); Vit A 14k IU",
   },
   {
     id: "kearl82-t14-mg-250-g100",
@@ -897,7 +897,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 250 kg; DMI 6.6 kg/hr (2.6% BB); ME 16.32 Mcal; TDN 4.5 kg (68.2% BK); PK 724 g (10.97% BK); DP 507 g; Ca 23 g (0.35% BK); P 18 g (0.27% BK); Vit A 14k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 250 kg; DMI 6.6 kg/hr (2.6% BB); ME 16.32 Mcal; TDN 4.5 kg (68.2% BK); PK 724 g (10.97% BK); DP 507 g; Ca 23 g (0.35% BK); P 18 g (0.27% BK); Vit A 14k IU",
   },
   {
     id: "kearl82-t14-mg-250-g110",
@@ -945,7 +945,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 250 kg; DMI 6.6 kg/hr (2.6% BB); ME 17.18 Mcal; TDN 4.8 kg (72.7% BK); PK 757 g (11.47% BK); DP 530 g; Ca 25 g (0.38% BK); P 20 g (0.3% BK); Vit A 14k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 250 kg; DMI 6.6 kg/hr (2.6% BB); ME 17.18 Mcal; TDN 4.8 kg (72.7% BK); PK 757 g (11.47% BK); DP 530 g; Ca 25 g (0.38% BK); P 20 g (0.3% BK); Vit A 14k IU",
   },
   {
     id: "kearl82-t14-mg-300-g000",
@@ -993,7 +993,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 300 kg; DMI 5.5 kg/hr (1.8% BB); ME 8.76 Mcal; TDN 2.4 kg (43.6% BK); PK 303 g (5.51% BK); DP 212 g; Ca 9 g (0.16% BK); P 9 g (0.16% BK); Vit A 10k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 300 kg; DMI 5.5 kg/hr (1.8% BB); ME 8.76 Mcal; TDN 2.4 kg (43.6% BK); PK 303 g (5.51% BK); DP 212 g; Ca 9 g (0.16% BK); P 9 g (0.16% BK); Vit A 10k IU",
   },
   {
     id: "kearl82-t14-mg-300-g025",
@@ -1041,7 +1041,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 300 kg; DMI 6.7 kg/hr (2.2% BB); ME 11.23 Mcal; TDN 3.1 kg (46.3% BK); PK 526 g (7.85% BK); DP 368 g; Ca 13 g (0.19% BK); P 13 g (0.19% BK); Vit A 16k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 300 kg; DMI 6.7 kg/hr (2.2% BB); ME 11.23 Mcal; TDN 3.1 kg (46.3% BK); PK 526 g (7.85% BK); DP 368 g; Ca 13 g (0.19% BK); P 13 g (0.19% BK); Vit A 16k IU",
   },
   {
     id: "kearl82-t14-mg-300-g050",
@@ -1089,7 +1089,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 300 kg; DMI 7.1 kg/hr (2.4% BB); ME 13.8 Mcal; TDN 3.8 kg (53.5% BK); PK 604 g (8.51% BK); DP 423 g; Ca 14 g (0.2% BK); P 14 g (0.2% BK); Vit A 16k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 300 kg; DMI 7.1 kg/hr (2.4% BB); ME 13.8 Mcal; TDN 3.8 kg (53.5% BK); PK 604 g (8.51% BK); DP 423 g; Ca 14 g (0.2% BK); P 14 g (0.2% BK); Vit A 16k IU",
   },
   {
     id: "kearl82-t14-mg-300-g075",
@@ -1137,7 +1137,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 300 kg; DMI 7.4 kg/hr (2.5% BB); ME 16.27 Mcal; TDN 4.5 kg (60.8% BK); PK 717 g (9.69% BK); DP 502 g; Ca 17 g (0.23% BK); P 15 g (0.2% BK); Vit A 16k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 300 kg; DMI 7.4 kg/hr (2.5% BB); ME 16.27 Mcal; TDN 4.5 kg (60.8% BK); PK 717 g (9.69% BK); DP 502 g; Ca 17 g (0.23% BK); P 15 g (0.2% BK); Vit A 16k IU",
   },
   {
     id: "kearl82-t14-mg-300-g100",
@@ -1185,7 +1185,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 300 kg; DMI 7.6 kg/hr (2.5% BB); ME 18.78 Mcal; TDN 5.2 kg (68.4% BK); PK 764 g (10.05% BK); DP 535 g; Ca 21 g (0.28% BK); P 18 g (0.24% BK); Vit A 16k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 300 kg; DMI 7.6 kg/hr (2.5% BB); ME 18.78 Mcal; TDN 5.2 kg (68.4% BK); PK 764 g (10.05% BK); DP 535 g; Ca 21 g (0.28% BK); P 18 g (0.24% BK); Vit A 16k IU",
   },
   {
     id: "kearl82-t14-mg-300-g110",
@@ -1233,7 +1233,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 300 kg; DMI 7.3 kg/hr (2.4% BB); ME 22.11 Mcal; TDN 6.1 kg (83.6% BK); PK 797 g (10.92% BK); DP 558 g; Ca 24 g (0.33% BK); P 20 g (0.27% BK); Vit A 16k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 300 kg; DMI 7.3 kg/hr (2.4% BB); ME 22.11 Mcal; TDN 6.1 kg (83.6% BK); PK 797 g (10.92% BK); DP 558 g; Ca 24 g (0.33% BK); P 20 g (0.27% BK); Vit A 16k IU",
   },
   {
     id: "kearl82-t14-mg-350-g000",
@@ -1281,7 +1281,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 350 kg; DMI 6.1 kg/hr (1.7% BB); ME 9.78 Mcal; TDN 2.7 kg (44.3% BK); PK 340 g (5.57% BK); DP 238 g; Ca 10 g (0.16% BK); P 10 g (0.16% BK); Vit A 12k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 350 kg; DMI 6.1 kg/hr (1.7% BB); ME 9.78 Mcal; TDN 2.7 kg (44.3% BK); PK 340 g (5.57% BK); DP 238 g; Ca 10 g (0.16% BK); P 10 g (0.16% BK); Vit A 12k IU",
   },
   {
     id: "kearl82-t14-mg-350-g025",
@@ -1329,7 +1329,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 350 kg; DMI 7.4 kg/hr (2.1% BB); ME 12.59 Mcal; TDN 3.5 kg (47.3% BK); PK 557 g (7.53% BK); DP 390 g; Ca 15 g (0.2% BK); P 15 g (0.2% BK); Vit A 18k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 350 kg; DMI 7.4 kg/hr (2.1% BB); ME 12.59 Mcal; TDN 3.5 kg (47.3% BK); PK 557 g (7.53% BK); DP 390 g; Ca 15 g (0.2% BK); P 15 g (0.2% BK); Vit A 18k IU",
   },
   {
     id: "kearl82-t14-mg-350-g050",
@@ -1377,7 +1377,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 350 kg; DMI 8.0 kg/hr (2.3% BB); ME 15.39 Mcal; TDN 4.3 kg (53.8% BK); PK 637 g (7.96% BK); DP 446 g; Ca 15 g (0.19% BK); P 15 g (0.19% BK); Vit A 18k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 350 kg; DMI 8.0 kg/hr (2.3% BB); ME 15.39 Mcal; TDN 4.3 kg (53.8% BK); PK 637 g (7.96% BK); DP 446 g; Ca 15 g (0.19% BK); P 15 g (0.19% BK); Vit A 18k IU",
   },
   {
     id: "kearl82-t14-mg-350-g075",
@@ -1425,7 +1425,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 350 kg; DMI 8.3 kg/hr (2.4% BB); ME 18.19 Mcal; TDN 5.0 kg (60.2% BK); PK 717 g (8.64% BK); DP 502 g; Ca 15 g (0.18% BK); P 15 g (0.18% BK); Vit A 18k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 350 kg; DMI 8.3 kg/hr (2.4% BB); ME 18.19 Mcal; TDN 5.0 kg (60.2% BK); PK 717 g (8.64% BK); DP 502 g; Ca 15 g (0.18% BK); P 15 g (0.18% BK); Vit A 18k IU",
   },
   {
     id: "kearl82-t14-mg-350-g100",
@@ -1473,7 +1473,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 350 kg; DMI 8.5 kg/hr (2.4% BB); ME 20.99 Mcal; TDN 5.8 kg (68.2% BK); PK 797 g (9.38% BK); DP 558 g; Ca 18 g (0.21% BK); P 18 g (0.21% BK); Vit A 18k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 350 kg; DMI 8.5 kg/hr (2.4% BB); ME 20.99 Mcal; TDN 5.8 kg (68.2% BK); PK 797 g (9.38% BK); DP 558 g; Ca 18 g (0.21% BK); P 18 g (0.21% BK); Vit A 18k IU",
   },
   {
     id: "kearl82-t14-mg-350-g110",
@@ -1521,7 +1521,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 350 kg; DMI 8.5 kg/hr (2.4% BB); ME 22.11 Mcal; TDN 6.1 kg (71.8% BK); PK 829 g (9.75% BK); DP 580 g; Ca 20 g (0.24% BK); P 19 g (0.22% BK); Vit A 18k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 350 kg; DMI 8.5 kg/hr (2.4% BB); ME 22.11 Mcal; TDN 6.1 kg (71.8% BK); PK 829 g (9.75% BK); DP 580 g; Ca 20 g (0.24% BK); P 19 g (0.22% BK); Vit A 18k IU",
   },
   {
     id: "kearl82-t14-mg-350-g120",
@@ -1569,7 +1569,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 350 kg; DMI 8.4 kg/hr (2.4% BB); ME 23.24 Mcal; TDN 6.4 kg (76.2% BK); PK 860 g (10.24% BK); DP 602 g; Ca 21 g (0.25% BK); P 20 g (0.24% BK); Vit A 18k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 350 kg; DMI 8.4 kg/hr (2.4% BB); ME 23.24 Mcal; TDN 6.4 kg (76.2% BK); PK 860 g (10.24% BK); DP 602 g; Ca 21 g (0.25% BK); P 20 g (0.24% BK); Vit A 18k IU",
   },
   {
     id: "kearl82-t14-mg-400-g000",
@@ -1617,7 +1617,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 400 kg; DMI 6.8 kg/hr (1.7% BB); ME 10.92 Mcal; TDN 3.0 kg (44.1% BK); PK 377 g (5.54% BK); DP 264 g; Ca 11 g (0.16% BK); P 11 g (0.16% BK); Vit A 13k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 400 kg; DMI 6.8 kg/hr (1.7% BB); ME 10.92 Mcal; TDN 3.0 kg (44.1% BK); PK 377 g (5.54% BK); DP 264 g; Ca 11 g (0.16% BK); P 11 g (0.16% BK); Vit A 13k IU",
   },
   {
     id: "kearl82-t14-mg-400-g025",
@@ -1665,7 +1665,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 400 kg; DMI 8.3 kg/hr (2.1% BB); ME 14.04 Mcal; TDN 3.9 kg (47.0% BK); PK 579 g (6.98% BK); DP 405 g; Ca 15 g (0.18% BK); P 15 g (0.18% BK); Vit A 19k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 400 kg; DMI 8.3 kg/hr (2.1% BB); ME 14.04 Mcal; TDN 3.9 kg (47.0% BK); PK 579 g (6.98% BK); DP 405 g; Ca 15 g (0.18% BK); P 15 g (0.18% BK); Vit A 19k IU",
   },
   {
     id: "kearl82-t14-mg-400-g050",
@@ -1713,7 +1713,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 400 kg; DMI 8.8 kg/hr (2.2% BB); ME 17.16 Mcal; TDN 4.7 kg (53.4% BK); PK 657 g (7.47% BK); DP 460 g; Ca 15 g (0.17% BK); P 15 g (0.17% BK); Vit A 19k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 400 kg; DMI 8.8 kg/hr (2.2% BB); ME 17.16 Mcal; TDN 4.7 kg (53.4% BK); PK 657 g (7.47% BK); DP 460 g; Ca 15 g (0.17% BK); P 15 g (0.17% BK); Vit A 19k IU",
   },
   {
     id: "kearl82-t14-mg-400-g075",
@@ -1761,7 +1761,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 400 kg; DMI 9.2 kg/hr (2.3% BB); ME 20.28 Mcal; TDN 5.6 kg (60.9% BK); PK 739 g (8.03% BK); DP 517 g; Ca 16 g (0.17% BK); P 16 g (0.17% BK); Vit A 19k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 400 kg; DMI 9.2 kg/hr (2.3% BB); ME 20.28 Mcal; TDN 5.6 kg (60.9% BK); PK 739 g (8.03% BK); DP 517 g; Ca 16 g (0.17% BK); P 16 g (0.17% BK); Vit A 19k IU",
   },
   {
     id: "kearl82-t14-mg-400-g100",
@@ -1809,7 +1809,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 400 kg; DMI 9.4 kg/hr (2.4% BB); ME 23.42 Mcal; TDN 6.5 kg (69.1% BK); PK 819 g (8.71% BK); DP 573 g; Ca 18 g (0.19% BK); P 18 g (0.19% BK); Vit A 19k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 400 kg; DMI 9.4 kg/hr (2.4% BB); ME 23.42 Mcal; TDN 6.5 kg (69.1% BK); PK 819 g (8.71% BK); DP 573 g; Ca 18 g (0.19% BK); P 18 g (0.19% BK); Vit A 19k IU",
   },
   {
     id: "kearl82-t14-mg-400-g110",
@@ -1857,7 +1857,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 400 kg; DMI 9.4 kg/hr (2.4% BB); ME 24.67 Mcal; TDN 6.8 kg (72.3% BK); PK 850 g (9.04% BK); DP 595 g; Ca 19 g (0.2% BK); P 19 g (0.2% BK); Vit A 19k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 400 kg; DMI 9.4 kg/hr (2.4% BB); ME 24.67 Mcal; TDN 6.8 kg (72.3% BK); PK 850 g (9.04% BK); DP 595 g; Ca 19 g (0.2% BK); P 19 g (0.2% BK); Vit A 19k IU",
   },
   {
     id: "kearl82-t14-mg-400-g120",
@@ -1905,7 +1905,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 400 kg; DMI 9.2 kg/hr (2.3% BB); ME 25.27 Mcal; TDN 7.0 kg (76.1% BK); PK 883 g (9.6% BK); DP 618 g; Ca 20 g (0.22% BK); P 19 g (0.21% BK); Vit A 19k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 400 kg; DMI 9.2 kg/hr (2.3% BB); ME 25.27 Mcal; TDN 7.0 kg (76.1% BK); PK 883 g (9.6% BK); DP 618 g; Ca 20 g (0.22% BK); P 19 g (0.21% BK); Vit A 19k IU",
   },
   {
     id: "kearl82-t14-mg-450-g000",
@@ -1953,7 +1953,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 450 kg; DMI 7.4 kg/hr (1.6% BB); ME 11.85 Mcal; TDN 3.3 kg (44.6% BK); PK 411 g (5.55% BK); DP 288 g; Ca 12 g (0.16% BK); P 12 g (0.16% BK); Vit A 14k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 450 kg; DMI 7.4 kg/hr (1.6% BB); ME 11.85 Mcal; TDN 3.3 kg (44.6% BK); PK 411 g (5.55% BK); DP 288 g; Ca 12 g (0.16% BK); P 12 g (0.16% BK); Vit A 14k IU",
   },
   {
     id: "kearl82-t14-mg-450-g025",
@@ -2001,7 +2001,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 450 kg; DMI 9.0 kg/hr (2.0% BB); ME 15.23 Mcal; TDN 4.2 kg (46.7% BK); PK 590 g (6.56% BK); DP 413 g; Ca 16 g (0.18% BK); P 16 g (0.18% BK); Vit A 19k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 450 kg; DMI 9.0 kg/hr (2.0% BB); ME 15.23 Mcal; TDN 4.2 kg (46.7% BK); PK 590 g (6.56% BK); DP 413 g; Ca 16 g (0.18% BK); P 16 g (0.18% BK); Vit A 19k IU",
   },
   {
     id: "kearl82-t14-mg-450-g050",
@@ -2049,7 +2049,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 450 kg; DMI 9.6 kg/hr (2.1% BB); ME 18.62 Mcal; TDN 5.1 kg (53.1% BK); PK 671 g (6.99% BK); DP 470 g; Ca 17 g (0.18% BK); P 17 g (0.18% BK); Vit A 20k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 450 kg; DMI 9.6 kg/hr (2.1% BB); ME 18.62 Mcal; TDN 5.1 kg (53.1% BK); PK 671 g (6.99% BK); DP 470 g; Ca 17 g (0.18% BK); P 17 g (0.18% BK); Vit A 20k IU",
   },
   {
     id: "kearl82-t14-mg-450-g075",
@@ -2097,7 +2097,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 450 kg; DMI 10.0 kg/hr (2.2% BB); ME 22.01 Mcal; TDN 6.1 kg (61.0% BK); PK 750 g (7.5% BK); DP 525 g; Ca 18 g (0.18% BK); P 18 g (0.18% BK); Vit A 20k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 450 kg; DMI 10.0 kg/hr (2.2% BB); ME 22.01 Mcal; TDN 6.1 kg (61.0% BK); PK 750 g (7.5% BK); DP 525 g; Ca 18 g (0.18% BK); P 18 g (0.18% BK); Vit A 20k IU",
   },
   {
     id: "kearl82-t14-mg-450-g100",
@@ -2145,7 +2145,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 450 kg; DMI 10.2 kg/hr (2.3% BB); ME 25.41 Mcal; TDN 7.0 kg (68.6% BK); PK 831 g (8.15% BK); DP 582 g; Ca 19 g (0.19% BK); P 19 g (0.19% BK); Vit A 20k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 450 kg; DMI 10.2 kg/hr (2.3% BB); ME 25.41 Mcal; TDN 7.0 kg (68.6% BK); PK 831 g (8.15% BK); DP 582 g; Ca 19 g (0.19% BK); P 19 g (0.19% BK); Vit A 20k IU",
   },
   {
     id: "kearl82-t14-mg-450-g110",
@@ -2193,7 +2193,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) — BB 450 kg; DMI 10.2 kg/hr (2.3% BB); ME 26.77 Mcal; TDN 7.4 kg (72.5% BK); PK 857 g (8.4% BK); DP 600 g; Ca 20 g (0.2% BK); P 20 g (0.2% BK); Vit A 20k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 450 kg; DMI 10.2 kg/hr (2.3% BB); ME 26.77 Mcal; TDN 7.4 kg (72.5% BK); PK 857 g (8.4% BK); DP 600 g; Ca 20 g (0.2% BK); P 20 g (0.2% BK); Vit A 20k IU",
   },
   {
     id: "kearl82-t14-gest-heifer-250",
@@ -2241,7 +2241,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Last 3 Months of Gestation (Growing/Heifers)) — BB 250 kg; DMI 6.5 kg/hr (2.6% BB); ME 12.5 Mcal; TDN 3.4 kg (52.3% BK); PK 579 g (8.91% BK); DP 405 g; Ca 18 g (0.28% BK); P 18 g (0.28% BK); Vit A 22k IU",
+      "Kearl (1982) Table 14 (Last 3 Months of Gestation (Growing/Heifers)) - BB 250 kg; DMI 6.5 kg/hr (2.6% BB); ME 12.5 Mcal; TDN 3.4 kg (52.3% BK); PK 579 g (8.91% BK); DP 405 g; Ca 18 g (0.28% BK); P 18 g (0.28% BK); Vit A 22k IU",
   },
   {
     id: "kearl82-t14-gest-heifer-300",
@@ -2289,7 +2289,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Last 3 Months of Gestation (Growing/Heifers)) — BB 300 kg; DMI 7.4 kg/hr (2.5% BB); ME 14.2 Mcal; TDN 3.9 kg (52.7% BK); PK 614 g (8.3% BK); DP 430 g; Ca 18 g (0.24% BK); P 18 g (0.24% BK); Vit A 23k IU",
+      "Kearl (1982) Table 14 (Last 3 Months of Gestation (Growing/Heifers)) - BB 300 kg; DMI 7.4 kg/hr (2.5% BB); ME 14.2 Mcal; TDN 3.9 kg (52.7% BK); PK 614 g (8.3% BK); DP 430 g; Ca 18 g (0.24% BK); P 18 g (0.24% BK); Vit A 23k IU",
   },
   {
     id: "kearl82-t14-gest-heifer-350",
@@ -2337,7 +2337,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Last 3 Months of Gestation (Growing/Heifers)) — BB 350 kg; DMI 8.3 kg/hr (2.4% BB); ME 16.1 Mcal; TDN 4.4 kg (53.0% BK); PK 650 g (7.83% BK); DP 455 g; Ca 19 g (0.23% BK); P 19 g (0.23% BK); Vit A 25k IU",
+      "Kearl (1982) Table 14 (Last 3 Months of Gestation (Growing/Heifers)) - BB 350 kg; DMI 8.3 kg/hr (2.4% BB); ME 16.1 Mcal; TDN 4.4 kg (53.0% BK); PK 650 g (7.83% BK); DP 455 g; Ca 19 g (0.23% BK); P 19 g (0.23% BK); Vit A 25k IU",
   },
   {
     id: "kearl82-t14-gest-heifer-400",
@@ -2385,7 +2385,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Last 3 Months of Gestation (Growing/Heifers)) — BB 400 kg; DMI 9.2 kg/hr (2.3% BB); ME 17.8 Mcal; TDN 4.9 kg (53.3% BK); PK 671 g (7.29% BK); DP 470 g; Ca 19 g (0.21% BK); P 19 g (0.21% BK); Vit A 27k IU",
+      "Kearl (1982) Table 14 (Last 3 Months of Gestation (Growing/Heifers)) - BB 400 kg; DMI 9.2 kg/hr (2.3% BB); ME 17.8 Mcal; TDN 4.9 kg (53.3% BK); PK 671 g (7.29% BK); DP 470 g; Ca 19 g (0.21% BK); P 19 g (0.21% BK); Vit A 27k IU",
   },
   {
     id: "kearl82-t14-gest-heifer-450",
@@ -2433,7 +2433,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Last 3 Months of Gestation (Growing/Heifers)) — BB 450 kg; DMI 10.0 kg/hr (2.2% BB); ME 19.4 Mcal; TDN 5.3 kg (53.0% BK); PK 679 g (6.79% BK); DP 475 g; Ca 19 g (0.19% BK); P 19 g (0.19% BK); Vit A 29k IU",
+      "Kearl (1982) Table 14 (Last 3 Months of Gestation (Growing/Heifers)) - BB 450 kg; DMI 10.0 kg/hr (2.2% BB); ME 19.4 Mcal; TDN 5.3 kg (53.0% BK); PK 679 g (6.79% BK); DP 475 g; Ca 19 g (0.19% BK); P 19 g (0.19% BK); Vit A 29k IU",
   },
   {
     id: "kearl82-t14-gest-cow-300",
@@ -2481,7 +2481,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) — BB 300 kg; DMI 6.9 kg/hr (2.3% BB); ME 12.4 Mcal; TDN 3.4 kg (49.3% BK); PK 409 g (5.93% BK); DP 286 g; Ca 11 g (0.16% BK); P 11 g (0.16% BK); Vit A 17k IU",
+      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) - BB 300 kg; DMI 6.9 kg/hr (2.3% BB); ME 12.4 Mcal; TDN 3.4 kg (49.3% BK); PK 409 g (5.93% BK); DP 286 g; Ca 11 g (0.16% BK); P 11 g (0.16% BK); Vit A 17k IU",
   },
   {
     id: "kearl82-t14-gest-cow-350",
@@ -2529,7 +2529,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) — BB 350 kg; DMI 7.7 kg/hr (2.2% BB); ME 13.9 Mcal; TDN 3.8 kg (49.4% BK); PK 444 g (5.77% BK); DP 311 g; Ca 12 g (0.16% BK); P 12 g (0.16% BK); Vit A 19k IU",
+      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) - BB 350 kg; DMI 7.7 kg/hr (2.2% BB); ME 13.9 Mcal; TDN 3.8 kg (49.4% BK); PK 444 g (5.77% BK); DP 311 g; Ca 12 g (0.16% BK); P 12 g (0.16% BK); Vit A 19k IU",
   },
   {
     id: "kearl82-t14-gest-cow-400",
@@ -2577,7 +2577,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) — BB 400 kg; DMI 8.5 kg/hr (2.1% BB); ME 15.4 Mcal; TDN 4.2 kg (49.4% BK); PK 480 g (5.65% BK); DP 336 g; Ca 14 g (0.16% BK); P 14 g (0.16% BK); Vit A 21k IU",
+      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) - BB 400 kg; DMI 8.5 kg/hr (2.1% BB); ME 15.4 Mcal; TDN 4.2 kg (49.4% BK); PK 480 g (5.65% BK); DP 336 g; Ca 14 g (0.16% BK); P 14 g (0.16% BK); Vit A 21k IU",
   },
   {
     id: "kearl82-t14-gest-cow-450",
@@ -2625,7 +2625,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) — BB 450 kg; DMI 9.3 kg/hr (2.1% BB); ME 16.8 Mcal; TDN 4.6 kg (49.5% BK); PK 514 g (5.53% BK); DP 360 g; Ca 15 g (0.16% BK); P 15 g (0.16% BK); Vit A 23k IU",
+      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) - BB 450 kg; DMI 9.3 kg/hr (2.1% BB); ME 16.8 Mcal; TDN 4.6 kg (49.5% BK); PK 514 g (5.53% BK); DP 360 g; Ca 15 g (0.16% BK); P 15 g (0.16% BK); Vit A 23k IU",
   },
   {
     id: "kearl82-t14-gest-cow-500",
@@ -2673,7 +2673,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) — BB 500 kg; DMI 10.1 kg/hr (2.0% BB); ME 18.2 Mcal; TDN 5.0 kg (49.5% BK); PK 546 g (5.41% BK); DP 382 g; Ca 15 g (0.15% BK); P 15 g (0.15% BK); Vit A 24k IU",
+      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) - BB 500 kg; DMI 10.1 kg/hr (2.0% BB); ME 18.2 Mcal; TDN 5.0 kg (49.5% BK); PK 546 g (5.41% BK); DP 382 g; Ca 15 g (0.15% BK); P 15 g (0.15% BK); Vit A 24k IU",
   },
   {
     id: "kearl82-t14-gest-cow-550",
@@ -2721,7 +2721,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) — BB 550 kg; DMI 10.8 kg/hr (2.0% BB); ME 19.5 Mcal; TDN 5.3 kg (49.1% BK); PK 579 g (5.36% BK); DP 405 g; Ca 16 g (0.15% BK); P 16 g (0.15% BK); Vit A 26k IU",
+      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) - BB 550 kg; DMI 10.8 kg/hr (2.0% BB); ME 19.5 Mcal; TDN 5.3 kg (49.1% BK); PK 579 g (5.36% BK); DP 405 g; Ca 16 g (0.15% BK); P 16 g (0.15% BK); Vit A 26k IU",
   },
   {
     id: "kearl82-t14-gest-cow-600",
@@ -2769,7 +2769,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) — BB 600 kg; DMI 11.5 kg/hr (1.9% BB); ME 20.8 Mcal; TDN 5.7 kg (49.6% BK); PK 629 g (5.47% BK); DP 440 g; Ca 17 g (0.15% BK); P 17 g (0.15% BK); Vit A 27k IU",
+      "Kearl (1982) Table 14 (MATURE COWS - Last 3 Months of Gestation) - BB 600 kg; DMI 11.5 kg/hr (1.9% BB); ME 20.8 Mcal; TDN 5.7 kg (49.6% BK); PK 629 g (5.47% BK); DP 440 g; Ca 17 g (0.15% BK); P 17 g (0.15% BK); Vit A 27k IU",
   },
   {
     id: "kearl82-t14-lact-12wk-250",
@@ -2817,7 +2817,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) — BB 250 kg; DMI 6.4 kg/hr (2.5% BB); ME 14.0 Mcal; TDN 3.8 kg (59.4% BK); PK 650 g (10.16% BK); DP 455 g; Ca 22 g (0.34% BK); P 22 g (0.34% BK); Vit A 16k IU + Table 15 koreksi produksi susu/kg",
+      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) - BB 250 kg; DMI 6.4 kg/hr (2.5% BB); ME 14.0 Mcal; TDN 3.8 kg (59.4% BK); PK 650 g (10.16% BK); DP 455 g; Ca 22 g (0.34% BK); P 22 g (0.34% BK); Vit A 16k IU + Table 15 koreksi produksi susu/kg",
   },
   {
     id: "kearl82-t14-lact-12wk-300",
@@ -2865,7 +2865,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) — BB 300 kg; DMI 7.3 kg/hr (2.4% BB); ME 15.2 Mcal; TDN 4.2 kg (57.5% BK); PK 686 g (9.4% BK); DP 480 g; Ca 23 g (0.32% BK); P 23 g (0.32% BK); Vit A 17k IU + Table 15 koreksi produksi susu/kg",
+      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) - BB 300 kg; DMI 7.3 kg/hr (2.4% BB); ME 15.2 Mcal; TDN 4.2 kg (57.5% BK); PK 686 g (9.4% BK); DP 480 g; Ca 23 g (0.32% BK); P 23 g (0.32% BK); Vit A 17k IU + Table 15 koreksi produksi susu/kg",
   },
   {
     id: "kearl82-t14-lact-12wk-350",
@@ -2913,7 +2913,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) — BB 350 kg; DMI 8.1 kg/hr (2.3% BB); ME 16.4 Mcal; TDN 4.5 kg (55.6% BK); PK 721 g (8.9% BK); DP 505 g; Ca 24 g (0.3% BK); P 24 g (0.3% BK); Vit A 19k IU + Table 15 koreksi produksi susu/kg",
+      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) - BB 350 kg; DMI 8.1 kg/hr (2.3% BB); ME 16.4 Mcal; TDN 4.5 kg (55.6% BK); PK 721 g (8.9% BK); DP 505 g; Ca 24 g (0.3% BK); P 24 g (0.3% BK); Vit A 19k IU + Table 15 koreksi produksi susu/kg",
   },
   {
     id: "kearl82-t14-lact-12wk-400",
@@ -2961,7 +2961,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) — BB 400 kg; DMI 8.9 kg/hr (2.2% BB); ME 17.5 Mcal; TDN 4.8 kg (53.9% BK); PK 757 g (8.51% BK); DP 530 g; Ca 25 g (0.28% BK); P 25 g (0.28% BK); Vit A 21k IU + Table 15 koreksi produksi susu/kg [Erratum p.85: PK tercetak 557 g, dikoreksi ke 757 g dari DP 530/0,70]",
+      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) - BB 400 kg; DMI 8.9 kg/hr (2.2% BB); ME 17.5 Mcal; TDN 4.8 kg (53.9% BK); PK 757 g (8.51% BK); DP 530 g; Ca 25 g (0.28% BK); P 25 g (0.28% BK); Vit A 21k IU + Table 15 koreksi produksi susu/kg [Erratum p.85: PK tercetak 557 g, dikoreksi ke 757 g dari DP 530/0,70]",
   },
   {
     id: "kearl82-t14-lact-12wk-450",
@@ -3009,7 +3009,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) — BB 450 kg; DMI 9.6 kg/hr (2.1% BB); ME 18.6 Mcal; TDN 5.1 kg (53.1% BK); PK 793 g (8.26% BK); DP 555 g; Ca 26 g (0.27% BK); P 26 g (0.27% BK); Vit A 23k IU + Table 15 koreksi produksi susu/kg",
+      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) - BB 450 kg; DMI 9.6 kg/hr (2.1% BB); ME 18.6 Mcal; TDN 5.1 kg (53.1% BK); PK 793 g (8.26% BK); DP 555 g; Ca 26 g (0.27% BK); P 26 g (0.27% BK); Vit A 23k IU + Table 15 koreksi produksi susu/kg",
   },
   {
     id: "kearl82-t14-lact-12wk-500",
@@ -3057,7 +3057,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) — BB 500 kg; DMI 10.3 kg/hr (2.1% BB); ME 19.7 Mcal; TDN 5.4 kg (52.4% BK); PK 821 g (7.97% BK); DP 575 g; Ca 27 g (0.26% BK); P 27 g (0.26% BK); Vit A 24k IU + Table 15 koreksi produksi susu/kg",
+      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) - BB 500 kg; DMI 10.3 kg/hr (2.1% BB); ME 19.7 Mcal; TDN 5.4 kg (52.4% BK); PK 821 g (7.97% BK); DP 575 g; Ca 27 g (0.26% BK); P 27 g (0.26% BK); Vit A 24k IU + Table 15 koreksi produksi susu/kg",
   },
   {
     id: "kearl82-t14-lact-12wk-550",
@@ -3105,7 +3105,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) — BB 550 kg; DMI 11.0 kg/hr (2.0% BB); ME 20.7 Mcal; TDN 5.7 kg (51.8% BK); PK 857 g (7.79% BK); DP 600 g; Ca 28 g (0.25% BK); P 28 g (0.25% BK); Vit A 26k IU + Table 15 koreksi produksi susu/kg",
+      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) - BB 550 kg; DMI 11.0 kg/hr (2.0% BB); ME 20.7 Mcal; TDN 5.7 kg (51.8% BK); PK 857 g (7.79% BK); DP 600 g; Ca 28 g (0.25% BK); P 28 g (0.25% BK); Vit A 26k IU + Table 15 koreksi produksi susu/kg",
   },
   {
     id: "kearl82-t14-lact-12wk-600",
@@ -3153,7 +3153,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) — BB 600 kg; DMI 11.7 kg/hr (2.0% BB); ME 21.7 Mcal; TDN 5.9 kg (50.4% BK); PK 886 g (7.57% BK); DP 620 g; Ca 28 g (0.24% BK); P 28 g (0.24% BK); Vit A 27k IU + Table 15 koreksi produksi susu/kg",
+      "Kearl (1982) Table 14 (LACTATING COWS - First 12 Weeks of Lactation) - BB 600 kg; DMI 11.7 kg/hr (2.0% BB); ME 21.7 Mcal; TDN 5.9 kg (50.4% BK); PK 886 g (7.57% BK); DP 620 g; Ca 28 g (0.24% BK); P 28 g (0.24% BK); Vit A 27k IU + Table 15 koreksi produksi susu/kg",
   },
   {
     id: "kearl82-t14-work-mod-300",
@@ -3201,7 +3201,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) — BB 300 kg; DMI 6.7 kg/hr (2.2% BB); ME 11.1 Mcal; TDN 3.1 kg (46.3% BK); PK 460 g (6.87% BK); DP 227 g; Ca 10 g (0.15% BK); P 10 g (0.15% BK); Vit A 10k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) - BB 300 kg; DMI 6.7 kg/hr (2.2% BB); ME 11.1 Mcal; TDN 3.1 kg (46.3% BK); PK 460 g (6.87% BK); DP 227 g; Ca 10 g (0.15% BK); P 10 g (0.15% BK); Vit A 10k IU",
   },
   {
     id: "kearl82-t14-work-mod-350",
@@ -3249,7 +3249,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) — BB 350 kg; DMI 7.5 kg/hr (2.1% BB); ME 12.9 Mcal; TDN 3.6 kg (48.0% BK); PK 515 g (6.87% BK); DP 254 g; Ca 12 g (0.16% BK); P 12 g (0.16% BK); Vit A 12k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) - BB 350 kg; DMI 7.5 kg/hr (2.1% BB); ME 12.9 Mcal; TDN 3.6 kg (48.0% BK); PK 515 g (6.87% BK); DP 254 g; Ca 12 g (0.16% BK); P 12 g (0.16% BK); Vit A 12k IU",
   },
   {
     id: "kearl82-t14-work-mod-400",
@@ -3297,7 +3297,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) — BB 400 kg; DMI 8.4 kg/hr (2.1% BB); ME 14.4 Mcal; TDN 4.0 kg (47.6% BK); PK 573 g (6.82% BK); DP 283 g; Ca 13 g (0.15% BK); P 13 g (0.15% BK); Vit A 13k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) - BB 400 kg; DMI 8.4 kg/hr (2.1% BB); ME 14.4 Mcal; TDN 4.0 kg (47.6% BK); PK 573 g (6.82% BK); DP 283 g; Ca 13 g (0.15% BK); P 13 g (0.15% BK); Vit A 13k IU",
   },
   {
     id: "kearl82-t14-work-mod-450",
@@ -3345,7 +3345,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) — BB 450 kg; DMI 9.1 kg/hr (2.0% BB); ME 15.8 Mcal; TDN 4.4 kg (48.4% BK); PK 623 g (6.85% BK); DP 307 g; Ca 14 g (0.15% BK); P 14 g (0.15% BK); Vit A 14k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) - BB 450 kg; DMI 9.1 kg/hr (2.0% BB); ME 15.8 Mcal; TDN 4.4 kg (48.4% BK); PK 623 g (6.85% BK); DP 307 g; Ca 14 g (0.15% BK); P 14 g (0.15% BK); Vit A 14k IU",
   },
   {
     id: "kearl82-t14-work-mod-500",
@@ -3393,7 +3393,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) — BB 500 kg; DMI 9.9 kg/hr (2.0% BB); ME 17.3 Mcal; TDN 4.8 kg (48.5% BK); PK 678 g (6.85% BK); DP 332 g; Ca 15 g (0.15% BK); P 15 g (0.15% BK); Vit A 15k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) - BB 500 kg; DMI 9.9 kg/hr (2.0% BB); ME 17.3 Mcal; TDN 4.8 kg (48.5% BK); PK 678 g (6.85% BK); DP 332 g; Ca 15 g (0.15% BK); P 15 g (0.15% BK); Vit A 15k IU",
   },
   {
     id: "kearl82-t14-work-mod-550",
@@ -3441,7 +3441,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) — BB 550 kg; DMI 10.6 kg/hr (1.9% BB); ME 18.7 Mcal; TDN 5.2 kg (49.1% BK); PK 725 g (6.84% BK); DP 357 g; Ca 16 g (0.15% BK); P 16 g (0.15% BK); Vit A 16k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) - BB 550 kg; DMI 10.6 kg/hr (1.9% BB); ME 18.7 Mcal; TDN 5.2 kg (49.1% BK); PK 725 g (6.84% BK); DP 357 g; Ca 16 g (0.15% BK); P 16 g (0.15% BK); Vit A 16k IU",
   },
   {
     id: "kearl82-t14-work-mod-600",
@@ -3489,7 +3489,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) — BB 600 kg; DMI 11.4 kg/hr (1.9% BB); ME 20.1 Mcal; TDN 5.6 kg (49.1% BK); PK 759 g (6.66% BK); DP 370 g; Ca 17 g (0.15% BK); P 17 g (0.15% BK); Vit A 17k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Moderate Work (4 h/d)) - BB 600 kg; DMI 11.4 kg/hr (1.9% BB); ME 20.1 Mcal; TDN 5.6 kg (49.1% BK); PK 759 g (6.66% BK); DP 370 g; Ca 17 g (0.15% BK); P 17 g (0.15% BK); Vit A 17k IU",
   },
   {
     id: "kearl82-t14-work-heavy-300",
@@ -3537,7 +3537,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) — BB 300 kg; DMI 6.7 kg/hr (2.2% BB); ME 14.1 Mcal; TDN 3.9 kg (58.2% BK); PK 483 g (7.21% BK); DP 241 g; Ca 10 g (0.15% BK); P 10 g (0.15% BK); Vit A 10k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) - BB 300 kg; DMI 6.7 kg/hr (2.2% BB); ME 14.1 Mcal; TDN 3.9 kg (58.2% BK); PK 483 g (7.21% BK); DP 241 g; Ca 10 g (0.15% BK); P 10 g (0.15% BK); Vit A 10k IU",
   },
   {
     id: "kearl82-t14-work-heavy-350",
@@ -3585,7 +3585,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) — BB 350 kg; DMI 7.9 kg/hr (2.3% BB); ME 16.3 Mcal; TDN 4.5 kg (57.0% BK); PK 553 g (7.0% BK); DP 277 g; Ca 12 g (0.15% BK); P 12 g (0.15% BK); Vit A 12k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) - BB 350 kg; DMI 7.9 kg/hr (2.3% BB); ME 16.3 Mcal; TDN 4.5 kg (57.0% BK); PK 553 g (7.0% BK); DP 277 g; Ca 12 g (0.15% BK); P 12 g (0.15% BK); Vit A 12k IU",
   },
   {
     id: "kearl82-t14-work-heavy-400",
@@ -3633,7 +3633,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) — BB 400 kg; DMI 9.1 kg/hr (2.3% BB); ME 18.2 Mcal; TDN 5.0 kg (54.9% BK); PK 600 g (6.59% BK); DP 287 g; Ca 13 g (0.14% BK); P 13 g (0.14% BK); Vit A 13k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) - BB 400 kg; DMI 9.1 kg/hr (2.3% BB); ME 18.2 Mcal; TDN 5.0 kg (54.9% BK); PK 600 g (6.59% BK); DP 287 g; Ca 13 g (0.14% BK); P 13 g (0.14% BK); Vit A 13k IU",
   },
   {
     id: "kearl82-t14-work-heavy-450",
@@ -3681,7 +3681,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) — BB 450 kg; DMI 9.8 kg/hr (2.2% BB); ME 20.2 Mcal; TDN 5.6 kg (57.1% BK); PK 678 g (6.92% BK); DP 335 g; Ca 14 g (0.14% BK); P 14 g (0.14% BK); Vit A 14k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) - BB 450 kg; DMI 9.8 kg/hr (2.2% BB); ME 20.2 Mcal; TDN 5.6 kg (57.1% BK); PK 678 g (6.92% BK); DP 335 g; Ca 14 g (0.14% BK); P 14 g (0.14% BK); Vit A 14k IU",
   },
   {
     id: "kearl82-t14-work-heavy-500",
@@ -3729,7 +3729,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) — BB 500 kg; DMI 10.5 kg/hr (2.1% BB); ME 22.1 Mcal; TDN 6.1 kg (58.1% BK); PK 729 g (6.94% BK); DP 362 g; Ca 15 g (0.14% BK); P 15 g (0.14% BK); Vit A 15k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) - BB 500 kg; DMI 10.5 kg/hr (2.1% BB); ME 22.1 Mcal; TDN 6.1 kg (58.1% BK); PK 729 g (6.94% BK); DP 362 g; Ca 15 g (0.14% BK); P 15 g (0.14% BK); Vit A 15k IU",
   },
   {
     id: "kearl82-t14-work-heavy-550",
@@ -3777,7 +3777,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) — BB 550 kg; DMI 11.5 kg/hr (2.1% BB); ME 24.0 Mcal; TDN 6.6 kg (57.4% BK); PK 801 g (6.97% BK); DP 390 g; Ca 16 g (0.14% BK); P 16 g (0.14% BK); Vit A 16k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) - BB 550 kg; DMI 11.5 kg/hr (2.1% BB); ME 24.0 Mcal; TDN 6.6 kg (57.4% BK); PK 801 g (6.97% BK); DP 390 g; Ca 16 g (0.14% BK); P 16 g (0.14% BK); Vit A 16k IU",
   },
   {
     id: "kearl82-t14-work-heavy-600",
@@ -3825,11 +3825,11 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) — BB 600 kg; DMI 12.3 kg/hr (2.1% BB); ME 25.8 Mcal; TDN 7.1 kg (57.7% BK); PK 848 g (6.89% BK); DP 418 g; Ca 17 g (0.14% BK); P 17 g (0.14% BK); Vit A 17k IU",
+      "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) - BB 600 kg; DMI 12.3 kg/hr (2.1% BB); ME 25.8 Mcal; TDN 7.1 kg (57.7% BK); PK 848 g (6.89% BK); DP 418 g; Ca 17 g (0.14% BK); P 17 g (0.14% BK); Vit A 17k IU",
   },
 
   // =========================================================================
-  // KEARL (1982) TABLE 11 — DOMBA (SHEEP: GROWING, EWES GESTATION/LACTATION)
+  // KEARL (1982) TABLE 11 - DOMBA (SHEEP: GROWING, EWES GESTATION/LACTATION)
   // =========================================================================
   {
     id: "kearl82-t11-sheep-15-g050",
@@ -3855,7 +3855,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 11 Growing Sheep — BB 15 kg, PBBH 50 g/hr; DMI 0.48 kg/hr (BK 0,48 kg; 3.2% BB); ME 1.00 Mcal; TDN 0.28 kg (58.3% BK); PK 47 g (9.8% BK); Ca 2.3 g (0.48% BK); P 1.5 g (0.31% BK)",
+      "Kearl (1982) Table 11 Growing Sheep - BB 15 kg, PBBH 50 g/hr; DMI 0.48 kg/hr (BK 0,48 kg; 3.2% BB); ME 1.00 Mcal; TDN 0.28 kg (58.3% BK); PK 47 g (9.8% BK); Ca 2.3 g (0.48% BK); P 1.5 g (0.31% BK)",
   },
   {
     id: "kearl82-t11-sheep-20-g100",
@@ -3881,7 +3881,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 11 Growing Sheep — BB 20 kg, PBBH 100 g/hr; DMI 0.70 kg/hr (BK 0,70 kg; 3.5% BB); ME 1.66 Mcal; TDN 0.46 kg (65.7% BK); PK 75 g (10.7% BK); Ca 3.8 g (0.54% BK); P 2.5 g (0.36% BK)",
+      "Kearl (1982) Table 11 Growing Sheep - BB 20 kg, PBBH 100 g/hr; DMI 0.70 kg/hr (BK 0,70 kg; 3.5% BB); ME 1.66 Mcal; TDN 0.46 kg (65.7% BK); PK 75 g (10.7% BK); Ca 3.8 g (0.54% BK); P 2.5 g (0.36% BK)",
   },
   {
     id: "kearl82-t11-sheep-30-g150",
@@ -3907,7 +3907,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 11 Finishing Sheep — BB 30 kg, PBBH 150 g/hr; DMI 1.05 kg/hr (BK 1,05 kg; 3.5% BB); ME 2.63 Mcal; TDN 0.73 kg (69.5% BK); PK 111 g (10.6% BK); Ca 5.4 g (0.51% BK); P 3.6 g (0.34% BK)",
+      "Kearl (1982) Table 11 Finishing Sheep - BB 30 kg, PBBH 150 g/hr; DMI 1.05 kg/hr (BK 1,05 kg; 3.5% BB); ME 2.63 Mcal; TDN 0.73 kg (69.5% BK); PK 111 g (10.6% BK); Ca 5.4 g (0.51% BK); P 3.6 g (0.34% BK)",
   },
   {
     id: "kearl82-t11-sheep-40-g150",
@@ -3933,7 +3933,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 11 Finishing Sheep — BB 40 kg, PBBH 150 g/hr; DMI 1.32 kg/hr (BK 1,32 kg; 3.3% BB); ME 3.21 Mcal; TDN 0.89 kg (67.4% BK); PK 128 g (9.7% BK); Ca 5.7 g (0.43% BK); P 4.1 g (0.31% BK)",
+      "Kearl (1982) Table 11 Finishing Sheep - BB 40 kg, PBBH 150 g/hr; DMI 1.32 kg/hr (BK 1,32 kg; 3.3% BB); ME 3.21 Mcal; TDN 0.89 kg (67.4% BK); PK 128 g (9.7% BK); Ca 5.7 g (0.43% BK); P 4.1 g (0.31% BK)",
   },
   {
     id: "kearl82-t11-ewe-gest-40",
@@ -3959,14 +3959,14 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 11 Ewes Last 6 Wk Gestation — BB 40 kg; DMI 1.33 kg/hr (BK 1,33 kg; 3.3% BB); ME 2.81 Mcal; TDN 0.78 kg (58.6% BK); PK 130 g (9.8% BK); Ca 4.6 g (0.35% BK); P 3.6 g (0.27% BK)",
+      "Kearl (1982) Table 11 Ewes Last 6 Wk Gestation - BB 40 kg; DMI 1.33 kg/hr (BK 1,33 kg; 3.3% BB); ME 2.81 Mcal; TDN 0.78 kg (58.6% BK); PK 130 g (9.8% BK); Ca 4.6 g (0.35% BK); P 3.6 g (0.27% BK)",
   },
   {
     id: "kearl82-t11-ewe-lact-40",
     name: "Induk Domba Laktasi 40 kg (Kearl 1982)",
-    nameEn: "Lactating Ewe First 8–10 Wk 40 kg (Kearl 1982 Table 11)",
+    nameEn: "Lactating Ewe First 8-10 Wk 40 kg (Kearl 1982 Table 11)",
     species: "sheep",
-    phase: "Laktasi 8–10 Mgg Pertama · BB 40 kg",
+    phase: "Laktasi 8-10 Mgg Pertama · BB 40 kg",
     basis: "dry_matter",
     constraints: [
       { nutrientId: "cp", min: 11.4, idealTarget: 12.2, enabled: true },
@@ -3985,11 +3985,11 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 11 Ewes Lactating First 8–10 Wk — BB 40 kg; DMI 1.70 kg/hr (BK 1,70 kg; 4.25% BB); ME 3.96 Mcal; TDN 1.10 kg (64.7% BK); PK 194 g (11.4% BK); Ca 8.3 g (0.49% BK); P 6.0 g (0.35% BK)",
+      "Kearl (1982) Table 11 Ewes Lactating First 8-10 Wk - BB 40 kg; DMI 1.70 kg/hr (BK 1,70 kg; 4.25% BB); ME 3.96 Mcal; TDN 1.10 kg (64.7% BK); PK 194 g (11.4% BK); Ca 8.3 g (0.49% BK); P 6.0 g (0.35% BK)",
   },
 
   // =========================================================================
-  // KEARL (1982) TABLE 12 — KAMBING (GOATS: GROWING, GESTATION, LACTATION)
+  // KEARL (1982) TABLE 12 - KAMBING (GOATS: GROWING, GESTATION, LACTATION)
   // =========================================================================
   {
     id: "kearl82-t12-goat-15-g050",
@@ -4015,7 +4015,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 12 Growing Goats — BB 15 kg, PBBH 50 g/hr; DMI 0.52 kg/hr (BK 0,52 kg; 3.5% BB); ME 1.15 Mcal; TDN 0.32 kg (61.5% BK); PK 50 g (9.6% BK); Ca 2.0 g (0.38% BK); P 1.5 g (0.29% BK)",
+      "Kearl (1982) Table 12 Growing Goats - BB 15 kg, PBBH 50 g/hr; DMI 0.52 kg/hr (BK 0,52 kg; 3.5% BB); ME 1.15 Mcal; TDN 0.32 kg (61.5% BK); PK 50 g (9.6% BK); Ca 2.0 g (0.38% BK); P 1.5 g (0.29% BK)",
   },
   {
     id: "kearl82-t12-goat-25-g100",
@@ -4041,7 +4041,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 12 Growing Goats — BB 25 kg, PBBH 100 g/hr; DMI 0.80 kg/hr (BK 0,80 kg; 3.2% BB); ME 1.95 Mcal; TDN 0.54 kg (67.5% BK); PK 84 g (10.5% BK); Ca 3.3 g (0.41% BK); P 2.5 g (0.31% BK)",
+      "Kearl (1982) Table 12 Growing Goats - BB 25 kg, PBBH 100 g/hr; DMI 0.80 kg/hr (BK 0,80 kg; 3.2% BB); ME 1.95 Mcal; TDN 0.54 kg (67.5% BK); PK 84 g (10.5% BK); Ca 3.3 g (0.41% BK); P 2.5 g (0.31% BK)",
   },
   {
     id: "kearl82-t12-goat-30-g125",
@@ -4067,7 +4067,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 12 Finishing Goats — BB 30 kg, PBBH 125 g/hr; DMI 0.96 kg/hr (BK 0,96 kg; 3.2% BB); ME 2.38 Mcal; TDN 0.66 kg (68.8% BK); PK 104 g (10.8% BK); Ca 4.0 g (0.42% BK); P 3.0 g (0.31% BK)",
+      "Kearl (1982) Table 12 Finishing Goats - BB 30 kg, PBBH 125 g/hr; DMI 0.96 kg/hr (BK 0,96 kg; 3.2% BB); ME 2.38 Mcal; TDN 0.66 kg (68.8% BK); PK 104 g (10.8% BK); Ca 4.0 g (0.42% BK); P 3.0 g (0.31% BK)",
   },
   {
     id: "kearl82-t12-doe-gest-35",
@@ -4093,7 +4093,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 12 Pregnant Doe Late Gestation — BB 35 kg; DMI 1.22 kg/hr (BK 1,22 kg; 3.5% BB); ME 2.67 Mcal; TDN 0.74 kg (60.7% BK); PK 127 g (10.4% BK); Ca 4.6 g (0.38% BK); P 3.4 g (0.28% BK)",
+      "Kearl (1982) Table 12 Pregnant Doe Late Gestation - BB 35 kg; DMI 1.22 kg/hr (BK 1,22 kg; 3.5% BB); ME 2.67 Mcal; TDN 0.74 kg (60.7% BK); PK 127 g (10.4% BK); Ca 4.6 g (0.38% BK); P 3.4 g (0.28% BK)",
   },
   {
     id: "kearl82-t12-doe-lact-35-15l",
@@ -4119,11 +4119,11 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 12 Lactating Goat — BB 35 kg + 1,5 kg susu 4% lemak; DMI 1.54 kg/hr (BK 1,54 kg; 4.4% BB); ME 3.60 Mcal; TDN 1.00 kg (64.9% BK); PK 186 g (12.1% BK); Ca 7.0 g (0.45% BK); P 5.1 g (0.33% BK)",
+      "Kearl (1982) Table 12 Lactating Goat - BB 35 kg + 1,5 kg susu 4% lemak; DMI 1.54 kg/hr (BK 1,54 kg; 4.4% BB); ME 3.60 Mcal; TDN 1.00 kg (64.9% BK); PK 186 g (12.1% BK); Ca 7.0 g (0.45% BK); P 5.1 g (0.33% BK)",
   },
 
   // =========================================================================
-  // KEARL (1982) TABLE 16 — KERBAU (DOMESTIC BUFFALOES: GROWING, MILK, WORK)
+  // KEARL (1982) TABLE 16 - KERBAU (DOMESTIC BUFFALOES: GROWING, MILK, WORK)
   // =========================================================================
   {
     id: "kearl82-t16-buffalo-200-g050",
@@ -4149,7 +4149,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 16 Domestic Buffaloes — BB 200 kg, PBBH 0,50 kg/hr; DMI 4.9 kg/hr (BK 4,90 kg; 2.45% BB); ME 10.1 Mcal; TDN 2.8 kg (57.1% BK); PK 510 g (10.4% BK); Ca 15 g (0.31% BK); P 12 g (0.25% BK)",
+      "Kearl (1982) Table 16 Domestic Buffaloes - BB 200 kg, PBBH 0,50 kg/hr; DMI 4.9 kg/hr (BK 4,90 kg; 2.45% BB); ME 10.1 Mcal; TDN 2.8 kg (57.1% BK); PK 510 g (10.4% BK); Ca 15 g (0.31% BK); P 12 g (0.25% BK)",
   },
   {
     id: "kearl82-t16-buffalo-300-g075",
@@ -4175,7 +4175,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 16 Domestic Buffaloes — BB 300 kg, PBBH 0,75 kg/hr; DMI 6.4 kg/hr (BK 6,40 kg; 2.13% BB); ME 14.4 Mcal; TDN 4.0 kg (62.5% BK); PK 678 g (10.6% BK); Ca 22 g (0.34% BK); P 17 g (0.27% BK)",
+      "Kearl (1982) Table 16 Domestic Buffaloes - BB 300 kg, PBBH 0,75 kg/hr; DMI 6.4 kg/hr (BK 6,40 kg; 2.13% BB); ME 14.4 Mcal; TDN 4.0 kg (62.5% BK); PK 678 g (10.6% BK); Ca 22 g (0.34% BK); P 17 g (0.27% BK)",
   },
   {
     id: "kearl82-t16-buffalo-400-g075",
@@ -4201,7 +4201,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 16 Domestic Buffaloes — BB 400 kg, PBBH 0,75 kg/hr; DMI 8.3 kg/hr (BK 8,30 kg; 2.08% BB); ME 18.0 Mcal; TDN 5.0 kg (60.2% BK); PK 815 g (9.8% BK); Ca 25 g (0.30% BK); P 20 g (0.24% BK)",
+      "Kearl (1982) Table 16 Domestic Buffaloes - BB 400 kg, PBBH 0,75 kg/hr; DMI 8.3 kg/hr (BK 8,30 kg; 2.08% BB); ME 18.0 Mcal; TDN 5.0 kg (60.2% BK); PK 815 g (9.8% BK); Ca 25 g (0.30% BK); P 20 g (0.24% BK)",
   },
   {
     id: "kearl82-t16-buffalo-lact-450-8l",
@@ -4227,7 +4227,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 16 & 17 Lactating Buffaloes — BB 450 kg + 8 kg susu (7% lemak); DMI 11.0 kg/hr (BK 11,0 kg; 2.44% BB); TDN 7.1 kg (64.5% BK); PK 1298 g (11.8% BK); Ca 45 g (0.41% BK); P 34 g (0.31% BK)",
+      "Kearl (1982) Table 16 & 17 Lactating Buffaloes - BB 450 kg + 8 kg susu (7% lemak); DMI 11.0 kg/hr (BK 11,0 kg; 2.44% BB); TDN 7.1 kg (64.5% BK); PK 1298 g (11.8% BK); Ca 45 g (0.41% BK); P 34 g (0.31% BK)",
   },
   {
     id: "kearl82-t16-buffalo-work-500-heavy",
@@ -4253,14 +4253,14 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 16 Working Buffaloes (Heavy Work 8 h/d) — BB 500 kg; DMI 10.6 kg/hr (BK 10,6 kg; 2.12% BB); ME 22.3 Mcal; TDN 6.2 kg (58.5% BK); PK 784 g (7.4% BK); Ca 19 g (0.18% BK); P 17 g (0.16% BK)",
+      "Kearl (1982) Table 16 Working Buffaloes (Heavy Work 8 h/d) - BB 500 kg; DMI 10.6 kg/hr (BK 10,6 kg; 2.12% BB); ME 22.3 Mcal; TDN 6.2 kg (58.5% BK); PK 784 g (7.4% BK); Ca 19 g (0.18% BK); P 17 g (0.16% BK)",
   },
 ];
 
 /**
  * Standar kebutuhan nutrien sapi perah dari NRC (1988) Sixth Revised Edition:
- * - Table 6-2: Pejantan dewasa/tumbuh lanjut (1100–1400 kg)
- * - Table 6-3: Sapi perah kering masa 2 bulan kebuntingan terakhir (400–800 kg; acuan BK 1,8% BB)
+ * - Table 6-2: Pejantan dewasa/tumbuh lanjut (1100-1400 kg)
+ * - Table 6-3: Sapi perah kering masa 2 bulan kebuntingan terakhir (400-800 kg; acuan BK 1,8% BB)
  * - Table 6-4: Sapi perah laktasi berbasis Absorbable Protein (UIP/DIP) pada intake 100% & 85%.
  */
 export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
@@ -4310,7 +4310,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-2 — Pejantan 1100 kg; DMI 14.26 kg; NEM 16.43 Mcal; TDN 7.85 kg (55.0% BK); CP 1426 g (UIP 122 g, DIP 1029 g); Ca 45 g; P 28 g",
+      "NRC (1988) Table 6-2 - Pejantan 1100 kg; DMI 14.26 kg; NEM 16.43 Mcal; TDN 7.85 kg (55.0% BK); CP 1426 g (UIP 122 g, DIP 1029 g); Ca 45 g; P 28 g",
   },
   {
     id: "nrc88-t62-bull-1200",
@@ -4358,7 +4358,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-2 — Pejantan 1200 kg; DMI 15.22 kg; NEM 17.53 Mcal; TDN 8.37 kg (55.0% BK); CP 1522 g (UIP 115 g, DIP 1113 g); Ca 49 g; P 30 g",
+      "NRC (1988) Table 6-2 - Pejantan 1200 kg; DMI 15.22 kg; NEM 17.53 Mcal; TDN 8.37 kg (55.0% BK); CP 1522 g (UIP 115 g, DIP 1113 g); Ca 49 g; P 30 g",
   },
   {
     id: "nrc88-t62-bull-1300",
@@ -4406,7 +4406,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-2 — Pejantan 1300 kg; DMI 16.16 kg; NEM 18.62 Mcal; TDN 8.89 kg (55.0% BK); CP 1616 g (UIP 108 g, DIP 1196 g); Ca 53 g; P 32 g",
+      "NRC (1988) Table 6-2 - Pejantan 1300 kg; DMI 16.16 kg; NEM 18.62 Mcal; TDN 8.89 kg (55.0% BK); CP 1616 g (UIP 108 g, DIP 1196 g); Ca 53 g; P 32 g",
   },
   {
     id: "nrc88-t62-bull-1400",
@@ -4454,7 +4454,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-2 — Pejantan 1400 kg; DMI 17.09 kg; NEM 19.68 Mcal; TDN 9.4 kg (55.0% BK); CP 1709 g (UIP 102 g, DIP 1277 g); Ca 57 g; P 35 g",
+      "NRC (1988) Table 6-2 - Pejantan 1400 kg; DMI 17.09 kg; NEM 19.68 Mcal; TDN 9.4 kg (55.0% BK); CP 1709 g (UIP 102 g, DIP 1277 g); Ca 57 g; P 35 g",
   },
   {
     id: "nrc88-t63-dry-gest-400",
@@ -4742,7 +4742,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 400 kg, Susu 8.0 kg (4.5% lemak), LWC 0.22 kg/hr; DMI 10.14 kg; NEL 14.55 Mcal (1.43 Mcal/kg BK); TDN 6.44 kg (63.5% BK); UIP 511 g + DIP 753 g (~12.47% PK BK); Ca 44 g; P 28 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 400 kg, Susu 8.0 kg (4.5% lemak), LWC 0.22 kg/hr; DMI 10.14 kg; NEL 14.55 Mcal (1.43 Mcal/kg BK); TDN 6.44 kg (63.5% BK); UIP 511 g + DIP 753 g (~12.47% PK BK); Ca 44 g; P 28 g",
   },
   {
     id: "nrc88-t64-100-400-f45-m20",
@@ -4790,7 +4790,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 400 kg, Susu 20.0 kg (4.5% lemak), LWC 0.22 kg/hr; DMI 14.91 kg; NEL 23.96 Mcal (1.61 Mcal/kg BK); TDN 10.51 kg (70.5% BK); UIP 880 g + DIP 1355 g (~14.99% PK BK); Ca 85 g; P 54 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 400 kg, Susu 20.0 kg (4.5% lemak), LWC 0.22 kg/hr; DMI 14.91 kg; NEL 23.96 Mcal (1.61 Mcal/kg BK); TDN 10.51 kg (70.5% BK); UIP 880 g + DIP 1355 g (~14.99% PK BK); Ca 85 g; P 54 g",
   },
   {
     id: "nrc88-t64-100-500-f40-m17",
@@ -4838,7 +4838,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 500 kg, Susu 17.0 kg (4.0% lemak), LWC 0.275 kg/hr; DMI 14.78 kg; NEL 22.38 Mcal (1.51 Mcal/kg BK); TDN 9.86 kg (66.7% BK); UIP 797 g + DIP 1257 g (~13.9% PK BK); Ca 75 g; P 48 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 500 kg, Susu 17.0 kg (4.0% lemak), LWC 0.275 kg/hr; DMI 14.78 kg; NEL 22.38 Mcal (1.51 Mcal/kg BK); TDN 9.86 kg (66.7% BK); UIP 797 g + DIP 1257 g (~13.9% PK BK); Ca 75 g; P 48 g",
   },
   {
     id: "nrc88-t64-100-500-f40-m25",
@@ -4886,7 +4886,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 500 kg, Susu 25.0 kg (4.0% lemak), LWC 0.275 kg/hr; DMI 17.62 kg; NEL 28.27 Mcal (1.61 Mcal/kg BK); TDN 12.4 kg (70.4% BK); UIP 1015 g + DIP 1635 g (~15.04% PK BK); Ca 101 g; P 64 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 500 kg, Susu 25.0 kg (4.0% lemak), LWC 0.275 kg/hr; DMI 17.62 kg; NEL 28.27 Mcal (1.61 Mcal/kg BK); TDN 12.4 kg (70.4% BK); UIP 1015 g + DIP 1635 g (~15.04% PK BK); Ca 101 g; P 64 g",
   },
   {
     id: "nrc88-t64-100-500-f40-m33",
@@ -4934,7 +4934,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 500 kg, Susu 33.0 kg (4.0% lemak), LWC 0.275 kg/hr; DMI 20.14 kg; NEL 34.15 Mcal (1.7 Mcal/kg BK); TDN 14.93 kg (74.1% BK); UIP 1201 g + DIP 2018 g (~15.98% PK BK); Ca 126 g; P 80 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 500 kg, Susu 33.0 kg (4.0% lemak), LWC 0.275 kg/hr; DMI 20.14 kg; NEL 34.15 Mcal (1.7 Mcal/kg BK); TDN 14.93 kg (74.1% BK); UIP 1201 g + DIP 2018 g (~15.98% PK BK); Ca 126 g; P 80 g",
   },
   {
     id: "nrc88-t64-100-600-f35-m20",
@@ -4982,7 +4982,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 600 kg, Susu 20.0 kg (3.5% lemak), LWC 0.33 kg/hr; DMI 16.7 kg; NEL 25.15 Mcal (1.51 Mcal/kg BK); TDN 11.08 kg (66.3% BK); UIP 874 g + DIP 1438 g (~13.84% PK BK); Ca 84 g; P 54 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 600 kg, Susu 20.0 kg (3.5% lemak), LWC 0.33 kg/hr; DMI 16.7 kg; NEL 25.15 Mcal (1.51 Mcal/kg BK); TDN 11.08 kg (66.3% BK); UIP 874 g + DIP 1438 g (~13.84% PK BK); Ca 84 g; P 54 g",
   },
   {
     id: "nrc88-t64-100-600-f35-m30",
@@ -5030,7 +5030,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 600 kg, Susu 30.0 kg (3.5% lemak), LWC 0.33 kg/hr; DMI 20.04 kg; NEL 32.03 Mcal (1.6 Mcal/kg BK); TDN 14.06 kg (70.2% BK); UIP 1137 g + DIP 1879 g (~15.05% PK BK); Ca 113 g; P 72 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 600 kg, Susu 30.0 kg (3.5% lemak), LWC 0.33 kg/hr; DMI 20.04 kg; NEL 32.03 Mcal (1.6 Mcal/kg BK); TDN 14.06 kg (70.2% BK); UIP 1137 g + DIP 1879 g (~15.05% PK BK); Ca 113 g; P 72 g",
   },
   {
     id: "nrc88-t64-100-600-f40-m40",
@@ -5078,7 +5078,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 600 kg, Susu 40.0 kg (4.0% lemak), LWC 0.33 kg/hr; DMI 23.78 kg; NEL 40.83 Mcal (1.72 Mcal/kg BK); TDN 17.84 kg (75.0% BK); UIP 1395 g + DIP 2454 g (~16.19% PK BK); Ca 153 g; P 96 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 600 kg, Susu 40.0 kg (4.0% lemak), LWC 0.33 kg/hr; DMI 23.78 kg; NEL 40.83 Mcal (1.72 Mcal/kg BK); TDN 17.84 kg (75.0% BK); UIP 1395 g + DIP 2454 g (~16.19% PK BK); Ca 153 g; P 96 g",
   },
   {
     id: "nrc88-t64-100-700-f35-m24",
@@ -5126,7 +5126,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 700 kg, Susu 24.0 kg (3.5% lemak), LWC 0.385 kg/hr; DMI 19.34 kg; NEL 29.37 Mcal (1.52 Mcal/kg BK); TDN 12.94 kg (66.9% BK); UIP 1002 g + DIP 1713 g (~14.04% PK BK); Ca 100 g; P 64 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 700 kg, Susu 24.0 kg (3.5% lemak), LWC 0.385 kg/hr; DMI 19.34 kg; NEL 29.37 Mcal (1.52 Mcal/kg BK); TDN 12.94 kg (66.9% BK); UIP 1002 g + DIP 1713 g (~14.04% PK BK); Ca 100 g; P 64 g",
   },
   {
     id: "nrc88-t64-100-700-f35-m48",
@@ -5174,7 +5174,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 700 kg, Susu 48.0 kg (3.5% lemak), LWC 0.385 kg/hr; DMI 26.72 kg; NEL 45.88 Mcal (1.72 Mcal/kg BK); TDN 20.04 kg (75.0% BK); UIP 1567 g + DIP 2781 g (~16.27% PK BK); Ca 171 g; P 108 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 700 kg, Susu 48.0 kg (3.5% lemak), LWC 0.385 kg/hr; DMI 26.72 kg; NEL 45.88 Mcal (1.72 Mcal/kg BK); TDN 20.04 kg (75.0% BK); UIP 1567 g + DIP 2781 g (~16.27% PK BK); Ca 171 g; P 108 g",
   },
   {
     id: "nrc88-t64-100-800-f35-m27",
@@ -5222,7 +5222,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 800 kg, Susu 27.0 kg (3.5% lemak), LWC 0.44 kg/hr; DMI 21.59 kg; NEL 32.86 Mcal (1.52 Mcal/kg BK); TDN 14.47 kg (67.0% BK); UIP 1102 g + DIP 1942 g (~14.1% PK BK); Ca 113 g; P 72 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 800 kg, Susu 27.0 kg (3.5% lemak), LWC 0.44 kg/hr; DMI 21.59 kg; NEL 32.86 Mcal (1.52 Mcal/kg BK); TDN 14.47 kg (67.0% BK); UIP 1102 g + DIP 1942 g (~14.1% PK BK); Ca 113 g; P 72 g",
   },
   {
     id: "nrc88-t64-100-800-f35-m53",
@@ -5270,7 +5270,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (100% Intake) — BB 800 kg, Susu 53.0 kg (3.5% lemak), LWC 0.44 kg/hr; DMI 29.57 kg; NEL 50.75 Mcal (1.72 Mcal/kg BK); TDN 22.17 kg (75.0% BK); UIP 1711 g + DIP 3099 g (~16.27% PK BK); Ca 190 g; P 120 g",
+      "NRC (1988) Table 6-4 (100% Intake) - BB 800 kg, Susu 53.0 kg (3.5% lemak), LWC 0.44 kg/hr; DMI 29.57 kg; NEL 50.75 Mcal (1.72 Mcal/kg BK); TDN 22.17 kg (75.0% BK); UIP 1711 g + DIP 3099 g (~16.27% PK BK); Ca 190 g; P 120 g",
   },
   {
     id: "nrc88-t64-85-500-f40-m25",
@@ -5318,7 +5318,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (85% Early Lactation Intake) — BB 500 kg, Susu 25.0 kg (4.0% lemak), LWC -0.819 kg/hr; DMI 13.67 kg; NEL 22.83 Mcal (1.67 Mcal/kg BK); TDN 9.99 kg (73.1% BK); UIP 810 g + DIP 1286 g (~15.33% PK BK); Ca 101 g; P 64 g",
+      "NRC (1988) Table 6-4 (85% Early Lactation Intake) - BB 500 kg, Susu 25.0 kg (4.0% lemak), LWC -0.819 kg/hr; DMI 13.67 kg; NEL 22.83 Mcal (1.67 Mcal/kg BK); TDN 9.99 kg (73.1% BK); UIP 810 g + DIP 1286 g (~15.33% PK BK); Ca 101 g; P 64 g",
   },
   {
     id: "nrc88-t64-85-600-f35-m40",
@@ -5366,7 +5366,7 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (85% Early Lactation Intake) — BB 600 kg, Susu 40.0 kg (3.5% lemak), LWC -1.135 kg/hr; DMI 18.94 kg; NEL 31.63 Mcal (1.67 Mcal/kg BK); TDN 13.84 kg (73.1% BK); UIP 1308 g + DIP 1830 g (~16.57% PK BK); Ca 143 g; P 90 g",
+      "NRC (1988) Table 6-4 (85% Early Lactation Intake) - BB 600 kg, Susu 40.0 kg (3.5% lemak), LWC -1.135 kg/hr; DMI 18.94 kg; NEL 31.63 Mcal (1.67 Mcal/kg BK); TDN 13.84 kg (73.1% BK); UIP 1308 g + DIP 1830 g (~16.57% PK BK); Ca 143 g; P 90 g",
   },
   {
     id: "nrc88-t64-85-700-f35-m48",
@@ -5414,6 +5414,6 @@ export const NRC_1988_DAIRY_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "NRC (1988) Table 6-4 (85% Early Lactation Intake) — BB 700 kg, Susu 48.0 kg (3.5% lemak), LWC -1.339 kg/hr; DMI 22.35 kg; NEL 37.32 Mcal (1.67 Mcal/kg BK); TDN 16.33 kg (73.1% BK); UIP 1591 g + DIP 2186 g (~16.9% PK BK); Ca 171 g; P 108 g",
+      "NRC (1988) Table 6-4 (85% Early Lactation Intake) - BB 700 kg, Susu 48.0 kg (3.5% lemak), LWC -1.339 kg/hr; DMI 22.35 kg; NEL 37.32 Mcal (1.67 Mcal/kg BK); TDN 16.33 kg (73.1% BK); UIP 1591 g + DIP 2186 g (~16.9% PK BK); Ca 171 g; P 108 g",
   },
 ];

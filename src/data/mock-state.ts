@@ -1,6 +1,7 @@
 import { HARTADI_FEEDS } from "./hartadi-feeds";
 import { KEARL_REQUIREMENTS, NRC_1988_DAIRY_REQUIREMENTS } from "./kearl-requirements";
 import { NRC_1994_POULTRY_REQUIREMENTS, SNI_REQUIREMENTS } from "./sni-requirements";
+import { enrichRequirementsWithLiteratureRanges } from "./standard-nutrient-ranges";
 import { resolveEffectiveConstraintBounds } from "../solver/modelHelpers";
 import { resolvePlatformThemeDefaults } from "../theme/use-theme";
 import type {
@@ -546,11 +547,11 @@ export {
   SNI_REQUIREMENTS,
 };
 
-export const MOCK_REQUIREMENTS: readonly Requirement[] = [
+export const MOCK_REQUIREMENTS: readonly Requirement[] = enrichRequirementsWithLiteratureRanges([
   {
     id: "broiler-starter",
-    name: "Broiler Starter (0–21 hari)",
-    nameEn: "Broiler Starter (0–21 d)",
+    name: "Broiler Starter (0-21 hari)",
+    nameEn: "Broiler Starter (0-21 d)",
     species: "broiler",
     phase: "Starter",
     basis: "as_fed",
@@ -593,7 +594,7 @@ export const MOCK_REQUIREMENTS: readonly Requirement[] = [
     name: "Ayam Petelur Fase Produksi",
     nameEn: "Layer Peak Production",
     species: "layer",
-    phase: "Layer 18–45 minggu",
+    phase: "Layer 18-45 minggu",
     basis: "as_fed",
     constraints: [
       { nutrientId: "cp", min: 17, max: 19, idealTarget: 18, enabled: true },
@@ -648,7 +649,7 @@ export const MOCK_REQUIREMENTS: readonly Requirement[] = [
   ...NRC_1994_POULTRY_REQUIREMENTS,
   ...KEARL_REQUIREMENTS,
   ...NRC_1988_DAIRY_REQUIREMENTS,
-];
+]);
 
 export const DEFAULT_CONFIG: FormulationConfig = {
   optimizationMode: 3,
@@ -690,7 +691,7 @@ export const MOCK_SAVED_RECIPES: readonly Recipe[] = [
     schemaVersion: 1,
     id: "recipe-broiler-hemat",
     name: "Starter Broiler Pakan Ekonomis",
-    notes: "Template contoh broiler fase 0–21 hari dengan dedak dibatasi 12%.",
+    notes: "Template contoh broiler fase 0-21 hari dengan dedak dibatasi 12%.",
     ingredients: MOCK_INGREDIENTS,
     requirement: MOCK_REQUIREMENTS[0]!,
     config: DEFAULT_CONFIG,
@@ -855,7 +856,7 @@ export function evaluateMockFormulation(
       conflicts.push({
         code: "ANTI_NOL_CONFLICT",
         severity: "warning",
-        message: `Aturan Anti-Nol global mengunci ${active.length} × ${autoMin}% = ${(active.length * autoMin).toFixed(1)}% (> 50%) komposisi.`,
+        message: `Aturan Anti-Nol global mengunci ${active.length} �- ${autoMin}% = ${(active.length * autoMin).toFixed(1)}% (> 50%) komposisi.`,
         suggestion: "Gunakan pengaturan Anti-Nol per-bahan agar Mode Hemat tetap leluasa.",
       });
     }

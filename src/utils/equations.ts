@@ -267,7 +267,7 @@ function getValidDmiForWeightCol(colIdx: number, fcmTarget: number): number {
 /**
  * Estimasi kebutuhan Dry Matter Intake (% Bobot Badan) untuk sapi perah laktasi
  * menggunakan interpolasi bilinear pada NRC (1988) Table 6-1
- * (*Live Weight* 400–800 kg × *4% FCM* 10–60 kg/hari).
+ * (*Live Weight* 400-800 kg × *4% FCM* 10-60 kg/hari).
  */
 export function estimateCattleDryMatterIntakePctBw(
   liveWeightKg: number,

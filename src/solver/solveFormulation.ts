@@ -109,7 +109,7 @@ function hasStochasticData(
 
 /**
  * PR-04: Successive Linear Programming (Munford, 1996) dengan damped update.
- * Selesaikan LP terlinearisasi di x⁽ᵗ⁾, lalu x⁽ᵗ⁺¹⁾ = (1−α)x⁽ᵗ⁾ + α x̂ sampai ||Δx||∞ < tol.
+ * Selesaikan LP terlinearisasi di x⁽�-⁾, lalu x⁽�-⁺¹⁾ = (1−α)x⁽�-⁾ + α x̂ sampai ||Δx||∞ < tol.
  */
 async function runStochasticSlp(
   ingredients: readonly Ingredient[],
@@ -311,6 +311,57 @@ export async function solveFormulationWithRunner(
       };
     }
 
+    // PR-02: bila mode memakai deviasi/Chebyshev (Mode 2-5 / 1 Angka), hitung sensitivitas ekonomi
+    // dari model Least-Cost murni agar Harga Bayangan, Rentang Harga Aman, dan Harga Impas tetap dalam Rp/kg akurat.
+    if (
+      result.status === "optimal" &&
+      !r.model.isPureCostObjective &&
+      !config.fractionalObjective &&
+      !useSlp
+    ) {
+      const econConfig: FormulationConfig = {
+        ...config,
+        optimizationMode: 1,
+        targetInputMode: "range",
+      };
+      const econPass = await runPass(
+        ingredients,
+        requirement,
+        econConfig,
+        solveLp,
+        groupLimits,
+        [],
+        false,
+      );
+      if (econPass.parsed.status === "optimal") {
+        const econNutMap = new Map(econPass.parsed.nutrients.map((n) => [n.nutrientId, n]));
+        const econCompMap = new Map(econPass.parsed.composition.map((c) => [c.ingredientId, c]));
+        result = {
+          ...result,
+          nutrients: result.nutrients.map((n) => {
+            const econNut = econNutMap.get(n.nutrientId);
+            if (!econNut) return n;
+            return {
+              ...n,
+              ...(econNut.shadowPrice !== undefined ? { shadowPrice: econNut.shadowPrice } : {}),
+              ...(econNut.isDegenerate !== undefined ? { isDegenerate: econNut.isDegenerate } : {}),
+              ...(econNut.rhsRange ? { rhsRange: econNut.rhsRange } : {}),
+            };
+          }),
+          composition: result.composition.map((c) => {
+            const econComp = econCompMap.get(c.ingredientId);
+            return econComp?.priceRange ? { ...c, priceRange: econComp.priceRange } : c;
+          }),
+          ...(econPass.parsed.opportunityCosts !== undefined
+            ? { opportunityCosts: econPass.parsed.opportunityCosts }
+            : {}),
+          ...(econPass.parsed.boundDuals !== undefined
+            ? { boundDuals: econPass.parsed.boundDuals }
+            : {}),
+        };
+      }
+    }
+
     // PR-02: bila ada baris nutrien degenerat pada solusi optimal, hitung directional shadow price (±δ).
     if (
       result.status === "optimal" &&
@@ -319,10 +370,13 @@ export async function solveFormulationWithRunner(
       !useSlp &&
       result.nutrients.some((n) => n.isDegenerate)
     ) {
+      const probeConfig: FormulationConfig = r.model.isPureCostObjective
+        ? config
+        : { ...config, optimizationMode: 1, targetInputMode: "range" };
       result = await attachDirectionalShadowPrices(
         ingredients,
         requirement,
-        config,
+        probeConfig,
         solveLp,
         groupLimits,
         result,

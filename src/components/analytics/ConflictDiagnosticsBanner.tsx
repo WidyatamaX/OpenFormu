@@ -54,10 +54,10 @@ export function ConflictDiagnosticsBanner({
                   language,
                   isAntiSlop
                     ? "Formula Tidak Ditemukan (Target Terlalu Ketat): Kendala Konflik Terdeteksi"
-                    : "Formula Tidak Ditemukan (Target Terlalu Ketat) — Kendala Konflik Terdeteksi",
+                    : "Formula Tidak Ditemukan (Target Terlalu Ketat) - Kendala Konflik Terdeteksi",
                   isAntiSlop
                     ? "Infeasible Formulation: Conflicting Constraints Detected"
-                    : "Infeasible Formulation — Conflicting Constraints Detected",
+                    : "Infeasible Formulation - Conflicting Constraints Detected",
                 )}
               </p>
               <ul className="list-disc space-y-1 pl-4">

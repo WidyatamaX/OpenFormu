@@ -335,11 +335,11 @@ export function PrecisionEngineDialog({
                 htmlFor="stochastic-damping"
                 className="mb-1 block text-[11px] font-semibold text-[var(--text-primary)]"
               >
-                {pickLang(language, "Redaman α (0,1–1,0)", "Damping α (0.1–1.0)")}
+                {pickLang(language, "Redaman α (0,1-1,0)", "Damping α (0.1-1.0)")}
               </label>
               <NumericCellInput
                 id="stochastic-damping"
-                ariaLabel={pickLang(language, "Redaman α (0,1–1,0)", "Damping α (0.1–1.0)")}
+                ariaLabel={pickLang(language, "Redaman α (0,1-1,0)", "Damping α (0.1-1.0)")}
                 min={0.1}
                 max={1}
                 fractionDigits={2}

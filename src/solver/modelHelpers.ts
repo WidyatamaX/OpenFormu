@@ -49,7 +49,7 @@ export function isUpperBoundOnlyNutrient(
 /**
  * Mengambil 1 angka target utama pada Mode Pendekatan 1 Angka:
  * - Untuk batas maksimal (SK/cf, dll.): `max ?? idealTarget`
- * - Untuk nutrien minimal standar: jika hanya `min` -> `min`; jika rentang min–max -> `idealTarget ?? rata-rata`
+ * - Untuk nutrien minimal standar: jika hanya `min` -> `min`; jika rentang min-max -> `idealTarget ?? rata-rata`
  */
 export function resolveSingleTargetValue(constraint: NutrientConstraint): number | null {
   if (isUpperBoundOnlyNutrient(constraint.nutrientId, constraint)) {

@@ -121,7 +121,7 @@ function parseOptionalBounds(raw: unknown, label: string, errors: string[]): Bou
   if (raw.min !== undefined) {
     const parsedMin = parseFiniteNumber(raw.min);
     if (parsedMin === null || parsedMin < 0 || parsedMin > 100) {
-      errors.push(`${label}.min harus angka pada rentang 0–100.`);
+      errors.push(`${label}.min harus angka pada rentang 0-100.`);
     } else {
       minVal = parsedMin;
     }
@@ -129,7 +129,7 @@ function parseOptionalBounds(raw: unknown, label: string, errors: string[]): Bou
   if (raw.max !== undefined) {
     const parsedMax = parseFiniteNumber(raw.max);
     if (parsedMax === null || parsedMax < 0 || parsedMax > 100) {
-      errors.push(`${label}.max harus angka pada rentang 0–100.`);
+      errors.push(`${label}.max harus angka pada rentang 0-100.`);
     } else {
       maxVal = parsedMax;
     }
@@ -158,7 +158,7 @@ function parseZeroInclusion(
   if (raw.minIfSelected !== undefined) {
     const parsed = parseFiniteNumber(raw.minIfSelected);
     if (parsed === null || parsed < 0 || parsed > 100) {
-      errors.push(`${label}.minIfSelected harus angka 0–100.`);
+      errors.push(`${label}.minIfSelected harus angka 0-100.`);
     } else {
       minIfSelected = parsed;
     }
@@ -280,7 +280,7 @@ export function validateIngredient(
   if (raw.phytateP !== undefined) {
     const parsed = parseFiniteNumber(raw.phytateP);
     if (parsed === null || parsed < 0 || parsed > 100) {
-      errors.push(`${contextLabel}: phytateP harus pada rentang 0–100.`);
+      errors.push(`${contextLabel}: phytateP harus pada rentang 0-100.`);
     } else {
       phytateP = parsed;
     }
@@ -631,7 +631,7 @@ export function validateFormulationConfig(raw: unknown): ValidationResult<Formul
         if (FORBIDDEN_KEYS.has(k)) continue;
         const parsed = parseFiniteNumber(v);
         if (parsed === null || parsed < 0 || parsed > 100) {
-          errors.push(`manualLocks['${k}'] harus angka 0–100.`);
+          errors.push(`manualLocks['${k}'] harus angka 0-100.`);
         } else {
           manualLocks[k] = parsed;
         }

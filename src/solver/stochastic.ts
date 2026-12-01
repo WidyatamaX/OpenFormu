@@ -15,7 +15,7 @@ export const VARIANCE_FLOOR = 1e-12;
 export const DEFAULT_TARGET_PROBABILITY = 0.95;
 
 /**
- * Kuantil normal standar Φ⁻¹(p) — aproksimasi rasional Acklam (|error| < 1.15e-9).
+ * Kuantil normal standar Φ⁻¹(p) - aproksimasi rasional Acklam (|error| < 1.15e-9).
  * p dijepit ke (0, 1 − 1e-6) supaya κ tetap hingga.
  */
 export function normalInverseCdf(p: number): number {

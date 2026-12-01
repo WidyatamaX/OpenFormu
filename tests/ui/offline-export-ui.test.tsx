@@ -81,8 +81,8 @@ describe("UI Export PDF-Only, 8 Kelas Database, TSV Paste & Settings Formulasi",
     expect(screen.queryByRole("button", { name: /Unduh Excel/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /\.feed\.json/i })).not.toBeInTheDocument();
 
-    const pdfFullBtn = screen.getByRole("button", { name: /PDF Lembar Formula Lengkap/i });
-    const pdfBatchBtn = screen.getByRole("button", { name: /PDF Lembar Timbang Gudang/i });
+    const pdfFullBtn = screen.getByRole("button", { name: /Laporan Formula Lengkap/i });
+    const pdfBatchBtn = screen.getByRole("button", { name: /Lembar Timbang Gudang/i });
 
     expect(pdfFullBtn).toBeEnabled();
     expect(pdfBatchBtn).toBeEnabled();
@@ -106,11 +106,11 @@ describe("UI Export PDF-Only, 8 Kelas Database, TSV Paste & Settings Formulasi",
       />,
     );
     expect(
-      screen.getByText(/Mode Toleransi Target — Formula Mendekati Standar/i),
+      screen.getByText(/Mode Toleransi Target - Formula Mendekati Standar/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Dokumen bertanda kompromi nutrisi/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /PDF Lembar Timbang Gudang/i })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /PDF Lembar Formula Lengkap/i })).toBeEnabled();
+    expect(screen.getByText(/PDF Lengkap menyertakan penanda kompromi nutrisi/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Lembar Timbang Gudang/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Laporan Formula Lengkap/i })).toBeEnabled();
 
     // Infeasible -> seluruh tombol PDF dinonaktifkan
     rerender(
@@ -129,8 +129,8 @@ describe("UI Export PDF-Only, 8 Kelas Database, TSV Paste & Settings Formulasi",
         }}
       />,
     );
-    expect(screen.getByRole("button", { name: /PDF Lembar Formula Lengkap/i })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /PDF Lembar Timbang Gudang/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Laporan Formula Lengkap/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Lembar Timbang Gudang/i })).toBeDisabled();
   });
 
   it("SavedRecipesPage: sederhana dengan ekspor PDF per resep, buka resep, dan hapus resep", async () => {

@@ -9,6 +9,8 @@ import { assertExportableResult } from "./exportCsvXlsx";
 
 export type PdfExportMode = "full" | "batch_only";
 
+export type PdfThemeStyle = "executive_slate" | "swiss_minimal" | "botanical_atelier";
+
 export interface PdfExportInput {
   readonly recipeName: string;
   readonly mode: PdfExportMode;
@@ -17,6 +19,7 @@ export interface PdfExportInput {
   readonly requirement: Requirement;
   readonly result: FormulationResult;
   readonly decimalPlaces?: 0 | 1 | 2 | undefined;
+  readonly themeStyle?: PdfThemeStyle | undefined;
 }
 
 export interface IngredientDatabasePdfInput {
@@ -45,7 +48,7 @@ function toWinAnsiAscii(text: string): string {
     .replace(/≥/g, ">=")
     .replace(/≤/g, "<=")
     .replace(/±/g, "+/-")
-    .replace(/×/g, "x")
+    .replace(/�-/g, "x")
     .replace(/·/g, "|")
     .replace(/μ/g, "u")
     .replace(/₂/g, "2")
@@ -162,9 +165,95 @@ type PdfRowOp =
       readonly height: number;
     }
   | {
+      readonly kind: "note_box";
+      readonly title: string;
+      readonly lines: readonly string[];
+      readonly height: number;
+    }
+  | {
       readonly kind: "spacer";
       readonly height: number;
     };
+
+interface PdfThemePalette {
+  readonly headerFill: string;
+  readonly headerText: string;
+  readonly headerSubtext: string;
+  readonly headerStyle: "solid_banner" | "swiss_clean";
+  readonly eyebrowFill: string;
+  readonly eyebrowText: string;
+  readonly primaryAccent: string;
+  readonly secondaryAccent: string;
+  readonly sectionTitle: string;
+  readonly tableHeaderFill: string;
+  readonly tableHeaderText: string;
+  readonly tableHeaderBorder: string;
+  readonly zebraFill: string;
+  readonly rowBorder: string;
+  readonly noteBg: string;
+  readonly noteBorder: string;
+  readonly noteTitle: string;
+}
+
+const PDF_THEME_PALETTES: Readonly<Record<PdfThemeStyle, PdfThemePalette>> = {
+  executive_slate: {
+    headerFill: "0.067 0.094 0.153",
+    headerText: "0.988 0.992 1.000",
+    headerSubtext: "0.847 0.769 0.565",
+    headerStyle: "solid_banner",
+    eyebrowFill: "0.945 0.953 0.969",
+    eyebrowText: "0.118 0.161 0.231",
+    primaryAccent: "0.067 0.094 0.153",
+    secondaryAccent: "0.784 0.635 0.290",
+    sectionTitle: "0.067 0.094 0.153",
+    tableHeaderFill: "0.941 0.953 0.969",
+    tableHeaderText: "0.118 0.161 0.231",
+    tableHeaderBorder: "0.765 0.808 0.867",
+    zebraFill: "0.980 0.984 0.992",
+    rowBorder: "0.894 0.914 0.941",
+    noteBg: "0.976 0.980 0.988",
+    noteBorder: "0.784 0.635 0.290",
+    noteTitle: "0.118 0.161 0.231",
+  },
+  swiss_minimal: {
+    headerFill: "1 1 1",
+    headerText: "0.067 0.075 0.090",
+    headerSubtext: "0.353 0.384 0.435",
+    headerStyle: "swiss_clean",
+    eyebrowFill: "0.969 0.969 0.973",
+    eyebrowText: "0.220 0.239 0.275",
+    primaryAccent: "0.067 0.075 0.090",
+    secondaryAccent: "0.580 0.608 0.655",
+    sectionTitle: "0.067 0.075 0.090",
+    tableHeaderFill: "0.965 0.965 0.969",
+    tableHeaderText: "0.090 0.098 0.114",
+    tableHeaderBorder: "0.180 0.196 0.224",
+    zebraFill: "0.988 0.988 0.990",
+    rowBorder: "0.890 0.898 0.910",
+    noteBg: "0.976 0.976 0.980",
+    noteBorder: "0.320 0.345 0.388",
+    noteTitle: "0.090 0.098 0.114",
+  },
+  botanical_atelier: {
+    headerFill: "0.059 0.239 0.243",
+    headerText: "0.988 0.996 0.992",
+    headerSubtext: "0.784 0.949 0.878",
+    headerStyle: "solid_banner",
+    eyebrowFill: "0.965 0.961 0.937",
+    eyebrowText: "0.059 0.239 0.243",
+    primaryAccent: "0.059 0.239 0.243",
+    secondaryAccent: "0.063 0.725 0.506",
+    sectionTitle: "0.059 0.239 0.243",
+    tableHeaderFill: "0.949 0.965 0.957",
+    tableHeaderText: "0.059 0.239 0.243",
+    tableHeaderBorder: "0.737 0.835 0.796",
+    zebraFill: "0.980 0.988 0.984",
+    rowBorder: "0.882 0.918 0.902",
+    noteBg: "0.969 0.965 0.945",
+    noteBorder: "0.063 0.725 0.506",
+    noteTitle: "0.059 0.239 0.243",
+  },
+};
 
 function paginateOps(ops: readonly PdfRowOp[]): PdfRowOp[][] {
   const pages: PdfRowOp[][] = [];
@@ -221,15 +310,17 @@ function renderStructuredPageStream(
   totalPages: number,
   runningTitle: string,
   runningDocCode: string,
+  themeStyle: PdfThemeStyle = "executive_slate",
 ): string {
+  const theme = PDF_THEME_PALETTES[themeStyle];
   const out: string[] = [];
   let y = START_Y;
 
   // Running Head Kop on pages 2..N
   if (pageNum > 1) {
     out.push(
-      `0.059 0.239 0.243 rg BT /F2 8 Tf ${MARGIN_L} ${(START_Y - 8).toFixed(1)} Td (${escapePdfString(
-        `HEAD KOP LANJUTAN | ${truncateText(runningTitle, 64)}`,
+      `${theme.primaryAccent} rg BT /F2 8 Tf ${MARGIN_L} ${(START_Y - 8).toFixed(1)} Td (${escapePdfString(
+        `LANJUTAN | ${truncateText(runningTitle, 64)}`,
       )}) Tj ET`,
     );
     const codeRight = `DOK: ${runningDocCode} | Hal. ${pageNum}/${totalPages}`;
@@ -240,10 +331,10 @@ function renderStructuredPageStream(
       )}) Tj ET`,
     );
     out.push(
-      `0.059 0.239 0.243 RG 1.2 w ${MARGIN_L} ${(START_Y - 13).toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${(START_Y - 13).toFixed(1)} l S`,
+      `${theme.primaryAccent} RG 1.1 w ${MARGIN_L} ${(START_Y - 13).toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${(START_Y - 13).toFixed(1)} l S`,
     );
     out.push(
-      `0.063 0.725 0.506 RG 0.5 w ${MARGIN_L} ${(START_Y - 15).toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${(START_Y - 15).toFixed(1)} l S`,
+      `${theme.secondaryAccent} RG 0.5 w ${MARGIN_L} ${(START_Y - 15).toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${(START_Y - 15).toFixed(1)} l S`,
     );
     y = START_Y - 22;
   }
@@ -253,34 +344,44 @@ function renderStructuredPageStream(
       const topBarY = y - 14;
       // Top Institutional Head Kop Eyebrow Band
       out.push(
-        `0.945 0.965 0.961 rg ${MARGIN_L} ${topBarY.toFixed(1)} ${CONTENT_W.toFixed(1)} 14 re f`,
+        `${theme.eyebrowFill} rg ${MARGIN_L} ${topBarY.toFixed(1)} ${CONTENT_W.toFixed(1)} 14 re f`,
       );
       out.push(
-        `0.059 0.239 0.243 rg BT /F2 7.5 Tf ${(MARGIN_L + 8).toFixed(1)} ${(topBarY + 4).toFixed(1)} Td (${escapePdfString(
+        `${theme.eyebrowText} rg BT /F2 7.4 Tf ${(MARGIN_L + 8).toFixed(1)} ${(topBarY + 4).toFixed(1)} Td (${escapePdfString(
           op.institutionTitle,
         )}) Tj ET`,
       );
       const docMeta = `NO. DOK: ${op.docCode} | TGL CETAK: ${op.printedAt}`;
       const docMetaW = estimateTextWidth(docMeta, 7.2, true);
       out.push(
-        `0.059 0.239 0.243 rg BT /F2 7.2 Tf ${(MARGIN_L + CONTENT_W - docMetaW - 8).toFixed(1)} ${(topBarY + 4).toFixed(1)} Td (${escapePdfString(
+        `${theme.eyebrowText} rg BT /F2 7.2 Tf ${(MARGIN_L + CONTENT_W - docMetaW - 8).toFixed(1)} ${(topBarY + 4).toFixed(1)} Td (${escapePdfString(
           docMeta,
         )}) Tj ET`,
       );
 
-      // Main Head Kop Banner Box (#0F3D3E)
+      // Main Head Kop Banner Box (solid dark luxury or Swiss editorial white)
       const boxH = op.height - 22;
       const boxY = topBarY - boxH;
+      if (theme.headerStyle === "solid_banner") {
+        out.push(
+          `${theme.headerFill} rg ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re f`,
+        );
+        // Subtle left vertical gold/emerald signature bar
+        out.push(
+          `${theme.secondaryAccent} rg ${MARGIN_L} ${boxY.toFixed(1)} 3.2 ${boxH.toFixed(1)} re f`,
+        );
+      } else {
+        out.push(
+          `${theme.primaryAccent} RG 0.9 w ${MARGIN_L} ${(boxY + boxH).toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${(boxY + boxH).toFixed(1)} l S`,
+        );
+      }
       out.push(
-        `0.059 0.239 0.243 rg ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re f`,
-      );
-      out.push(
-        `1 1 1 rg BT /F2 12.5 Tf ${(MARGIN_L + 12).toFixed(1)} ${(boxY + boxH - 17).toFixed(1)} Td (${escapePdfString(
+        `${theme.headerText} rg BT /F2 12.5 Tf ${(MARGIN_L + 12).toFixed(1)} ${(boxY + boxH - 17).toFixed(1)} Td (${escapePdfString(
           op.title,
         )}) Tj ET`,
       );
       out.push(
-        `0.78 0.96 0.88 rg BT /F1 8.2 Tf ${(MARGIN_L + 12).toFixed(1)} ${(boxY + 8).toFixed(1)} Td (${escapePdfString(
+        `${theme.headerSubtext} rg BT /F1 8.2 Tf ${(MARGIN_L + 12).toFixed(1)} ${(boxY + 8).toFixed(1)} Td (${escapePdfString(
           op.subtitle,
         )}) Tj ET`,
       );
@@ -289,29 +390,29 @@ function renderStructuredPageStream(
       const rule1Y = boxY - 2;
       const rule2Y = boxY - 4.5;
       out.push(
-        `0.059 0.239 0.243 RG 1.8 w ${MARGIN_L} ${rule1Y.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rule1Y.toFixed(1)} l S`,
+        `${theme.primaryAccent} RG 1.4 w ${MARGIN_L} ${rule1Y.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rule1Y.toFixed(1)} l S`,
       );
       out.push(
-        `0.063 0.725 0.506 RG 0.7 w ${MARGIN_L} ${rule2Y.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rule2Y.toFixed(1)} l S`,
+        `${theme.secondaryAccent} RG 0.7 w ${MARGIN_L} ${rule2Y.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rule2Y.toFixed(1)} l S`,
       );
     } else if (op.kind === "tail_kop") {
       const topRuleY = y - 4;
       // Double Divider Rule above Tail Kop
       out.push(
-        `0.059 0.239 0.243 RG 1.4 w ${MARGIN_L} ${topRuleY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${topRuleY.toFixed(1)} l S`,
+        `${theme.primaryAccent} RG 1.2 w ${MARGIN_L} ${topRuleY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${topRuleY.toFixed(1)} l S`,
       );
       out.push(
-        `0.063 0.725 0.506 RG 0.6 w ${MARGIN_L} ${(topRuleY - 2.2).toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${(topRuleY - 2.2).toFixed(1)} l S`,
+        `${theme.secondaryAccent} RG 0.6 w ${MARGIN_L} ${(topRuleY - 2.2).toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${(topRuleY - 2.2).toFixed(1)} l S`,
       );
 
       // Tail Kop Header Bar
       const hdrY = topRuleY - 16;
       out.push(
-        `0.945 0.961 0.976 rg ${MARGIN_L} ${hdrY.toFixed(1)} ${CONTENT_W.toFixed(1)} 12 re f`,
+        `${theme.tableHeaderFill} rg ${MARGIN_L} ${hdrY.toFixed(1)} ${CONTENT_W.toFixed(1)} 12 re f`,
       );
       out.push(
-        `0.059 0.239 0.243 rg BT /F2 7.5 Tf ${(MARGIN_L + 8).toFixed(1)} ${(hdrY + 3).toFixed(1)} Td (${escapePdfString(
-          "TAIL KOP PENGESAHAN, VERIFIKASI MUTU & OTORISASI DOKUMEN",
+        `${theme.primaryAccent} rg BT /F2 7.5 Tf ${(MARGIN_L + 8).toFixed(1)} ${(hdrY + 3).toFixed(1)} Td (${escapePdfString(
+          "PENGESAHAN, VERIFIKASI MUTU & OTORISASI DOKUMEN",
         )}) Tj ET`,
       );
       const docTag = `KODE VERIFIKASI: ${op.docCode}`;
@@ -332,17 +433,16 @@ function renderStructuredPageStream(
       roles.forEach((role, idx) => {
         const bx = MARGIN_L + idx * (colW + colGap);
         out.push(
-          `0.985 0.990 0.995 rg ${bx.toFixed(1)} ${boxY.toFixed(1)} ${colW.toFixed(1)} ${boxH.toFixed(1)} re f`,
+          `${theme.zebraFill} rg ${bx.toFixed(1)} ${boxY.toFixed(1)} ${colW.toFixed(1)} ${boxH.toFixed(1)} re f`,
         );
         out.push(
-          `0.78 0.83 0.88 RG 0.6 w ${bx.toFixed(1)} ${boxY.toFixed(1)} ${colW.toFixed(1)} ${boxH.toFixed(1)} re S`,
+          `${theme.rowBorder} RG 0.6 w ${bx.toFixed(1)} ${boxY.toFixed(1)} ${colW.toFixed(1)} ${boxH.toFixed(1)} re S`,
         );
         out.push(
-          `0.059 0.239 0.243 rg BT /F2 7.5 Tf ${(bx + 6).toFixed(1)} ${(boxY + boxH - 11).toFixed(1)} Td (${escapePdfString(
+          `${theme.primaryAccent} rg BT /F2 7.5 Tf ${(bx + 6).toFixed(1)} ${(boxY + boxH - 11).toFixed(1)} Td (${escapePdfString(
             truncateText(role, 32),
           )}) Tj ET`,
         );
-        // Dotted signature line
         out.push(
           `0.65 0.72 0.80 RG 0.5 w ${(bx + 8).toFixed(1)} ${(boxY + 13).toFixed(1)} m ${(bx + colW - 8).toFixed(1)} ${(boxY + 13).toFixed(1)} l S`,
         );
@@ -360,6 +460,31 @@ function renderStructuredPageStream(
           truncateText(op.referenceNote, 112),
         )}) Tj ET`,
       );
+    } else if (op.kind === "note_box") {
+      const boxY = y - op.height + 4;
+      const boxH = op.height - 4;
+      out.push(
+        `${theme.noteBg} rg ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re f`,
+      );
+      out.push(
+        `${theme.noteBorder} rg ${MARGIN_L} ${boxY.toFixed(1)} 2.5 ${boxH.toFixed(1)} re f`,
+      );
+      out.push(
+        `${theme.rowBorder} RG 0.4 w ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re S`,
+      );
+      out.push(
+        `${theme.noteTitle} rg BT /F2 7.6 Tf ${(MARGIN_L + 9).toFixed(1)} ${(boxY + boxH - 11).toFixed(1)} Td (${escapePdfString(
+          op.title,
+        )}) Tj ET`,
+      );
+      op.lines.forEach((line, lIdx) => {
+        const lineY = boxY + boxH - 21 - lIdx * 9.5;
+        out.push(
+          `0.30 0.36 0.44 rg BT /F1 7.1 Tf ${(MARGIN_L + 9).toFixed(1)} ${lineY.toFixed(1)} Td (${escapePdfString(
+            truncateText(line, 116),
+          )}) Tj ET`,
+        );
+      });
     } else if (op.kind === "alert") {
       const boxY = y - op.height + 4;
       const boxH = op.height - 4;
@@ -375,7 +500,7 @@ function renderStructuredPageStream(
     } else if (op.kind === "section") {
       const lineY = y - op.height + 4;
       out.push(
-        `0.059 0.239 0.243 rg BT /F2 10 Tf ${MARGIN_L} ${(y - 12).toFixed(1)} Td (${escapePdfString(op.title)}) Tj ET`,
+        `${theme.sectionTitle} rg BT /F2 9.8 Tf ${MARGIN_L} ${(y - 12).toFixed(1)} Td (${escapePdfString(op.title)}) Tj ET`,
       );
       if (op.subtitle) {
         out.push(
@@ -383,7 +508,7 @@ function renderStructuredPageStream(
         );
       }
       out.push(
-        `0.063 0.725 0.506 RG 1.0 w ${MARGIN_L} ${lineY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${lineY.toFixed(1)} l S`,
+        `${theme.secondaryAccent} RG 0.9 w ${MARGIN_L} ${lineY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${lineY.toFixed(1)} l S`,
       );
     } else if (op.kind === "kv") {
       const baseY = y - 10;
@@ -398,24 +523,24 @@ function renderStructuredPageStream(
       const rectY = y - op.height + 2;
       const rectH = op.height - 2;
       out.push(
-        `0.945 0.961 0.976 rg ${MARGIN_L} ${rectY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${rectH.toFixed(1)} re f`,
+        `${theme.tableHeaderFill} rg ${MARGIN_L} ${rectY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${rectH.toFixed(1)} re f`,
       );
       out.push(
-        `0.796 0.835 0.882 RG 0.6 w ${MARGIN_L} ${rectY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rectY.toFixed(1)} l S`,
+        `${theme.tableHeaderBorder} RG 0.65 w ${MARGIN_L} ${rectY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rectY.toFixed(1)} l S`,
       );
       for (const cell of op.cells) {
-        drawAlignedCell(out, cell, rectY + 5, 7.8, true, "0.20 0.25 0.33");
+        drawAlignedCell(out, cell, rectY + 5, 7.8, true, theme.tableHeaderText);
       }
     } else if (op.kind === "table_row") {
       const rectY = y - op.height + 1;
       const rectH = op.height - 1;
       if (op.shaded) {
         out.push(
-          `0.976 0.984 0.992 rg ${MARGIN_L} ${rectY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${rectH.toFixed(1)} re f`,
+          `${theme.zebraFill} rg ${MARGIN_L} ${rectY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${rectH.toFixed(1)} re f`,
         );
       }
       out.push(
-        `0.886 0.910 0.941 RG 0.4 w ${MARGIN_L} ${rectY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rectY.toFixed(1)} l S`,
+        `${theme.rowBorder} RG 0.4 w ${MARGIN_L} ${rectY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rectY.toFixed(1)} l S`,
       );
       for (const cell of op.cells) {
         drawAlignedCell(out, cell, rectY + 4.5, 7.8, op.bold === true);
@@ -433,14 +558,14 @@ function renderStructuredPageStream(
 
   // Page Footer (Tail Kop Halaman) dengan garis ganda dan identitas dokumen
   out.push(
-    `0.059 0.239 0.243 RG 0.8 w ${MARGIN_L} 40 m ${(MARGIN_L + CONTENT_W).toFixed(1)} 40 l S`,
+    `${theme.primaryAccent} RG 0.8 w ${MARGIN_L} 40 m ${(MARGIN_L + CONTENT_W).toFixed(1)} 40 l S`,
   );
   out.push(
-    `0.063 0.725 0.506 RG 0.4 w ${MARGIN_L} 38 m ${(MARGIN_L + CONTENT_W).toFixed(1)} 38 l S`,
+    `${theme.secondaryAccent} RG 0.4 w ${MARGIN_L} 38 m ${(MARGIN_L + CONTENT_W).toFixed(1)} 38 l S`,
   );
   out.push(
     `0.35 0.42 0.50 rg BT /F2 7.2 Tf ${MARGIN_L} 27 Td (${escapePdfString(
-      `OpenFormu — Sistem Formulasi Ransum Presisi | Dok: ${runningDocCode}`,
+      `OpenFormu - Sistem Formulasi Ransum Presisi | Dok: ${runningDocCode}`,
     )}) Tj ET`,
   );
   const pageTag = `Halaman ${pageNum} / ${totalPages}`;
@@ -512,10 +637,18 @@ function renderOpsToPdf(
   ops: readonly PdfRowOp[],
   runningTitle = "OPENFORMU - DOKUMEN FORMULASI",
   runningDocCode = "OF-DOC-001",
+  themeStyle: PdfThemeStyle = "executive_slate",
 ): Uint8Array {
   const pages = paginateOps(ops);
   const streams = pages.map((pageOps, idx) =>
-    renderStructuredPageStream(pageOps, idx + 1, pages.length, runningTitle, runningDocCode),
+    renderStructuredPageStream(
+      pageOps,
+      idx + 1,
+      pages.length,
+      runningTitle,
+      runningDocCode,
+      themeStyle,
+    ),
   );
   return assemblePdfDocument(streams);
 }
@@ -533,6 +666,7 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     requirement,
     result,
     decimalPlaces = 0,
+    themeStyle = "executive_slate",
   } = input;
   const ingMap = new Map(ingredients.map((i) => [i.id, i]));
   const nutMap = new Map(nutrientsCatalog.map((n) => [n.id, n]));
@@ -940,7 +1074,17 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     }
   }
 
-  ops.push({ kind: "spacer", height: 10 });
+  ops.push({ kind: "spacer", height: 8 });
+  ops.push({
+    kind: "note_box",
+    title: "CATATAN LAPANGAN - VARIASI BAHAN & KADAR AIR",
+    lines: [
+      "Nilai nutrisi merupakan estimasi berbasis tabel komposisi bahan; hasil aktual di lapangan dapat berbeda (+/- 0,5%) sesuai varietas & asal bahan.",
+      "Perhatian khusus pada KADAR AIR (Bahan Kering): perbedaan kadar air bahan segar/hijauan paling berpengaruh saat pencampuran langsung.",
+    ],
+    height: 44,
+  });
+  ops.push({ kind: "spacer", height: 8 });
   ops.push({
     kind: "tail_kop",
     docCode,
@@ -952,7 +1096,7 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     height: 82,
   });
 
-  return renderOpsToPdf(ops, docTitle, docCode);
+  return renderOpsToPdf(ops, docTitle, docCode, themeStyle);
 }
 
 /**

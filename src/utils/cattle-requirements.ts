@@ -40,11 +40,11 @@ interface DailyNeedsRow {
 }
 
 /**
- * Kearl (1982) Table 14 — Maintenance & Growth (150–450 kg, jagged ADG grid).
+ * Kearl (1982) Table 14 - Maintenance & Growth (150-450 kg, jagged ADG grid).
  * ERRATUM GUARD: Pada tabel cetak asli Kearl (1982) Table 14, baris BB 300 kg PBBH 1.10 kg
  * tertulis dmi=7.3, me=22.11, tdn=6.1 (salinan persis baris BB 350 kg PBBH 1.10 yang menyebabkan
  * lonjakan tidak masuk akal ke 83.6% TDN). Di sini disanitasi konsisten dengan kurva 300 kg
- * (dmi=7.6, me=19.78, tdn=5.46 -> 71.8% TDN, setara tetangga 250/350 kg di 71.8–72.7% TDN).
+ * (dmi=7.6, me=19.78, tdn=5.46 -> 71.8% TDN, setara tetangga 250/350 kg di 71.8-72.7% TDN).
  */
 const KEARL_BEEF_GROWTH_ROWS: readonly DailyNeedsRow[] = [
   { bw: 150, gain: 0.0, dmi: 3.3, me: 5.25, tdn: 1.6, cp: 234, ca: 5, p: 5 },
@@ -136,7 +136,7 @@ const KEARL_WORK_HEAVY_ROWS: readonly DailyNeedsRow[] = [
   { bw: 600, gain: 0, dmi: 12.3, me: 25.8, tdn: 7.1, cp: 848, ca: 17, p: 17 },
 ];
 
-// Kearl Table 14 Lactating Cows First 12 Wk (5 kg 4% FCM Base) — with BW=400 CP erratum corrected (557 -> 757)
+// Kearl Table 14 Lactating Cows First 12 Wk (5 kg 4% FCM Base) - with BW=400 CP erratum corrected (557 -> 757)
 const KEARL_LACT_12WK_ROWS: readonly DailyNeedsRow[] = [
   { bw: 250, gain: 0, dmi: 6.4, me: 14.0, tdn: 3.8, cp: 650, ca: 22, p: 22 },
   { bw: 300, gain: 0, dmi: 7.3, me: 15.2, tdn: 4.2, cp: 686, ca: 23, p: 23 },
@@ -160,7 +160,7 @@ const KEARL_MILK_PER_KG = [
   { fat: 6.0, me: 1.42, tdn: 0.39, cp: 107, ca: 3.1, p: 2.4 },
 ] as const;
 
-// NRC (1988) Table 6-3 mature lactating cow maintenance (400–800 kg)
+// NRC (1988) Table 6-3 mature lactating cow maintenance (400-800 kg)
 const NRC_MAINT_ROWS = [
   { bw: 400, me: 12.01, tdn: 3.13, cp: 318, ca: 16, p: 11 },
   { bw: 450, me: 13.12, tdn: 3.42, cp: 341, ca: 18, p: 13 },
@@ -464,7 +464,7 @@ export function computeDynamicBeefRequirement(
           max: 2.5,
         },
       ],
-      source: `${modeTag} Table 14 (${phaseLabelEn}) — DMI ${dmiKg} kg BK; ME ${roundTo(row.me, 2)} Mcal; TDN ${roundTo(row.tdn, 2)} kg (${tdnPct}% BK); PK ${roundTo(row.cp, 0)} g (${cpPct}% BK); Ca ${roundTo(row.ca, 0)} g (${caPct}% BK); P ${roundTo(row.p, 0)} g (${pPct}% BK); LK ${eeMinPct}–${eeMaxPct}% BK (SNI 3148-2:2017 / NRC 2016); SK ${cfMinPct}–${cfMaxPct}% BK (Hartadi 1980 T7 / SNI 3148-2:2017)`,
+      source: `${modeTag} Table 14 (${phaseLabelEn}) - DMI ${dmiKg} kg BK; ME ${roundTo(row.me, 2)} Mcal; TDN ${roundTo(row.tdn, 2)} kg (${tdnPct}% BK); PK ${roundTo(row.cp, 0)} g (${cpPct}% BK); Ca ${roundTo(row.ca, 0)} g (${caPct}% BK); P ${roundTo(row.p, 0)} g (${pPct}% BK); LK ${eeMinPct}-${eeMaxPct}% BK (SNI 3148-2:2017 / NRC 2016); SK ${cfMinPct}-${cfMaxPct}% BK (Hartadi 1980 T7 / SNI 3148-2:2017)`,
       dynamicCalculation: {
         standardName: "Kearl (1982) Table 14",
         method: isExtrapolated ? "extrapolated" : "interpolated",
@@ -505,7 +505,7 @@ export function computeDynamicBeefRequirement(
             labelEn: "Crude Fiber (CF)",
             dailyAmountLabel: `TDN ${tdnPct}%`,
             formulaText: `r = (${tdnPct}-48)/24; Min = 17 - 4r; Max = 31 - 7r`,
-            resultLabel: `${cfMinPct}–${cfMaxPct}% BK`,
+            resultLabel: `${cfMinPct}-${cfMaxPct}% BK`,
           },
           {
             nutrientId: "ee",
@@ -513,7 +513,7 @@ export function computeDynamicBeefRequirement(
             labelEn: "Ether Extract (EE)",
             dailyAmountLabel: "Batas Rumen",
             formulaText: "Ambang aman fermentasi rumen SNI 3148-2 / NRC",
-            resultLabel: `${eeMinPct}–${eeMaxPct}% BK`,
+            resultLabel: `${eeMinPct}-${eeMaxPct}% BK`,
           },
           {
             nutrientId: "ca",
@@ -749,7 +749,7 @@ export function computeDynamicDairyRequirement(
           max: 2.5,
         },
       ],
-      source: `${calcTag} — ${phaseStr}; DMI ${dmiKg} kg BK; ME ${roundTo(totalMe, 2)} Mcal; TDN ${roundTo(totalTdn, 2)} kg (${tdnPct}% BK); PK ${roundTo(totalCp, 0)} g (${cpPct}% BK); Ca ${roundTo(totalCa, 0)} g (${caPct}% BK); P ${roundTo(totalP, 0)} g (${pPct}% BK); LK ${eeMinPct}–${eeMaxPct}% BK (SNI 3148-1:2017 / NRC 1988); SK ${cfMinPct}–${cfMaxPct}% BK (NRC 1988 / Hartadi 1980 T7)`,
+      source: `${calcTag} - ${phaseStr}; DMI ${dmiKg} kg BK; ME ${roundTo(totalMe, 2)} Mcal; TDN ${roundTo(totalTdn, 2)} kg (${tdnPct}% BK); PK ${roundTo(totalCp, 0)} g (${cpPct}% BK); Ca ${roundTo(totalCa, 0)} g (${caPct}% BK); P ${roundTo(totalP, 0)} g (${pPct}% BK); LK ${eeMinPct}-${eeMaxPct}% BK (SNI 3148-1:2017 / NRC 1988); SK ${cfMinPct}-${cfMaxPct}% BK (NRC 1988 / Hartadi 1980 T7)`,
       dynamicCalculation: {
         standardName: isDryPregnant ? "NRC (1988) Dry Pregnant" : `${stdLabel} Table`,
         method: isExtrapolated ? "extrapolated" : "interpolated",
@@ -804,7 +804,7 @@ export function computeDynamicDairyRequirement(
             formulaText: isDryPregnant
               ? "Rentang serat rumen fase kering bunting"
               : `r = (${tdnPct}-54)/20; Min = 17 - 3.5r; Max = 29 - 5r`,
-            resultLabel: `${cfMinPct}–${cfMaxPct}% BK`,
+            resultLabel: `${cfMinPct}-${cfMaxPct}% BK`,
           },
           {
             nutrientId: "ee",
@@ -812,7 +812,7 @@ export function computeDynamicDairyRequirement(
             labelEn: "Ether Extract (EE)",
             dailyAmountLabel: "Batas Rumen",
             formulaText: "Ambang aman fermentasi rumen SNI 3148-1 / NRC 1988",
-            resultLabel: `${eeMinPct}–${eeMaxPct}% BK`,
+            resultLabel: `${eeMinPct}-${eeMaxPct}% BK`,
           },
           {
             nutrientId: "ca",

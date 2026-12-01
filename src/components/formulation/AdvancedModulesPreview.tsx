@@ -96,9 +96,9 @@ const ACTIVE_TOOLS: readonly ActiveToolItem[] = [
     titleId: "Margin Keamanan Variasi Bahan (Stokastik)",
     titleEn: "Ingredient Variability Safety Margin (Stochastic)",
     summaryId:
-      "Menjaga kecukupan gizi tetap aman 90–99% meski kadar protein atau energi bahan baku berubah antar kiriman.",
+      "Menjaga kecukupan gizi tetap aman 90-99% meski kadar protein atau energi bahan baku berubah antar kiriman.",
     summaryEn:
-      "Maintain 90–99% nutrient confidence despite batch-to-batch variation in raw ingredient quality.",
+      "Maintain 90-99% nutrient confidence despite batch-to-batch variation in raw ingredient quality.",
     actionId: "Buka Margin Stokastik",
     actionEn: "Open Stochastic Margin",
     tone: "coral",

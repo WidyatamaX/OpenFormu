@@ -588,7 +588,7 @@ export function ThemedSelect({
         )}
       >
         <span className="min-w-0 flex-1 truncate">
-          {selectedOption?.label ?? placeholder ?? (isAntiSlop ? "-" : "—")}
+          {selectedOption?.label ?? placeholder ?? (isAntiSlop ? "-" : "-")}
         </span>
         <ChevronDown
           aria-hidden="true"

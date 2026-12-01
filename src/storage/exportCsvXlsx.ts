@@ -96,7 +96,7 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
   const dmiEst = estimateDailyConsumption(requirement, rationDmPct);
 
   const lines: CellValue[][] = [
-    ["OPENFORMU — LAPORAN FORMULASI PAKAN"],
+    ["OPENFORMU - LAPORAN FORMULASI PAKAN"],
     ["Nama Formula", recipeName],
     ["Standar Kebutuhan", requirement.name],
     ["Basis Model", result.basis === "dry_matter" ? "BK (Dry Matter)" : "As-Fed"],
@@ -514,7 +514,7 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
 
   // Sheet 1: Komposisi, Timbang 2-Versi (xx,xxx & Bulat) & Konsumsi Harian
   const sheet1Rows: CellValue[][] = [
-    ["OpenFormu — Lembar Komposisi, Penimbangan Batch 2-Versi & Konsumsi Harian"],
+    ["OpenFormu - Lembar Komposisi, Penimbangan Batch 2-Versi & Konsumsi Harian"],
     ["Nama Formula", recipeName, "Standar Ternak", requirement.name],
     [
       "Basis Model",
@@ -791,7 +791,7 @@ export function generateIngredientDatabaseXlsx(input: IngredientDatabaseXlsxInpu
   const {
     ingredients,
     nutrientsCatalog = MOCK_NUTRIENTS,
-    title = "OpenFormu — Database Kandungan Nutrien Bahan Pakan Lengkap (8 Kelas IFN)",
+    title = "OpenFormu - Database Kandungan Nutrien Bahan Pakan Lengkap (8 Kelas IFN)",
   } = input;
   const nutMap = new Map(nutrientsCatalog.map((n) => [n.id, n]));
   const nutrientHeaders = MATRIX_NUTRIENT_KEYS.map((key) => {

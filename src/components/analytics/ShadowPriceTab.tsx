@@ -53,7 +53,9 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
   language = "id",
 }: ShadowPriceTabProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
-  const emptyDash = isAntiSlop ? "-" : "—";
+  const emptyDash = "-";
+  const isNonPureCostMode =
+    config !== undefined && (config.optimizationMode !== 1 || config.targetInputMode === "single");
   const ingMap = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);
   const nutMap = useMemo(() => new Map(allNutrients.map((n) => [n.id, n])), [allNutrients]);
 
@@ -115,17 +117,30 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
       {/* Kotak penjelasan ramah peternak tentang fungsi Harga Bayangan */}
       <div className="flex items-start gap-2.5 rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-soft)] p-3 text-[11px] text-[var(--text-primary)]">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-success)]" aria-hidden="true" />
-        <div className="space-y-0.5 leading-relaxed">
+        <div className="space-y-1 leading-relaxed">
           <p className="font-bold text-[var(--status-success)]">
-            {pickLang(language, "Apa itu Harga Bayangan (Shadow Price)?", "What is Shadow Price?")}
+            {pickLang(
+              language,
+              "Cara Membaca Harga Bayangan & Analisis Sensitivitas",
+              "How to Read Shadow Price & Sensitivity Analysis",
+            )}
           </p>
           <p className="text-[var(--text-secondary)]">
             {pickLang(
               language,
-              "Harga Bayangan menunjukkan perkiraan perubahan biaya pakan per kg jika target suatu nutrien diubah 1 satuan. Contoh: jika PK bernilai Rp 180, menurunkan syarat minimal PK sebesar 1% dapat menghemat sekitar Rp 180/kg pakan. Nilai Rp 0 (Longgar) artinya batas nutrien tersebut tidak sedang menaikkan biaya.",
-              "Shadow Price estimates how much feed cost per kg changes when a nutrient bound shifts by 1 unit. A value of Rp 0 (Slack) means that constraint is not currently driving up ration cost.",
+              "Semua angka di tab ini dihitung berdasarkan biaya per 1 kg campuran ransum (bukan per adukan batch). Harga Bayangan menunjukkan perubahan biaya per kg ransum jika batas suatu nutrien digeser 1 satuan (contoh: Rp 180 berarti menurunkan syarat minimal PK 1% dapat menghemat sekitar Rp 180/kg pakan). Nilai Rp 0 (Longgar) berarti nutrien tersebut tidak sedang menekan biaya.",
+              "All figures in this tab are calculated per 1 kg of mixed ration (not per batch). Shadow Price shows how much ration cost per kg shifts if a nutrient bound moves by 1 unit. A value of Rp 0 (Slack) means that constraint is not currently driving up cost.",
             )}
           </p>
+          {isNonPureCostMode && (
+            <p className="text-[10.5px] font-medium text-[var(--text-primary)]">
+              {pickLang(
+                language,
+                "Catatan Mode: Karena Anda memakai mode presisi/pendekatan (Mode 2-5 atau 1 Angka), nilai Harga Bayangan, Rentang Harga Aman, dan Tangga Harga dihitung pada basis biaya termurah (Mode 1) agar angka Rupiah/kg tetap akurat secara ekonomi.",
+                "Mode Note: Because you are using a precision/target mode (Mode 2-5 or Single Target), Shadow Prices, Safe Price Ranges, and Price Ladder are evaluated on pure Least-Cost (Mode 1) so IDR/kg values remain economically accurate.",
+              )}
+            </p>
+          )}
         </div>
       </div>
 
@@ -177,7 +192,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                               ),
                             )
                           : "0"
-                      } – ${
+                      } - ${
                         n.rhsRange.max !== null
                           ? formatNumberLocale(
                               n.rhsRange.max,
@@ -188,7 +203,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                                 n.rhsRange.max,
                               ),
                             )
-                          : "∞"
+                          : pickLang(language, "Tanpa batas", "No limit")
                       }`
                     : emptyDash;
 
@@ -319,7 +334,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                                       ),
                                     )
                                   : "0"
-                              } – ${
+                              } - ${
                                 n.rhsRange.max !== null
                                   ? formatNumberLocale(
                                       n.rhsRange.max,
@@ -330,7 +345,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                                         n.rhsRange.max,
                                       ),
                                     )
-                                  : "∞"
+                                  : pickLang(language, "Tanpa batas", "No limit")
                               }`
                             : emptyDash}
                         </td>
@@ -457,46 +472,57 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
           )}
 
           {!ladderLoading && !ladderError && ladderSteps && ladderSteps.length > 0 && (
-            <div style={{ touchAction: "pan-x pan-y" }} className="overflow-x-auto">
-              <table className="w-full border-collapse">
-                <thead className="border-b border-[var(--border-subtle)] text-[11px] font-bold text-[var(--text-secondary)]">
-                  <tr>
-                    <th className="px-2.5 py-2 text-left whitespace-nowrap">
-                      {pickLang(language, "Titik Harga Bahan", "Ingredient Price")}
-                    </th>
-                    <th className="px-2.5 py-2 text-right whitespace-nowrap">
-                      {pickLang(language, "Inklusi Target", "Target Inclusion")}
-                    </th>
-                    <th className="px-2.5 py-2 text-right whitespace-nowrap">
-                      {pickLang(language, "Biaya Ransum / kg", "Ration Cost / kg")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)]">
-                  {ladderSteps.map((step, idx) => {
-                    const frac =
-                      step.composition.find((c) => c.ingredientId === effectiveTargetId)
-                        ?.fraction ?? 0;
-                    return (
-                      <tr key={`${step.price}-${idx}`}>
-                        <td className="px-2.5 py-2 font-semibold whitespace-nowrap tabular-nums text-[var(--text-primary)]">
-                          {formatCurrencyIdr(step.price)}
-                        </td>
-                        <td className="px-2.5 py-2 text-right font-semibold whitespace-nowrap tabular-nums text-[var(--status-success)]">
-                          {formatNumberLocale(
-                            frac * 100,
-                            resolveDisplayDigits("%", "inclusion", decimalPlaces, frac * 100),
-                          )}
-                          %
-                        </td>
-                        <td className="px-2.5 py-2 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-                          {step.costPerKg !== null ? formatCurrencyIdr(step.costPerKg) : emptyDash}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="space-y-2">
+              {ladderSteps.length === 1 && (
+                <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2.5 py-2 text-[11px] text-[var(--text-secondary)]">
+                  {pickLang(
+                    language,
+                    "Inklusi bahan ini tetap stabil pada rentang harga pasar wajar (terkunci oleh batas Min/Maks atau wajib ada untuk memenuhi target nutrien tanpa pengganti setara).",
+                    "This ingredient's share stays stable across normal market prices (pinned by Min/Max limits or required to satisfy nutrient bounds with no equivalent substitute).",
+                  )}
+                </p>
+              )}
+              <div style={{ touchAction: "pan-x pan-y" }} className="overflow-x-auto">
+                <table className="w-full border-collapse">
+                  <thead className="border-b border-[var(--border-subtle)] text-[11px] font-bold text-[var(--text-secondary)]">
+                    <tr>
+                      <th className="px-2.5 py-2 text-left whitespace-nowrap">
+                        {pickLang(language, "Titik Harga Bahan", "Ingredient Price")}
+                      </th>
+                      <th className="px-2.5 py-2 text-right whitespace-nowrap">
+                        {pickLang(language, "Inklusi Target", "Target Inclusion")}
+                      </th>
+                      <th className="px-2.5 py-2 text-right whitespace-nowrap">
+                        {pickLang(language, "Biaya Ransum / kg", "Ration Cost / kg")}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    {ladderSteps.map((step, idx) => {
+                      const frac =
+                        step.composition.find((c) => c.ingredientId === effectiveTargetId)
+                          ?.fraction ?? 0;
+                      return (
+                        <tr key={`${step.price}-${idx}`}>
+                          <td className="px-2.5 py-2 font-semibold whitespace-nowrap tabular-nums text-[var(--text-primary)]">
+                            {formatCurrencyIdr(step.price)}
+                          </td>
+                          <td className="px-2.5 py-2 text-right font-semibold whitespace-nowrap tabular-nums text-[var(--status-success)]">
+                            {formatNumberLocale(
+                              frac * 100,
+                              resolveDisplayDigits("%", "inclusion", decimalPlaces, frac * 100),
+                            )}
+                            %
+                          </td>
+                          <td className="px-2.5 py-2 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
+                            {step.costPerKg !== null ? formatCurrencyIdr(step.costPerKg) : emptyDash}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
@@ -505,13 +531,20 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
       {/* Rentang Harga Aman & Harga Impas bahan belum terpakai */}
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
         <div className={cardSurfaceClass}>
-          <h3 className="mb-2 font-bold text-[var(--text-primary)]">
+          <h3 className="font-bold text-[var(--text-primary)]">
             {pickLang(
               language,
               "Rentang Harga Aman Bahan Terpilih",
               "Safe Price Range (Selected Feeds)",
             )}
           </h3>
+          <p className="mb-2 mt-0.5 text-[10.5px] text-[var(--text-secondary)]">
+            {pickLang(
+              language,
+              "Selama harga bahan di pasaran masih dalam rentang ini, persentase campuran ransum tidak perlu diubah.",
+              "As long as market price stays within this range, the optimal ration mix stays unchanged.",
+            )}
+          </p>
           {composition.length === 0 ? (
             <p className="text-[11px] text-[var(--text-secondary)]">
               {pickLang(
@@ -537,14 +570,26 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                     <span className="truncate font-semibold text-[var(--text-primary)]">
                       {ingLabel}
                     </span>
-                    <span className="shrink-0 font-medium tabular-nums text-[var(--text-secondary)]">
+                    <span
+                      title={
+                        item.priceRange?.maxPrice === null ||
+                        item.priceRange?.maxPrice === undefined
+                          ? pickLang(
+                              language,
+                              "Bahan ini wajib dipakai dalam racikan (tidak ada pengganti setara pada batas nutrien saat ini), sehingga tidak memiliki batas atas harga.",
+                              "This feed is required to satisfy current nutrient bounds with no equivalent substitute, so it has no upper price bound.",
+                            )
+                          : undefined
+                      }
+                      className="shrink-0 font-medium tabular-nums text-[var(--text-secondary)]"
+                    >
                       {item.priceRange?.minPrice !== null && item.priceRange?.minPrice !== undefined
                         ? formatCurrencyIdr(item.priceRange.minPrice)
-                        : "0"}{" "}
-                      –{" "}
+                        : "Rp 0"}{" "}
+                      -{" "}
                       {item.priceRange?.maxPrice !== null && item.priceRange?.maxPrice !== undefined
                         ? formatCurrencyIdr(item.priceRange.maxPrice)
-                        : "∞"}
+                        : pickLang(language, "Tanpa batas atas", "No upper limit")}
                     </span>
                   </div>
                 );
@@ -610,11 +655,18 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
 
           {boundDuals.length > 0 && (
             <div className="mt-3 border-t border-[var(--border-subtle)] pt-2">
-              <p className="mb-1 text-[11px] font-bold text-[var(--text-primary)]">
+              <p className="text-[11px] font-bold text-[var(--text-primary)]">
                 {pickLang(
                   language,
                   "Dampak Batas Bahan (Menempel Min/Maks)",
                   "Bound Duals (Feeds at Min/Max Bounds)",
+                )}
+              </p>
+              <p className="mb-1.5 text-[10px] text-[var(--text-secondary)]">
+                {pickLang(
+                  language,
+                  "Perkiraan perubahan biaya ransum per kg jika batas Min/Maks bahan digeser 1%.",
+                  "Estimated ration cost change per kg if the ingredient Min/Max limit shifts by 1%.",
                 )}
               </p>
               {boundDuals.map((bd) => {

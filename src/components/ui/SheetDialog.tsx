@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
@@ -146,10 +147,13 @@ function SheetDialogImpl({
         ? "rounded-2xl max-w-2xl max-h-[85dvh]"
         : "rounded-t-2xl max-h-[90dvh] md:max-w-2xl md:rounded-2xl md:max-h-[85dvh]";
 
-  return (
+  const dialogNode = (
     <div
       data-sheet-dialog="true"
-      className={cn("safe-area-dialog-backdrop fixed inset-0 z-50 flex bg-black/50", containerMode)}
+      className={cn(
+        "safe-area-dialog-backdrop fixed inset-0 z-[90] flex bg-black/50",
+        containerMode,
+      )}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -206,4 +210,9 @@ function SheetDialogImpl({
       </div>
     </div>
   );
+
+  if (typeof document !== "undefined" && document.body) {
+    return createPortal(dialogNode, document.body);
+  }
+  return dialogNode;
 }

@@ -14,7 +14,7 @@ function calcProximityAccuracyPct(diffAbs: number, ref: number): number {
 
 /**
  * Menghitung meter kedekatan target nutrien:
- * - Tepat target (atau di dalam rentang min–max): 100% penuh (hijau `exact`)
+ * - Tepat target (atau di dalam rentang min-max): 100% penuh (hijau `exact`)
  * - Kurang ATAU berlebih (over) dari target: menurunkan bar secara proporsional < 100%
  *   dan membedakan warna `over` (amber) / `alert` (danger) agar tidak tetap hijau penuh saat berlebih.
  */

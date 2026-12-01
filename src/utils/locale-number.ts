@@ -140,7 +140,7 @@ export function formatNumberLocale(
   locale: "id-ID" | "en-US" = "id-ID",
 ): string {
   if (!Number.isFinite(value)) {
-    return "—";
+    return "-";
   }
   return new Intl.NumberFormat(locale, {
     minimumFractionDigits: fractionDigits,
@@ -150,7 +150,7 @@ export function formatNumberLocale(
 
 export function formatCurrencyIdr(value: number, locale: "id-ID" | "en-US" = "id-ID"): string {
   if (!Number.isFinite(value)) {
-    return "—";
+    return "-";
   }
   return new Intl.NumberFormat(locale, {
     style: "currency",

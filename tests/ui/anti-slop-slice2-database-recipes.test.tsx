@@ -308,11 +308,11 @@ describe("M3 Slice 2: Database Bahan, Standar Nutrien, Resep Tersimpan & Dialog 
         />
       </ThemeProvider>,
     );
-    const exportDialog = screen.getByRole("dialog", { name: /Ekspor Laporan PDF/i });
+    const exportDialog = screen.getByRole("dialog", { name: /Ekspor Hasil Formulasi/i });
     expect(exportDialog.textContent).not.toContain("\u2014");
     expect(exportDialog.innerHTML).not.toContain("glass-card");
     const batchBtn = within(exportDialog).getByRole("button", {
-      name: /PDF Lembar Timbang Gudang/i,
+      name: /Lembar Timbang Gudang/i,
     });
     expect(batchBtn).toBeDisabled();
     expect(batchBtn.className).toContain("disabled:cursor-not-allowed");

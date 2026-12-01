@@ -432,7 +432,7 @@ function getNutrientShortLabel(
 
 /**
  * Algoritma Rekomendasi Bahan Pakan Prioritas Indonesia:
- * Menyarankan 1–3 bahan non-aktif yang paling efektif menutup celah/deviasi nutrien,
+ * Menyarankan 1-3 bahan non-aktif yang paling efektif menutup celah/deviasi nutrien,
  * dengan prioritas ketat pada bahan yang mudah diperoleh peternak di Indonesia.
  */
 export function recommendIngredientsForGaps(
@@ -593,8 +593,8 @@ export function recommendIngredientsForGaps(
       availabilityTier: tier,
       score: finalScore,
       targetNutrientIds: matchedGaps.map((m) => m.gap.nutrientId),
-      reasonId: `${actionId[0]!.toUpperCase()}${actionId.slice(1)} — ${tierHintId}.`,
-      reasonEn: `${actionEn[0]!.toUpperCase()}${actionEn.slice(1)} — ${tierHintEn}.`,
+      reasonId: `${actionId[0]!.toUpperCase()}${actionId.slice(1)} - ${tierHintId}.`,
+      reasonEn: `${actionEn[0]!.toUpperCase()}${actionEn.slice(1)} - ${tierHintEn}.`,
     });
   }
 

@@ -27,7 +27,7 @@ export type IngredientCategory =
 /** 8 klasifikasi bahan pakan standar internasional (IFN / NRC / Hartadi 1980 Tabel 7). */
 export type FeedClassCode = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
-/** Batas dalam persen (0–100) atau satuan nutrien terkait. */
+/** Batas dalam persen (0-100) atau satuan nutrien terkait. */
 export interface Bounds {
   readonly min?: number;
   readonly max?: number;
@@ -43,13 +43,13 @@ export interface Ingredient {
   readonly name: string;
   readonly nameEn?: string;
   readonly category: IngredientCategory;
-  /** Kode kelas bahan pakan standar 1–8 (IFN / NRC). */
+  /** Kode kelas bahan pakan standar 1-8 (IFN / NRC). */
   readonly feedClass?: FeedClassCode;
   /** Harga pasaran acuan per kg As-Fed (IDR). */
   readonly pricePerKg: number;
   /** Harga custom sesi pengguna yang menimpa harga acuan (IDR). */
   readonly priceOverride?: number;
-  /** Bahan kering, % (0–100]. */
+  /** Bahan kering, % (0-100]. */
   readonly dryMatter: number;
   readonly basis: Basis;
   readonly isActive?: boolean;
@@ -64,6 +64,8 @@ export interface Ingredient {
   readonly zeroInclusionRule?: ZeroInclusionRule;
   readonly groupId?: string;
   readonly phytateP?: number;
+  /** Penanda bahan pakan buatan pengguna secara manual (dilindungi saat Update Database). */
+  readonly isCustom?: boolean;
   readonly source: string;
 }
 
@@ -86,6 +88,10 @@ export interface NutrientConstraint extends Bounds {
   readonly targetProbability?: number;
   /** PR-04: gunakan batas Cantelli (bebas distribusi) untuk parameter miring. */
   readonly useCantelli?: boolean;
+  /** Penanda sumber batas: "primary" (tabel standar utama) atau "literature_range" (rentang normal literatur pendukung). */
+  readonly sourceType?: "primary" | "literature_range";
+  /** Sitasi sumber literatur spesifik bila nilai dilengkapi dari referensi pendukung (mis. EE/CF normal). */
+  readonly sourceCitation?: string;
 }
 
 export interface RatioConstraint extends Bounds {
@@ -141,7 +147,7 @@ export interface Requirement {
 /** 1=Hemat, 2=Agak Hemat, 3=Seimbang, 4=Presisi, 5=Presisi Tinggi */
 export type OptimizationMode = 1 | 2 | 3 | 4 | 5;
 
-/** Mode input & pendekatan Target Nutrien: rentang Min–Max standar vs pendekatan presisi 1 angka. */
+/** Mode input & pendekatan Target Nutrien: rentang Min-Max standar vs pendekatan presisi 1 angka. */
 export type TargetInputMode = "range" | "single";
 
 /** Mode objektif fraksional PR-03: minimasi biaya per satuan nutrien. */
@@ -169,7 +175,7 @@ export interface FormulationConfig {
   readonly optimizationMode: OptimizationMode;
   readonly activeBasis: Basis;
   readonly batchSizeKg: number;
-  /** Mode target nutrien: "range" (Min–Max) atau "single" (pendekatan 1 angka presisi). */
+  /** Mode target nutrien: "range" (Min-Max) atau "single" (pendekatan 1 angka presisi). */
   readonly targetInputMode?: TargetInputMode;
   readonly enableAdvanceNutrients: boolean;
   /** Tampilkan dan aktifkan parameter NDF/ADF meskipun di luar Mode Lanjutan penuh. */
@@ -181,7 +187,7 @@ export interface FormulationConfig {
   readonly globalZeroInclusion: ZeroInclusionRule;
   readonly manualLocks?: Readonly<Record<string, number>>;
   readonly customNutrients?: readonly Nutrient[];
-  /** PR-03: objektif rasio Charnes–Cooper (mis. Cost/Mcal ME, Cost/g SID Lys). */
+  /** PR-03: objektif rasio Charnes-Cooper (mis. Cost/Mcal ME, Cost/g SID Lys). */
   readonly fractionalObjective?: FractionalObjective;
   /** PR-04: aktifkan iterasi SLP stokastik (Munford) bila ada data sigma/kovarians. */
   readonly enableStochasticSlp?: boolean;
@@ -207,9 +213,9 @@ export interface PriceRange {
 
 export interface CompositionItem {
   readonly ingredientId: string;
-  /** Fraksi 0–1 dalam basis model aktif. */
+  /** Fraksi 0-1 dalam basis model aktif. */
   readonly fraction: number;
-  /** Proporsi dalam basis As-Fed (fraksi 0–1) untuk penimbangan aktual. */
+  /** Proporsi dalam basis As-Fed (fraksi 0-1) untuk penimbangan aktual. */
   readonly asFedFraction?: number;
   readonly weightKg?: number;
   readonly costContribution?: number;
@@ -349,9 +355,9 @@ export interface UserPreferences {
   readonly renderingEngine?: RenderingEngineMode;
   /** Engine animasi & tata letak anti-hardcut 120 FPS: gpu_flip atau css_native. */
   readonly motionEngine?: MotionEngineMode;
-  /** Intensitas blur kaca akrilik (0–32 px). */
+  /** Intensitas blur kaca akrilik (0-32 px). */
   readonly glassBlurPx?: number;
-  /** Intensitas pendaran glow volumetrik (0–150%). */
+  /** Intensitas pendaran glow volumetrik (0-150%). */
   readonly glowIntensityPct?: number;
   readonly defaultBasis: Basis;
   readonly defaultBatchKg: number;

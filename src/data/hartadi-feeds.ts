@@ -118,7 +118,7 @@ function makeHartadiNutrients(overrides: RuminantNutrientOverrides): Ingredient[
  * Pustaka bahan pakan lengkap Indonesia bersumber dari:
  * - H. Hartadi, S. Reksohadiprodjo, S. Lebdosukojo, A. D. Tillman, L. C. Kearl, & L. E. Harris (1980),
  *   "Tabel-Tabel dari Komposisi Bahan Makanan Ternak untuk Indonesia" (UGM Yogyakarta & IFI Utah State Univ.)
- *   — Seluruh Tabel 12 (246 bahan proksimat & energi), Tabel 13 (176 mineral/vitamin),
+ *   - Seluruh Tabel 12 (246 bahan proksimat & energi), Tabel 13 (176 mineral/vitamin),
  *     Tabel 14 (64 profil asam amino), dan Tabel 15 (44 suplemen mineral).
  * - Entri [0..13] mempertahankan 14 bahan kurasi awal beserta estimasi fraksi NDF/ADF/pati (Feedipedia).
  * - Seluruh data disimpan dalam basis 100% Bahan Kering (`basis: "dry_matter"`), dengan angka negatif
@@ -8069,8 +8069,8 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
   },
   {
     id: "nrc94-sorghum-low-tannin",
-    name: "Biji Sorgum Rendah Tanin 8–10% PK (NRC 1994)",
-    nameEn: "Sorghum Grain, 8–10% CP (NRC 1994)",
+    name: "Biji Sorgum Rendah Tanin 8-10% PK (NRC 1994)",
+    nameEn: "Sorghum Grain, 8-10% CP (NRC 1994)",
     category: "energy",
     pricePerKg: 4900,
     dryMatter: 88.0,

@@ -1,5 +1,5 @@
 /**
- * Portable Multi-Theme Design System — Android Capacitor & System Bar Bridge
+ * Portable Multi-Theme Design System - Android Capacitor & System Bar Bridge
  * Synchronizes @capacitor/status-bar and navigation bar styling automatically
  * based on active background luminance, with optional AMOLED pure-black override.
  */

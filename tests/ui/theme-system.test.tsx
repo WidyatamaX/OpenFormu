@@ -457,9 +457,9 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(fullText.startsWith("%PDF-1.4")).toBe(true);
     expect(batchText.startsWith("%PDF-1.4")).toBe(true);
     // Crisp white-paper body ink (dark slate) & light table header RGB remain intact
-    expect(fullText).toContain("0.945 0.961 0.976 rg");
+    expect(fullText).toContain("0.941 0.953 0.969 rg");
     expect(fullText).toContain("0.059 0.090 0.165 rg");
-    expect(batchText).toContain("0.945 0.961 0.976 rg");
+    expect(batchText).toContain("0.941 0.953 0.969 rg");
   });
 
   it("memulihkan uiMode dari localStorage, memigrasi openformu-theme-enhancer lama, dan menerapkan hidrasi pre-paint index.html", () => {

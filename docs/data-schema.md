@@ -76,6 +76,7 @@ Tipe kanonik didefinisikan di [`src/types/index.ts`](../src/types/index.ts). Dok
 | `zeroInclusionRule` | `ZeroInclusionRule?`             | aturan Anti-Nol `{ enforceNonZero: boolean, minIfSelected?: number }`                             |
 | `groupId`           | `string?`                        | pengelompokan bahan                                                                               |
 | `phytateP`          | `number?`                        | estimasi fosfor fitat untuk perhitungan matriks enzim fitase                                      |
+| `isCustom`          | `boolean?`                       | penanda bahan custom buatan pengguna (dilindungi dari hapus/timpa saat Update Database GitHub)    |
 | `source`            | `string`                         | **wajib** mencantumkan sumber data nutrien                                                        |
 
 ## `Requirement`
@@ -83,7 +84,7 @@ Tipe kanonik didefinisikan di [`src/types/index.ts`](../src/types/index.ts). Dok
 Mendefinisikan profil standar kebutuhan ternak:
 
 - `id`, `name`, `nameEn?`, `species`, `phase?`, `basis`, `source?`
-- `constraints`: `readonly NutrientConstraint[]` (`nutrientId`, `min?`, `max?`, `isAdvance?`, `enabled?`, `idealTarget?`, `tier?`, `requirementStdDev?`, `targetProbability?`, `useCantelli?`)
+- `constraints`: `readonly NutrientConstraint[]` (`nutrientId`, `min?`, `max?`, `isAdvance?`, `enabled?`, `idealTarget?`, `tier?`, `requirementStdDev?`, `targetProbability?`, `useCantelli?`, `sourceType?`, `sourceCitation?`)
 - `ratios?`: `readonly RatioConstraint[]` (`id?`, `label?`, `numerator`, `denominator`, `min?`, `max?`, `tier?`)
 - `ingredientGroups?`: `readonly IngredientGroupConstraint[]` (`id`, `name`, `ingredientIds`, `min?`, `max?`, `tier?`)
 

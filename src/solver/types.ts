@@ -80,7 +80,9 @@ export interface LpModel {
   readonly elasticPenaltyM: number;
   readonly optimizationMode: OptimizationMode;
   readonly costObjFactor: number;
-  /** PR-03: true bila objektif adalah rasio biaya/nutrien (Dinkelbach) — dual bukan IDR/kg. */
+  /** True hanya bila objektif murni biaya ekonomi (Mode 1 tanpa deviasi goal/Chebyshev/elastik/fraksional). */
+  readonly isPureCostObjective: boolean;
+  /** PR-03: true bila objektif adalah rasio biaya/nutrien (Dinkelbach) - dual bukan IDR/kg. */
   readonly fractionalActive: boolean;
   readonly normalizedIngredients: readonly Ingredient[];
   readonly ingredientVarMap: ReadonlyMap<string, string>;

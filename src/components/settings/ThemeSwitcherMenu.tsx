@@ -280,8 +280,8 @@ function ThemeSwitcherMenuView({
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
               {pickLang(
                 language,
-                `${palettes.length} Palet × Terang / Gelap · ${getPaletteLabel(activePaletteMeta, language)} (${resolvedMode === "dark" ? "Gelap" : "Terang"})`,
-                `${palettes.length} Palettes × Light / Dark · ${getPaletteLabel(activePaletteMeta, language)} (${resolvedMode === "dark" ? "Dark" : "Light"})`,
+                `${palettes.length} Palet Ã- Terang / Gelap Â· ${getPaletteLabel(activePaletteMeta, language)} (${resolvedMode === "dark" ? "Gelap" : "Terang"})`,
+                `${palettes.length} Palettes Ã- Light / Dark Â· ${getPaletteLabel(activePaletteMeta, language)} (${resolvedMode === "dark" ? "Dark" : "Light"})`,
               )}
             </p>
           </div>

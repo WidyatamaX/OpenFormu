@@ -82,7 +82,7 @@ export const ResultsPanel = memo(function ResultsPanel({
   onClearManualLocks,
 }: ResultsPanelProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
-  const emptyDash = isAntiSlop ? "-" : "—";
+  const emptyDash = isAntiSlop ? "-" : "-";
   const [internalSubTab, setInternalSubTab] = useState<ResultSubTab>("batch");
   const subTab = activeSubTab ?? internalSubTab;
   const setSubTab = (next: ResultSubTab) => {
@@ -389,7 +389,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                                   : `${formatNumberLocale(singleTarget, digits)} ${nut.unit}`
                                 : pickLang(language, "Bebas", "Free")
                               : minVal !== undefined && maxVal !== undefined
-                                ? `${formatNumberLocale(minVal, digits)}–${formatNumberLocale(maxVal, digits)} ${nut.unit}`
+                                ? `${formatNumberLocale(minVal, digits)}-${formatNumberLocale(maxVal, digits)} ${nut.unit}`
                                 : minVal !== undefined
                                   ? `≥ ${formatNumberLocale(minVal, digits)} ${nut.unit}`
                                   : maxVal !== undefined
@@ -480,6 +480,29 @@ export const ResultsPanel = memo(function ResultsPanel({
                     </div>
                   </div>
                 )}
+
+                {/* Catatan ringkas variasi lapangan & kadar air */}
+                <p
+                  role="note"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sunken)]/70 px-3 py-2 text-[10.5px] leading-relaxed text-[var(--text-secondary)]"
+                >
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {pickLang(language, "Catatan lapangan: ", "Field note: ")}
+                  </span>
+                  {pickLang(
+                    language,
+                    "Hasil komposisi ini adalah estimasi berbasis data tabel bahan. Nutrisi aktual di lapangan dapat sedikit berbeda (+/- 0,5%) bergantung varietas, umur panen, dan asal bahan - faktor paling berpengaruh adalah ",
+                    "These figures are table-based estimates. Actual field nutrition may vary slightly (+/- 0.5%) depending on crop variety, harvest stage, and origin - the biggest factor is ",
+                  )}
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {pickLang(language, "kadar air (Bahan Kering)", "moisture content (Dry Matter)")}
+                  </span>
+                  {pickLang(
+                    language,
+                    " yang sering tidak diukur langsung saat pencampuran.",
+                    " which is often unmeasured during direct farm mixing.",
+                  )}
+                </p>
 
                 {result.rumenEvaluation && (
                   <div

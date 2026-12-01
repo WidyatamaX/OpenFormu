@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -100,14 +100,27 @@ export function FormulationWorkbench({
     if (!el) return;
     const top = el.scrollTop;
     const toolbarHeight = toolbarWrapRef.current?.offsetHeight ?? 150;
-    const enterThreshold = Math.max(84, toolbarHeight - 12);
-    const exitThreshold = Math.max(36, toolbarHeight - 56);
+    const enterThreshold = Math.max(48, Math.min(84, toolbarHeight - 12));
+    const exitThreshold = Math.max(20, Math.min(36, toolbarHeight - 56));
     setMobileScrolledCompact((prev) => {
       if (!prev && top > enterThreshold) return true;
       if (prev && top < exitThreshold) return false;
       return prev;
     });
   }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    if (mobileScrolledCompact) {
+      root.setAttribute("data-landscape-scrolled", "true");
+    } else {
+      root.removeAttribute("data-landscape-scrolled");
+    }
+    return () => {
+      root.removeAttribute("data-landscape-scrolled");
+    };
+  }, [mobileScrolledCompact]);
 
   const handleMobileStepChange = useCallback(
     (nextStep: MobileStep) => {
@@ -355,7 +368,7 @@ export function FormulationWorkbench({
                   ? `${formatCurrencyIdr(store.result.costPerKg)}/kg`
                   : isAntiSlop
                     ? "-"
-                    : "—"}
+                    : "-"}
               </span>
               <Badge
                 tone={

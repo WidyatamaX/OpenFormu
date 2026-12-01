@@ -164,7 +164,7 @@ describe("Revisi 8 — Input Numerik Bebas-Kosong, Presisi 0.00x, Konsumsi Haria
     });
     const pdfText = new TextDecoder("latin1").decode(pdfBytes);
     expect(pdfText).toContain("NO. DOK: OF-RSL-AF");
-    expect(pdfText).toContain("TAIL KOP PENGESAHAN, VERIFIKASI MUTU & OTORISASI DOKUMEN");
+    expect(pdfText).toContain("PENGESAHAN, VERIFIKASI MUTU & OTORISASI DOKUMEN");
     expect(pdfText).toContain("Konsumsi Harian");
 
     const dbPdfBytes = generateIngredientDatabasePdf({
@@ -172,7 +172,7 @@ describe("Revisi 8 — Input Numerik Bebas-Kosong, Presisi 0.00x, Konsumsi Haria
     });
     const dbPdfText = new TextDecoder("latin1").decode(dbPdfBytes);
     expect(dbPdfText).toContain("NO. DOK: OF-DB-15ING");
-    expect(dbPdfText).toContain("TAIL KOP PENGESAHAN");
+    expect(dbPdfText).toContain("PENGESAHAN, VERIFIKASI MUTU");
   });
 
   it("NumericCellInput tidak menimpa lebar kustom (w-20 / w-[4.75rem]) dengan w-full", () => {
