@@ -374,7 +374,9 @@ function renderStructuredPageStream(
         const logoSize = 42;
         const logoX = MARGIN_L;
         const logoY = y - logoSize - 4;
-        out.push(`q ${logoSize} 0 0 ${logoSize} ${logoX.toFixed(1)} ${logoY.toFixed(1)} cm /ImLogo Do Q`);
+        out.push(
+          `q ${logoSize} 0 0 ${logoSize} ${logoX.toFixed(1)} ${logoY.toFixed(1)} cm /ImLogo Do Q`,
+        );
 
         const textX = MARGIN_L + logoSize + 12;
         out.push(
@@ -435,7 +437,9 @@ function renderStructuredPageStream(
         const logoSize = 40;
         const logoX = MARGIN_L + 12;
         const logoY = boxY + (boxH - logoSize) / 2;
-        out.push(`q ${logoSize} 0 0 ${logoSize} ${logoX.toFixed(1)} ${logoY.toFixed(1)} cm /ImLogo Do Q`);
+        out.push(
+          `q ${logoSize} 0 0 ${logoSize} ${logoX.toFixed(1)} ${logoY.toFixed(1)} cm /ImLogo Do Q`,
+        );
 
         const textX = logoX + logoSize + 12;
         out.push(
@@ -487,7 +491,9 @@ function renderStructuredPageStream(
         const logoSize = 38;
         const logoX = MARGIN_L + 10;
         const logoY = boxY + (boxH - logoSize) / 2;
-        out.push(`q ${logoSize} 0 0 ${logoSize} ${logoX.toFixed(1)} ${logoY.toFixed(1)} cm /ImLogo Do Q`);
+        out.push(
+          `q ${logoSize} 0 0 ${logoSize} ${logoX.toFixed(1)} ${logoY.toFixed(1)} cm /ImLogo Do Q`,
+        );
 
         const textX = logoX + logoSize + 10;
         out.push(
@@ -525,12 +531,20 @@ function renderStructuredPageStream(
 
       op.cards.forEach((card, idx) => {
         const cx = MARGIN_L + idx * (cardW + gap);
-        out.push(`${theme.cardBg} rg ${cx.toFixed(1)} ${cardY.toFixed(1)} ${cardW.toFixed(1)} ${cardH.toFixed(1)} re f`);
-        out.push(`${theme.rowBorder} RG 0.55 w ${cx.toFixed(1)} ${cardY.toFixed(1)} ${cardW.toFixed(1)} ${cardH.toFixed(1)} re S`);
+        out.push(
+          `${theme.cardBg} rg ${cx.toFixed(1)} ${cardY.toFixed(1)} ${cardW.toFixed(1)} ${cardH.toFixed(1)} re f`,
+        );
+        out.push(
+          `${theme.rowBorder} RG 0.55 w ${cx.toFixed(1)} ${cardY.toFixed(1)} ${cardW.toFixed(1)} ${cardH.toFixed(1)} re S`,
+        );
         if (theme.headerStyle === "executive_banner") {
-          out.push(`${theme.secondaryAccent} rg ${cx.toFixed(1)} ${cardY.toFixed(1)} 2.5 ${cardH.toFixed(1)} re f`);
+          out.push(
+            `${theme.secondaryAccent} rg ${cx.toFixed(1)} ${cardY.toFixed(1)} 2.5 ${cardH.toFixed(1)} re f`,
+          );
         } else {
-          out.push(`${theme.secondaryAccent} rg ${cx.toFixed(1)} ${(cardY + cardH - 2.2).toFixed(1)} ${cardW.toFixed(1)} 2.2 re f`);
+          out.push(
+            `${theme.secondaryAccent} rg ${cx.toFixed(1)} ${(cardY + cardH - 2.2).toFixed(1)} ${cardW.toFixed(1)} 2.2 re f`,
+          );
         }
         out.push(
           `0.38 0.44 0.52 rg BT /F2 6.5 Tf ${(cx + 7).toFixed(1)} ${(cardY + cardH - 11.5).toFixed(1)} Td (${escapePdfString(
@@ -621,9 +635,7 @@ function renderStructuredPageStream(
       out.push(
         `${theme.noteBg} rg ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re f`,
       );
-      out.push(
-        `${theme.noteBorder} rg ${MARGIN_L} ${boxY.toFixed(1)} 2.5 ${boxH.toFixed(1)} re f`,
-      );
+      out.push(`${theme.noteBorder} rg ${MARGIN_L} ${boxY.toFixed(1)} 2.5 ${boxH.toFixed(1)} re f`);
       out.push(
         `${theme.rowBorder} RG 0.4 w ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re S`,
       );
@@ -698,7 +710,15 @@ function renderStructuredPageStream(
         `${theme.rowBorder} RG 0.4 w ${MARGIN_L} ${rectY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rectY.toFixed(1)} l S`,
       );
       for (const cell of op.cells) {
-        drawAlignedCell(out, cell, rectY + 4.5, 7.8, op.bold === true, "0.059 0.090 0.165", cell.align === "right");
+        drawAlignedCell(
+          out,
+          cell,
+          rectY + 4.5,
+          7.8,
+          op.bold === true,
+          "0.059 0.090 0.165",
+          cell.align === "right",
+        );
       }
     } else if (op.kind === "text") {
       const size = op.size ?? 8.4;

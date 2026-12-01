@@ -150,7 +150,9 @@ export function validateCatalogManifest(raw: unknown): CatalogManifest | null {
 export function validateCatalogIngredients(raw: unknown): readonly Ingredient[] {
   const list = Array.isArray(raw)
     ? raw
-    : raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>)["ingredients"])
+    : raw &&
+        typeof raw === "object" &&
+        Array.isArray((raw as Record<string, unknown>)["ingredients"])
       ? ((raw as Record<string, unknown>)["ingredients"] as unknown[])
       : null;
 

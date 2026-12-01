@@ -515,7 +515,9 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                             %
                           </td>
                           <td className="px-2.5 py-2 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-                            {step.costPerKg !== null ? formatCurrencyIdr(step.costPerKg) : emptyDash}
+                            {step.costPerKg !== null
+                              ? formatCurrencyIdr(step.costPerKg)
+                              : emptyDash}
                           </td>
                         </tr>
                       );

@@ -273,7 +273,8 @@ export function ExportDialog({
             onClick={handleDownloadPdfFull}
             className={cn(
               "group flex min-h-24 cursor-pointer flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-left transition-[border-color,background-color,transform] duration-150 hover:border-[var(--color-primary)] hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
-              !isAntiSlop && "hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:transform-none",
+              !isAntiSlop &&
+                "hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:transform-none",
             )}
           >
             <div className="flex items-start justify-between gap-2">
@@ -314,7 +315,8 @@ export function ExportDialog({
             }
             className={cn(
               "group flex min-h-24 cursor-pointer flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-left transition-[border-color,background-color,transform] duration-150 hover:border-amber-500/70 hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
-              !isAntiSlop && "hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:transform-none",
+              !isAntiSlop &&
+                "hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:transform-none",
             )}
           >
             <div className="flex items-start justify-between gap-2">
@@ -349,7 +351,8 @@ export function ExportDialog({
             onClick={handleDownloadXlsxFull}
             className={cn(
               "group flex min-h-20 cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-left transition-[border-color,background-color,transform] duration-150 hover:border-emerald-500/70 hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2",
-              !isAntiSlop && "hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:transform-none",
+              !isAntiSlop &&
+                "hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:transform-none",
             )}
           >
             <div className="flex items-start gap-3">

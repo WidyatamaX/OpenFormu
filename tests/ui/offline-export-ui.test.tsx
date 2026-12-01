@@ -108,7 +108,9 @@ describe("UI Export PDF-Only, 8 Kelas Database, TSV Paste & Settings Formulasi",
     expect(
       screen.getByText(/Mode Toleransi Target - Formula Mendekati Standar/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/PDF Lengkap menyertakan penanda kompromi nutrisi/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/PDF Lengkap menyertakan penanda kompromi nutrisi/i),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Lembar Timbang Gudang/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Laporan Formula Lengkap/i })).toBeEnabled();
 

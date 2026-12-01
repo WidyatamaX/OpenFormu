@@ -50,10 +50,7 @@ export async function computeCriticalRegionStepping(
 
   const targetIng = ingredients.find((i) => i.id === targetIngredientId);
   const basePrice = targetIng ? resolveEffectivePricePerKg(targetIng) : 0;
-  const maxReasonablePrice = Math.min(
-    MAX_ABS_LADDER_PRICE,
-    Math.max(basePrice * 20, 100_000),
-  );
+  const maxReasonablePrice = Math.min(MAX_ABS_LADDER_PRICE, Math.max(basePrice * 20, 100_000));
 
   const base = await solveFormulationWithRunner(
     ingredients,

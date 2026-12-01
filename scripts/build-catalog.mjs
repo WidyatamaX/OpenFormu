@@ -83,7 +83,9 @@ function parseAdditionsCsv(filePath) {
     const price = Number(rec.pricePerKg);
     const dm = Number(rec.dryMatter);
     if (!Number.isFinite(price) || price < 0 || !Number.isFinite(dm) || dm <= 0 || dm > 100) {
-      throw new Error(`Baris CSV #${i + 1} (${rec.id}) memiliki pricePerKg atau dryMatter tidak valid.`);
+      throw new Error(
+        `Baris CSV #${i + 1} (${rec.id}) memiliki pricePerKg atau dryMatter tidak valid.`,
+      );
     }
 
     const feedClassNum = Number(rec.feedClass);

@@ -969,7 +969,11 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                     {c?.sourceType === "literature_range" && c.sourceCitation && (
                       <p className="mb-1.5 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-[10px] leading-snug text-amber-800 dark:text-amber-200">
                         <span className="font-bold">
-                          {pickLang(language, "Sumber rentang normal:", "Literature range source:")}{" "}
+                          {pickLang(
+                            language,
+                            "Sumber rentang normal:",
+                            "Literature range source:",
+                          )}{" "}
                         </span>
                         {c.sourceCitation}
                       </p>

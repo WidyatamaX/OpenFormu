@@ -36,7 +36,9 @@ const DEFAULT_LITERATURE_SPEC: LiteratureRangeSpec = {
   },
 };
 
-const LITERATURE_EE_CF_BY_SPECIES: Readonly<Partial<Record<Requirement["species"], LiteratureRangeSpec>>> = {
+const LITERATURE_EE_CF_BY_SPECIES: Readonly<
+  Partial<Record<Requirement["species"], LiteratureRangeSpec>>
+> = {
   cattle_dairy: {
     ee: {
       min: 2.0,
@@ -111,7 +113,8 @@ const LITERATURE_EE_CF_BY_SPECIES: Readonly<Partial<Record<Requirement["species"
       min: 2.5,
       max: 7.0,
       idealTarget: 4.5,
-      citation: "SNI 8290:2016 & Leeson & Summers (2005) - rentang normal lemak kasar 2,5-7% As-Fed",
+      citation:
+        "SNI 8290:2016 & Leeson & Summers (2005) - rentang normal lemak kasar 2,5-7% As-Fed",
     },
     cf: {
       max: 7.0,
@@ -124,12 +127,14 @@ const LITERATURE_EE_CF_BY_SPECIES: Readonly<Partial<Record<Requirement["species"
       min: 3.0,
       max: 7.0,
       idealTarget: 4.5,
-      citation: "SNI 3908-3910:2017 & Leeson & Summers (2005) - rentang normal lemak kasar 3-7% As-Fed",
+      citation:
+        "SNI 3908-3910:2017 & Leeson & Summers (2005) - rentang normal lemak kasar 3-7% As-Fed",
     },
     cf: {
       max: 7.0,
       idealTarget: 5.0,
-      citation: "SNI 3908-3910:2017 & Leeson & Summers (2005) - batas normal serat kasar <= 7% As-Fed",
+      citation:
+        "SNI 3908-3910:2017 & Leeson & Summers (2005) - batas normal serat kasar <= 7% As-Fed",
     },
   },
   swine: {
@@ -137,12 +142,14 @@ const LITERATURE_EE_CF_BY_SPECIES: Readonly<Partial<Record<Requirement["species"
       min: 2.5,
       max: 7.0,
       idealTarget: 4.5,
-      citation: "NRC (2012) Nutrient Requirements of Swine 11th Ed. - lemak kasar normal 2,5-7% As-Fed",
+      citation:
+        "NRC (2012) Nutrient Requirements of Swine 11th Ed. - lemak kasar normal 2,5-7% As-Fed",
     },
     cf: {
       max: 7.0,
       idealTarget: 4.5,
-      citation: "NRC (2012) Nutrient Requirements of Swine 11th Ed. - serat kasar maksimal 7% As-Fed",
+      citation:
+        "NRC (2012) Nutrient Requirements of Swine 11th Ed. - serat kasar maksimal 7% As-Fed",
     },
   },
   fish: {
@@ -163,7 +170,8 @@ const LITERATURE_EE_CF_BY_SPECIES: Readonly<Partial<Record<Requirement["species"
       min: 3.0,
       max: 7.0,
       idealTarget: 4.5,
-      citation: "SNI 7783:2013 & Leeson & Summers (2005) - lemak kasar normal ayam buras 3-7% As-Fed",
+      citation:
+        "SNI 7783:2013 & Leeson & Summers (2005) - lemak kasar normal ayam buras 3-7% As-Fed",
     },
     cf: {
       max: 7.0,
@@ -280,7 +288,13 @@ export function enrichRequirementWithLiteratureRanges(req: Requirement): Require
 
   if (!hasCf) {
     // Konsentrat ruminansia punya batas maksimal serat kasar lebih rendah (<= 14%) dibanding ransum komplit (TMR)
-    if (concentrate && (req.species === "cattle_dairy" || req.species === "cattle_beef" || req.species === "sheep" || req.species === "goat")) {
+    if (
+      concentrate &&
+      (req.species === "cattle_dairy" ||
+        req.species === "cattle_beef" ||
+        req.species === "sheep" ||
+        req.species === "goat")
+    ) {
       additions.push({
         nutrientId: "cf",
         max: 14.0,
@@ -288,7 +302,8 @@ export function enrichRequirementWithLiteratureRanges(req: Requirement): Require
         enabled: true,
         tier: "tier2",
         sourceType: "literature_range",
-        sourceCitation: "SNI 3148:2017 & SNI 8819:2019 - batas serat kasar konsentrat ruminansia <= 14%",
+        sourceCitation:
+          "SNI 3148:2017 & SNI 8819:2019 - batas serat kasar konsentrat ruminansia <= 14%",
       });
     } else {
       additions.push({

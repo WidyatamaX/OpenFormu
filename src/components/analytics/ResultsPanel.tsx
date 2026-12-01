@@ -495,7 +495,11 @@ export const ResultsPanel = memo(function ResultsPanel({
                     "These figures are table-based estimates. Actual field nutrition may vary slightly (+/- 0.5%) depending on crop variety, harvest stage, and origin - the biggest factor is ",
                   )}
                   <span className="font-semibold text-[var(--text-primary)]">
-                    {pickLang(language, "kadar air (Bahan Kering)", "moisture content (Dry Matter)")}
+                    {pickLang(
+                      language,
+                      "kadar air (Bahan Kering)",
+                      "moisture content (Dry Matter)",
+                    )}
                   </span>
                   {pickLang(
                     language,

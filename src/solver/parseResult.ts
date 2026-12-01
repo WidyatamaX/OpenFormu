@@ -494,10 +494,7 @@ export function parseHighsResult(
       const reducedCostAf = reducedCostModel * afScale;
       const effectiveBounds = resolveEffectiveInclusion(rawIng, config);
 
-      if (
-        Number.isFinite(reducedCostAf) &&
-        Math.abs(reducedCostAf) <= MAX_SANE_ECONOMIC_PRICE
-      ) {
+      if (Number.isFinite(reducedCostAf) && Math.abs(reducedCostAf) <= MAX_SANE_ECONOMIC_PRICE) {
         if (col.Status === "LB" && frac <= PRIMAL_ZERO_EPS && reducedCostAf > DUAL_ZERO_EPS) {
           opportunityCosts.push({
             ingredientId: ingId,

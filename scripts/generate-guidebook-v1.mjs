@@ -1132,4 +1132,6 @@ execFileSync(
 
 fs.rmSync(tmpHtml, { force: true });
 const stat = fs.statSync(OUT_PDF);
-console.log(`[generate-guidebook-v1] Rendered ${TOTAL_PAGES}-page Skia/PDF -> ${OUT_PDF} (${stat.size} bytes)`);
+console.log(
+  `[generate-guidebook-v1] Rendered ${TOTAL_PAGES}-page Skia/PDF -> ${OUT_PDF} (${stat.size} bytes)`,
+);

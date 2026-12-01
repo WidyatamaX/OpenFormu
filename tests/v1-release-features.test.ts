@@ -26,7 +26,12 @@ describe("OpenFormu v1.0.0 release features", () => {
       globalZeroInclusion: { enforceNonZero: false },
     };
 
-    const result = await solveFormulationWithRunner(activeFeeds, requirement, config, solveLpInNode);
+    const result = await solveFormulationWithRunner(
+      activeFeeds,
+      requirement,
+      config,
+      solveLpInNode,
+    );
     expect(["optimal", "near_feasible"]).toContain(result.status);
 
     for (const item of result.composition) {
@@ -146,7 +151,12 @@ describe("OpenFormu v1.0.0 release features", () => {
       enableElasticFallback: true,
       globalZeroInclusion: { enforceNonZero: false },
     };
-    const result = await solveFormulationWithRunner(activeFeeds, requirement, config, solveLpInNode);
+    const result = await solveFormulationWithRunner(
+      activeFeeds,
+      requirement,
+      config,
+      solveLpInNode,
+    );
     expect(result.status).toBe("optimal");
 
     const styles: readonly PdfThemeStyle[] = [
