@@ -1,6 +1,6 @@
 {
   "version": "1.0.0-20261201",
-  "updatedAt": "2026-12-01T14:10:20.239Z",
+  "updatedAt": "2026-12-01T15:42:33.938Z",
   "ingredients": [
     {
       "id": "hartadi-rumput-gajah",
@@ -14409,8 +14409,8 @@
     },
     {
       "id": "nrc94-sorghum-low-tannin",
-      "name": "Biji Sorgum Rendah Tanin 8–10% PK (NRC 1994)",
-      "nameEn": "Sorghum Grain, 8–10% CP (NRC 1994)",
+      "name": "Biji Sorgum Rendah Tanin 8-10% PK (NRC 1994)",
+      "nameEn": "Sorghum Grain, 8-10% CP (NRC 1994)",
       "category": "energy",
       "pricePerKg": 4900,
       "dryMatter": 88,
