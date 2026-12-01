@@ -213,30 +213,8 @@ interface PdfThemePalette {
 }
 
 const PDF_THEME_PALETTES: Readonly<Record<PdfThemeStyle, PdfThemePalette>> = {
-  // Desain Executive (Kop Gelap Obsidian + Logo Kiri + Teks Putih/Emas + Font Serif Editorial)
+  // Desain Final Pilihan Pengguna: Classic Institutional (Kop Surat Putih + Logo Kiri + Garis Ganda Emerald-Navy + Sans/Mono Pairing)
   executive_slate: {
-    headerFill: "0.059 0.090 0.165",
-    headerText: "0.988 0.992 1.000",
-    headerSubtext: "0.859 0.769 0.525",
-    headerStyle: "executive_banner",
-    logoVariant: "dark",
-    eyebrowFill: "0.941 0.953 0.969",
-    eyebrowText: "0.059 0.090 0.165",
-    primaryAccent: "0.059 0.090 0.165",
-    secondaryAccent: "0.784 0.635 0.290",
-    sectionTitle: "0.059 0.090 0.165",
-    tableHeaderFill: "0.941 0.953 0.969",
-    tableHeaderText: "0.059 0.090 0.165",
-    tableHeaderBorder: "0.140 0.180 0.260",
-    zebraFill: "0.980 0.984 0.992",
-    rowBorder: "0.882 0.902 0.933",
-    cardBg: "0.976 0.980 0.988",
-    noteBg: "0.984 0.976 0.953",
-    noteBorder: "0.784 0.635 0.290",
-    noteTitle: "0.118 0.161 0.231",
-  },
-  // Alias kompatibilitas
-  swiss_minimal: {
     headerFill: "1 1 1",
     headerText: "0.059 0.239 0.243",
     headerSubtext: "0.310 0.380 0.450",
@@ -256,6 +234,27 @@ const PDF_THEME_PALETTES: Readonly<Record<PdfThemeStyle, PdfThemePalette>> = {
     noteBg: "0.969 0.984 0.976",
     noteBorder: "0.063 0.725 0.506",
     noteTitle: "0.059 0.239 0.243",
+  },
+  swiss_minimal: {
+    headerFill: "0.059 0.090 0.165",
+    headerText: "0.988 0.992 1.000",
+    headerSubtext: "0.859 0.769 0.525",
+    headerStyle: "executive_banner",
+    logoVariant: "dark",
+    eyebrowFill: "0.941 0.953 0.969",
+    eyebrowText: "0.059 0.090 0.165",
+    primaryAccent: "0.059 0.090 0.165",
+    secondaryAccent: "0.784 0.635 0.290",
+    sectionTitle: "0.059 0.090 0.165",
+    tableHeaderFill: "0.941 0.953 0.969",
+    tableHeaderText: "0.059 0.090 0.165",
+    tableHeaderBorder: "0.140 0.180 0.260",
+    zebraFill: "0.980 0.984 0.992",
+    rowBorder: "0.882 0.902 0.933",
+    cardBg: "0.976 0.980 0.988",
+    noteBg: "0.984 0.976 0.953",
+    noteBorder: "0.784 0.635 0.290",
+    noteTitle: "0.118 0.161 0.231",
   },
   botanical_atelier: {
     headerFill: "0.988 0.984 0.969",
@@ -311,13 +310,17 @@ function drawAlignedCell(
   fontSize: number,
   rowBold: boolean,
   rgb = "0.059 0.090 0.165",
+  useMono = false,
 ): void {
   const isBold = cell.bold ?? rowBold;
-  const fontKey = isBold ? "/F2" : "/F1";
+  const fontKey = useMono ? (isBold ? "/F6" : "/F5") : isBold ? "/F2" : "/F1";
+  const effectiveSize = useMono ? Math.max(6.8, fontSize - 0.5) : fontSize;
   const display = cell.maxChars
     ? truncateText(cell.text, cell.maxChars)
     : toWinAnsiAscii(cell.text);
-  const textW = estimateTextWidth(display, fontSize, isBold);
+  const textW = useMono
+    ? display.length * effectiveSize * 0.6
+    : estimateTextWidth(display, effectiveSize, isBold);
   let drawX = cell.x;
   if (cell.align === "right") {
     drawX = Math.max(cell.x, cell.x + cell.width - textW);
@@ -325,7 +328,7 @@ function drawAlignedCell(
     drawX = cell.x + Math.max(0, (cell.width - textW) / 2);
   }
   ops.push(
-    `${rgb} rg BT ${fontKey} ${fontSize} Tf ${drawX.toFixed(1)} ${baselineY.toFixed(1)} Td (${escapePdfString(display)}) Tj ET`,
+    `${rgb} rg BT ${fontKey} ${effectiveSize.toFixed(1)} Tf ${drawX.toFixed(1)} ${baselineY.toFixed(1)} Td (${escapePdfString(display)}) Tj ET`,
   );
 }
 
@@ -388,21 +391,21 @@ function renderStructuredPageStream(
           )}) Tj ET`,
         );
 
-        // Blok Metadata Rapi di Kanan Atas
+        // Blok Metadata Rapi di Kanan Atas (Monospace untuk kode & tanggal)
         const meta1 = `NO. DOK: ${op.docCode}`;
         const meta2 = `TANGGAL: ${op.printedAt}`;
         const meta3 = "VERSI: OpenFormu v1.0";
-        const m1W = estimateTextWidth(meta1, 7.6, true);
-        const m2W = estimateTextWidth(meta2, 7.2, false);
-        const m3W = estimateTextWidth(meta3, 6.8, false);
+        const m1W = meta1.length * 7.2 * 0.6;
+        const m2W = meta2.length * 6.8 * 0.6;
+        const m3W = meta3.length * 6.4 * 0.6;
         out.push(
-          `${theme.primaryAccent} rg BT /F2 7.6 Tf ${(MARGIN_L + CONTENT_W - m1W).toFixed(1)} ${(y - 16).toFixed(1)} Td (${escapePdfString(meta1)}) Tj ET`,
+          `${theme.primaryAccent} rg BT /F6 7.2 Tf ${(MARGIN_L + CONTENT_W - m1W).toFixed(1)} ${(y - 16).toFixed(1)} Td (${escapePdfString(meta1)}) Tj ET`,
         );
         out.push(
-          `0.35 0.42 0.50 rg BT /F1 7.2 Tf ${(MARGIN_L + CONTENT_W - m2W).toFixed(1)} ${(y - 27).toFixed(1)} Td (${escapePdfString(meta2)}) Tj ET`,
+          `0.35 0.42 0.50 rg BT /F5 6.8 Tf ${(MARGIN_L + CONTENT_W - m2W).toFixed(1)} ${(y - 27).toFixed(1)} Td (${escapePdfString(meta2)}) Tj ET`,
         );
         out.push(
-          `0.45 0.52 0.60 rg BT /F1 6.8 Tf ${(MARGIN_L + CONTENT_W - m3W).toFixed(1)} ${(y - 37.5).toFixed(1)} Td (${escapePdfString(meta3)}) Tj ET`,
+          `0.45 0.52 0.60 rg BT /F5 6.4 Tf ${(MARGIN_L + CONTENT_W - m3W).toFixed(1)} ${(y - 37.5).toFixed(1)} Td (${escapePdfString(meta3)}) Tj ET`,
         );
 
         // Garis Ganda Kop Surat Resmi
@@ -535,8 +538,8 @@ function renderStructuredPageStream(
           )}) Tj ET`,
         );
         out.push(
-          `${theme.primaryAccent} rg BT /F4 10.6 Tf ${(cx + 7).toFixed(1)} ${(cardY + 13.5).toFixed(1)} Td (${escapePdfString(
-            truncateText(card.value, 22),
+          `${theme.primaryAccent} rg BT /F6 9.4 Tf ${(cx + 7).toFixed(1)} ${(cardY + 13.5).toFixed(1)} Td (${escapePdfString(
+            truncateText(card.value, 18),
           )}) Tj ET`,
         );
         if (card.sub) {
@@ -652,11 +655,11 @@ function renderStructuredPageStream(
     } else if (op.kind === "section") {
       const lineY = y - op.height + 4;
       out.push(
-        `${theme.sectionTitle} rg BT /F4 10.6 Tf ${MARGIN_L} ${(y - 12).toFixed(1)} Td (${escapePdfString(op.title)}) Tj ET`,
+        `${theme.sectionTitle} rg BT /F2 9.8 Tf ${MARGIN_L} ${(y - 12).toFixed(1)} Td (${escapePdfString(op.title)}) Tj ET`,
       );
       if (op.subtitle) {
         out.push(
-          `0.39 0.45 0.54 rg BT /F3 8.2 Tf ${(MARGIN_L + 290).toFixed(1)} ${(y - 12).toFixed(1)} Td (${escapePdfString(truncateText(op.subtitle, 42))}) Tj ET`,
+          `0.39 0.45 0.54 rg BT /F1 8 Tf ${(MARGIN_L + 290).toFixed(1)} ${(y - 12).toFixed(1)} Td (${escapePdfString(truncateText(op.subtitle, 42))}) Tj ET`,
         );
       }
       out.push(
@@ -665,11 +668,11 @@ function renderStructuredPageStream(
     } else if (op.kind === "kv") {
       const baseY = y - 10;
       out.push(
-        `0.35 0.42 0.50 rg BT /F4 8.8 Tf ${MARGIN_L} ${baseY.toFixed(1)} Td (${escapePdfString(op.label)}) Tj ET`,
+        `0.35 0.42 0.50 rg BT /F2 8.4 Tf ${MARGIN_L} ${baseY.toFixed(1)} Td (${escapePdfString(op.label)}) Tj ET`,
       );
-      const valFont = op.boldValue ? "/F4" : "/F3";
+      const valFont = op.boldValue ? "/F2" : "/F1";
       out.push(
-        `0.059 0.090 0.165 rg BT ${valFont} 8.8 Tf ${(MARGIN_L + 108).toFixed(1)} ${baseY.toFixed(1)} Td (${escapePdfString(truncateText(op.value, 85))}) Tj ET`,
+        `0.059 0.090 0.165 rg BT ${valFont} 8.4 Tf ${(MARGIN_L + 108).toFixed(1)} ${baseY.toFixed(1)} Td (${escapePdfString(truncateText(op.value, 85))}) Tj ET`,
       );
     } else if (op.kind === "table_header") {
       const rectY = y - op.height + 2;
@@ -681,7 +684,7 @@ function renderStructuredPageStream(
         `${theme.tableHeaderBorder} RG 0.65 w ${MARGIN_L} ${rectY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rectY.toFixed(1)} l S`,
       );
       for (const cell of op.cells) {
-        drawAlignedCell(out, cell, rectY + 5, 7.8, true, theme.tableHeaderText);
+        drawAlignedCell(out, cell, rectY + 5, 7.8, true, theme.tableHeaderText, false);
       }
     } else if (op.kind === "table_row") {
       const rectY = y - op.height + 1;
@@ -695,11 +698,11 @@ function renderStructuredPageStream(
         `${theme.rowBorder} RG 0.4 w ${MARGIN_L} ${rectY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rectY.toFixed(1)} l S`,
       );
       for (const cell of op.cells) {
-        drawAlignedCell(out, cell, rectY + 4.5, 7.8, op.bold === true);
+        drawAlignedCell(out, cell, rectY + 4.5, 7.8, op.bold === true, "0.059 0.090 0.165", cell.align === "right");
       }
     } else if (op.kind === "text") {
-      const size = op.size ?? 9.0;
-      const fontKey = op.bold ? "/F4" : "/F3";
+      const size = op.size ?? 8.4;
+      const fontKey = op.bold ? "/F2" : "/F1";
       const rgb = op.muted ? "0.38 0.45 0.54" : "0.059 0.090 0.165";
       out.push(
         `${rgb} rg BT ${fontKey} ${size} Tf ${MARGIN_L} ${(y - size - 1).toFixed(1)} Td (${escapePdfString(truncateText(op.text, 108))}) Tj ET`,
@@ -764,9 +767,9 @@ function assemblePdfDocument(
   const objects: Uint8Array[] = [];
   const pageIds: number[] = [];
 
-  // Object 5..6 = Times-Roman (/F3) & Times-Bold (/F4); Object 7 = Image XObject /ImLogo; halaman mulai dari object 8
+  // Object 5..6 = Times (/F3,/F4); Object 7..8 = Courier Monospace (/F5,/F6); Object 9 = /ImLogo; halaman mulai dari 10
   for (let i = 0; i < pageStreams.length; i += 1) {
-    pageIds.push(8 + i * 2);
+    pageIds.push(10 + i * 2);
   }
 
   objects.push(encoder.encode("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"));
@@ -795,11 +798,21 @@ function assemblePdfDocument(
       "6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>\nendobj\n",
     ),
   );
-  // 7 0 obj: Embedded JPEG Logo XObject
+  objects.push(
+    encoder.encode(
+      "7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n",
+    ),
+  );
+  objects.push(
+    encoder.encode(
+      "8 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>\nendobj\n",
+    ),
+  );
+  // 9 0 obj: Embedded JPEG Logo XObject
   objects.push(
     concatUint8Arrays([
       encoder.encode(
-        `7 0 obj\n<< /Type /XObject /Subtype /Image /Width ${PDF_LOGO_WIDTH} /Height ${PDF_LOGO_HEIGHT} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logoBytes.length} >>\nstream\n`,
+        `9 0 obj\n<< /Type /XObject /Subtype /Image /Width ${PDF_LOGO_WIDTH} /Height ${PDF_LOGO_HEIGHT} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logoBytes.length} >>\nstream\n`,
       ),
       logoBytes,
       encoder.encode("\nendstream\nendobj\n"),
@@ -807,12 +820,12 @@ function assemblePdfDocument(
   );
 
   for (let i = 0; i < pageStreams.length; i += 1) {
-    const pageObjId = 8 + i * 2;
+    const pageObjId = 10 + i * 2;
     const contentObjId = pageObjId + 1;
     const streamBytes = encoder.encode(pageStreams[i] ?? "");
     objects.push(
       encoder.encode(
-        `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W.toFixed(2)} ${PAGE_H.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> /XObject << /ImLogo 7 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`,
+        `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W.toFixed(2)} ${PAGE_H.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R /F5 7 0 R /F6 8 0 R >> /XObject << /ImLogo 9 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`,
       ),
     );
     objects.push(
@@ -1346,8 +1359,8 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     kind: "note_box",
     title: "CATATAN LAPANGAN - VARIASI BAHAN & KADAR AIR",
     lines: [
-      "Hasil komposisi ini adalah estimasi berbasis data tabel; nutrisi aktual di lapangan dapat bergeser (+/- 0,5%) sesuai varietas & asal bahan.",
-      "Faktor paling berpengaruh adalah KADAR AIR (Bahan Kering) pada bahan segar/hijauan yang sering tidak diukur langsung saat pencampuran.",
+      "Estimasi berbasis data tabel; nutrisi aktual di lapangan dapat bergeser (+/- 0,5%) sesuai varietas & asal bahan.",
+      "Faktor paling berpengaruh adalah KADAR AIR (Bahan Kering) pada bahan segar/hijauan yang sering tidak diukur langsung.",
     ],
     height: 44,
   });
@@ -1359,7 +1372,7 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     centerRole: "2. QC / Kepala Gudang",
     rightRole: "3. Manajer Peternakan",
     referenceNote:
-      "Referensi: SNI (BSN) | NRC Poultry (1994) | NRC Dairy (1988) | Kearl (1982) | Hartadi (1980) | Solver LP HiGHS 1e-6",
+      "Referensi: SNI (BSN) | NRC Poultry 1994 | NRC Dairy 1988 | Kearl 1982 | Hartadi 1980 | HiGHS LP 1e-6",
     height: 82,
   });
 
