@@ -6,6 +6,12 @@ import { FEED_CLASSES, resolveFeedClass } from "../data/feed-classes";
 import type { FormulationResult, Ingredient, Nutrient, Recipe, Requirement } from "../types";
 import { resolveDisplayDigits } from "../utils/locale-number";
 import { assertExportableResult } from "./exportCsvXlsx";
+import {
+  PDF_LOGO_HEIGHT,
+  PDF_LOGO_ON_DARK_B64,
+  PDF_LOGO_ON_WHITE_B64,
+  PDF_LOGO_WIDTH,
+} from "./pdfLogoAsset";
 
 export type PdfExportMode = "full" | "batch_only";
 
@@ -165,6 +171,15 @@ type PdfRowOp =
       readonly height: number;
     }
   | {
+      readonly kind: "kpi_strip";
+      readonly cards: readonly {
+        readonly label: string;
+        readonly value: string;
+        readonly sub?: string;
+      }[];
+      readonly height: number;
+    }
+  | {
       readonly kind: "note_box";
       readonly title: string;
       readonly lines: readonly string[];
@@ -179,7 +194,8 @@ interface PdfThemePalette {
   readonly headerFill: string;
   readonly headerText: string;
   readonly headerSubtext: string;
-  readonly headerStyle: "solid_banner" | "swiss_clean";
+  readonly headerStyle: "classic_institutional" | "executive_banner" | "editorial_framed";
+  readonly logoVariant: "white" | "dark";
   readonly eyebrowFill: string;
   readonly eyebrowText: string;
   readonly primaryAccent: string;
@@ -190,67 +206,76 @@ interface PdfThemePalette {
   readonly tableHeaderBorder: string;
   readonly zebraFill: string;
   readonly rowBorder: string;
+  readonly cardBg: string;
   readonly noteBg: string;
   readonly noteBorder: string;
   readonly noteTitle: string;
 }
 
 const PDF_THEME_PALETTES: Readonly<Record<PdfThemeStyle, PdfThemePalette>> = {
+  // Desain Executive (Kop Gelap Obsidian + Logo Kiri + Teks Putih/Emas + Font Serif Editorial)
   executive_slate: {
-    headerFill: "0.067 0.094 0.153",
+    headerFill: "0.059 0.090 0.165",
     headerText: "0.988 0.992 1.000",
-    headerSubtext: "0.847 0.769 0.565",
-    headerStyle: "solid_banner",
-    eyebrowFill: "0.945 0.953 0.969",
-    eyebrowText: "0.118 0.161 0.231",
-    primaryAccent: "0.067 0.094 0.153",
+    headerSubtext: "0.859 0.769 0.525",
+    headerStyle: "executive_banner",
+    logoVariant: "dark",
+    eyebrowFill: "0.941 0.953 0.969",
+    eyebrowText: "0.059 0.090 0.165",
+    primaryAccent: "0.059 0.090 0.165",
     secondaryAccent: "0.784 0.635 0.290",
-    sectionTitle: "0.067 0.094 0.153",
+    sectionTitle: "0.059 0.090 0.165",
     tableHeaderFill: "0.941 0.953 0.969",
-    tableHeaderText: "0.118 0.161 0.231",
-    tableHeaderBorder: "0.765 0.808 0.867",
+    tableHeaderText: "0.059 0.090 0.165",
+    tableHeaderBorder: "0.140 0.180 0.260",
     zebraFill: "0.980 0.984 0.992",
-    rowBorder: "0.894 0.914 0.941",
-    noteBg: "0.976 0.980 0.988",
+    rowBorder: "0.882 0.902 0.933",
+    cardBg: "0.976 0.980 0.988",
+    noteBg: "0.984 0.976 0.953",
     noteBorder: "0.784 0.635 0.290",
     noteTitle: "0.118 0.161 0.231",
   },
+  // Alias kompatibilitas
   swiss_minimal: {
     headerFill: "1 1 1",
-    headerText: "0.067 0.075 0.090",
-    headerSubtext: "0.353 0.384 0.435",
-    headerStyle: "swiss_clean",
-    eyebrowFill: "0.969 0.969 0.973",
-    eyebrowText: "0.220 0.239 0.275",
-    primaryAccent: "0.067 0.075 0.090",
-    secondaryAccent: "0.580 0.608 0.655",
-    sectionTitle: "0.067 0.075 0.090",
-    tableHeaderFill: "0.965 0.965 0.969",
-    tableHeaderText: "0.090 0.098 0.114",
-    tableHeaderBorder: "0.180 0.196 0.224",
-    zebraFill: "0.988 0.988 0.990",
-    rowBorder: "0.890 0.898 0.910",
-    noteBg: "0.976 0.976 0.980",
-    noteBorder: "0.320 0.345 0.388",
-    noteTitle: "0.090 0.098 0.114",
-  },
-  botanical_atelier: {
-    headerFill: "0.059 0.239 0.243",
-    headerText: "0.988 0.996 0.992",
-    headerSubtext: "0.784 0.949 0.878",
-    headerStyle: "solid_banner",
-    eyebrowFill: "0.965 0.961 0.937",
+    headerText: "0.059 0.239 0.243",
+    headerSubtext: "0.310 0.380 0.450",
+    headerStyle: "classic_institutional",
+    logoVariant: "white",
+    eyebrowFill: "0.941 0.953 0.969",
     eyebrowText: "0.059 0.239 0.243",
     primaryAccent: "0.059 0.239 0.243",
     secondaryAccent: "0.063 0.725 0.506",
     sectionTitle: "0.059 0.239 0.243",
-    tableHeaderFill: "0.949 0.965 0.957",
+    tableHeaderFill: "0.941 0.953 0.969",
     tableHeaderText: "0.059 0.239 0.243",
-    tableHeaderBorder: "0.737 0.835 0.796",
-    zebraFill: "0.980 0.988 0.984",
-    rowBorder: "0.882 0.918 0.902",
-    noteBg: "0.969 0.965 0.945",
+    tableHeaderBorder: "0.059 0.239 0.243",
+    zebraFill: "0.976 0.986 0.984",
+    rowBorder: "0.875 0.906 0.922",
+    cardBg: "0.976 0.986 0.984",
+    noteBg: "0.969 0.984 0.976",
     noteBorder: "0.063 0.725 0.506",
+    noteTitle: "0.059 0.239 0.243",
+  },
+  botanical_atelier: {
+    headerFill: "0.988 0.984 0.969",
+    headerText: "0.059 0.239 0.243",
+    headerSubtext: "0.310 0.370 0.350",
+    headerStyle: "editorial_framed",
+    logoVariant: "white",
+    eyebrowFill: "0.965 0.961 0.937",
+    eyebrowText: "0.059 0.239 0.243",
+    primaryAccent: "0.059 0.239 0.243",
+    secondaryAccent: "0.086 0.525 0.431",
+    sectionTitle: "0.059 0.239 0.243",
+    tableHeaderFill: "0.945 0.961 0.949",
+    tableHeaderText: "0.059 0.239 0.243",
+    tableHeaderBorder: "0.059 0.239 0.243",
+    zebraFill: "0.984 0.984 0.973",
+    rowBorder: "0.855 0.886 0.871",
+    cardBg: "0.980 0.976 0.957",
+    noteBg: "0.976 0.973 0.953",
+    noteBorder: "0.086 0.525 0.431",
     noteTitle: "0.059 0.239 0.243",
   },
 };
@@ -341,60 +366,187 @@ function renderStructuredPageStream(
 
   for (const op of pageOps) {
     if (op.kind === "head_kop") {
-      const topBarY = y - 14;
-      // Top Institutional Head Kop Eyebrow Band
-      out.push(
-        `${theme.eyebrowFill} rg ${MARGIN_L} ${topBarY.toFixed(1)} ${CONTENT_W.toFixed(1)} 14 re f`,
-      );
-      out.push(
-        `${theme.eyebrowText} rg BT /F2 7.4 Tf ${(MARGIN_L + 8).toFixed(1)} ${(topBarY + 4).toFixed(1)} Td (${escapePdfString(
-          op.institutionTitle,
-        )}) Tj ET`,
-      );
-      const docMeta = `NO. DOK: ${op.docCode} | TGL CETAK: ${op.printedAt}`;
-      const docMetaW = estimateTextWidth(docMeta, 7.2, true);
-      out.push(
-        `${theme.eyebrowText} rg BT /F2 7.2 Tf ${(MARGIN_L + CONTENT_W - docMetaW - 8).toFixed(1)} ${(topBarY + 4).toFixed(1)} Td (${escapePdfString(
-          docMeta,
-        )}) Tj ET`,
-      );
+      if (theme.headerStyle === "classic_institutional") {
+        // OPSI 1: Kop Surat Resmi Putih - Logo APK di kiri, teks institusi & judul di samping, metadata kanan, garis ganda
+        const logoSize = 42;
+        const logoX = MARGIN_L;
+        const logoY = y - logoSize - 4;
+        out.push(`q ${logoSize} 0 0 ${logoSize} ${logoX.toFixed(1)} ${logoY.toFixed(1)} cm /ImLogo Do Q`);
 
-      // Main Head Kop Banner Box (solid dark luxury or Swiss editorial white)
-      const boxH = op.height - 22;
-      const boxY = topBarY - boxH;
-      if (theme.headerStyle === "solid_banner") {
+        const textX = MARGIN_L + logoSize + 12;
+        out.push(
+          `${theme.primaryAccent} rg BT /F2 15.5 Tf ${textX.toFixed(1)} ${(y - 17).toFixed(1)} Td (OpenFormu) Tj ET`,
+        );
+        out.push(
+          `${theme.secondaryAccent} rg BT /F2 7.5 Tf ${textX.toFixed(1)} ${(y - 27.5).toFixed(1)} Td (${escapePdfString(
+            truncateText(op.institutionTitle, 64),
+          )}) Tj ET`,
+        );
+        out.push(
+          `0.16 0.21 0.28 rg BT /F2 9.2 Tf ${textX.toFixed(1)} ${(y - 40.5).toFixed(1)} Td (${escapePdfString(
+            truncateText(op.title, 58),
+          )}) Tj ET`,
+        );
+
+        // Blok Metadata Rapi di Kanan Atas
+        const meta1 = `NO. DOK: ${op.docCode}`;
+        const meta2 = `TANGGAL: ${op.printedAt}`;
+        const meta3 = "VERSI: OpenFormu v1.0";
+        const m1W = estimateTextWidth(meta1, 7.6, true);
+        const m2W = estimateTextWidth(meta2, 7.2, false);
+        const m3W = estimateTextWidth(meta3, 6.8, false);
+        out.push(
+          `${theme.primaryAccent} rg BT /F2 7.6 Tf ${(MARGIN_L + CONTENT_W - m1W).toFixed(1)} ${(y - 16).toFixed(1)} Td (${escapePdfString(meta1)}) Tj ET`,
+        );
+        out.push(
+          `0.35 0.42 0.50 rg BT /F1 7.2 Tf ${(MARGIN_L + CONTENT_W - m2W).toFixed(1)} ${(y - 27).toFixed(1)} Td (${escapePdfString(meta2)}) Tj ET`,
+        );
+        out.push(
+          `0.45 0.52 0.60 rg BT /F1 6.8 Tf ${(MARGIN_L + CONTENT_W - m3W).toFixed(1)} ${(y - 37.5).toFixed(1)} Td (${escapePdfString(meta3)}) Tj ET`,
+        );
+
+        // Garis Ganda Kop Surat Resmi
+        const rule1Y = y - op.height + 6;
+        const rule2Y = rule1Y - 2.6;
+        out.push(
+          `${theme.primaryAccent} RG 1.8 w ${MARGIN_L} ${rule1Y.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rule1Y.toFixed(1)} l S`,
+        );
+        out.push(
+          `${theme.secondaryAccent} RG 0.7 w ${MARGIN_L} ${rule2Y.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rule2Y.toFixed(1)} l S`,
+        );
+      } else if (theme.headerStyle === "executive_banner") {
+        // OPSI 2: Kop Blok Gelap Midnight Obsidian - Logo APK di kiri, judul putih + aksen emas di samping
+        const boxH = op.height - 6;
+        const boxY = y - boxH;
         out.push(
           `${theme.headerFill} rg ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re f`,
         );
-        // Subtle left vertical gold/emerald signature bar
+        // Garis emas tipis di atas dan bawah banner
         out.push(
-          `${theme.secondaryAccent} rg ${MARGIN_L} ${boxY.toFixed(1)} 3.2 ${boxH.toFixed(1)} re f`,
+          `${theme.secondaryAccent} rg ${MARGIN_L} ${(boxY + boxH - 2.4).toFixed(1)} ${CONTENT_W.toFixed(1)} 2.4 re f`,
+        );
+        out.push(
+          `${theme.secondaryAccent} rg ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} 1.6 re f`,
+        );
+
+        const logoSize = 40;
+        const logoX = MARGIN_L + 12;
+        const logoY = boxY + (boxH - logoSize) / 2;
+        out.push(`q ${logoSize} 0 0 ${logoSize} ${logoX.toFixed(1)} ${logoY.toFixed(1)} cm /ImLogo Do Q`);
+
+        const textX = logoX + logoSize + 12;
+        out.push(
+          `${theme.headerText} rg BT /F4 16.5 Tf ${textX.toFixed(1)} ${(boxY + boxH - 21).toFixed(1)} Td (OpenFormu) Tj ET`,
+        );
+        out.push(
+          `${theme.headerSubtext} rg BT /F4 8.8 Tf ${textX.toFixed(1)} ${(boxY + boxH - 33.5).toFixed(1)} Td (${escapePdfString(
+            truncateText(op.title, 58),
+          )}) Tj ET`,
+        );
+        out.push(
+          `0.82 0.87 0.93 rg BT /F3 7.8 Tf ${textX.toFixed(1)} ${(boxY + 10).toFixed(1)} Td (${escapePdfString(
+            truncateText(op.subtitle, 66),
+          )}) Tj ET`,
+        );
+
+        // Meta di kanan banner
+        const meta1 = `NO. DOK: ${op.docCode}`;
+        const meta2 = `TGL: ${op.printedAt}`;
+        const m1W = estimateTextWidth(meta1, 7.4, true);
+        const m2W = estimateTextWidth(meta2, 7.0, false);
+        out.push(
+          `${theme.headerSubtext} rg BT /F2 7.4 Tf ${(MARGIN_L + CONTENT_W - m1W - 12).toFixed(1)} ${(boxY + boxH - 20).toFixed(1)} Td (${escapePdfString(meta1)}) Tj ET`,
+        );
+        out.push(
+          `0.78 0.84 0.91 rg BT /F1 7.0 Tf ${(MARGIN_L + CONTENT_W - m2W - 12).toFixed(1)} ${(boxY + boxH - 32).toFixed(1)} Td (${escapePdfString(meta2)}) Tj ET`,
         );
       } else {
+        // OPSI 3: Editorial Framed Lab Certificate - Kotak Kop Surat Berbingkai Penuh 2 Kolom + Logo Kiri
+        const boxH = op.height - 6;
+        const boxY = y - boxH;
+        const splitX = MARGIN_L + CONTENT_W - 148;
         out.push(
-          `${theme.primaryAccent} RG 0.9 w ${MARGIN_L} ${(boxY + boxH).toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${(boxY + boxH).toFixed(1)} l S`,
+          `${theme.headerFill} rg ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re f`,
+        );
+        out.push(
+          `${theme.primaryAccent} RG 1.1 w ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re S`,
+        );
+        // Garis pemisah vertikal kolom kanan metadata
+        out.push(
+          `${theme.primaryAccent} RG 0.7 w ${splitX.toFixed(1)} ${boxY.toFixed(1)} m ${splitX.toFixed(1)} ${(boxY + boxH).toFixed(1)} l S`,
+        );
+        // Garis horizontal pembagi metadata di kotak kanan
+        const midMetaY = boxY + boxH / 2;
+        out.push(
+          `${theme.rowBorder} RG 0.5 w ${splitX.toFixed(1)} ${midMetaY.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${midMetaY.toFixed(1)} l S`,
+        );
+
+        const logoSize = 38;
+        const logoX = MARGIN_L + 10;
+        const logoY = boxY + (boxH - logoSize) / 2;
+        out.push(`q ${logoSize} 0 0 ${logoSize} ${logoX.toFixed(1)} ${logoY.toFixed(1)} cm /ImLogo Do Q`);
+
+        const textX = logoX + logoSize + 10;
+        out.push(
+          `${theme.primaryAccent} rg BT /F2 13.5 Tf ${textX.toFixed(1)} ${(boxY + boxH - 19).toFixed(1)} Td (OPENFORMU) Tj ET`,
+        );
+        out.push(
+          `${theme.secondaryAccent} rg BT /F2 7.2 Tf ${textX.toFixed(1)} ${(boxY + boxH - 29.5).toFixed(1)} Td (LAPORAN FORMULASI & ANALISIS NUTRISI PAKAN) Tj ET`,
+        );
+        out.push(
+          `0.18 0.24 0.28 rg BT /F1 7.6 Tf ${textX.toFixed(1)} ${(boxY + 10).toFixed(1)} Td (${escapePdfString(
+            truncateText(op.title, 48),
+          )}) Tj ET`,
+        );
+
+        // Kolom Metadata Kanan (2 Baris Rapi)
+        out.push(
+          `0.40 0.46 0.48 rg BT /F1 6.5 Tf ${(splitX + 8).toFixed(1)} ${(boxY + boxH - 11).toFixed(1)} Td (NOMOR DOKUMEN) Tj ET`,
+        );
+        out.push(
+          `${theme.primaryAccent} rg BT /F2 8.2 Tf ${(splitX + 8).toFixed(1)} ${(midMetaY + 5).toFixed(1)} Td (${escapePdfString(op.docCode)}) Tj ET`,
+        );
+        out.push(
+          `0.40 0.46 0.48 rg BT /F1 6.5 Tf ${(splitX + 8).toFixed(1)} ${(midMetaY - 10).toFixed(1)} Td (TANGGAL CETAK) Tj ET`,
+        );
+        out.push(
+          `${theme.primaryAccent} rg BT /F2 8.0 Tf ${(splitX + 8).toFixed(1)} ${(boxY + 6).toFixed(1)} Td (${escapePdfString(op.printedAt)}) Tj ET`,
         );
       }
-      out.push(
-        `${theme.headerText} rg BT /F2 12.5 Tf ${(MARGIN_L + 12).toFixed(1)} ${(boxY + boxH - 17).toFixed(1)} Td (${escapePdfString(
-          op.title,
-        )}) Tj ET`,
-      );
-      out.push(
-        `${theme.headerSubtext} rg BT /F1 8.2 Tf ${(MARGIN_L + 12).toFixed(1)} ${(boxY + 8).toFixed(1)} Td (${escapePdfString(
-          op.subtitle,
-        )}) Tj ET`,
-      );
+    } else if (op.kind === "kpi_strip") {
+      const gap = 7;
+      const count = Math.max(1, op.cards.length);
+      const cardW = (CONTENT_W - gap * (count - 1)) / count;
+      const cardH = op.height - 6;
+      const cardY = y - cardH;
 
-      // Architectural Double Line Kop Rule under banner
-      const rule1Y = boxY - 2;
-      const rule2Y = boxY - 4.5;
-      out.push(
-        `${theme.primaryAccent} RG 1.4 w ${MARGIN_L} ${rule1Y.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rule1Y.toFixed(1)} l S`,
-      );
-      out.push(
-        `${theme.secondaryAccent} RG 0.7 w ${MARGIN_L} ${rule2Y.toFixed(1)} m ${(MARGIN_L + CONTENT_W).toFixed(1)} ${rule2Y.toFixed(1)} l S`,
-      );
+      op.cards.forEach((card, idx) => {
+        const cx = MARGIN_L + idx * (cardW + gap);
+        out.push(`${theme.cardBg} rg ${cx.toFixed(1)} ${cardY.toFixed(1)} ${cardW.toFixed(1)} ${cardH.toFixed(1)} re f`);
+        out.push(`${theme.rowBorder} RG 0.55 w ${cx.toFixed(1)} ${cardY.toFixed(1)} ${cardW.toFixed(1)} ${cardH.toFixed(1)} re S`);
+        if (theme.headerStyle === "executive_banner") {
+          out.push(`${theme.secondaryAccent} rg ${cx.toFixed(1)} ${cardY.toFixed(1)} 2.5 ${cardH.toFixed(1)} re f`);
+        } else {
+          out.push(`${theme.secondaryAccent} rg ${cx.toFixed(1)} ${(cardY + cardH - 2.2).toFixed(1)} ${cardW.toFixed(1)} 2.2 re f`);
+        }
+        out.push(
+          `0.38 0.44 0.52 rg BT /F2 6.5 Tf ${(cx + 7).toFixed(1)} ${(cardY + cardH - 11.5).toFixed(1)} Td (${escapePdfString(
+            truncateText(card.label.toUpperCase(), 24),
+          )}) Tj ET`,
+        );
+        out.push(
+          `${theme.primaryAccent} rg BT /F4 10.6 Tf ${(cx + 7).toFixed(1)} ${(cardY + 13.5).toFixed(1)} Td (${escapePdfString(
+            truncateText(card.value, 22),
+          )}) Tj ET`,
+        );
+        if (card.sub) {
+          out.push(
+            `0.42 0.48 0.56 rg BT /F1 6.5 Tf ${(cx + 7).toFixed(1)} ${(cardY + 4.5).toFixed(1)} Td (${escapePdfString(
+              truncateText(card.sub, 28),
+            )}) Tj ET`,
+          );
+        }
+      });
     } else if (op.kind === "tail_kop") {
       const topRuleY = y - 4;
       // Double Divider Rule above Tail Kop
@@ -480,8 +632,8 @@ function renderStructuredPageStream(
       op.lines.forEach((line, lIdx) => {
         const lineY = boxY + boxH - 21 - lIdx * 9.5;
         out.push(
-          `0.30 0.36 0.44 rg BT /F1 7.1 Tf ${(MARGIN_L + 9).toFixed(1)} ${lineY.toFixed(1)} Td (${escapePdfString(
-            truncateText(line, 116),
+          `0.30 0.36 0.44 rg BT /F1 6.7 Tf ${(MARGIN_L + 9).toFixed(1)} ${lineY.toFixed(1)} Td (${escapePdfString(
+            truncateText(line, 138),
           )}) Tj ET`,
         );
       });
@@ -500,11 +652,11 @@ function renderStructuredPageStream(
     } else if (op.kind === "section") {
       const lineY = y - op.height + 4;
       out.push(
-        `${theme.sectionTitle} rg BT /F2 9.8 Tf ${MARGIN_L} ${(y - 12).toFixed(1)} Td (${escapePdfString(op.title)}) Tj ET`,
+        `${theme.sectionTitle} rg BT /F4 10.6 Tf ${MARGIN_L} ${(y - 12).toFixed(1)} Td (${escapePdfString(op.title)}) Tj ET`,
       );
       if (op.subtitle) {
         out.push(
-          `0.39 0.45 0.54 rg BT /F1 8 Tf ${(MARGIN_L + 290).toFixed(1)} ${(y - 12).toFixed(1)} Td (${escapePdfString(truncateText(op.subtitle, 42))}) Tj ET`,
+          `0.39 0.45 0.54 rg BT /F3 8.2 Tf ${(MARGIN_L + 290).toFixed(1)} ${(y - 12).toFixed(1)} Td (${escapePdfString(truncateText(op.subtitle, 42))}) Tj ET`,
         );
       }
       out.push(
@@ -513,11 +665,11 @@ function renderStructuredPageStream(
     } else if (op.kind === "kv") {
       const baseY = y - 10;
       out.push(
-        `0.35 0.42 0.50 rg BT /F2 8.5 Tf ${MARGIN_L} ${baseY.toFixed(1)} Td (${escapePdfString(op.label)}) Tj ET`,
+        `0.35 0.42 0.50 rg BT /F4 8.8 Tf ${MARGIN_L} ${baseY.toFixed(1)} Td (${escapePdfString(op.label)}) Tj ET`,
       );
-      const valFont = op.boldValue ? "/F2" : "/F1";
+      const valFont = op.boldValue ? "/F4" : "/F3";
       out.push(
-        `0.059 0.090 0.165 rg BT ${valFont} 8.5 Tf ${(MARGIN_L + 108).toFixed(1)} ${baseY.toFixed(1)} Td (${escapePdfString(truncateText(op.value, 85))}) Tj ET`,
+        `0.059 0.090 0.165 rg BT ${valFont} 8.8 Tf ${(MARGIN_L + 108).toFixed(1)} ${baseY.toFixed(1)} Td (${escapePdfString(truncateText(op.value, 85))}) Tj ET`,
       );
     } else if (op.kind === "table_header") {
       const rectY = y - op.height + 2;
@@ -546,8 +698,8 @@ function renderStructuredPageStream(
         drawAlignedCell(out, cell, rectY + 4.5, 7.8, op.bold === true);
       }
     } else if (op.kind === "text") {
-      const size = op.size ?? 8.5;
-      const fontKey = op.bold ? "/F2" : "/F1";
+      const size = op.size ?? 9.0;
+      const fontKey = op.bold ? "/F4" : "/F3";
       const rgb = op.muted ? "0.38 0.45 0.54" : "0.059 0.090 0.165";
       out.push(
         `${rgb} rg BT ${fontKey} ${size} Tf ${MARGIN_L} ${(y - size - 1).toFixed(1)} Td (${escapePdfString(truncateText(op.text, 108))}) Tj ET`,
@@ -577,60 +729,124 @@ function renderStructuredPageStream(
   return out.join("\n");
 }
 
-function assemblePdfDocument(pageStreams: readonly string[]): Uint8Array {
-  const objects: string[] = [];
+function decodeBase64Bytes(b64: string): Uint8Array {
+  if (typeof atob === "function") {
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      arr[i] = bin.charCodeAt(i);
+    }
+    return arr;
+  }
+  return new Uint8Array(Buffer.from(b64, "base64"));
+}
+
+function concatUint8Arrays(parts: readonly Uint8Array[]): Uint8Array {
+  let total = 0;
+  for (const p of parts) total += p.length;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const p of parts) {
+    out.set(p, offset);
+    offset += p.length;
+  }
+  return out;
+}
+
+function assemblePdfDocument(
+  pageStreams: readonly string[],
+  logoVariant: "white" | "dark" = "white",
+): Uint8Array {
+  const encoder = new TextEncoder();
+  const logoBytes = decodeBase64Bytes(
+    logoVariant === "dark" ? PDF_LOGO_ON_DARK_B64 : PDF_LOGO_ON_WHITE_B64,
+  );
+  const objects: Uint8Array[] = [];
   const pageIds: number[] = [];
 
+  // Object 5..6 = Times-Roman (/F3) & Times-Bold (/F4); Object 7 = Image XObject /ImLogo; halaman mulai dari object 8
   for (let i = 0; i < pageStreams.length; i += 1) {
-    pageIds.push(5 + i * 2);
+    pageIds.push(8 + i * 2);
   }
 
-  objects.push("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  objects.push(encoder.encode("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"));
   objects.push(
-    `2 0 obj\n<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>\nendobj\n`,
+    encoder.encode(
+      `2 0 obj\n<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>\nendobj\n`,
+    ),
   );
   objects.push(
-    "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n",
+    encoder.encode(
+      "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n",
+    ),
   );
   objects.push(
-    "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n",
+    encoder.encode(
+      "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n",
+    ),
+  );
+  objects.push(
+    encoder.encode(
+      "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>\nendobj\n",
+    ),
+  );
+  objects.push(
+    encoder.encode(
+      "6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>\nendobj\n",
+    ),
+  );
+  // 7 0 obj: Embedded JPEG Logo XObject
+  objects.push(
+    concatUint8Arrays([
+      encoder.encode(
+        `7 0 obj\n<< /Type /XObject /Subtype /Image /Width ${PDF_LOGO_WIDTH} /Height ${PDF_LOGO_HEIGHT} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logoBytes.length} >>\nstream\n`,
+      ),
+      logoBytes,
+      encoder.encode("\nendstream\nendobj\n"),
+    ]),
   );
 
   for (let i = 0; i < pageStreams.length; i += 1) {
-    const pageObjId = 5 + i * 2;
+    const pageObjId = 8 + i * 2;
     const contentObjId = pageObjId + 1;
-    const stream = pageStreams[i] ?? "";
+    const streamBytes = encoder.encode(pageStreams[i] ?? "");
     objects.push(
-      `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W.toFixed(2)} ${PAGE_H.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`,
+      encoder.encode(
+        `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W.toFixed(2)} ${PAGE_H.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> /XObject << /ImLogo 7 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`,
+      ),
     );
     objects.push(
-      `${contentObjId} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`,
+      concatUint8Arrays([
+        encoder.encode(`${contentObjId} 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n`),
+        streamBytes,
+        encoder.encode("\nendstream\nendobj\n"),
+      ]),
     );
   }
 
-  const encoder = new TextEncoder();
-  const chunks: string[] = ["%PDF-1.4\n"];
+  const headerBytes = encoder.encode("%PDF-1.4\n%\xFF\xFF\xFF\xFF\n");
+  const chunks: Uint8Array[] = [headerBytes];
   const offsets: number[] = [0];
-  let byteOffset = "%PDF-1.4\n".length;
+  let byteOffset = headerBytes.length;
 
   for (const obj of objects) {
     offsets.push(byteOffset);
     chunks.push(obj);
-    byteOffset += encoder.encode(obj).length;
+    byteOffset += obj.length;
   }
 
   const xrefStart = byteOffset;
-  chunks.push(`xref\n0 ${objects.length + 1}\n`);
-  chunks.push("0000000000 65535 f \n");
+  const xrefLines: string[] = [`xref\n0 ${objects.length + 1}\n`, "0000000000 65535 f \n"];
   for (let i = 1; i <= objects.length; i += 1) {
     const off = String(offsets[i] ?? 0).padStart(10, "0");
-    chunks.push(`${off} 00000 n \n`);
+    xrefLines.push(`${off} 00000 n \n`);
   }
-  chunks.push(
+  xrefLines.push(
     `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`,
   );
+  chunks.push(encoder.encode(xrefLines.join("")));
 
-  return encoder.encode(chunks.join(""));
+  return concatUint8Arrays(chunks);
 }
 
 function renderOpsToPdf(
@@ -650,7 +866,8 @@ function renderOpsToPdf(
       themeStyle,
     ),
   );
-  return assemblePdfDocument(streams);
+  const logoVariant = PDF_THEME_PALETTES[themeStyle].logoVariant;
+  return assemblePdfDocument(streams, logoVariant);
 }
 
 export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
@@ -707,6 +924,56 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
   }
 
   ops.push({ kind: "spacer", height: 6 });
+  ops.push({
+    kind: "kpi_strip",
+    height: 46,
+    cards:
+      mode === "full"
+        ? [
+            {
+              label: `Biaya / kg (${result.basis === "dry_matter" ? "BK" : "As-Fed"})`,
+              value: formatIdr(result.costPerKg),
+              sub: `Kadar BK Ransum: ${rationDmPct.toFixed(1)}%`,
+            },
+            {
+              label: `Total Batch (${batchKg.toFixed(0)} kg)`,
+              value: formatIdr(result.batchTotalCost),
+              sub: `${result.composition.filter((c) => c.fraction > 1e-6).length} bahan aktif`,
+            },
+            {
+              label: "Konsumsi Harian",
+              value: `${dmiEst.asFedKgPerHead.toFixed(2)} kg Segar`,
+              sub: `BK: ${dmiEst.dmiKgPerHead.toFixed(2)} kg/ekor/hr`,
+            },
+            {
+              label: "Status & Basis",
+              value: result.status === "optimal" ? "OPTIMAL" : "MENDEKATI TARGET",
+              sub: result.basis === "dry_matter" ? "Basis Bahan Kering (BK)" : "Basis As-Fed",
+            },
+          ]
+        : [
+            {
+              label: "Skala Adukan Batch",
+              value: `${batchKg.toFixed(1)} kg`,
+              sub: "Total berat fisik segar",
+            },
+            {
+              label: "Jumlah Bahan",
+              value: `${result.composition.filter((c) => c.fraction > 1e-6).length} Bahan`,
+              sub: `Kadar BK Ransum: ${rationDmPct.toFixed(1)}%`,
+            },
+            {
+              label: "Konsumsi Harian",
+              value: `${dmiEst.asFedKgPerHead.toFixed(2)} kg Segar`,
+              sub: `BK: ${dmiEst.dmiKgPerHead.toFixed(2)} kg/ekor/hr`,
+            },
+            {
+              label: "Status Formula",
+              value: "OPTIMAL",
+              sub: "Siap Timbang Gudang",
+            },
+          ],
+  });
   ops.push({ kind: "kv", label: "Nama Formula", value: recipeName, boldValue: true, height: 14 });
   ops.push({
     kind: "kv",
@@ -1079,8 +1346,8 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     kind: "note_box",
     title: "CATATAN LAPANGAN - VARIASI BAHAN & KADAR AIR",
     lines: [
-      "Nilai nutrisi merupakan estimasi berbasis tabel komposisi bahan; hasil aktual di lapangan dapat berbeda (+/- 0,5%) sesuai varietas & asal bahan.",
-      "Perhatian khusus pada KADAR AIR (Bahan Kering): perbedaan kadar air bahan segar/hijauan paling berpengaruh saat pencampuran langsung.",
+      "Hasil komposisi ini adalah estimasi berbasis data tabel; nutrisi aktual di lapangan dapat bergeser (+/- 0,5%) sesuai varietas & asal bahan.",
+      "Faktor paling berpengaruh adalah KADAR AIR (Bahan Kering) pada bahan segar/hijauan yang sering tidak diukur langsung saat pencampuran.",
     ],
     height: 44,
   });
@@ -1088,11 +1355,11 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
   ops.push({
     kind: "tail_kop",
     docCode,
-    leftRole: "1. Disusun Oleh (Nutrisionis / Formulator)",
-    centerRole: "2. Diverifikasi Oleh (QC / Kepala Gudang)",
-    rightRole: "3. Disetujui Oleh (Manajer Peternakan)",
+    leftRole: "1. Nutrisionis / Formulator",
+    centerRole: "2. QC / Kepala Gudang",
+    rightRole: "3. Manajer Peternakan",
     referenceNote:
-      "Referensi Ilmiah: SNI (BSN) | NRC Poultry 9th Ed (1994) | NRC Dairy (1988) | Kearl (1982) | Hartadi et al. (1980) | Solver LP HiGHS 1e-6",
+      "Referensi: SNI (BSN) | NRC Poultry (1994) | NRC Dairy (1988) | Kearl (1982) | Hartadi (1980) | Solver LP HiGHS 1e-6",
     height: 82,
   });
 

@@ -1,20 +1,11 @@
 import { useState } from "react";
-import {
-  AlertTriangle,
-  Check,
-  Download,
-  FileSpreadsheet,
-  FileText,
-  Printer,
-  Sparkles,
-} from "lucide-react";
+import { AlertTriangle, Download, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { pickLang } from "../../i18n";
 import {
   generateFormulationPdf,
   generateFormulationXlsx,
   sanitizeFilenameSlug,
-  type PdfThemeStyle,
 } from "../../storage";
 import { useOptionalThemeContext } from "../../theme";
 import type {
@@ -44,54 +35,8 @@ export interface ExportDialogProps {
   readonly language?: AppLanguage;
 }
 
-interface PdfStyleOption {
-  readonly id: PdfThemeStyle;
-  readonly nameId: string;
-  readonly nameEn: string;
-  readonly descId: string;
-  readonly descEn: string;
-  readonly headerBg: string;
-  readonly accentBg: string;
-  readonly paperTint: string;
-  readonly isLightHeader?: boolean;
-}
-
-const PDF_STYLE_OPTIONS: readonly PdfStyleOption[] = [
-  {
-    id: "executive_slate",
-    nameId: "Executive Slate",
-    nameEn: "Executive Slate",
-    descId: "Kop obsidian gelap dengan aksen garis emas tipis - tegas & berkelas.",
-    descEn: "Deep obsidian banner with champagne-gold hairline - sharp & refined.",
-    headerBg: "#111827",
-    accentBg: "#C8A24A",
-    paperTint: "#F8FAFC",
-  },
-  {
-    id: "swiss_minimal",
-    nameId: "Swiss Minimalist",
-    nameEn: "Swiss Minimalist",
-    descId: "Tipografi editorial bersih di atas kertas putih dengan garis grafit halus.",
-    descEn: "Clean editorial typography on pure white paper with crisp graphite rules.",
-    headerBg: "#FFFFFF",
-    accentBg: "#111827",
-    paperTint: "#FAFAFA",
-    isLightHeader: true,
-  },
-  {
-    id: "botanical_atelier",
-    nameId: "Botanical Atelier",
-    nameEn: "Botanical Atelier",
-    descId: "Hijau zamrud gelap berpadu nuansa gading hangat - khas laboratorium nutrisi.",
-    descEn: "Deep forest emerald paired with warm ivory accents - nutrition lab elegance.",
-    headerBg: "#0F3D3E",
-    accentBg: "#10B981",
-    paperTint: "#F7F5EE",
-  },
-];
-
 /**
- * Dialog Ekspor premium untuk hasil formulasi (3 pilihan gaya PDF siap cetak & Excel 4-Sheet).
+ * Dialog Ekspor profesional untuk hasil formulasi (PDF Executive berlogo OpenFormu & Excel 4-Sheet).
  */
 export function ExportDialog({
   open,
@@ -106,7 +51,6 @@ export function ExportDialog({
   language = "id",
 }: ExportDialogProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
-  const [pdfTheme, setPdfTheme] = useState<PdfThemeStyle>("executive_slate");
   const [notice, setNotice] = useState<{
     readonly tone: "success" | "error";
     readonly text: string;
@@ -123,9 +67,6 @@ export function ExportDialog({
   const isNearFeasible = result.status === "near_feasible";
   const isOptimal = result.status === "optimal" && result.composition.length > 0;
 
-  const activeStyleMeta =
-    PDF_STYLE_OPTIONS.find((opt) => opt.id === pdfTheme) ?? PDF_STYLE_OPTIONS[0]!;
-
   const handleDownloadPdfFull = () => {
     try {
       const bytes = generateFormulationPdf({
@@ -136,15 +77,15 @@ export function ExportDialog({
         requirement,
         result,
         decimalPlaces,
-        themeStyle: pdfTheme,
+        themeStyle: "executive_slate",
       });
       downloadBinaryFile(bytes, `${slug}-lengkap.pdf`, "application/pdf");
       setNotice({
         tone: "success",
         text: pickLang(
           language,
-          `Laporan PDF (${activeStyleMeta.nameId}) ${slug}-lengkap.pdf berhasil diunduh.`,
-          `PDF report (${activeStyleMeta.nameEn}) ${slug}-lengkap.pdf downloaded.`,
+          `Laporan PDF ${slug}-lengkap.pdf berhasil diunduh.`,
+          `PDF report ${slug}-lengkap.pdf downloaded.`,
         ),
       });
     } catch (err) {
@@ -165,15 +106,15 @@ export function ExportDialog({
         requirement,
         result,
         decimalPlaces,
-        themeStyle: pdfTheme,
+        themeStyle: "executive_slate",
       });
       downloadBinaryFile(bytes, `${slug}-batch.pdf`, "application/pdf");
       setNotice({
         tone: "success",
         text: pickLang(
           language,
-          `Lembar Timbang Gudang (${activeStyleMeta.nameId}) ${slug}-batch.pdf berhasil diunduh.`,
-          `Mill Batch Sheet (${activeStyleMeta.nameEn}) ${slug}-batch.pdf downloaded.`,
+          `Lembar Timbang Gudang ${slug}-batch.pdf berhasil diunduh.`,
+          `Mill Batch Sheet ${slug}-batch.pdf downloaded.`,
         ),
       });
     } catch (err) {
@@ -225,8 +166,8 @@ export function ExportDialog({
       title={pickLang(language, "Ekspor Hasil Formulasi", "Export Formulation Report")}
       subtitle={pickLang(
         language,
-        "Pilih gaya dokumen PDF siap cetak yang rapi dan modern, atau unduh workbook Excel lengkap.",
-        "Choose a refined print-ready PDF document style, or download the complete Excel workbook.",
+        "Unduh dokumen PDF Executive berlogo resmi OpenFormu yang siap cetak, atau workbook Excel 4-sheet lengkap.",
+        "Download print-ready Executive PDF reports with official OpenFormu letterhead, or the 4-sheet Excel workbook.",
       )}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -325,92 +266,6 @@ export function ExportDialog({
           </div>
         )}
 
-        {/* Pilihan 3 Gaya Desain PDF Premium */}
-        <section
-          aria-label={pickLang(language, "Pilihan Gaya Desain PDF", "PDF Design Style Options")}
-          className="modal-section-card rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3.5"
-        >
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-[var(--color-primary)]" aria-hidden="true" />
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                {pickLang(language, "Gaya Desain Dokumen PDF (3 Pilihan)", "PDF Design Style (3 Options)")}
-              </h3>
-            </div>
-            <Badge tone="neutral">{activeStyleMeta.nameId}</Badge>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            {PDF_STYLE_OPTIONS.map((opt) => {
-              const selected = pdfTheme === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setPdfTheme(opt.id)}
-                  aria-pressed={selected}
-                  className={cn(
-                    "group relative flex cursor-pointer flex-col rounded-xl border p-2.5 text-left transition-[border-color,background-color,transform] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
-                    !isAntiSlop && "active:scale-[0.98] motion-reduce:transform-none",
-                    selected
-                      ? "border-[var(--color-primary)] bg-[var(--accent-soft)] ring-1 ring-[var(--color-primary)]/40"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]",
-                  )}
-                >
-                  {/* Mini Paper Layout Preview */}
-                  <div
-                    aria-hidden="true"
-                    className="mb-2 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xs"
-                  >
-                    <div
-                      className="flex h-6 items-center justify-between px-2"
-                      style={{
-                        backgroundColor: opt.headerBg,
-                        borderBottom: `2px solid ${opt.accentBg}`,
-                      }}
-                    >
-                      <span
-                        className="h-1.5 w-12 rounded-full"
-                        style={{
-                          backgroundColor: opt.isLightHeader ? "#111827" : "#FFFFFF",
-                          opacity: 0.9,
-                        }}
-                      />
-                      <span
-                        className="h-1.5 w-4 rounded-full"
-                        style={{ backgroundColor: opt.accentBg }}
-                      />
-                    </div>
-                    <div className="space-y-1 p-2" style={{ backgroundColor: opt.paperTint }}>
-                      <div className="h-1.5 w-3/4 rounded-full bg-slate-300/80" />
-                      <div className="grid grid-cols-3 gap-1 pt-0.5">
-                        <div className="h-2 rounded-xs bg-slate-200/90" />
-                        <div className="h-2 rounded-xs bg-slate-200/90" />
-                        <div className="h-2 rounded-xs bg-slate-200/90" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11.5px] font-bold text-[var(--text-primary)]">
-                      {language === "id" ? opt.nameId : opt.nameEn}
-                    </span>
-                    {selected && (
-                      <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--color-primary)] text-[var(--text-on-primary)]">
-                        <Check className="h-2.5 w-2.5" aria-hidden="true" />
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-[10px] leading-snug text-[var(--text-secondary)]">
-                    {language === "id" ? opt.descId : opt.descEn}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Kartu Aksi Unduh Dokumen */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
@@ -437,8 +292,8 @@ export function ExportDialog({
               <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                 {pickLang(
                   language,
-                  "Komposisi, berat timbang, biaya per kg & batch, profil nutrien, catatan kadar air, dan kolom pengesahan.",
-                  "Composition, batch weights, cost breakdown, nutrient profile, moisture field note, and sign-off block.",
+                  "Kop resmi berlogo, 4 kartu ringkasan biaya & batch, tabel komposisi, profil nutrien, catatan kadar air, dan kolom pengesahan.",
+                  "Official logo letterhead, 4 KPI summary cards, composition table, nutrient profile, moisture field note, and sign-off block.",
                 )}
               </p>
             </div>
