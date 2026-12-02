@@ -30,8 +30,8 @@ jobs:
       - name: Commit updated catalog files if changed
         run: |
           if [ -n "$(git status --porcelain public/catalog)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git config user.name "Reza Widya Utama"
+            git config user.email "rezawidyautama567@gmail.com"
             git add public/catalog/feeds-catalog.json public/catalog/manifest.json
             git commit -m "chore(catalog): sync static feed database manifest"
             git push
