@@ -496,6 +496,7 @@ export function FormulationWorkbench({
                   allNutrients={store.allNutrients}
                   composition={store.result.composition}
                   activeSpecies={activeSpecies}
+                  activeBasis={store.config.activeBasis}
                   showAdvanceColumns={store.config.enableAdvanceNutrients}
                   showNdf={showNdf}
                   showBetn={showBetn}
@@ -706,6 +707,7 @@ export function FormulationWorkbench({
                   allNutrients={store.allNutrients}
                   composition={store.result.composition}
                   activeSpecies={activeSpecies}
+                  activeBasis={store.config.activeBasis}
                   showAdvanceColumns={store.config.enableAdvanceNutrients}
                   showNdf={showNdf}
                   showBetn={showBetn}
@@ -724,6 +726,7 @@ export function FormulationWorkbench({
               <IngredientMobileCards
                 ingredients={usedIngredients}
                 activeSpecies={activeSpecies}
+                activeBasis={store.config.activeBasis}
                 decimalPlaces={decimalPlaces}
                 simpleMode={simpleMode}
                 language={language}

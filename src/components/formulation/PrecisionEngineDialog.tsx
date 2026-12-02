@@ -54,7 +54,7 @@ const ENZYME_PRESETS: ReadonlyArray<{
     type: "phytase",
     labelId: "Fitase (AvP +0,12% · Ca +0,10%)",
     labelEn: "Phytase (AvP +0.12% · Ca +0.10%)",
-    matrix: { avp: 0.12, p: 0.1, ca: 0.1 },
+    matrix: { avp: 0.12, ca: 0.1 },
     substrateNutrientId: "phytate_p",
   },
   {

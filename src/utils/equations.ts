@@ -74,8 +74,12 @@ export function resolveNutrientValue(
   const k = pick("k");
   const cl = pick("cl");
   const s = pick("s");
-  // Tanpa satu pun mineral elektrolit, turunan tidak terdefinisi (bukan 0 semu).
-  if (na === null && k === null && cl === null && s === null) return null;
+  // Tanpa mineral sumber yang relevan, gunakan nilai langsung tersimpan (bila ada, mis. garam anionik impor) atau null.
+  if (nutrientId === "deb") {
+    if (na === null && k === null && cl === null) return pick("deb");
+  } else if (na === null && k === null && cl === null && s === null) {
+    return pick("dcad");
+  }
 
   const balance = computeElectrolyteBalance({
     ...(na !== null ? { na } : {}),
@@ -167,10 +171,14 @@ export function computeCattleMetabolizableEnergyFromDe(
  * `NEm = 1.115 - 0.8971*ME + 0.6507*ME^2 - 0.1028*ME^3 + 0.005725*ME^4`.
  */
 export function computeCattleNetEnergyMaintenance(meMcalPerKg: number): number {
+  if (!Number.isFinite(meMcalPerKg) || meMcalPerKg <= 0) {
+    return 0;
+  }
   const me2 = meMcalPerKg * meMcalPerKg;
   const me3 = me2 * meMcalPerKg;
   const me4 = me3 * meMcalPerKg;
-  return Math.max(0, 1.115 - 0.8971 * meMcalPerKg + 0.6507 * me2 - 0.1028 * me3 + 0.005725 * me4);
+  const poly = 1.115 - 0.8971 * meMcalPerKg + 0.6507 * me2 - 0.1028 * me3 + 0.005725 * me4;
+  return Math.min(meMcalPerKg, Math.max(0, poly));
 }
 
 /**
@@ -180,10 +188,14 @@ export function computeCattleNetEnergyMaintenance(meMcalPerKg: number): number {
  * (mengoreksi salah cetak pada salinan Indonesia hlm. 20).
  */
 export function computeCattleNetEnergyGain(meMcalPerKg: number): number {
+  if (!Number.isFinite(meMcalPerKg) || meMcalPerKg <= 0) {
+    return 0;
+  }
   const me2 = meMcalPerKg * meMcalPerKg;
   const me3 = me2 * meMcalPerKg;
   const me4 = me3 * meMcalPerKg;
-  return Math.max(0, 3.178 * meMcalPerKg - 0.8646 * me2 + 0.1275 * me3 - 0.006787 * me4 - 3.325);
+  const poly = 3.178 * meMcalPerKg - 0.8646 * me2 + 0.1275 * me3 - 0.006787 * me4 - 3.325;
+  return Math.min(meMcalPerKg, Math.max(0, poly));
 }
 
 /**

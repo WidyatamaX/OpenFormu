@@ -4,7 +4,7 @@ import {
 } from "../components/analytics/BatchMixerCalculator";
 import { FEED_CLASSES, resolveFeedClass } from "../data/feed-classes";
 import type { FormulationResult, Ingredient, Nutrient, Recipe, Requirement } from "../types";
-import { resolveDisplayDigits } from "../utils/locale-number";
+import { resolveDisplayDigits, resolveIdrFractionDigits } from "../utils/locale-number";
 import { assertExportableResult } from "./exportCsvXlsx";
 import {
   PDF_LOGO_HEIGHT,
@@ -67,9 +67,21 @@ function escapePdfString(text: string): string {
 
 function formatIdr(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "-";
-  return `Rp ${Math.round(value)
+  const rounded = Math.round(value);
+  const sign = rounded < 0 ? "-" : "";
+  return `${sign}Rp ${Math.abs(rounded)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
+}
+
+function formatIdrAdaptive(value: number | null | undefined, unit?: string): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "-";
+  const digits = resolveIdrFractionDigits(value, unit);
+  if (digits === 0) return formatIdr(value);
+  const sign = value < 0 ? "-" : "";
+  const [intPart = "0", fracPart = ""] = Math.abs(value).toFixed(digits).split(".");
+  const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${sign}Rp ${groupedInt},${fracPart}`;
 }
 
 function formatNum(value: number | null | undefined, digits = 2): string {
@@ -956,6 +968,27 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     });
   }
 
+  const basisTag = result.basis === "dry_matter" ? "BK" : "As-Fed";
+  let computedBatchSubtotal = 0;
+  let computedCostPerKgAsFed = 0;
+  for (const item of result.composition) {
+    const ing = ingMap.get(item.ingredientId);
+    const activePrice = ing ? (ing.priceOverride ?? ing.pricePerKg) : 0;
+    const asFedFrac = item.asFedFraction ?? item.fraction;
+    const weight = item.weightKg ?? asFedFrac * batchKg;
+    computedBatchSubtotal += weight * activePrice;
+    computedCostPerKgAsFed += asFedFrac * activePrice;
+  }
+  const effectiveBatchTotalCost =
+    result.composition.length > 0 ? computedBatchSubtotal : (result.batchTotalCost ?? null);
+  const effectiveCostPerKgAsFed =
+    result.costPerKgAsFed ??
+    (result.basis === "dry_matter"
+      ? result.composition.length > 0
+        ? computedCostPerKgAsFed
+        : null
+      : result.costPerKg);
+
   ops.push({ kind: "spacer", height: 6 });
   ops.push({
     kind: "kpi_strip",
@@ -964,13 +997,16 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
       mode === "full"
         ? [
             {
-              label: `Biaya / kg (${result.basis === "dry_matter" ? "BK" : "As-Fed"})`,
+              label: `Biaya / kg (${basisTag})`,
               value: formatIdr(result.costPerKg),
-              sub: `Kadar BK Ransum: ${rationDmPct.toFixed(1)}%`,
+              sub:
+                result.basis === "dry_matter"
+                  ? `As-Fed: ${formatIdr(effectiveCostPerKgAsFed)}/kg | BK: ${rationDmPct.toFixed(1)}%`
+                  : `Kadar BK Ransum: ${rationDmPct.toFixed(1)}%`,
             },
             {
-              label: `Total Batch (${batchKg.toFixed(0)} kg)`,
-              value: formatIdr(result.batchTotalCost),
+              label: `Total Batch (${batchKg.toFixed(0)} kg As-Fed)`,
+              value: formatIdr(effectiveBatchTotalCost),
               sub: `${result.composition.filter((c) => c.fraction > 1e-6).length} bahan aktif`,
             },
             {
@@ -1034,10 +1070,12 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
         ? (result.basis === "dry_matter" ? dmiEst.dmiKgPerHead : dmiEst.asFedKgPerHead) *
           result.costPerKg
         : null;
+    const afCostNote =
+      result.basis === "dry_matter" ? ` (${formatIdr(effectiveCostPerKgAsFed)} / kg As-Fed)` : "";
     ops.push({
       kind: "kv",
       label: "Biaya Ransum",
-      value: `${formatIdr(result.costPerKg)} / kg | Total Batch (${batchKg.toFixed(0)} kg): ${formatIdr(result.batchTotalCost)} | Biaya Harian: ${formatIdr(dailyCost)}/ekor/hr`,
+      value: `${formatIdr(result.costPerKg)} / kg ${basisTag}${afCostNote} | Total Batch (${batchKg.toFixed(0)} kg): ${formatIdr(effectiveBatchTotalCost)} | Biaya Harian: ${formatIdr(dailyCost)}/ekor/hr`,
       boldValue: true,
       height: 16,
     });
@@ -1070,26 +1108,29 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
       height: 18,
       cells: [
         { text: "No", x: MARGIN_L + 3, width: 18, align: "left" },
-        { text: "Nama Bahan Pakan", x: MARGIN_L + 22, width: 166, align: "left" },
-        { text: "Basis %", x: MARGIN_L + 190, width: 46, align: "right" },
-        { text: "As-Fed %", x: MARGIN_L + 238, width: 46, align: "right" },
-        { text: "Presisi (kg)", x: MARGIN_L + 286, width: 56, align: "right" },
-        { text: "Bulat (kg)", x: MARGIN_L + 344, width: 50, align: "right" },
-        { text: "Harga/kg", x: MARGIN_L + 396, width: 56, align: "right" },
-        { text: "Subtotal", x: MARGIN_L + 454, width: 58, align: "right" },
+        { text: "Nama Bahan Pakan", x: MARGIN_L + 22, width: 158, align: "left" },
+        { text: "Basis %", x: MARGIN_L + 182, width: 46, align: "right" },
+        { text: "As-Fed %", x: MARGIN_L + 230, width: 46, align: "right" },
+        { text: "Presisi (kg)", x: MARGIN_L + 278, width: 56, align: "right" },
+        { text: "Bulat (kg)", x: MARGIN_L + 336, width: 50, align: "right" },
+        { text: "Harga/kg", x: MARGIN_L + 388, width: 56, align: "right" },
+        { text: "Subtotal", x: MARGIN_L + 446, width: 66, align: "right" },
       ],
     });
   }
 
   let totalWeight = 0;
   let totalAsFed = 0;
+  let totalBatchSubtotal = 0;
   result.composition.forEach((item, idx) => {
     const ing = ingMap.get(item.ingredientId);
     const activePrice = ing ? (ing.priceOverride ?? ing.pricePerKg) : 0;
     const asFedPct = (item.asFedFraction ?? item.fraction) * 100;
     const weight = item.weightKg ?? (item.asFedFraction ?? item.fraction) * batchKg;
+    const rowBatchSubtotal = weight * activePrice;
     totalWeight += weight;
     totalAsFed += asFedPct;
+    totalBatchSubtotal += rowBatchSubtotal;
 
     const modelPct = item.fraction * 100;
     const weightDigits = Math.max(1, decimalPlaces);
@@ -1146,40 +1187,40 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
           {
             text: ing?.name ?? item.ingredientId,
             x: MARGIN_L + 22,
-            width: 166,
+            width: 158,
             align: "left",
-            maxChars: 31,
+            maxChars: 29,
           },
           {
             text: `${formatNum(modelPct, 3)}%`,
-            x: MARGIN_L + 190,
+            x: MARGIN_L + 182,
             width: 46,
             align: "right",
           },
           {
             text: `${formatNum(asFedPct, 3)}%`,
-            x: MARGIN_L + 238,
+            x: MARGIN_L + 230,
             width: 46,
             align: "right",
           },
           {
             text: formatNum(weight, 3),
-            x: MARGIN_L + 286,
+            x: MARGIN_L + 278,
             width: 56,
             align: "right",
             bold: true,
           },
           {
             text: formatNum(weight, weightDigits),
-            x: MARGIN_L + 344,
+            x: MARGIN_L + 336,
             width: 50,
             align: "right",
           },
-          { text: formatIdr(activePrice), x: MARGIN_L + 396, width: 56, align: "right" },
+          { text: formatIdr(activePrice), x: MARGIN_L + 388, width: 56, align: "right" },
           {
-            text: formatIdr(item.costContribution ?? 0),
-            x: MARGIN_L + 454,
-            width: 58,
+            text: formatIdr(rowBatchSubtotal),
+            x: MARGIN_L + 446,
+            width: 66,
             align: "right",
           },
         ],
@@ -1224,35 +1265,35 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
             },
           ]
         : [
-            { text: "TOTAL KOMPOSISI", x: MARGIN_L + 22, width: 166, align: "left" },
+            { text: "TOTAL KOMPOSISI", x: MARGIN_L + 22, width: 158, align: "left" },
             {
               text: "100.000%",
-              x: MARGIN_L + 190,
+              x: MARGIN_L + 182,
               width: 46,
               align: "right",
             },
             {
               text: `${formatNum(totalAsFed, 3)}%`,
-              x: MARGIN_L + 238,
+              x: MARGIN_L + 230,
               width: 46,
               align: "right",
             },
             {
               text: `${formatNum(totalWeight, 3)} kg`,
-              x: MARGIN_L + 286,
+              x: MARGIN_L + 278,
               width: 56,
               align: "right",
             },
             {
               text: `${formatNum(totalWeight, totalWeightDigits)} kg`,
-              x: MARGIN_L + 344,
+              x: MARGIN_L + 336,
               width: 50,
               align: "right",
             },
             {
-              text: formatIdr(result.batchTotalCost),
-              x: MARGIN_L + 454,
-              width: 58,
+              text: formatIdr(totalBatchSubtotal),
+              x: MARGIN_L + 446,
+              width: 66,
               align: "right",
             },
           ],
@@ -1348,7 +1389,7 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
         const meta = nutMap.get(n.nutrientId);
         ops.push({
           kind: "text",
-          text: `- ${meta?.name ?? n.nutrientId}: Harga Bayangan ${formatIdr(n.shadowPrice)} / 1 unit batas nutrien`,
+          text: `- ${meta?.name ?? n.nutrientId}: Harga Bayangan ${formatIdrAdaptive(n.shadowPrice, meta?.unit)} / 1 ${meta?.unit ?? "unit"}`,
           height: 14,
         });
       }

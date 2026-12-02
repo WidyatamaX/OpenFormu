@@ -13,7 +13,7 @@ import type {
 } from "../types";
 import { computeAsFedFractions } from "../utils/basis";
 import { isDerivedNutrient, resolveNutrientValue } from "../utils/equations";
-import { CRUDE_FIBER_MAX_OVER_TOLERANCE } from "./buildModel";
+import { CRUDE_FIBER_MAX_OVER_TOLERANCE, RATIO_DENOMINATOR_FLOOR } from "./buildModel";
 import type { LpSolveOutput } from "./highsTypes";
 import {
   BASIC_NUTRIENT_IDS,
@@ -64,10 +64,11 @@ function collectDisplayNutrientIds(
     ...(config.showNdf === true ? NDF_NUTRIENT_IDS : []),
     ...(config.showBetn === true ? BETN_NUTRIENT_IDS : []),
   ]);
-  const addIfVisible = (nutId: string) => {
+  const addIfVisible = (nutId: string, isAdvanceFlag?: boolean) => {
     const isBasic = BASIC_NUTRIENT_IDS.has(nutId);
     const isDerived = isDerivedNutrient(nutId);
-    const isExplicitCustom = customIds.has(nutId);
+    const isExplicitCustom =
+      customIds.has(nutId) || (!isBasic && !isDerived && isAdvanceFlag === false);
     const isOptionalVisible =
       (config.showNdf === true && NDF_NUTRIENT_IDS.has(nutId)) ||
       (config.showBetn === true && BETN_NUTRIENT_IDS.has(nutId));
@@ -81,7 +82,7 @@ function collectDisplayNutrientIds(
     }
   };
   for (const c of requirement.constraints) {
-    addIfVisible(c.nutrientId);
+    addIfVisible(c.nutrientId, c.isAdvance);
   }
   if (config.fractionalObjective) {
     addIfVisible(config.fractionalObjective.nutrientId);
@@ -103,6 +104,7 @@ export function buildInfeasibleResult(
     status: "infeasible",
     basis: config.activeBasis,
     costPerKg: null,
+    costPerKgAsFed: null,
     batchTotalCost: null,
     batchSizeKg: config.batchSizeKg,
     composition: [],
@@ -197,8 +199,36 @@ export function parseHighsResult(
   const nutrientRhsRangeMap = new Map<string, { min: number | null; max: number | null }>();
   const nutrientDegenerateMap = new Map<string, boolean>();
   const rowViolations: string[] = [];
+  let anyConstraintViolated = false;
+  const violatedDetails: ConflictDiagnostic[] = [];
+
+  // Periksa slack elastis aktif pada seluruh baris (termasuk nutrien stokastik, rasio, dan grup)
+  const elasticSlackByNutrient = new Map<string, { neg: number; pos: number }>();
+  const getColPrimal = (varName: string | undefined): number => {
+    if (!varName) return 0;
+    const col = solution.Columns[varName];
+    const p = col && "Primal" in col ? col.Primal : 0;
+    return Number.isFinite(p) ? p : 0;
+  };
 
   model.rows.forEach((row, rIdx) => {
+    const slackNeg = getColPrimal(row.slackNegVar);
+    const slackPos = getColPrimal(row.slackPosVar);
+    if (slackNeg > VERIFY_TOL || slackPos > VERIFY_TOL) {
+      anyConstraintViolated = true;
+      if (
+        row.meta.kind === "nutrient_min" ||
+        row.meta.kind === "nutrient_max" ||
+        row.meta.kind === "nutrient_eq"
+      ) {
+        const prev = elasticSlackByNutrient.get(row.meta.nutrientId) ?? { neg: 0, pos: 0 };
+        elasticSlackByNutrient.set(row.meta.nutrientId, {
+          neg: Math.max(prev.neg, slackNeg),
+          pos: Math.max(prev.pos, slackPos),
+        });
+      }
+    }
+
     if (
       row.meta.kind !== "nutrient_min" &&
       row.meta.kind !== "nutrient_max" &&
@@ -211,20 +241,20 @@ export function parseHighsResult(
 
     const rowPrimal =
       "Primal" in solvedRow && typeof solvedRow.Primal === "number" ? solvedRow.Primal : null;
-    const atBound = rowPrimal !== null && Math.abs(rowPrimal - row.meta.boundValue) <= 1e-6;
+    // Bandingkan ke row.rhs (bukan boundValue) agar akurat untuk kendala stokastik yang menggeser RHS.
+    const atBound = rowPrimal !== null && Math.abs(rowPrimal - row.rhs) <= 1e-6;
     const isActiveOrAtBound = solvedRow.Status !== "BS" || atBound;
 
-    // PR-02/PR-03: rentang RHS & dual - berlaku pada baris mengikat atau baris yang tepat menyentuh batas (degenerasi primal).
     let zeroMarginDegenerate = false;
-    if (!model.fractionalActive && ranging && isActiveOrAtBound) {
+    if (model.isPureCostObjective && !model.fractionalActive && ranging && isActiveOrAtBound) {
       const bDown = ranging.rowBoundDown[rIdx];
       const bUp = ranging.rowBoundUp[rIdx];
       const prev = nutrientRhsRangeMap.get(row.meta.nutrientId);
       const down = typeof bDown === "number" && Number.isFinite(bDown) ? bDown : null;
       const up = typeof bUp === "number" && Number.isFinite(bUp) ? bUp : null;
       if (
-        (down !== null && Math.abs(down - row.meta.boundValue) <= 1e-6) ||
-        (up !== null && Math.abs(up - row.meta.boundValue) <= 1e-6)
+        (down !== null && Math.abs(down - row.rhs) <= 1e-6) ||
+        (up !== null && Math.abs(up - row.rhs) <= 1e-6)
       ) {
         zeroMarginDegenerate = true;
       }
@@ -242,8 +272,12 @@ export function parseHighsResult(
     }
 
     if (solvedRow.Status === "BS") {
-      // Degenerasi primal: baris tepat di batas (slack basic = 0) dan dual dilaporkan 0.
-      if (atBound && !nutrientDegenerateMap.has(row.meta.nutrientId)) {
+      if (
+        model.isPureCostObjective &&
+        !model.fractionalActive &&
+        atBound &&
+        !nutrientDegenerateMap.has(row.meta.nutrientId)
+      ) {
         nutrientDegenerateMap.set(row.meta.nutrientId, true);
       }
       return;
@@ -256,7 +290,6 @@ export function parseHighsResult(
     const priceDual = rawDual / model.costObjFactor;
     if (!Number.isFinite(priceDual) || Math.abs(priceDual) > MAX_SANE_ECONOMIC_PRICE) return;
 
-    // PR-02: baris mengikat tapi dual ~0 ATAU rentang RHS satu sisi nol => sinyal degenerasi.
     if (Math.abs(priceDual) <= DUAL_ZERO_EPS || zeroMarginDegenerate) {
       if (!nutrientDegenerateMap.has(row.meta.nutrientId) || zeroMarginDegenerate) {
         nutrientDegenerateMap.set(row.meta.nutrientId, true);
@@ -272,14 +305,30 @@ export function parseHighsResult(
     }
   });
 
-  const nutrientIds = collectDisplayNutrientIds(requirement, config);
+  // Hitung dan laporkan nutrientValues pada gabungan penuh: nutrien tampilan + seluruh activeConstraints + rasio aktif + objektif fraksional.
+  const displayNutrientIds = collectDisplayNutrientIds(requirement, config);
+  const resultNutrientIdSet = new Set<string>(displayNutrientIds);
+  for (const c of activeConstraints) {
+    resultNutrientIdSet.add(c.nutrientId);
+  }
+  for (const r of requirement.ratios ?? []) {
+    if (r.min !== undefined || r.max !== undefined) {
+      resultNutrientIdSet.add(r.numerator);
+      resultNutrientIdSet.add(r.denominator);
+    }
+  }
+  if (config.fractionalObjective) {
+    resultNutrientIdSet.add(config.fractionalObjective.nutrientId);
+  }
+  const evalNutrientIdSet = resultNutrientIdSet;
+
   const nutrientValues = new Map<string, number>();
-  let anyConstraintViolated = false;
   let cfHardCeilingViolated = false;
   const cfHardCeilingMessages: string[] = [];
-  const violatedDetails: ConflictDiagnostic[] = [];
+  let hardTier0Violated = false;
+  const hardTier0Messages: string[] = [];
 
-  for (const nutId of nutrientIds) {
+  for (const nutId of evalNutrientIdSet) {
     let val = 0;
     for (const ing of activeNormalized) {
       const varName = model.ingredientVarMap.get(ing.id);
@@ -292,11 +341,25 @@ export function parseHighsResult(
       );
       val += frac * ((resolveNutrientValue(ing, nutId) ?? 0) + uplift);
     }
+    if (!Number.isFinite(val)) {
+      const msg = `Verifikasi pasca-solve gagal: nilai terhitung nutrien "${nutId}" tidak berhingga (${String(val)}).`;
+      return buildInfeasibleResult(
+        config,
+        [...precheckWarnings, { code: "SOLVER_INFEASIBLE", severity: "error", message: msg }],
+        [msg],
+      );
+    }
     nutrientValues.set(nutId, val);
   }
 
+  const resultNutrientIds = Array.from(resultNutrientIdSet);
   const singleTargetMode = config.targetInputMode === "single";
-  const nutrientResults: NutrientResult[] = nutrientIds.map((nutId) => {
+  const xVecAll = activeNormalized.map((ing) => {
+    const varName = model.ingredientVarMap.get(ing.id);
+    return varName ? (rawByVar.get(varName) ?? 0) : 0;
+  });
+
+  const nutrientResults: NutrientResult[] = resultNutrientIds.map((nutId) => {
     const val = nutrientValues.get(nutId) ?? 0;
     const constraint = constraintMap.get(nutId);
     const effBounds = constraint
@@ -304,28 +367,72 @@ export function parseHighsResult(
       : undefined;
     const min = effBounds?.min;
     const max = effBounds?.max;
+    const isEqConstraint = min !== undefined && max !== undefined && Math.abs(min - max) <= 1e-9;
     const rhsRange = nutrientRhsRangeMap.get(nutId);
+
+    // PR-04: margin stokastik κ·sqrt(V(x)) hanya berlaku pada kendala pertidaksamaan ketika SLP aktif (bukan eq).
+    let stochasticMargin: number | undefined;
+    if (
+      model.stochasticActive === true &&
+      config.enableStochasticSlp === true &&
+      constraint &&
+      !isEqConstraint &&
+      (min !== undefined || max !== undefined)
+    ) {
+      const sigmas = activeNormalized.map((ing) => resolveIngredientStdDev(ing, nutId));
+      const reqVar = resolveRequirementVariance(constraint.requirementStdDev);
+      if (reqVar > 0 || sigmas.some((s) => s > 0)) {
+        const kappa = computeKappa(constraint.targetProbability, constraint.useCantelli);
+        let variance = reqVar + 1e-12;
+        for (let j = 0; j < sigmas.length; j++) {
+          variance += (sigmas[j] ?? 0) ** 2 * (xVecAll[j] ?? 0) ** 2;
+        }
+        stochasticMargin = kappa * Math.sqrt(variance);
+      }
+    }
+
+    const effectiveMargin = stochasticMargin ?? 0;
+    const nutSlack = elasticSlackByNutrient.get(nutId);
 
     let status: NutrientStatus = "unconstrained";
     let deviation: number | undefined;
 
     if (constraint) {
-      if (min !== undefined && val < min - VERIFY_TOL) {
+      const belowMin =
+        min !== undefined &&
+        (val - effectiveMargin < min - VERIFY_TOL || (nutSlack?.neg ?? 0) > VERIFY_TOL);
+      const aboveMax =
+        max !== undefined &&
+        (val + effectiveMargin > max + VERIFY_TOL || (nutSlack?.pos ?? 0) > VERIFY_TOL);
+
+      if (belowMin && min !== undefined) {
         status = "below_min";
-        deviation = val - min;
+        deviation = val - effectiveMargin - min;
         anyConstraintViolated = true;
         rowViolations.push(`${nutId} kurang (${val.toFixed(2)} < ${min})`);
+        if (constraint.tier === "tier0") {
+          hardTier0Violated = true;
+          hardTier0Messages.push(
+            `Kendala keras tier0 "${nutId}" tidak terpenuhi (${(val - effectiveMargin).toFixed(4)} < min ${min}).`,
+          );
+        }
         violatedDetails.push({
           code: "NUTRIENT_UNREACHABLE",
           severity: "warning",
           targetId: nutId,
           message: `Nutrien "${nutId}" berada di bawah target minimum (${val.toFixed(2)} vs min ${min}).`,
         });
-      } else if (max !== undefined && val > max + VERIFY_TOL) {
+      } else if (aboveMax && max !== undefined) {
         status = "above_max";
-        deviation = val - max;
+        deviation = val + effectiveMargin - max;
         anyConstraintViolated = true;
         rowViolations.push(`${nutId} berlebih (${val.toFixed(2)} > ${max})`);
+        if (constraint.tier === "tier0") {
+          hardTier0Violated = true;
+          hardTier0Messages.push(
+            `Kendala keras tier0 "${nutId}" melampaui batas (${(val + effectiveMargin).toFixed(4)} > max ${max}).`,
+          );
+        }
         if (nutId === "cf") {
           const cfAllowedCap = max * (1 + CRUDE_FIBER_MAX_OVER_TOLERANCE);
           if (val > cfAllowedCap + VERIFY_TOL) {
@@ -349,30 +456,6 @@ export function parseHighsResult(
     const shadowPrice = nutrientDualMap.get(nutId);
     const isDegenerate = nutrientDegenerateMap.get(nutId);
 
-    // PR-04: margin stokastik κ·sqrt(V(x)) yang diterapkan kendala peluang ini.
-    let stochasticMargin: number | undefined;
-    if (
-      config.enableStochasticSlp === true &&
-      constraint &&
-      (min !== undefined || max !== undefined)
-    ) {
-      const xVec = activeNormalized.map((ing) => {
-        const varName = model.ingredientVarMap.get(ing.id);
-        return varName ? (rawByVar.get(varName) ?? 0) : 0;
-      });
-      const sigmas = activeNormalized.map((ing) => resolveIngredientStdDev(ing, nutId));
-      const reqVar = resolveRequirementVariance(constraint.requirementStdDev);
-      if (reqVar > 0 || sigmas.some((s) => s > 0)) {
-        const kappa = computeKappa(constraint.targetProbability, constraint.useCantelli);
-        // s dihitung di titik solusi akhir (margin eksak, bukan aproksimasi linear).
-        let variance = reqVar + 1e-12;
-        for (let j = 0; j < sigmas.length; j++) {
-          variance += (sigmas[j] ?? 0) ** 2 * (xVec[j] ?? 0) ** 2;
-        }
-        stochasticMargin = kappa * Math.sqrt(variance);
-      }
-    }
-
     return {
       nutrientId: nutId,
       value: val,
@@ -387,9 +470,28 @@ export function parseHighsResult(
     };
   });
 
+  // Verifikasi rasio nutrien (termasuk larangan penyebut < RATIO_DENOMINATOR_FLOOR - VERIFY_TOL / 0/0)
   for (const ratio of requirement.ratios ?? []) {
+    if (ratio.min === undefined && ratio.max === undefined) continue;
     const numVal = nutrientValues.get(ratio.numerator) ?? 0;
     const denVal = nutrientValues.get(ratio.denominator) ?? 0;
+    if (
+      !Number.isFinite(numVal) ||
+      !Number.isFinite(denVal) ||
+      denVal < RATIO_DENOMINATOR_FLOOR - VERIFY_TOL
+    ) {
+      anyConstraintViolated = true;
+      rowViolations.push(
+        `Rasio ${ratio.numerator}:${ratio.denominator} tidak valid (penyebut "${ratio.denominator}" < ${RATIO_DENOMINATOR_FLOOR})`,
+      );
+      violatedDetails.push({
+        code: "NUTRIENT_UNREACHABLE",
+        severity: "warning",
+        targetId: `${ratio.numerator}:${ratio.denominator}`,
+        message: `Penyebut rasio ${ratio.numerator}:${ratio.denominator} ("${ratio.denominator}") bernilai ${denVal.toFixed(6)} (< ${RATIO_DENOMINATOR_FLOOR}).`,
+      });
+      continue;
+    }
     if (ratio.min !== undefined && numVal < ratio.min * denVal - VERIFY_TOL) {
       anyConstraintViolated = true;
       rowViolations.push(`Rasio ${ratio.numerator}:${ratio.denominator} di bawah ${ratio.min}`);
@@ -397,6 +499,41 @@ export function parseHighsResult(
     if (ratio.max !== undefined && numVal > ratio.max * denVal + VERIFY_TOL) {
       anyConstraintViolated = true;
       rowViolations.push(`Rasio ${ratio.numerator}:${ratio.denominator} melampaui ${ratio.max}`);
+    }
+  }
+
+  // Verifikasi baris grup bahan / kategori (group_min & group_max)
+  for (const row of model.rows) {
+    if (row.meta.kind !== "group_min" && row.meta.kind !== "group_max") continue;
+    let groupFrac = 0;
+    for (const term of row.terms) {
+      if (term.varName === row.slackNegVar || term.varName === row.slackPosVar) continue;
+      groupFrac += term.coeff * (rawByVar.get(term.varName) ?? 0);
+    }
+    const groupPct = groupFrac * 100;
+    const label = row.meta.groupName ?? row.meta.groupId ?? row.meta.category;
+    if (row.meta.kind === "group_min" && groupPct < row.meta.boundPct - VERIFY_TOL * 100) {
+      anyConstraintViolated = true;
+      rowViolations.push(
+        `Grup "${label}" kurang (${groupPct.toFixed(2)}% < min ${row.meta.boundPct}%)`,
+      );
+      violatedDetails.push({
+        code: "NUTRIENT_UNREACHABLE",
+        severity: "warning",
+        ...(row.meta.groupId ? { targetId: row.meta.groupId } : {}),
+        message: `Grup bahan "${label}" (${groupPct.toFixed(2)}%) berada di bawah batas minimum ${row.meta.boundPct}%.`,
+      });
+    } else if (row.meta.kind === "group_max" && groupPct > row.meta.boundPct + VERIFY_TOL * 100) {
+      anyConstraintViolated = true;
+      rowViolations.push(
+        `Grup "${label}" berlebih (${groupPct.toFixed(2)}% > max ${row.meta.boundPct}%)`,
+      );
+      violatedDetails.push({
+        code: "NUTRIENT_UNREACHABLE",
+        severity: "warning",
+        ...(row.meta.groupId ? { targetId: row.meta.groupId } : {}),
+        message: `Grup bahan "${label}" (${groupPct.toFixed(2)}%) melampaui batas maksimum ${row.meta.boundPct}%.`,
+      });
     }
   }
 
@@ -413,6 +550,22 @@ export function parseHighsResult(
           message: msg,
           suggestion:
             "Kurangi bahan berserat tinggi atau aktifkan bahan energi rendah serat agar SK tidak melebihi batas +15%.",
+        },
+      ],
+      [msg],
+    );
+  }
+
+  if (hardTier0Violated) {
+    const msg = hardTier0Messages.join(" ");
+    return buildInfeasibleResult(
+      config,
+      [
+        ...precheckWarnings,
+        {
+          code: "SOLVER_INFEASIBLE",
+          severity: "error",
+          message: msg,
         },
       ],
       [msg],
@@ -436,6 +589,7 @@ export function parseHighsResult(
   const asFedMap = computeAsFedFractions(cleanFractions, model.basis);
 
   let costPerKg = 0;
+  let costPerKgAsFed = 0;
   const composition: CompositionItem[] = [];
   const opportunityCosts: OpportunityCostItem[] = [];
   const boundDuals: BoundDualItem[] = [];
@@ -452,9 +606,13 @@ export function parseHighsResult(
 
     const col = solution.Columns[v.varName];
     const colIndex = col?.Index;
-    const effectivePriceAf = resolveEffectivePricePerKg(rawIng);
+    const effectivePriceAf =
+      model.basis === "dry_matter"
+        ? modelPricePerKg * (rawIng.dryMatter / 100)
+        : resolveEffectivePricePerKg(rawIng);
     const asFedFrac = asFedMap.get(ingId) ?? frac;
     const weightKg = asFedFrac * config.batchSizeKg;
+    costPerKgAsFed += asFedFrac * effectivePriceAf;
 
     let priceRange: PriceRange | undefined;
     if (!model.fractionalActive && ranging && colIndex !== undefined && model.costObjFactor > 0) {
@@ -494,31 +652,38 @@ export function parseHighsResult(
       const reducedCostAf = reducedCostModel * afScale;
       const effectiveBounds = resolveEffectiveInclusion(rawIng, config);
 
-      if (Number.isFinite(reducedCostAf) && Math.abs(reducedCostAf) <= MAX_SANE_ECONOMIC_PRICE) {
-        if (col.Status === "LB" && frac <= PRIMAL_ZERO_EPS && reducedCostAf > DUAL_ZERO_EPS) {
-          opportunityCosts.push({
-            ingredientId: ingId,
-            currentPrice: effectivePriceAf,
-            opportunityPrice: Math.max(0, effectivePriceAf - reducedCostAf),
-            reducedCost: reducedCostAf,
-          });
-        } else if (
-          (col.Status === "LB" || col.Status === "UB" || col.Status === "FX") &&
-          Math.abs(reducedCostAf) > DUAL_ZERO_EPS &&
-          ((v.effectiveLowerPct !== undefined && v.effectiveLowerPct > 0) ||
-            col.Status === "UB" ||
-            col.Status === "FX" ||
-            effectiveBounds.isLocked)
-        ) {
-          const boundHit: BoundDualItem["boundHit"] =
-            col.Status === "UB" || (col.Status === "FX" && reducedCostAf < 0) ? "max" : "min";
+      if (
+        Number.isFinite(reducedCostAf) &&
+        Math.abs(reducedCostAf) <= MAX_SANE_ECONOMIC_PRICE &&
+        col.Status === "LB" &&
+        frac <= PRIMAL_ZERO_EPS &&
+        reducedCostAf > DUAL_ZERO_EPS
+      ) {
+        opportunityCosts.push({
+          ingredientId: ingId,
+          currentPrice: effectivePriceAf,
+          opportunityPrice: Math.max(0, effectivePriceAf - reducedCostAf),
+          reducedCost: reducedCostAf,
+        });
+      } else if (
+        Number.isFinite(reducedCostModel) &&
+        Math.abs(reducedCostModel) <= MAX_SANE_ECONOMIC_PRICE &&
+        (col.Status === "LB" || col.Status === "UB" || col.Status === "FX") &&
+        Math.abs(reducedCostModel) > DUAL_ZERO_EPS &&
+        ((v.effectiveLowerPct !== undefined && v.effectiveLowerPct > 0) ||
+          col.Status === "UB" ||
+          col.Status === "FX" ||
+          effectiveBounds.isLocked)
+      ) {
+        const boundHit: BoundDualItem["boundHit"] =
+          col.Status === "UB" || (col.Status === "FX" && reducedCostModel < 0) ? "max" : "min";
 
-          boundDuals.push({
-            ingredientId: ingId,
-            boundHit,
-            dualValue: reducedCostAf / 100,
-          });
-        }
+        // ∂Z_model / ∂U_j% = reducedCostModel / 100 (Rp/kg BK per 1% BK saat DM; Rp/kg As-Fed per 1% saat AF)
+        boundDuals.push({
+          ingredientId: ingId,
+          boundHit,
+          dualValue: reducedCostModel / 100,
+        });
       }
     }
   }
@@ -549,7 +714,10 @@ export function parseHighsResult(
     fracByIngId,
     nutrientResults,
     requirement,
+    model.basis,
   );
+
+  const batchTotalCost = costPerKgAsFed * config.batchSizeKg;
 
   const messages: string[] = isNearFeasible
     ? [
@@ -561,7 +729,8 @@ export function parseHighsResult(
     status: finalStatus,
     basis: config.activeBasis,
     costPerKg,
-    batchTotalCost: costPerKg * config.batchSizeKg,
+    costPerKgAsFed,
+    batchTotalCost,
     batchSizeKg: config.batchSizeKg,
     composition,
     nutrients: nutrientResults,

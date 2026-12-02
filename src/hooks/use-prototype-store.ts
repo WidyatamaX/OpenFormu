@@ -40,6 +40,7 @@ import type {
   ThemeMode,
   UserPreferences,
 } from "../types";
+import { convertRequirementToBasis } from "../utils/basis";
 import { isPoultrySpecies, isRuminantSpecies } from "../utils/species";
 import type { ValidationResult } from "../utils/validators";
 
@@ -203,6 +204,11 @@ export function usePrototypeStore(): PrototypeStore {
   const [storageWarnings, setStorageWarnings] = useState<readonly string[]>([]);
   const [sessionDirty, setSessionDirty] = useState(false);
   const hasExplicitSimpleModeRef = useRef(false);
+  const basisConversionRef = useRef<{
+    readonly baseReq: Requirement;
+    readonly refDmPct: number;
+  } | null>(null);
+  const latestCompositionRef = useRef<FormulationResult["composition"]>([]);
 
   // Hidrasi asinkron awal dari IndexedDB (graceful fallback bila IDB tidak tersedia)
   useEffect(() => {
@@ -300,6 +306,7 @@ export function usePrototypeStore(): PrototypeStore {
     (requirementId: string) => {
       const target = requirements.find((r) => r.id === requirementId);
       if (!target) return;
+      basisConversionRef.current = null;
       setActiveRequirementOverride(null);
       setActiveReqId(target.id);
       setConfig((prev) => ({
@@ -347,6 +354,7 @@ export function usePrototypeStore(): PrototypeStore {
   );
 
   const applyDynamicRequirement = useCallback((requirement: Requirement) => {
+    basisConversionRef.current = null;
     setActiveRequirementOverride(requirement);
     setActiveReqId(requirement.id);
     setConfig((prev) => ({
@@ -387,11 +395,29 @@ export function usePrototypeStore(): PrototypeStore {
   const updateIngredient = useCallback((id: string, patch: Partial<Ingredient>) => {
     setSessionDirty(true);
     setIngredients((prev) => prev.map((ing) => (ing.id === id ? { ...ing, ...patch } : ing)));
+    if (patch.isActive === false) {
+      setConfig((prev) => {
+        if (!prev.manualLocks || !(id in prev.manualLocks)) return prev;
+        const nextLocks = { ...prev.manualLocks };
+        delete nextLocks[id];
+        return { ...prev, manualLocks: nextLocks };
+      });
+    }
   }, []);
 
   const importIngredients = useCallback((nextIngredients: readonly Ingredient[]) => {
     setSessionDirty(true);
     setIngredients(nextIngredients);
+    const activeIds = new Set(
+      nextIngredients.filter((ing) => ing.isActive !== false).map((ing) => ing.id),
+    );
+    setConfig((prev) => {
+      if (!prev.manualLocks) return prev;
+      const entries = Object.entries(prev.manualLocks);
+      const filtered = entries.filter(([k]) => activeIds.has(k));
+      if (filtered.length === entries.length) return prev;
+      return { ...prev, manualLocks: Object.fromEntries(filtered) };
+    });
   }, []);
 
   const addIngredient = useCallback((ingredient: Ingredient) => {
@@ -413,6 +439,7 @@ export function usePrototypeStore(): PrototypeStore {
 
   const updateConstraint = useCallback(
     (nutrientId: string, patch: ConstraintPatch) => {
+      basisConversionRef.current = null;
       setSessionDirty(true);
       const mergeConstraint = (existing?: NutrientConstraint): NutrientConstraint => {
         const nextMin = patch.min === null ? undefined : (patch.min ?? existing?.min);
@@ -465,6 +492,7 @@ export function usePrototypeStore(): PrototypeStore {
   );
 
   const addRequirement = useCallback((requirement: Requirement) => {
+    basisConversionRef.current = null;
     setActiveRequirementOverride(null);
     setRequirements((prev) => [requirement, ...prev]);
     setActiveReqId(requirement.id);
@@ -533,6 +561,7 @@ export function usePrototypeStore(): PrototypeStore {
         ...(input.max !== undefined ? { max: input.max } : {}),
       };
 
+      basisConversionRef.current = null;
       setSessionDirty(true);
       setConfig((prev) => ({
         ...prev,
@@ -557,6 +586,7 @@ export function usePrototypeStore(): PrototypeStore {
 
   const removeCustomNutrient = useCallback(
     (nutrientId: string) => {
+      basisConversionRef.current = null;
       setSessionDirty(true);
       setConfig((prev) => ({
         ...prev,
@@ -587,10 +617,50 @@ export function usePrototypeStore(): PrototypeStore {
     }));
   }, []);
 
-  const setActiveBasis = useCallback((basis: Basis) => {
-    setSessionDirty(true);
-    setConfig((prev) => ({ ...prev, activeBasis: basis }));
-  }, []);
+  const setActiveBasis = useCallback(
+    (basis: Basis) => {
+      setSessionDirty(true);
+      setConfig((prev) => ({ ...prev, activeBasis: basis }));
+      if (activeRequirement.basis === basis) {
+        return;
+      }
+
+      const cached = basisConversionRef.current;
+      if (cached && cached.baseReq.basis === basis) {
+        basisConversionRef.current = null;
+        const baseFromList = requirements.find((r) => r.id === activeReqId);
+        setActiveRequirementOverride(cached.baseReq === baseFromList ? null : cached.baseReq);
+        return;
+      }
+
+      // Konversi target kebutuhan ternak secara konsisten memakai BK aktual ransum (atau rata-rata bahan aktif)
+      const ingMap = new Map(ingredients.map((i) => [i.id, i]));
+      const comp = latestCompositionRef.current;
+      let totalAf = 0;
+      let totalDm = 0;
+      for (const item of comp) {
+        const ing = ingMap.get(item.ingredientId);
+        if (!ing) continue;
+        const af = item.asFedFraction ?? item.fraction;
+        totalAf += af;
+        totalDm += af * ing.dryMatter;
+      }
+      let refDmPct: number;
+      if (totalAf > 1e-6) {
+        refDmPct = totalDm / totalAf;
+      } else {
+        const activeIngs = ingredients.filter((i) => i.isActive !== false && i.dryMatter > 0);
+        refDmPct =
+          activeIngs.length > 0
+            ? activeIngs.reduce((s, i) => s + i.dryMatter, 0) / activeIngs.length
+            : 88;
+      }
+      const clampedDm = Math.min(100, Math.max(15, refDmPct));
+      basisConversionRef.current = { baseReq: activeRequirement, refDmPct: clampedDm };
+      setActiveRequirementOverride(convertRequirementToBasis(activeRequirement, basis, clampedDm));
+    },
+    [activeRequirement, activeReqId, ingredients, requirements],
+  );
 
   const setOptimizationMode = useCallback((optimizationMode: OptimizationMode) => {
     setSessionDirty(true);
@@ -753,6 +823,7 @@ export function usePrototypeStore(): PrototypeStore {
         }),
         status: "infeasible" as const,
         costPerKg: null,
+        costPerKgAsFed: null,
         batchTotalCost: null,
         composition: [],
         conflicts: [
@@ -865,6 +936,10 @@ export function usePrototypeStore(): PrototypeStore {
   const result = overrideResult ?? liveResult;
   const isSolving = demoScenario === "auto" && isSolvingAsync;
 
+  useEffect(() => {
+    latestCompositionRef.current = result.composition;
+  }, [result.composition]);
+
   const saveCurrentRecipe = useCallback(
     (name: string, notes?: string) => {
       const now = new Date().toISOString();
@@ -909,6 +984,7 @@ export function usePrototypeStore(): PrototypeStore {
         setRecipes((prev) => [backupRecipe, ...prev]);
       }
 
+      basisConversionRef.current = null;
       setIngredients((prevCatalog) =>
         mergeRecipeIngredientsNonDestructive(prevCatalog, found.ingredients),
       );
@@ -1023,6 +1099,7 @@ export function usePrototypeStore(): PrototypeStore {
 
   const resetAllSampleData = useCallback(async () => {
     hasExplicitSimpleModeRef.current = false;
+    basisConversionRef.current = null;
     const snapshot = await resetAllSampleDataDb();
     setIngredients(snapshot.ingredients);
     setRequirements(snapshot.requirements);
@@ -1038,6 +1115,7 @@ export function usePrototypeStore(): PrototypeStore {
 
   const resetAllMock = useCallback(() => {
     hasExplicitSimpleModeRef.current = false;
+    basisConversionRef.current = null;
     setIngredients(MOCK_INGREDIENTS);
     setRequirements(MOCK_REQUIREMENTS);
     setActiveReqId(MOCK_REQUIREMENTS[0]!.id);
@@ -1052,6 +1130,7 @@ export function usePrototypeStore(): PrototypeStore {
 
   const clearAllUserData = useCallback(async () => {
     hasExplicitSimpleModeRef.current = false;
+    basisConversionRef.current = null;
     const snapshot = await clearAllUserDataDb();
     setIngredients(snapshot.ingredients);
     setRequirements(snapshot.requirements);

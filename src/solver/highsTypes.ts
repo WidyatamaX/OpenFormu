@@ -32,6 +32,8 @@ export function executeHighsInstance(highs: Highs, lpString: string): LpSolveOut
 
   try {
     const ranging = highs.withModel({ format: "lp", data: lpString }, (model) => {
+      model.options.set("solver", "simplex");
+      model.options.set("presolve", "off");
       const runStatus = model.run();
       if (runStatus.modelStatus !== 7) {
         return undefined;

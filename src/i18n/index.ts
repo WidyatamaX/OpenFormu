@@ -217,6 +217,12 @@ export function translateConflict(
         message: "Stochastic SLP did not fully converge within the maximum iterations.",
         suggestion: "Increase SLP max iterations or reduce damping factor alpha.",
       };
+    case "BASIS_MISMATCH":
+      return {
+        message: "Active formulation basis differs from the requirement standard basis.",
+        suggestion:
+          "Convert targets to the active basis or switch basis back to match the standard.",
+      };
     case "SOLVER_INFEASIBLE":
       return {
         message: "No feasible solution found under current hard constraints.",

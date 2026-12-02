@@ -139,14 +139,31 @@ describe("PR-04: Stochastic SLP (Munford)", () => {
     expect(norm.stdDev?.cp).toBeCloseTo(5 / 0.86, 6);
   });
 
-  it("melaporkan STOCHASTIC_UNSTABLE bila maxIter=2 tercapai sebelum konvergensi ketat", async () => {
+  it("melaporkan STOCHASTIC_UNSTABLE & menolak status optimal bila maxIter=2 berhenti sebelum kendala peluang terpenuhi", async () => {
     const tightStop = await solveFormulationWithRunner(
       [corn, sbm],
       req,
       { ...baseConfig, stochasticMaxIter: 2, stochasticDamping: 0.05, stochasticTolerance: 1e-12 },
       solveLpInNode,
     );
-    expect(tightStop.status).toBe("optimal");
+    // Pada mode keras, iterasi belum konvergen yang masih melanggar val - stochasticMargin < min tidak boleh lolos sebagai "optimal".
+    expect(tightStop.status).toBe("infeasible");
     expect((tightStop.conflicts ?? []).some((c) => c.code === "STOCHASTIC_UNSTABLE")).toBe(true);
+
+    // Pada mode elastik, solusi dikembalikan sebagai near_feasible dengan peringatan STOCHASTIC_UNSTABLE.
+    const elasticStop = await solveFormulationWithRunner(
+      [corn, sbm],
+      req,
+      {
+        ...baseConfig,
+        enableElasticFallback: true,
+        stochasticMaxIter: 2,
+        stochasticDamping: 0.05,
+        stochasticTolerance: 1e-12,
+      },
+      solveLpInNode,
+    );
+    expect(elasticStop.status).toBe("near_feasible");
+    expect((elasticStop.conflicts ?? []).some((c) => c.code === "STOCHASTIC_UNSTABLE")).toBe(true);
   });
 });

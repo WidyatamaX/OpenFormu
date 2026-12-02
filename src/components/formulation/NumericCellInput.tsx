@@ -1,5 +1,5 @@
 import type { ClipboardEvent, KeyboardEvent } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
 import { formatNumberLocale, parseLocaleDecimal } from "../../utils/locale-number";
@@ -17,6 +17,7 @@ export interface NumericCellInputProps {
   readonly max?: number | undefined;
   readonly fallbackOnEmpty?: number | null | undefined;
   readonly commitOnChange?: boolean | undefined;
+  readonly commitOnlyIfDirty?: boolean | undefined;
   readonly invalid?: boolean | undefined;
   readonly errorTooltip?: string | undefined;
   readonly placeholder?: string | undefined;
@@ -45,6 +46,7 @@ export function NumericCellInput({
   max,
   fallbackOnEmpty,
   commitOnChange = false,
+  commitOnlyIfDirty = false,
   invalid = false,
   errorTooltip,
   placeholder,
@@ -62,6 +64,7 @@ export function NumericCellInput({
   const [draft, setDraft] = useState<string>(() => formatDisplay(value));
   const [focused, setFocused] = useState(false);
   const [parseError, setParseError] = useState(false);
+  const dirtyRef = useRef(false);
 
   const displayedValue = focused || parseError ? draft : formatDisplay(value);
 
@@ -97,7 +100,10 @@ export function NumericCellInput({
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter" || event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (event.key === "Enter") {
-        commitDraft();
+        if (!commitOnlyIfDirty || dirtyRef.current) {
+          commitDraft();
+        }
+        dirtyRef.current = false;
       }
       if (gridRow !== undefined && gridCol !== undefined) {
         const delta = event.key === "ArrowUp" ? -1 : 1;
@@ -133,10 +139,11 @@ export function NumericCellInput({
       value={displayedValue}
       onFocus={(e) => {
         setFocused(true);
+        dirtyRef.current = false;
         if (!parseError) {
           setDraft(
             value !== null && value !== undefined && Number.isFinite(value)
-              ? Number(value.toFixed(4)).toString().replace(".", ",")
+              ? Number(value.toFixed(6)).toString().replace(".", ",")
               : "",
           );
         }
@@ -144,6 +151,7 @@ export function NumericCellInput({
       }}
       onChange={(e) => {
         const nextRaw = e.target.value;
+        dirtyRef.current = true;
         setDraft(nextRaw);
         const trimmed = nextRaw.trim();
         if (trimmed === "" || trimmed === "-" || /[.,]$/.test(trimmed)) {
@@ -165,7 +173,10 @@ export function NumericCellInput({
       }}
       onBlur={() => {
         setFocused(false);
-        commitDraft();
+        if (!commitOnlyIfDirty || dirtyRef.current) {
+          commitDraft();
+        }
+        dirtyRef.current = false;
       }}
       onPaste={(e) => {
         onPaste?.(e);

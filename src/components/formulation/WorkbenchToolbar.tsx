@@ -1126,7 +1126,22 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
               </span>
             </div>
 
-            <div className="flex shrink-0 items-baseline gap-1 whitespace-nowrap sm:border-l sm:border-[var(--border-subtle)] sm:pl-2.5">
+            <div
+              className="flex shrink-0 items-baseline gap-1 whitespace-nowrap sm:border-l sm:border-[var(--border-subtle)] sm:pl-2.5"
+              title={
+                result.basis === "dry_matter"
+                  ? pickLang(
+                      language,
+                      `Total biaya ${config.batchSizeKg} kg fisik segar (As-Fed)${result.costPerKgAsFed !== null && result.costPerKgAsFed !== undefined ? ` — setara ${formatCurrencyIdr(result.costPerKgAsFed)}/kg As-Fed` : ""}`,
+                      `Total cost for ${config.batchSizeKg} kg physical As-Fed batch${result.costPerKgAsFed !== null && result.costPerKgAsFed !== undefined ? ` — ${formatCurrencyIdr(result.costPerKgAsFed)}/kg As-Fed` : ""}`,
+                    )
+                  : pickLang(
+                      language,
+                      `Total biaya batch ${config.batchSizeKg} kg (As-Fed)`,
+                      `Total batch cost for ${config.batchSizeKg} kg (As-Fed)`,
+                    )
+              }
+            >
               <span className="text-[10px] font-medium text-[var(--text-muted)] lg:text-[11px]">
                 <span aria-hidden="true" className="sm:hidden">
                   /{config.batchSizeKg}kg
@@ -1142,6 +1157,13 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                     ? "-"
                     : "-"}
               </span>
+              {result.basis === "dry_matter" &&
+                result.costPerKgAsFed !== null &&
+                result.costPerKgAsFed !== undefined && (
+                  <span className="hidden text-[10px] font-medium tabular-nums text-[var(--text-muted)] xl:inline">
+                    ({formatCurrencyIdr(result.costPerKgAsFed)}/kg AF)
+                  </span>
+                )}
             </div>
 
             <div className="flex shrink-0 items-center gap-2 sm:border-l sm:border-[var(--border-subtle)] sm:pl-2.5">

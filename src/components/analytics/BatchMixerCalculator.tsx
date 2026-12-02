@@ -112,7 +112,11 @@ export function estimateDailyConsumption(
     dmiKgPerHead = asFedEstimateKg * (safeDmPct / 100);
     sourceNoteId = "Estimasi konsumsi pakan harian unggas sesuai fase (NRC 1994 / SNI)";
     sourceNoteEn = "Estimated daily poultry feed intake for active phase (NRC 1994 / SNI)";
-  } else if (requirement?.species === "goat" || requirement?.species === "sheep") {
+  } else if (
+    requirement?.species === "goat" ||
+    requirement?.species === "sheep" ||
+    requirement?.species === "goat_sheep"
+  ) {
     dmiKgPerHead = bodyWeightKg ? bodyWeightKg * 0.032 : 1.05;
     sourceNoteId = "Estimasi konsumsi BK ruminansia kecil (~3,2% BB, Kearl 1982)";
     sourceNoteEn = "Small ruminant DM intake estimate (~3.2% BW, Kearl 1982)";
@@ -429,7 +433,13 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
                   </th>
                   {!printBatchOnly && (
                     <th className="px-3 py-2 text-right">
-                      {pickLang(language, "Kontribusi Biaya (/kg)", "Cost Contribution (/kg)")}
+                      {activeBasis === "dry_matter"
+                        ? pickLang(language, "Kontribusi Biaya (/kg BK)", "Cost Contrib. (/kg DM)")
+                        : pickLang(
+                            language,
+                            "Kontribusi Biaya (/kg As-Fed)",
+                            "Cost Contrib. (/kg As-Fed)",
+                          )}
                     </th>
                   )}
                 </tr>
@@ -441,9 +451,9 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
                   const pct = item.fraction * 100;
                   const afShare = item.asFedFraction ?? item.fraction;
                   const afPct = afShare * 100;
-                  const weightKg = item.weightKg ?? afShare * batchSizeKg;
+                  const weightKg = afShare * batchSizeKg;
                   const dailyIngAsFedKg = afShare * effectiveAsFedKg;
-                  const dailyIngDmKg = item.fraction * effectiveDmiKg;
+                  const dailyIngDmKg = dailyIngAsFedKg * ((ing?.dryMatter ?? 88) / 100);
                   const ingName = ing
                     ? language === "id"
                       ? ing.name
@@ -495,7 +505,7 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
               const pct = item.fraction * 100;
               const afShare = item.asFedFraction ?? item.fraction;
               const afPct = afShare * 100;
-              const weightKg = item.weightKg ?? afShare * batchSizeKg;
+              const weightKg = afShare * batchSizeKg;
               const dailyIngAsFedKg = afShare * effectiveAsFedKg;
               const ingName = ing
                 ? language === "id"

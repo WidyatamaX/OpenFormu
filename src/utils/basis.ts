@@ -1,4 +1,4 @@
-import type { Basis, Ingredient, NutrientId } from "../types";
+import type { Basis, Ingredient, NutrientConstraint, NutrientId, Requirement } from "../types";
 
 /** Memvalidasi persentase Bahan Kering (BK/DM) agar berada pada rentang (0, 100]. */
 export function assertValidDryMatter(dryMatterPct: number, label?: string): number {
@@ -122,4 +122,59 @@ export function computeAsFedFractions(
     result.set(term.id, denom > 0 ? term.rawAf / denom : 0);
   }
   return result;
+}
+
+/**
+ * Mengonversi seluruh kendala konsentrasi pada profil kebutuhan ternak (`Requirement`)
+ * antara basis `as_fed` dan `dry_matter` menggunakan persentase Bahan Kering (BK) acuan ransum.
+ * Rasio nutrien bersifat invarian terhadap basis sehingga dipertahankan apa adanya.
+ */
+export function convertRequirementToBasis(
+  requirement: Requirement,
+  targetBasis: Basis,
+  referenceDryMatterPct: number,
+): Requirement {
+  const validDm = assertValidDryMatter(referenceDryMatterPct, requirement.name);
+  if (requirement.basis === targetBasis) {
+    return requirement;
+  }
+
+  const convertBound = (val: number | undefined): number | undefined => {
+    if (val === undefined) return undefined;
+    const converted = convertNutrientValue(val, requirement.basis, targetBasis, validDm);
+    return converted ?? undefined;
+  };
+
+  const constraints: NutrientConstraint[] = requirement.constraints.map((c) => {
+    const nextMin = convertBound(c.min);
+    const nextMax = convertBound(c.max);
+    const nextIdeal = convertBound(c.idealTarget);
+    const nextStdDev = convertBound(c.requirementStdDev);
+
+    const {
+      min: _oldMin,
+      max: _oldMax,
+      idealTarget: _oldIdeal,
+      requirementStdDev: _oldStd,
+      ...rest
+    } = c;
+    void _oldMin;
+    void _oldMax;
+    void _oldIdeal;
+    void _oldStd;
+
+    return {
+      ...rest,
+      ...(nextMin !== undefined ? { min: nextMin } : {}),
+      ...(nextMax !== undefined ? { max: nextMax } : {}),
+      ...(nextIdeal !== undefined ? { idealTarget: nextIdeal } : {}),
+      ...(nextStdDev !== undefined ? { requirementStdDev: nextStdDev } : {}),
+    };
+  });
+
+  return {
+    ...requirement,
+    basis: targetBasis,
+    constraints,
+  };
 }

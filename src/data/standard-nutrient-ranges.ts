@@ -1,4 +1,5 @@
 import type { NutrientConstraint, Requirement } from "../types";
+import { isRuminantSpecies } from "../utils/species";
 
 interface LiteratureRangeSpec {
   readonly ee: {
@@ -288,13 +289,7 @@ export function enrichRequirementWithLiteratureRanges(req: Requirement): Require
 
   if (!hasCf) {
     // Konsentrat ruminansia punya batas maksimal serat kasar lebih rendah (<= 14%) dibanding ransum komplit (TMR)
-    if (
-      concentrate &&
-      (req.species === "cattle_dairy" ||
-        req.species === "cattle_beef" ||
-        req.species === "sheep" ||
-        req.species === "goat")
-    ) {
+    if (concentrate && isRuminantSpecies(req.species)) {
       additions.push({
         nutrientId: "cf",
         max: 14.0,

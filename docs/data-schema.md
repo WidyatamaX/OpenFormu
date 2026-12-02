@@ -106,7 +106,7 @@ Menyimpan parameter aktif workbench formulasi:
 - `customNutrients?`: `readonly Nutrient[]` (daftar nutrien kustom pengguna; maksimal 50, divalidasi lewat `validateCustomNutrient`)
 - `fractionalObjective?`: `FractionalObjective` (`{ mode: "cost_per_nutrient", nutrientId, denominatorEpsilon? }`)
 - `enableStochasticSlp?`, `stochasticMaxIter?`, `stochasticDamping?`, `stochasticTolerance?` (parameter SLP Munford `PR-04`)
-- `enzymes?`: `readonly EnzymeConfig[]` (`id`, `type`, `matrix`, `thermalRetention?`, `inclusionFraction?`, `substrateNutrientId?`) & `enzymeSubAdditiveCap?` (`PR-05`)
+- `enzymes?`: `readonly EnzymeConfig[]` (`id`, `type`, `matrix`, `basis?` [default `"as_fed"`, dikonversi otomatis ke basis model], `thermalRetention?`, `inclusionFraction?`, `substrateNutrientId?`) & `enzymeSubAdditiveCap?` (`PR-05`)
 
 ## `FormulationResult`
 
@@ -114,14 +114,15 @@ Output hasil formulasi yang dihasilkan oleh engine LP HiGHS WASM di Web Worker (
 
 - `status`: `"optimal" | "near_feasible" | "infeasible" | "error"`
 - `basis`: `Basis` aktif saat kalkulasi
-- `costPerKg`: `number | null` (`null` jika gagal / infeasible)
+- `costPerKg`: `number | null` (`null` jika gagal / infeasible; dalam `Rp/kg` sesuai `basis`)
+- `costPerKgAsFed?`: `number | null` (biaya aktual per kg fisik As-Fed: $\sum x_i^{AF} c_i^{AF}$, sehingga `batchTotalCost = costPerKgAsFed × batchSizeKg` tetap akurat dimensi saat `basis === "dry_matter"`)
 - `batchTotalCost?`: `number | null`
 - `batchSizeKg?`: `number`
 - `composition`: array `CompositionItem` (`ingredientId`, `fraction`, `asFedFraction?`, `weightKg?`, `costContribution?`, `priceRange?`)
 - `nutrients`: array `NutrientResult` (`nutrientId`, `value`, `min?`, `max?`, `status`, `deviation?`, `shadowPrice?`, `shadowPriceDown?`, `shadowPriceUp?`, `isDegenerate?`, `rhsRange?`, `stochasticMargin?`)
 - `opportunityCosts?`: array `OpportunityCostItem` (untuk bahan tidak terpilih `0%`)
-- `boundDuals?`: array `BoundDualItem` (bahan yang menempel batas inklusi `min`/`max`)
-- `conflicts?`: array `ConflictDiagnostic` (`code`, `severity`, `message`, `targetId?`, `suggestion?`)
+- `boundDuals?`: array `BoundDualItem` (bahan yang menempel batas inklusi `min`/`max`; `dualValue` dalam `Rp/kg basis aktif per 1%`)
+- `conflicts?`: array `ConflictDiagnostic` (`code` [termasuk `BASIS_MISMATCH`], `severity`, `message`, `targetId?`, `suggestion?`)
 - `iis?`: array `IisItem` (`kind`, `targetId`, `bound`, `tier?`, `message` — output _Chinneck Deletion Filter_ `PR-01`)
 - `relaxationPenalty?`: `number` (total penalti relaksasi bertingkat pada status `near_feasible`)
 - `fractionalCost?`: `number | null` (biaya per unit nutrien saat `fractionalObjective` aktif)

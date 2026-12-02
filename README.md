@@ -20,13 +20,13 @@
 
 ## Core System Specifications
 
-- **Client-Side LP & Goal Programming (`HiGHS` WASM):** Compiles decision variables $x_i \in [0, 1]$ ($\sum x_i = 1$) in pure `As-Fed` or `Dry Matter (BK)` basis after automatic normalization, running off the main thread in a Web Worker with stale-ticket cancellation and `1e-6` post-solve mathematical verification. Supports **Modes 1-5** (pure Least-Cost through Chebyshev minimax deviation) plus **Range (Min-Max)** and **Single-Target** constraints.
+- **Client-Side LP & Goal Programming (`HiGHS` WASM):** Compiles decision variables $x_i \in [0, 1]$ ($\sum x_i = 1$) in pure `As-Fed` or `Dry Matter (BK)` basis after automatic ingredient & requirement target normalization (`convertRequirementToBasis`), reporting dimensionally aligned physical As-Fed batch costs (`costPerKgAsFed`, `batchTotalCost`), and running off the main thread in a Web Worker with stale-ticket cancellation and `1e-6` post-solve mathematical verification. Supports **Modes 1-5** (pure Least-Cost through Chebyshev minimax deviation) plus **Range (Min-Max)** and **Single-Target** constraints.
 - **Built-In Nutrition Libraries & Dynamic Cattle Calculators:**
   - **344** calibrated feeds across **8 international feed classes (IFN)** combining Hartadi et al. (1980), Kearl (1982), and NRC (1994) with derived `SID Lys`, `AvP`, `Na`, `K`, `Cl`, `S`, `NDF`, and `ADF`.
   - **160+** livestock nutrient standards: SNI poultry & ruminant standards, NRC (1994) poultry, Kearl (1982) cattle/sheep/goat/buffalo, and NRC (1988) dairy, supplemented with cited physiological `EE` (crude fat) and `CF` (crude fiber) ranges (`NASEM 2021`, `NASEM 2016`, `NRC 2007`, `SNI`, `Leeson & Summers`).
   - Dynamic **Beef Cattle (Kearl 1982)** and **Dairy Cattle (Kearl 1982 / NRC 1988)** piecewise interpolation & extrapolation calculators.
 - **Optimization & Diagnostic Modules:**
-  - **Minimal IIS & Priority Tiers:** Chinneck Deletion Filter isolates conflicting nutrient, ratio (`Ca:P`), or ingredient-group constraints across `tier0`-`tier3`, with `Toleransi Target` ($\ell_1$ relaxation) guarded by an asymmetric **Crude Fiber (`cf`) hard ceiling (`<= max * 1.15`)**.
+  - **Minimal IIS & Priority Tiers:** Chinneck Deletion Filter isolates conflicting single-sided nutrient, ratio (`Ca:P` with denominator floor), ingredient-group, and inclusion-bound constraints across `tier0`-`tier3` (including elastic and stochastic SLP modes), with `Toleransi Target` ($\ell_1$ relaxation) guarded by an asymmetric **Crude Fiber (`cf`) hard ceiling (`<= max * 1.15`)**.
   - **Economic Sensitivity & Price Ladder:** Pure Least-Cost `shadowPrice` (including degenerate directional duals), `opportunityCosts`, `boundDuals`, safe price ranges, and parametric Buy/No-Buy price stepping (`computeCriticalRegionStepping`).
   - **Fractional Objective & `dEB/DCAD`:** Dinkelbach iteration minimizing `Cost / Nutrient` alongside dietary electrolyte balance calculation.
   - **Stochastic SLP (Munford):** Accounts for ingredient nutrient variance ($\sigma$) using Gaussian quantiles or Cantelli bounds.

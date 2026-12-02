@@ -6,9 +6,10 @@ import type {
   Nutrient,
   Requirement,
 } from "../types";
-import { normalizeIngredientToBasis } from "../utils/basis";
+import { convertNutrientValue, normalizeIngredientToBasis } from "../utils/basis";
 import { resolveNutrientValue } from "../utils/equations";
 import { isPoultrySpecies, isRuminantSpecies } from "../utils/species";
+import { computeIngredientEnzymeUplift } from "./enzymes";
 import {
   isUpperBoundOnlyNutrient,
   resolveActiveConstraints,
@@ -153,7 +154,7 @@ function resolveFamilyKey(ingredient: Ingredient): string {
 
 const NAMELESS_OCR_RE = /^\(\d+\)$/;
 const RUMINANT_BLOCKED_ANIMAL_RE =
-  /\b(tepung[\s,]+ikan|ikan\s+(kecil|putih|merah|tuna)|konsentrat\s+protein\s+ikan|calran\s+ikan|darah\s+hewan|tepung\s+darah|kepiting|bekicot|keong|mbm)\b/i;
+  /\b(tepung[\s,]+ikan|ikan\s+(kecil|putih|merah|tuna)|konsentrat\s+protein\s+ikan|(?:calran|cairan)\s+ikan|darah\s+hewan|tepung\s+darah|kepiting|bekicot|keong|mbm)\b/i;
 
 function isSpeciesCompatible(ingredient: Ingredient, species: string): boolean {
   const trimmedName = ingredient.name.trim();
@@ -167,12 +168,18 @@ function isSpeciesCompatible(ingredient: Ingredient, species: string): boolean {
   const nameLower = trimmedName.toLowerCase();
 
   if (isPoultry) {
-    // Unggas tidak cocok memakai hijauan segar, jerami, atau silase berserat tinggi
+    // Unggas tidak cocok memakai hijauan segar, jerami, atau silase berserat tinggi (> 22% BK)
     if (ingredient.category === "forage" || feedClass === 1 || feedClass === 2 || feedClass === 3) {
       return false;
     }
-    const cf = ingredient.nutrients.cf;
-    if (cf !== null && cf !== undefined && cf > 22) return false;
+    const cfRaw = ingredient.nutrients.cf;
+    if (cfRaw !== null && cfRaw !== undefined) {
+      const cfDm =
+        ingredient.basis === "dry_matter"
+          ? cfRaw
+          : (convertNutrientValue(cfRaw, "as_fed", "dry_matter", ingredient.dryMatter) ?? cfRaw);
+      if (cfDm > 22) return false;
+    }
   }
 
   if (isRuminant) {
@@ -193,16 +200,19 @@ function isSpeciesCompatible(ingredient: Ingredient, species: string): boolean {
   return true;
 }
 
-/** Menghitung batas min/maks tercapai Σ a_j x_j pada simpleks [l_j, u_j], Σ x_j = 1. */
+/** Menghitung batas min/maks tercapai Σ a_j x_j pada simpleks [l_j, u_j], Σ x_j = 1 (termasuk uplift enzim). */
 function computeAchievableExtrema(
   items: readonly {
     readonly ing: Ingredient;
     readonly bounds: ReturnType<typeof resolveEffectiveInclusion>;
   }[],
   nutrientId: string,
+  config: FormulationConfig,
 ): { readonly minAchievable: number; readonly maxAchievable: number } {
   const entries = items.map(({ ing, bounds }) => ({
-    val: resolveNutrientValue(ing, nutrientId) ?? 0,
+    val:
+      (resolveNutrientValue(ing, nutrientId) ?? 0) +
+      computeIngredientEnzymeUplift(ing, nutrientId, config.enzymes, config.enzymeSubAdditiveCap),
     minFrac: Math.max(0, Math.min(1, bounds.minPct / 100)),
     maxFrac: Math.max(0, Math.min(1, bounds.maxPct / 100)),
   }));
@@ -277,7 +287,11 @@ export function detectNutrientGaps(
 
     for (const c of activeConstraints) {
       const eff = resolveEffectiveConstraintBounds(c, singleMode);
-      const { minAchievable, maxAchievable } = computeAchievableExtrema(activeNorm, c.nutrientId);
+      const { minAchievable, maxAchievable } = computeAchievableExtrema(
+        activeNorm,
+        c.nutrientId,
+        config,
+      );
 
       if (eff.min !== undefined && maxAchievable + 1e-4 < eff.min) {
         const scale = Math.max(Math.abs(eff.min), 1e-3);
@@ -303,36 +317,72 @@ export function detectNutrientGaps(
     }
 
     // Jika infeasible karena interaksi multi-kendala (tidak terdeteksi satu-per-satu),
-    // ambil target utama dari konflik / IIS atau nutrien makro standar.
+    // ambil target & arah utama dari IIS ("max" -> decrease, "min" -> increase) atau perbandingan avgVal.
     if (gaps.length === 0) {
-      const iisTargets = new Set(
-        (result.iis ?? []).filter((it) => it.kind === "nutrient").map((it) => it.targetId),
-      );
+      const iisNutrientBounds = new Map<string, "min" | "max" | "eq">();
+      for (const it of result.iis ?? []) {
+        if (
+          it.kind === "nutrient" &&
+          (it.bound === "min" || it.bound === "max" || it.bound === "eq")
+        ) {
+          iisNutrientBounds.set(it.targetId, it.bound);
+        }
+      }
       const conflictTargets = new Set(
         (result.conflicts ?? []).map((c) => c.targetId).filter((v): v is string => Boolean(v)),
       );
-      const fallbackIds = new Set([...iisTargets, ...conflictTargets]);
+      const fallbackIds = new Set([...iisNutrientBounds.keys(), ...conflictTargets]);
       for (const c of activeConstraints) {
         if (fallbackIds.size > 0 && !fallbackIds.has(c.nutrientId)) continue;
         const eff = resolveEffectiveConstraintBounds(c, singleMode);
-        const vals = activeNorm.map(({ ing }) => resolveNutrientValue(ing, c.nutrientId) ?? 0);
+        const vals = activeNorm.map(
+          ({ ing }) =>
+            (resolveNutrientValue(ing, c.nutrientId) ?? 0) +
+            computeIngredientEnzymeUplift(
+              ing,
+              c.nutrientId,
+              config.enzymes,
+              config.enzymeSubAdditiveCap,
+            ),
+        );
         const avgVal = vals.reduce((s, v) => s + v, 0) / Math.max(vals.length, 1);
-        if (eff.min !== undefined) {
+        const iisBound = iisNutrientBounds.get(c.nutrientId);
+
+        let chosenSide: "min" | "max" | null = null;
+        if (iisBound === "max" && eff.max !== undefined) {
+          chosenSide = "max";
+        } else if (iisBound === "min" && eff.min !== undefined) {
+          chosenSide = "min";
+        } else if (eff.max !== undefined && (eff.min === undefined || avgVal > eff.max)) {
+          chosenSide = "max";
+        } else if (eff.min !== undefined) {
+          chosenSide = "min";
+        } else if (eff.max !== undefined) {
+          chosenSide = "max";
+        }
+
+        if (chosenSide === "min" && eff.min !== undefined) {
           gaps.push({
             nutrientId: c.nutrientId,
             direction: "increase",
             currentValue: avgVal,
             targetValue: eff.min,
-            relativeGap: Math.max(0.2, Math.abs(eff.min - avgVal) / Math.max(eff.min, 1e-3)),
+            relativeGap: Math.max(
+              0.2,
+              Math.abs(eff.min - avgVal) / Math.max(Math.abs(eff.min), 1e-3),
+            ),
             isViolation: true,
           });
-        } else if (eff.max !== undefined) {
+        } else if (chosenSide === "max" && eff.max !== undefined) {
           gaps.push({
             nutrientId: c.nutrientId,
             direction: "decrease",
             currentValue: avgVal,
             targetValue: eff.max,
-            relativeGap: Math.max(0.2, Math.abs(avgVal - eff.max) / Math.max(eff.max, 1e-3)),
+            relativeGap: Math.max(
+              0.2,
+              Math.abs(avgVal - eff.max) / Math.max(Math.abs(eff.max), 1e-3),
+            ),
             isViolation: true,
           });
         }

@@ -1,4 +1,5 @@
-import type { Ingredient } from "../types";
+import type { Basis, Ingredient } from "../types";
+import { convertNutrientValue } from "./basis";
 import { parseLocaleDecimal } from "./locale-number";
 
 export type PasteColumnKey = "price" | "dm" | "min" | "max" | (string & {});
@@ -10,6 +11,8 @@ export interface TsvGridPasteInput {
   readonly orderedCols: readonly PasteColumnKey[];
   readonly startRowIdx: number;
   readonly startColKey: PasteColumnKey;
+  /** Basis tampilan aktif grid; bila diberikan, nilai nutrien hasil tempel dikonversi kembali ke basis bahan. */
+  readonly activeBasis?: Basis;
 }
 
 export interface TsvGridPasteResult {
@@ -65,6 +68,11 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
     }
 
     let rowIng = updatedById.get(activeCopy[targetRowIdx]!.id) ?? activeCopy[targetRowIdx]!;
+    let pendingMinSet = false;
+    let pendingMinVal: number | undefined;
+    let pendingMaxSet = false;
+    let pendingMaxVal: number | undefined;
+    let pendingBoundCells = 0;
 
     cols.forEach((rawCell, cOffset) => {
       const targetColIdx = startColIdx + cOffset;
@@ -76,7 +84,7 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
       const cell = rawCell.trim();
 
       if (colKey === "price") {
-        const cleaned = cell.replace(/rp/gi, "").trim();
+        const cleaned = cell.replace(/^rp\.?\s*/i, "").trim();
         const parsed = parseLocaleDecimal(cleaned, { treatSingleThousandDot: true });
         if (parsed === null || parsed < 0) {
           skippedCells += 1;
@@ -107,18 +115,14 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
 
       if (colKey === "min" || colKey === "max") {
         if (cell === "" || cell === "-") {
-          const prevMin = rowIng.inclusion?.min;
-          const prevMax = rowIng.inclusion?.max;
-          const nextMin = colKey === "min" ? undefined : prevMin;
-          const nextMax = colKey === "max" ? undefined : prevMax;
-          rowIng = {
-            ...rowIng,
-            inclusion: {
-              ...(nextMin !== undefined ? { min: nextMin } : {}),
-              ...(nextMax !== undefined ? { max: nextMax } : {}),
-            },
-          };
-          appliedCells += 1;
+          if (colKey === "min") {
+            pendingMinSet = true;
+            pendingMinVal = undefined;
+          } else {
+            pendingMaxSet = true;
+            pendingMaxVal = undefined;
+          }
+          pendingBoundCells += 1;
           return;
         }
         const parsed = parseLocaleDecimal(cell, { treatSingleThousandDot: false });
@@ -126,22 +130,14 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
           skippedCells += 1;
           return;
         }
-        const prevMin = rowIng.inclusion?.min;
-        const prevMax = rowIng.inclusion?.max;
-        const nextMin = colKey === "min" ? parsed : prevMin;
-        const nextMax = colKey === "max" ? parsed : prevMax;
-        if (nextMin !== undefined && nextMax !== undefined && nextMin > nextMax) {
-          skippedCells += 1;
-          return;
+        if (colKey === "min") {
+          pendingMinSet = true;
+          pendingMinVal = parsed;
+        } else {
+          pendingMaxSet = true;
+          pendingMaxVal = parsed;
         }
-        rowIng = {
-          ...rowIng,
-          inclusion: {
-            ...(nextMin !== undefined ? { min: nextMin } : {}),
-            ...(nextMax !== undefined ? { max: nextMax } : {}),
-          },
-        };
-        appliedCells += 1;
+        pendingBoundCells += 1;
         return;
       }
 
@@ -156,16 +152,39 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
       }
 
       const parsed = parseLocaleDecimal(cell, { treatSingleThousandDot: false });
-      if (parsed === null || parsed < 0) {
+      const allowNegative = colKey === "dcad" || colKey === "deb";
+      if (parsed === null || (!allowNegative && parsed < 0)) {
         skippedCells += 1;
         return;
       }
+      const storedValue =
+        input.activeBasis !== undefined && input.activeBasis !== rowIng.basis
+          ? (convertNutrientValue(parsed, input.activeBasis, rowIng.basis, rowIng.dryMatter) ??
+            parsed)
+          : parsed;
       rowIng = {
         ...rowIng,
-        nutrients: { ...rowIng.nutrients, [colKey]: parsed },
+        nutrients: { ...rowIng.nutrients, [colKey]: storedValue },
       };
       appliedCells += 1;
     });
+
+    if (pendingBoundCells > 0) {
+      const finalMin = pendingMinSet ? pendingMinVal : rowIng.inclusion?.min;
+      const finalMax = pendingMaxSet ? pendingMaxVal : rowIng.inclusion?.max;
+      if (finalMin !== undefined && finalMax !== undefined && finalMin > finalMax) {
+        skippedCells += pendingBoundCells;
+      } else {
+        rowIng = {
+          ...rowIng,
+          inclusion: {
+            ...(finalMin !== undefined ? { min: finalMin } : {}),
+            ...(finalMax !== undefined ? { max: finalMax } : {}),
+          },
+        };
+        appliedCells += pendingBoundCells;
+      }
+    }
 
     updatedById.set(rowIng.id, rowIng);
   });

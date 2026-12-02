@@ -36,10 +36,10 @@ Kandungan nutrien campuran bersifat linear karena nutrien dinyatakan per satuan 
 
 ## Kendala Rasio
 
-Rasio $r^{min} \le \frac{\sum a_{pi}x_i}{\sum a_{qi}x_i} \le r^{max}$ dilinearkan (penyebut positif):
+Rasio $r^{min} \le \frac{\sum a_{pi}x_i}{\sum a_{qi}x_i} \le r^{max}$ dilinearkan (disertai baris lantai penyebut keras `tier0` $\sum_i a_{qi} x_i \ge 10^{-5}$ untuk mencegah `0/0`, pembalikan tanda pada penyebut negatif, dan bentrok toleransi batas $10^{-6}$):
 
 $$
-\sum_i (a_{pi} - r^{min} a_{qi}) x_i \ge 0, \qquad \sum_i (a_{pi} - r^{max} a_{qi}) x_i \le 0
+\sum_i (a_{pi} - r^{min} a_{qi}) x_i \ge 0, \qquad \sum_i (a_{pi} - r^{max} a_{qi}) x_i \le 0, \qquad \sum_i a_{qi} x_i \ge 10^{-5}
 $$
 
 ## Konversi Basis
@@ -48,11 +48,13 @@ $$
 a^{DM} = a^{AF} \cdot \frac{100}{BK}, \qquad c^{DM} = c^{AF} \cdot \frac{100}{BK}
 $$
 
-Proporsi As-Fed dari solusi berbasis BK:
+Proporsi As-Fed dari solusi berbasis BK serta biaya batch fisik As-Fed yang konsisten secara dimensi:
 
 $$
-x_i^{AF} = \frac{x_i / BK_i}{\sum_j x_j / BK_j}
+x_i^{AF} = \frac{x_i / BK_i}{\sum_j x_j / BK_j}, \qquad c_{\text{mix}}^{AF} = \sum_i x_i^{AF} c_i^{AF}, \qquad \text{batchTotalCost} = c_{\text{mix}}^{AF} \cdot B_{\text{batch}}
 $$
+
+Pengalihan basis pada antarmuka turut mengonversi batas target kebutuhan ternak melalui `convertRequirementToBasis` (`src/utils/basis.ts`), dan ketidakcocokan `config.activeBasis !== requirement.basis` ditandai dengan diagnostik `BASIS_MISMATCH`.
 
 ## Infeasibility
 

@@ -1,6 +1,7 @@
 import { MOCK_NUTRIENTS } from "../data/mock-state";
 import type { Basis, Ingredient, IngredientCategory, Nutrient } from "../types";
 import { escapeCsvCell } from "../storage/exportCsvXlsx";
+import { normalizeIngredientToBasis } from "./basis";
 import { parseLocaleDecimal } from "./locale-number";
 import { sanitizeText } from "./validators";
 
@@ -310,7 +311,6 @@ export function parseAndMergeIngredientsCsv(
     if (matchedIdx !== undefined) {
       // Partial merge pada bahan eksisting: hanya kolom yang diisi yang menimpa nilai lama
       const base = working[matchedIdx]!;
-      const nextNutrients: Record<string, number | null> = { ...base.nutrients };
       let rowHasError = false;
 
       let nextName = base.name;
@@ -334,7 +334,7 @@ export function parseAndMergeIngredientsCsv(
       let nextPrice = base.pricePerKg;
       const priceRaw = rawMap.get("pricePerKg");
       if (priceRaw) {
-        const cleanedPrice = priceRaw.replace(/rp/gi, "").trim();
+        const cleanedPrice = priceRaw.replace(/^rp\.?\s*/i, "").trim();
         const parsedPrice = parseLocaleDecimal(cleanedPrice, { treatSingleThousandDot: true });
         if (parsedPrice === null || parsedPrice < 0) {
           errors.push({ row: rowNumber, message: `Harga '${priceRaw}' tidak valid.` });
@@ -370,6 +370,11 @@ export function parseAndMergeIngredientsCsv(
           nextBasis = parsedBasis;
         }
       }
+
+      // Konversi nutrien eksisting ke nextBasis terlebih dulu sebelum merge kolom parsial
+      const convertedBase =
+        base.basis !== nextBasis ? normalizeIngredientToBasis(base, nextBasis) : base;
+      const nextNutrients: Record<string, number | null> = { ...convertedBase.nutrients };
 
       let nextActive = base.isActive;
       const activeRaw = rawMap.get("isActive");
@@ -413,7 +418,8 @@ export function parseAndMergeIngredientsCsv(
           continue;
         }
         const parsedVal = parseLocaleDecimal(val, { treatSingleThousandDot: false });
-        if (parsedVal === null || parsedVal < 0) {
+        const allowNegative = nutrientId === "dcad" || nutrientId === "deb";
+        if (parsedVal === null || (!allowNegative && parsedVal < 0)) {
           errors.push({ row: rowNumber, message: `Nilai ${nutrientId} '${val}' tidak valid.` });
           rowHasError = true;
         } else {
@@ -424,7 +430,7 @@ export function parseAndMergeIngredientsCsv(
       if (rowHasError) return;
 
       const sourceRaw = sanitizeText(rawMap.get("source") ?? "", { maxLength: 400 });
-      const { priceOverride: _discardOverride, ...baseWithoutOverride } = base;
+      const { priceOverride: _discardOverride, ...baseWithoutOverride } = convertedBase;
       void _discardOverride;
 
       const merged: Ingredient = {
@@ -471,7 +477,7 @@ export function parseAndMergeIngredientsCsv(
     let pricePerKg = 0;
     const priceRaw = rawMap.get("pricePerKg");
     if (priceRaw) {
-      const parsedPrice = parseLocaleDecimal(priceRaw.replace(/rp/gi, "").trim(), {
+      const parsedPrice = parseLocaleDecimal(priceRaw.replace(/^rp\.?\s*/i, "").trim(), {
         treatSingleThousandDot: true,
       });
       if (parsedPrice === null || parsedPrice < 0) {
@@ -514,7 +520,8 @@ export function parseAndMergeIngredientsCsv(
         continue;
       }
       const parsedVal = parseLocaleDecimal(val, { treatSingleThousandDot: false });
-      if (parsedVal === null || parsedVal < 0) {
+      const allowNegative = nutrientId === "dcad" || nutrientId === "deb";
+      if (parsedVal === null || (!allowNegative && parsedVal < 0)) {
         errors.push({ row: rowNumber, message: `Nilai ${nutrientId} '${val}' tidak valid.` });
         rowHasError = true;
       } else {

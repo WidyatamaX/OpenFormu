@@ -116,15 +116,25 @@ describe("Dynamic Cattle Requirements (Kearl 1982 & NRC 1988)", () => {
     const cp400 = kearl400.requirement.constraints.find((c) => c.nutrientId === "cp")?.min ?? 0;
     expect(cp400).toBeGreaterThan(10);
 
-    // High milk yield extrapolates cleanly
-    const highYield = computeDynamicDairyRequirement({
+    // High milk yield within 600 kg column (FCM 4% = 47 kg <= 60 kg max) is interpolated, not extrapolated
+    const highYieldInRange = computeDynamicDairyRequirement({
       bodyWeightKg: 600,
       milkKgPerDay: 50,
       fatPct: 3.6,
       standard: "nrc_1988",
     });
-    expect(highYield.isExtrapolated).toBe(true);
-    expect(highYield.dmiKg).toBeGreaterThan(18);
+    expect(highYieldInRange.isExtrapolated).toBe(false);
+    expect(highYieldInRange.dmiKg).toBeGreaterThan(18);
+
+    // Yield exceeding 600 kg column max (FCM 4% = 65 kg > 60 kg) extrapolates cleanly
+    const highYieldExtrapolated = computeDynamicDairyRequirement({
+      bodyWeightKg: 600,
+      milkKgPerDay: 65,
+      fatPct: 4.0,
+      standard: "nrc_1988",
+    });
+    expect(highYieldExtrapolated.isExtrapolated).toBe(true);
+    expect(highYieldExtrapolated.dmiKg).toBeGreaterThan(highYieldInRange.dmiKg);
 
     // Dry pregnant state
     const dryPreg = computeDynamicDairyRequirement({

@@ -104,23 +104,38 @@ export function parseLocaleDecimal(raw: string, options: ParseLocaleOptions = {}
   const commaCount = (normalized.match(/,/g) ?? []).length;
   const dotCount = (normalized.match(/\./g) ?? []).length;
 
-  if (commaCount > 1) {
-    return null;
-  }
-
-  if (commaCount === 1 && dotCount >= 1) {
-    // Format campuran Indonesia: "5.500,25" -> ribuan titik, desimal koma
-    normalized = normalized.replace(/\./g, "").replace(",", ".");
+  if (commaCount >= 1 && dotCount >= 1) {
+    const lastComma = normalized.lastIndexOf(",");
+    const lastDot = normalized.lastIndexOf(".");
+    if (lastComma > lastDot) {
+      // Format campuran Indonesia/Eropa: "5.500,25" -> ribuan titik, desimal koma
+      if (!/^-?\d{1,3}(\.\d{3})+,\d+$/.test(normalized)) {
+        return null;
+      }
+      normalized = normalized.replace(/\./g, "").replace(",", ".");
+    } else {
+      // Format campuran AS/Inggris: "3,350.0" -> ribuan koma, desimal titik
+      if (!/^-?\d{1,3}(,\d{3})+\.\d+$/.test(normalized)) {
+        return null;
+      }
+      normalized = normalized.replace(/,/g, "");
+    }
+  } else if (commaCount > 1) {
+    // Ribuan koma tanpa desimal (mis. "1,000,000")
+    if (!/^-?\d{1,3}(,\d{3})+$/.test(normalized)) {
+      return null;
+    }
+    normalized = normalized.replace(/,/g, "");
   } else if (commaCount === 1) {
     normalized = normalized.replace(",", ".");
   } else if (dotCount > 1) {
-    const isGroupedThousands = /^\d{1,3}(\.\d{3})+$/.test(normalized);
+    const isGroupedThousands = /^-?\d{1,3}(\.\d{3})+$/.test(normalized);
     if (!isGroupedThousands) {
       return null;
     }
     normalized = normalized.replace(/\./g, "");
   } else if (dotCount === 1 && options.treatSingleThousandDot === true) {
-    const isThousandPattern = /^[1-9]\d{0,2}\.\d{3}$/.test(normalized);
+    const isThousandPattern = /^-?[1-9]\d{0,2}\.\d{3}$/.test(normalized);
     if (isThousandPattern) {
       normalized = normalized.replace(".", "");
     }
@@ -132,6 +147,55 @@ export function parseLocaleDecimal(raw: string, options: ParseLocaleOptions = {}
 
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+const SMALL_UNIT_IDS = new Set(["kcal/kg", "mg/kg", "mEq/kg", "IU/kg"]);
+
+/**
+ * Menentukan jumlah digit desimal untuk nilai rupiah kecil (shadow price, biaya/unit nutrien,
+ * kontribusi premix) agar nilai seperti Rp 0,45/kcal tidak terpotong menjadi Rp 0.
+ */
+export function resolveIdrFractionDigits(value: number, unit?: string): number {
+  if (!Number.isFinite(value)) return 0;
+  const absVal = Math.abs(value);
+  if (absVal === 0) return 0;
+  const isSmallUnit = unit !== undefined && SMALL_UNIT_IDS.has(unit);
+  if (absVal < 1) return 4;
+  if (absVal < 10) return isSmallUnit ? 3 : 2;
+  if (absVal < 100) return 2;
+  return isSmallUnit ? 2 : 0;
+}
+
+/**
+ * Memformat rupiah secara adaptif: bilangan bulat untuk harga besar,
+ * dan 2–4 desimal untuk nilai kecil (0 < |val| < 100) atau satuan kecil (kcal/kg, mg/kg, mEq/kg, IU/kg).
+ */
+export function formatCurrencyIdrAdaptive(
+  value: number,
+  options: {
+    readonly locale?: "id-ID" | "en-US" | undefined;
+    readonly unit?: string | undefined;
+    readonly showSign?: boolean | undefined;
+  } = {},
+): string {
+  if (!Number.isFinite(value)) {
+    return "-";
+  }
+  const locale = options.locale ?? "id-ID";
+  const digits = resolveIdrFractionDigits(value, options.unit);
+  const absFormatted = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "IDR",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(Math.abs(value));
+  if (value < 0) {
+    return `-${absFormatted}`;
+  }
+  if (options.showSign && value > 0) {
+    return `+${absFormatted}`;
+  }
+  return absFormatted;
 }
 
 export function formatNumberLocale(

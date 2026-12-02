@@ -8,8 +8,10 @@ import type {
 } from "../types";
 import { resolveNutrientValue } from "../utils/equations";
 import { buildLpModel } from "./buildModel";
+import { computeIngredientEnzymeUplift } from "./enzymes";
 import type { LpRunner, LpSolveOutput } from "./highsTypes";
 import { findMinimalIis } from "./iis";
+import { resolveEffectiveInclusion } from "./modelHelpers";
 import { buildInfeasibleResult, parseHighsResult } from "./parseResult";
 import { runPrecheck } from "./precheck";
 import { toLpString } from "./toLpString";
@@ -30,22 +32,31 @@ function isStructuralPrecheckError(d: ConflictDiagnostic): boolean {
   return d.severity === "error" && d.code !== "NUTRIENT_UNREACHABLE";
 }
 
-/** Bungkus IIS menjadi partial result bila tidak kosong. */
+/** Bungkus IIS menjadi partial result bila tidak kosong (tahan terhadap model yang tidak dapat dibangun). */
 async function withIis(
   ingredients: readonly Ingredient[],
   requirement: Requirement,
   config: FormulationConfig,
   solveLp: LpRunner,
   groupLimits: readonly GroupLimitRule[],
+  elastic: boolean,
 ): Promise<Pick<FormulationResult, "iis">> {
-  const iis: readonly IisItem[] = await findMinimalIis(
-    ingredients,
-    requirement,
-    config,
-    solveLp,
-    groupLimits,
-  );
-  return iis.length > 0 ? { iis } : {};
+  if (ingredients.every((i) => i.isActive === false)) {
+    return {};
+  }
+  try {
+    const iis: readonly IisItem[] = await findMinimalIis(
+      ingredients,
+      requirement,
+      config,
+      solveLp,
+      groupLimits,
+      { elastic },
+    );
+    return iis.length > 0 ? { iis } : {};
+  } catch {
+    return {};
+  }
 }
 
 interface PassResult {
@@ -98,6 +109,7 @@ function hasStochasticData(
   if (config.enableStochasticSlp !== true) return false;
   const anyIngredientSigma = ingredients.some(
     (ing) =>
+      ing.isActive !== false &&
       ing.stdDev !== undefined &&
       Object.values(ing.stdDev).some((v) => typeof v === "number" && v > 0),
   );
@@ -109,7 +121,8 @@ function hasStochasticData(
 
 /**
  * PR-04: Successive Linear Programming (Munford, 1996) dengan damped update.
- * Selesaikan LP terlinearisasi di x⁽�-⁾, lalu x⁽�-⁺¹⁾ = (1−α)x⁽�-⁾ + α x̂ sampai ||Δx||∞ < tol.
+ * Jalankan seed deterministik untuk memperoleh x^(0), lalu minimal 1 pass terlinearisasi
+ * di x^(t) hingga max_j |xHat_j - x_j^(t)| < tol (bukan selisih teredam alpha * |delta|).
  */
 async function runStochasticSlp(
   ingredients: readonly Ingredient[],
@@ -124,42 +137,51 @@ async function runStochasticSlp(
   const alpha = Math.min(1, Math.max(0, config.stochasticDamping ?? 0.5)) || 0.5;
   const tol = config.stochasticTolerance ?? 1e-5;
 
-  let xPrev: ReadonlyMap<string, number> | undefined;
-  let last: PassResult | undefined;
+  // Pass 0: seed deterministik untuk mendapatkan titik linearisasi awal x^(0).
+  const seed = await runPass(
+    ingredients,
+    requirement,
+    config,
+    solveLp,
+    groupLimits,
+    warnings,
+    elastic,
+  );
+  if (seed.output.solution.Status !== "Optimal") {
+    return { ...seed, iterations: 0, converged: false };
+  }
+
+  let xPrev = extractFractions(seed.model, seed.output);
+  let lastModel: LpModel = seed.model;
+  let lastOutput: LpSolveOutput = seed.output;
   let converged = false;
   let iterations = 0;
 
+  // Pastikan selalu menjalankan minimal 1 pass terlinearisasi setelah seed (termasuk saat maxIter = 1).
   for (let t = 0; t < maxIter; t++) {
-    const pass = await runPass(
-      ingredients,
-      requirement,
-      config,
-      solveLp,
-      groupLimits,
-      warnings,
+    const model = buildLpModel(ingredients, requirement, config, {
       elastic,
-      undefined,
-      xPrev,
-    );
+      groupLimits,
+      stochastic: { xPrev },
+    });
+    const output = await solveLp(toLpString(model));
     iterations++;
-    if (pass.output.solution.Status !== "Optimal") {
-      return { ...pass, iterations, converged };
+    lastModel = model;
+    lastOutput = output;
+    if (output.solution.Status !== "Optimal") {
+      const parsed = parseHighsResult(model, output, ingredients, requirement, config, warnings);
+      return { model, output, parsed, iterations, converged: false };
     }
 
-    const xHat = extractFractions(pass.model, pass.output);
-    last = pass;
-
-    if (xPrev === undefined) {
-      xPrev = xHat;
-      continue;
-    }
+    const xHat = extractFractions(model, output);
 
     let maxDelta = 0;
     const next = new Map<string, number>();
     for (const [varName, vHat] of xHat) {
       const vPrev = xPrev.get(varName) ?? 0;
+      // Cek konvergensi menggunakan selisih tanpa redaman |vHat - vPrev| agar tidak 1/alpha lebih longgar.
+      maxDelta = Math.max(maxDelta, Math.abs(vHat - vPrev));
       const v = (1 - alpha) * vPrev + alpha * vHat;
-      maxDelta = Math.max(maxDelta, Math.abs(v - vPrev));
       next.set(varName, v);
     }
     xPrev = next;
@@ -169,13 +191,25 @@ async function runStochasticSlp(
     }
   }
 
-  return { ...last!, iterations, converged };
+  // Selalu verifikasi pass terakhir secara ketat (val +- stochasticMargin), termasuk saat !converged,
+  // agar relaksasi luar Taylor pada SOCP yang belum konvergen/infeasible tidak pernah lolos sebagai "optimal".
+  const finalParsed = parseHighsResult(
+    lastModel,
+    lastOutput,
+    ingredients,
+    requirement,
+    config,
+    warnings,
+  );
+
+  return { model: lastModel, output: lastOutput, parsed: finalParsed, iterations, converged };
 }
 
 function computeSolutionRatio(
   model: LpModel,
   output: LpSolveOutput,
   denominatorNutrientId: string,
+  config: FormulationConfig,
 ): { readonly cost: number; readonly den: number; readonly ratio: number } {
   let cost = 0;
   let den = 0;
@@ -186,7 +220,13 @@ function computeSolutionRatio(
     const frac = col && "Primal" in col && Number.isFinite(col.Primal) ? col.Primal : 0;
     const v = model.variables.find((vv) => vv.varName === varName);
     cost += frac * (v?.modelPricePerKg ?? 0);
-    den += frac * (resolveNutrientValue(ing, denominatorNutrientId) ?? 0);
+    const uplift = computeIngredientEnzymeUplift(
+      ing,
+      denominatorNutrientId,
+      config.enzymes,
+      config.enzymeSubAdditiveCap,
+    );
+    den += frac * ((resolveNutrientValue(ing, denominatorNutrientId) ?? 0) + uplift);
   }
   const ratio = den > 1e-12 ? cost / den : Number.POSITIVE_INFINITY;
   return { cost, den, ratio };
@@ -218,7 +258,7 @@ async function runDinkelbach(
     return lastPass;
   }
 
-  const initial = computeSolutionRatio(lastPass.model, lastPass.output, denNut);
+  const initial = computeSolutionRatio(lastPass.model, lastPass.output, denNut, config);
   if (!Number.isFinite(initial.ratio)) {
     return lastPass;
   }
@@ -238,7 +278,7 @@ async function runDinkelbach(
     if (pass.output.solution.Status !== "Optimal") {
       return pass;
     }
-    const { ratio } = computeSolutionRatio(pass.model, pass.output, denNut);
+    const { ratio } = computeSolutionRatio(pass.model, pass.output, denNut, config);
     if (!Number.isFinite(ratio) || Math.abs(ratio - lambda) < DINKELBACH_TOL) {
       return pass;
     }
@@ -263,11 +303,26 @@ export async function solveFormulationWithRunner(
   const structuralErrors = precheck.diagnostics.filter(isStructuralPrecheckError);
   if (structuralErrors.length > 0) {
     const firstErr = structuralErrors[0]!;
+    const hasActiveIngredients = ingredients.some((i) => i.isActive !== false);
+    const canBuildModelForIis =
+      hasActiveIngredients &&
+      structuralErrors.every(
+        (err) => err.code === "INCLUSION_SUM_EXCEEDS_100" || err.code === "INCLUSION_MAX_UNDER_100",
+      );
     return buildInfeasibleResult(
       config,
       precheck.diagnostics,
       [firstErr.message],
-      await withIis(ingredients, requirement, config, solveLp, groupLimits),
+      canBuildModelForIis
+        ? await withIis(
+            ingredients,
+            requirement,
+            config,
+            solveLp,
+            groupLimits,
+            config.enableElasticFallback,
+          )
+        : {},
     );
   }
 
@@ -293,12 +348,8 @@ export async function solveFormulationWithRunner(
     const slp = r as Partial<{ iterations: number; converged: boolean }>;
     let result: FormulationResult = r.parsed;
 
-    // PR-04: laporkan peringatan non-konvergensi bila SLP mencapai batas iterasi.
-    if (
-      slp.iterations !== undefined &&
-      slp.converged === false &&
-      (config.stochasticMaxIter ?? 12) > 1
-    ) {
+    // PR-04: laporkan peringatan non-konvergensi setiap kali SLP benar-benar berjalan (>= 1 iterasi) dan berhenti sebelum konvergen penuh.
+    if (slp.iterations !== undefined && slp.iterations > 0 && slp.converged === false) {
       const unstableWarn: ConflictDiagnostic = {
         code: "STOCHASTIC_UNSTABLE",
         severity: "warning",
@@ -312,7 +363,7 @@ export async function solveFormulationWithRunner(
     }
 
     // PR-02: bila mode memakai deviasi/Chebyshev (Mode 2-5 / 1 Angka), hitung sensitivitas ekonomi
-    // dari model Least-Cost murni agar Harga Bayangan, Rentang Harga Aman, dan Harga Impas tetap dalam Rp/kg akurat.
+    // dan directional shadow price langsung pada econPass (Mode 1, range) sebelum digabung ke result.
     if (
       result.status === "optimal" &&
       !r.model.isPureCostObjective &&
@@ -334,16 +385,66 @@ export async function solveFormulationWithRunner(
         false,
       );
       if (econPass.parsed.status === "optimal") {
-        const econNutMap = new Map(econPass.parsed.nutrients.map((n) => [n.nutrientId, n]));
-        const econCompMap = new Map(econPass.parsed.composition.map((c) => [c.ingredientId, c]));
+        let econResult = econPass.parsed;
+        if (econResult.costPerKg !== null && econResult.nutrients.some((n) => n.isDegenerate)) {
+          econResult = await attachDirectionalShadowPrices(
+            ingredients,
+            requirement,
+            econConfig,
+            solveLp,
+            groupLimits,
+            econResult,
+          );
+        }
+
+        const econNutMap = new Map(econResult.nutrients.map((n) => [n.nutrientId, n]));
+        const econCompMap = new Map(econResult.composition.map((c) => [c.ingredientId, c]));
+        const resultFracMap = new Map(result.composition.map((c) => [c.ingredientId, c.fraction]));
+        const rawIngMap = new Map(ingredients.map((i) => [i.id, i]));
+
+        // Hanya pertahankan opportunityCosts untuk bahan yang benar-benar 0% pada komposisi hasil aktual.
+        const alignedOpportunityCosts = (econResult.opportunityCosts ?? []).filter(
+          (oc) => (resultFracMap.get(oc.ingredientId) ?? 0) <= 1e-6,
+        );
+
+        // Hanya pertahankan boundDuals untuk bahan yang benar-benar menyentuh batas min/max pada komposisi hasil aktual.
+        const alignedBoundDuals = (econResult.boundDuals ?? []).filter((bd) => {
+          const rawIng = rawIngMap.get(bd.ingredientId);
+          if (!rawIng) return false;
+          const eff = resolveEffectiveInclusion(rawIng, config);
+          const fracPct = (resultFracMap.get(bd.ingredientId) ?? 0) * 100;
+          return bd.boundHit === "min"
+            ? Math.abs(fracPct - eff.minPct) <= 1e-3
+            : Math.abs(fracPct - eff.maxPct) <= 1e-3;
+        });
+
         result = {
           ...result,
           nutrients: result.nutrients.map((n) => {
+            const {
+              shadowPrice: _sp,
+              shadowPriceUp: _spu,
+              shadowPriceDown: _spd,
+              isDegenerate: _deg,
+              rhsRange: _rr,
+              ...cleanNut
+            } = n;
+            void _sp;
+            void _spu;
+            void _spd;
+            void _deg;
+            void _rr;
             const econNut = econNutMap.get(n.nutrientId);
-            if (!econNut) return n;
+            if (!econNut) return cleanNut;
             return {
-              ...n,
+              ...cleanNut,
               ...(econNut.shadowPrice !== undefined ? { shadowPrice: econNut.shadowPrice } : {}),
+              ...(econNut.shadowPriceUp !== undefined
+                ? { shadowPriceUp: econNut.shadowPriceUp }
+                : {}),
+              ...(econNut.shadowPriceDown !== undefined
+                ? { shadowPriceDown: econNut.shadowPriceDown }
+                : {}),
               ...(econNut.isDegenerate !== undefined ? { isDegenerate: econNut.isDegenerate } : {}),
               ...(econNut.rhsRange ? { rhsRange: econNut.rhsRange } : {}),
             };
@@ -352,31 +453,23 @@ export async function solveFormulationWithRunner(
             const econComp = econCompMap.get(c.ingredientId);
             return econComp?.priceRange ? { ...c, priceRange: econComp.priceRange } : c;
           }),
-          ...(econPass.parsed.opportunityCosts !== undefined
-            ? { opportunityCosts: econPass.parsed.opportunityCosts }
-            : {}),
-          ...(econPass.parsed.boundDuals !== undefined
-            ? { boundDuals: econPass.parsed.boundDuals }
-            : {}),
+          opportunityCosts: alignedOpportunityCosts,
+          boundDuals: alignedBoundDuals,
         };
       }
-    }
-
-    // PR-02: bila ada baris nutrien degenerat pada solusi optimal, hitung directional shadow price (±δ).
-    if (
+    } else if (
+      // PR-02: pada Mode 1 murni (range), hitung directional shadow price (±δ) langsung pada result.
       result.status === "optimal" &&
       result.costPerKg !== null &&
+      r.model.isPureCostObjective &&
       !config.fractionalObjective &&
       !useSlp &&
       result.nutrients.some((n) => n.isDegenerate)
     ) {
-      const probeConfig: FormulationConfig = r.model.isPureCostObjective
-        ? config
-        : { ...config, optimizationMode: 1, targetInputMode: "range" };
       result = await attachDirectionalShadowPrices(
         ingredients,
         requirement,
-        probeConfig,
+        config,
         solveLp,
         groupLimits,
         result,
@@ -394,7 +487,7 @@ export async function solveFormulationWithRunner(
       const baseRes = await finalize(hard);
       return {
         ...baseRes,
-        ...(await withIis(ingredients, requirement, config, solveLp, groupLimits)),
+        ...(await withIis(ingredients, requirement, config, solveLp, groupLimits, false)),
       };
     }
     return finalize(hard);
@@ -405,7 +498,7 @@ export async function solveFormulationWithRunner(
     const baseRes = await finalize(elastic);
     return {
       ...baseRes,
-      ...(await withIis(ingredients, requirement, config, solveLp, groupLimits)),
+      ...(await withIis(ingredients, requirement, config, solveLp, groupLimits, true)),
     };
   }
   return finalize(elastic);
@@ -414,6 +507,8 @@ export async function solveFormulationWithRunner(
 /**
  * PR-02: Hitung directional shadow price (shadowPriceUp / shadowPriceDown)
  * melalui perturbasi RHS ±δ khusus untuk kendala nutrien yang terdeteksi degenerat.
+ * `baseResult` HARUS berasal dari konfigurasi objektif yang sama (`config`) agar tidak terjadi
+ * bias konstanta (C_mode - C_econ) / δ maupun pembalikan tanda.
  */
 async function attachDirectionalShadowPrices(
   ingredients: readonly Ingredient[],
@@ -446,7 +541,15 @@ async function attachDirectionalShadowPrices(
         ref = maxVal;
       }
       if (ref === undefined) return nutRes;
-      const delta = Math.max(1e-3, Math.abs(ref) * 1e-3);
+
+      let delta = Math.max(1e-3, Math.abs(ref) * 1e-3);
+      // Jepit delta <= (max - min) / 2 agar perturbasi min+delta tidak melintasi max (dan sebaliknya).
+      if (!isEq && minVal !== undefined && maxVal !== undefined) {
+        const halfGap = (maxVal - minVal) / 2;
+        if (halfGap <= 1e-9) return nutRes;
+        delta = Math.min(delta, halfGap * 0.5);
+      }
+      if (delta <= 1e-9) return nutRes;
 
       const probeCost = async (shift: number): Promise<number | null> => {
         const nextReq: Requirement = {

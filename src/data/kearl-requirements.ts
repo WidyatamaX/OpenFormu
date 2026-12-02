@@ -1197,28 +1197,28 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
     constraints: [
       {
         nutrientId: "cp",
-        min: 10.92,
-        idealTarget: 11.42,
+        min: 10.49,
+        idealTarget: 10.99,
         enabled: true,
       },
       {
         nutrientId: "tdn",
-        min: 83.6,
-        idealTarget: 85.6,
+        min: 71.8,
+        idealTarget: 73.8,
         enabled: true,
       },
       {
         nutrientId: "ca",
-        min: 0.33,
+        min: 0.32,
         max: 0.85,
-        idealTarget: 0.38,
+        idealTarget: 0.37,
         enabled: true,
       },
       {
         nutrientId: "p",
-        min: 0.27,
+        min: 0.26,
         max: 0.6,
-        idealTarget: 0.31,
+        idealTarget: 0.3,
         enabled: true,
       },
     ],
@@ -1233,7 +1233,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       },
     ],
     source:
-      "Kearl (1982) Table 14 (Maintenance and Growth) - BB 300 kg; DMI 7.3 kg/hr (2.4% BB); ME 22.11 Mcal; TDN 6.1 kg (83.6% BK); PK 797 g (10.92% BK); DP 558 g; Ca 24 g (0.33% BK); P 20 g (0.27% BK); Vit A 16k IU",
+      "Kearl (1982) Table 14 (Maintenance and Growth, erratum BB 300 kg PBBH 1.10 dikoreksi) - BB 300 kg; DMI 7.6 kg/hr (2.5% BB); ME 19.78 Mcal; TDN 5.46 kg (71.8% BK); PK 797 g (10.49% BK); DP 558 g; Ca 24 g (0.32% BK); P 20 g (0.26% BK); Vit A 16k IU",
   },
   {
     id: "kearl82-t14-mg-350-g000",

@@ -2,11 +2,16 @@ import type { Ingredient } from "../types";
 
 type RuminantNutrientOverrides = Partial<Record<string, number | null>>;
 
-function makeHartadiNutrients(overrides: RuminantNutrientOverrides): Ingredient["nutrients"] {
+function makeHartadiNutrients(
+  overrides: RuminantNutrientOverrides,
+  options: { readonly isMineral?: boolean } = {},
+): Ingredient["nutrients"] {
   const cp = overrides.cp ?? null;
   const cf = overrides.cf ?? null;
   const p = overrides.p ?? null;
   const lys = overrides.lys ?? null;
+  const tdn = overrides.tdn ?? null;
+  const isMineral = options.isMineral === true;
 
   const derivedSidLys =
     overrides.sid_lys !== undefined
@@ -26,7 +31,7 @@ function makeHartadiNutrients(overrides: RuminantNutrientOverrides): Ingredient[
   // Baseline elektrolit & sulfur (mg/kg BK) berdasarkan profil kelas bahan (Kearl 1982 Table 26 & NRC 1994 Table 9-1)
   const isForage = typeof cf === "number" && cf >= 18;
   const isProtein = typeof cp === "number" && cp >= 20 && !isForage;
-  const hasOrganicProfile = cp !== null || cf !== null || overrides.tdn !== null;
+  const hasOrganicProfile = !isMineral && (cp !== null || cf !== null || tdn !== null);
 
   const derivedNa =
     overrides.na !== undefined
@@ -236,7 +241,7 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       p: 0.23,
       ndf: 51.3,
       adf: 36.4,
-      betn: 48.6,
+      betn: 37.1,
     }),
     source:
       "Feedipedia (Gliricidia sepium fresh: BK 26,3%; PK 22,2%; SK 26,9%; LK 4,3%; NDF 51,3%; ADF 36,4%; Ca 1,18%; P 0,23%; TDN tidak diset tanpa angka tunggal), basis BK",
@@ -258,7 +263,7 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       cf: 13.1,
       ca: 0.21,
       p: 0.65,
-      betn: 49.7,
+      betn: 41.9,
     }),
     source:
       "Hartadi dkk., Tabel Komposisi Pakan Indonesia (BK 87,9%; PK 21,2%; SK 13,1%; LK 17,3%; TDN 81,0%; Ca 0,21%; P 0,65%, basis BK)",
@@ -457,11 +462,11 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       ee: 7.1,
       ca: 0.8,
       p: 0.5,
-      lys: 8.98,
+      lys: 3.84,
       met: 1.04,
-      thr: 4.51,
+      thr: 2.31,
       trp: 0.62,
-      val: 4.47,
+      val: 2.29,
       betn: 30.8,
     }),
     source: "Hartadi et al. (1980) T12 #0001/0002 (IFN 5-29-337); T13 #0001; T14 #0001; BK 86.0%",
@@ -1238,15 +1243,9 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       cf: 33.8,
       ca: 0.33,
       p: 0.21,
-      lys: 0.77,
-      met: 0.29,
-      metcys: 0.35,
-      thr: 0.71,
-      trp: 0.22,
-      val: 0.96,
       betn: 48.3,
     }),
-    source: "Hartadi et al. (1980) T12 #0063/0064 (IFN 2-10-250); T13 #0041; T14 #0039; BK 24.0%",
+    source: "Hartadi et al. (1980) T12 #0063/0064 (IFN 2-10-250); T13 #0041; BK 24.0%",
   },
   {
     id: "hartadi-t12-0065",
@@ -1673,15 +1672,9 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       cf: 31.1,
       ca: 0.37,
       p: 0.2,
-      lys: 0.77,
-      met: 0.29,
-      metcys: 0.35,
-      thr: 0.71,
-      trp: 0.22,
-      val: 0.96,
       betn: 48.2,
     }),
-    source: "Hartadi et al. (1980) T12 #0099/0100 (IFN 2-13-920); T13 #0069; T14 #0039; BK 30.0%",
+    source: "Hartadi et al. (1980) T12 #0099/0100 (IFN 2-13-920); T13 #0069; BK 30.0%",
   },
   {
     id: "hartadi-t12-0101",
@@ -1910,15 +1903,9 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       ee: 1.9,
       cf: 36.8,
       ca: 0.551,
-      lys: 0.77,
-      met: 0.29,
-      metcys: 0.35,
-      thr: 0.71,
-      trp: 0.22,
-      val: 0.96,
       betn: 40.3,
     }),
-    source: "Hartadi et al. (1980) T12 #0119/0120 (IFN 2-13-930); T13 #0087; T14 #0039; BK 26.0%",
+    source: "Hartadi et al. (1980) T12 #0119/0120 (IFN 2-13-930); T13 #0087; BK 26.0%",
   },
   {
     id: "hartadi-t12-0121",
@@ -2136,15 +2123,9 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       cf: 29.7,
       ca: 0.32,
       p: 0.26,
-      lys: 0.77,
-      met: 0.29,
-      metcys: 0.35,
-      thr: 0.71,
-      trp: 0.22,
-      val: 0.96,
       betn: 45.5,
     }),
-    source: "Hartadi et al. (1980) T12 #0135/0136 (IFN 2-09-549); T13 #0099; T14 #0039; BK 31.0%",
+    source: "Hartadi et al. (1980) T12 #0135/0136 (IFN 2-09-549); T13 #0099; BK 31.0%",
   },
   {
     id: "hartadi-t12-0137",
@@ -2166,15 +2147,9 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       cf: 29.2,
       ca: 0.35,
       p: 0.26,
-      lys: 0.77,
-      met: 0.29,
-      metcys: 0.35,
-      thr: 0.71,
-      trp: 0.22,
-      val: 0.96,
       betn: 48.1,
     }),
-    source: "Hartadi et al. (1980) T12 #0137/0138 (IFN 2-13-958); T13 #0101; T14 #0039; BK 31.0%",
+    source: "Hartadi et al. (1980) T12 #0137/0138 (IFN 2-13-958); T13 #0101; BK 31.0%",
   },
   {
     id: "hartadi-t12-0139",
@@ -2292,15 +2267,9 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       cf: 30.2,
       ca: 0.33,
       p: 0.21,
-      lys: 0.77,
-      met: 0.29,
-      metcys: 0.35,
-      thr: 0.71,
-      trp: 0.22,
-      val: 0.96,
       betn: 48.4,
     }),
-    source: "Hartadi et al. (1980) T12 #0147/0148 (IFN 2-13-922); T13 #0041; T14 #0039; BK 32.0%",
+    source: "Hartadi et al. (1980) T12 #0147/0148 (IFN 2-13-922); T13 #0041; BK 32.0%",
   },
   {
     id: "hartadi-t12-0149",
@@ -4450,7 +4419,7 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       sid_lys: 0.22,
       ndf: 3.5,
       adf: 1.2,
-      starch: 86.0,
+      starch: 74.0,
       tannin: 0,
     }),
     source: "Hartadi et al. (1980) T12 #0327/0328 (IFN 4-03-932); T13 #0227; T14 #0093; BK 86.0%",
@@ -4589,15 +4558,9 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       cf: 34.6,
       ca: 0.52,
       p: 0.22,
-      lys: 0.77,
-      met: 0.29,
-      metcys: 0.35,
-      thr: 0.71,
-      trp: 0.22,
-      val: 0.96,
       betn: 31.3,
     }),
-    source: "Hartadi et al. (1980) T12 #0337/0338 (IFN 2-09-659); T13 #0237; T14 #0039; BK 27.0%",
+    source: "Hartadi et al. (1980) T12 #0337/0338 (IFN 2-09-659); T13 #0237; BK 27.0%",
   },
   {
     id: "hartadi-t12-0339",
@@ -4877,15 +4840,9 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       cf: 33.5,
       ca: 0.53,
       p: 0.29,
-      lys: 0.77,
-      met: 0.29,
-      metcys: 0.35,
-      thr: 0.71,
-      trp: 0.22,
-      val: 0.96,
       betn: 41.7,
     }),
-    source: "Hartadi et al. (1980) T12 #0361/0362 (IFN 2-10-255); T13 #0255; T14 #0039; BK 21.0%",
+    source: "Hartadi et al. (1980) T12 #0361/0362 (IFN 2-10-255); T13 #0255; BK 21.0%",
   },
   {
     id: "hartadi-t12-0363",
@@ -5067,9 +5024,9 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       cf: 6.2,
       ca: 0.12,
       p: 0.4,
-      lys: 4.0,
-      met: 4.09,
-      metcys: 4.79,
+      lys: 1.81,
+      met: 0.41,
+      metcys: 0.62,
       thr: 0.9,
       val: 1.61,
       betn: 60.0,
@@ -6428,15 +6385,18 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       min: 0,
       max: 5,
     },
-    nutrients: makeHartadiNutrients({
-      ca: 0.52,
-      p: 24.74,
-      betn: 0,
-      cp: 70.9,
-      avp: 24.0,
-      na: 600,
-      s: 14730,
-    }),
+    nutrients: makeHartadiNutrients(
+      {
+        ca: 0.52,
+        p: 24.74,
+        betn: 0,
+        cp: 70.9,
+        avp: 24.0,
+        na: 600,
+        s: 14730,
+      },
+      { isMineral: true },
+    ),
     source: "Hartadi et al. (1980) Tabel 15 #001/002 (IFN 6-09-338), suplemen mineral basis BK",
   },
   {
@@ -6452,16 +6412,19 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       min: 0,
       max: 5,
     },
-    nutrients: makeHartadiNutrients({
-      ca: 0.52,
-      p: 20.8,
-      betn: 0,
-      cp: 115.9,
-      avp: 20.0,
-      na: 500,
-      k: 100,
-      s: 21600,
-    }),
+    nutrients: makeHartadiNutrients(
+      {
+        ca: 0.52,
+        p: 20.8,
+        betn: 0,
+        cp: 115.9,
+        avp: 20.0,
+        na: 500,
+        k: 100,
+        s: 21600,
+      },
+      { isMineral: true },
+    ),
     source: "Hartadi et al. (1980) Tabel 15 #003/004 (IFN 6-00-370), suplemen mineral basis BK",
   },
   {
@@ -6477,17 +6440,20 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       min: 0,
       max: 5,
     },
-    nutrients: makeHartadiNutrients({
-      ca: 27.32,
-      p: 13.07,
-      betn: 0,
-      cp: 18.8,
-      avp: 12.5,
-      na: 5000,
-      k: 2200,
-      cl: 1200,
-      s: 1300,
-    }),
+    nutrients: makeHartadiNutrients(
+      {
+        ca: 27.32,
+        p: 13.07,
+        betn: 0,
+        cp: 18.8,
+        avp: 12.5,
+        na: 5000,
+        k: 2200,
+        cl: 1200,
+        s: 1300,
+      },
+      { isMineral: true },
+    ),
     source: "Hartadi et al. (1980) Tabel 15 #005/006 (IFN 6-00-397), suplemen mineral basis BK",
   },
   {
@@ -6503,17 +6469,20 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       min: 0,
       max: 5,
     },
-    nutrients: makeHartadiNutrients({
-      ca: 30.71,
-      p: 12.86,
-      betn: 0,
-      cp: 8.4,
-      avp: 13.2,
-      na: 4000,
-      k: 1900,
-      cl: 100,
-      s: 24000,
-    }),
+    nutrients: makeHartadiNutrients(
+      {
+        ca: 30.71,
+        p: 12.86,
+        betn: 0,
+        cp: 8.4,
+        avp: 12.2,
+        na: 4000,
+        k: 1900,
+        cl: 100,
+        s: 2400,
+      },
+      { isMineral: true },
+    ),
     source: "Hartadi et al. (1980) Tabel 15 #007/008 (IFN 6-00-400), suplemen mineral basis BK",
   },
   {
@@ -6835,15 +6804,18 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
       min: 0,
       max: 5,
     },
-    nutrients: makeHartadiNutrients({
-      ca: 38.0,
-      p: 0.07,
-      betn: 0,
-      avp: 0.1,
-      na: 2000,
-      k: 1000,
-      cl: 100,
-    }),
+    nutrients: makeHartadiNutrients(
+      {
+        ca: 38.0,
+        p: 0.07,
+        betn: 0,
+        avp: 0.06,
+        na: 2000,
+        k: 1000,
+        cl: 100,
+      },
+      { isMineral: true },
+    ),
     source: "Hartadi et al. (1980) Tabel 15 #043/044 (IFN 6-03-481), suplemen mineral basis BK",
   },
   {

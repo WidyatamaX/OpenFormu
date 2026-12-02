@@ -67,7 +67,7 @@ export function resolveSingleTargetValue(constraint: NutrientConstraint): number
       if (constraint.idealTarget !== undefined && Number.isFinite(constraint.idealTarget)) {
         return Math.min(constraint.max, Math.max(constraint.min, constraint.idealTarget));
       }
-      return Number(((constraint.min + constraint.max) / 2).toFixed(4));
+      return (constraint.min + constraint.max) / 2;
     }
     return constraint.min;
   }

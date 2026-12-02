@@ -32,13 +32,21 @@ export async function computeCriticalRegionStepping(
   targetIngredientId: string,
   options: SolveOptions = {},
 ): Promise<readonly CriticalStep[]> {
-  // Peta Tangga Harga Beli selalu dievaluasi pada objektif biaya murni (Mode 1)
-  // agar breakpoint murni dalam Rupiah/kg dan tidak terdistorsi skala deviasi Mode 2-5.
+  const targetIng = ingredients.find((i) => i.id === targetIngredientId);
+  if (!targetIng || targetIng.isActive === false) {
+    return [];
+  }
+
+  // Peta Tangga Harga Beli selalu dievaluasi pada objektif biaya murni deterministik (Mode 1)
+  // agar breakpoint murni dalam Rupiah/kg dan tidak terdistorsi skala deviasi Mode 2-5, fraksional, atau SLP.
+  const { fractionalObjective: _dropFractional, ...restConfig } = config;
+  void _dropFractional;
   const ladderConfig: FormulationConfig = {
-    ...config,
+    ...restConfig,
     optimizationMode: 1,
     targetInputMode: "range",
     enableElasticFallback: false,
+    enableStochasticSlp: false,
   };
 
   const withPrice = (p: number): readonly Ingredient[] =>
@@ -48,8 +56,7 @@ export async function computeCriticalRegionStepping(
       return { ...rest, pricePerKg: p };
     });
 
-  const targetIng = ingredients.find((i) => i.id === targetIngredientId);
-  const basePrice = targetIng ? resolveEffectivePricePerKg(targetIng) : 0;
+  const basePrice = resolveEffectivePricePerKg(targetIng);
   const maxReasonablePrice = Math.min(MAX_ABS_LADDER_PRICE, Math.max(basePrice * 20, 100_000));
 
   const base = await solveFormulationWithRunner(
@@ -64,6 +71,21 @@ export async function computeCriticalRegionStepping(
   const getTargetFrac = (comp: FormulationResult["composition"]): number =>
     comp.find((c) => c.ingredientId === targetIngredientId)?.fraction ?? 0;
 
+  const sameCompositionById = (
+    a: FormulationResult["composition"],
+    b: FormulationResult["composition"],
+  ): boolean => {
+    const mapA = new Map(a.map((c) => [c.ingredientId, c.fraction]));
+    const mapB = new Map(b.map((c) => [c.ingredientId, c.fraction]));
+    const allIds = new Set([...mapA.keys(), ...mapB.keys()]);
+    for (const id of allIds) {
+      if (Math.abs((mapA.get(id) ?? 0) - (mapB.get(id) ?? 0)) >= 1e-6) {
+        return false;
+      }
+    }
+    return true;
+  };
+
   const steps: CriticalStep[] = [
     {
       price: basePrice,
@@ -75,6 +97,9 @@ export async function computeCriticalRegionStepping(
 
   const walk = async (direction: 1 | -1) => {
     let current = steps[0]!;
+    let lastPushed = steps[0]!;
+    let lastPushedFrac = getTargetFrac(lastPushed.composition);
+
     for (let i = 0; i < MAX_CHAIN; i++) {
       const comp = current.composition.find((c) => c.ingredientId === targetIngredientId);
       const breakpoint = direction > 0 ? comp?.priceRange?.maxPrice : comp?.priceRange?.minPrice;
@@ -90,12 +115,12 @@ export async function computeCriticalRegionStepping(
         return;
       }
 
-      const delta = Math.max(STEP_EPS, Math.abs(breakpoint) * 1e-5, 0.5);
+      const delta = Math.max(STEP_EPS, Math.abs(breakpoint) * 1e-5);
       const nextPrice = Math.max(0, breakpoint + direction * delta);
 
       if (
         nextPrice > maxReasonablePrice ||
-        Math.abs(nextPrice - current.price) < 0.25 ||
+        Math.abs(nextPrice - current.price) <= STEP_EPS * 0.5 ||
         (direction > 0 && nextPrice <= current.price) ||
         (direction < 0 && nextPrice >= current.price)
       ) {
@@ -111,26 +136,43 @@ export async function computeCriticalRegionStepping(
       );
       if (res.status === "infeasible" || res.status === "error") return;
 
-      const prevFrac = getTargetFrac(current.composition);
-      const nextFrac = getTargetFrac(res.composition);
-      const unchangedAll = current.composition.every(
-        (c, idx) => Math.abs(c.fraction - (res.composition[idx]?.fraction ?? 0)) < 1e-6,
-      );
-      if (unchangedAll || Math.abs(nextFrac - prevFrac) < MIN_FRAC_CHANGE) {
-        return;
-      }
-
-      current = {
+      const nextStep: CriticalStep = {
         price: nextPrice,
         status: res.status,
         costPerKg: res.costPerKg,
         composition: res.composition,
       };
-      steps.push(current);
+      const nextFrac = getTargetFrac(res.composition);
+      const unchangedAll = sameCompositionById(lastPushed.composition, res.composition);
+      const meaningfulTargetChange = Math.abs(nextFrac - lastPushedFrac) >= MIN_FRAC_CHANGE;
 
-      // Jika bahan sudah keluar (0%) saat harga naik, atau mencapai batas atas saat turun, berhenti.
-      if (direction > 0 && nextFrac <= 1e-6) return;
-      if (direction < 0 && nextPrice <= 0.5) return;
+      if (!unchangedAll && meaningfulTargetChange) {
+        current = nextStep;
+        lastPushed = nextStep;
+        lastPushedFrac = nextFrac;
+        steps.push(nextStep);
+      } else {
+        // Pivot basis degenerat: lanjutkan melewati pivot selama breakpoint berikutnya bergerak monoton searah `direction`.
+        const nextComp = res.composition.find((c) => c.ingredientId === targetIngredientId);
+        const nextBreakpoint =
+          direction > 0 ? nextComp?.priceRange?.maxPrice : nextComp?.priceRange?.minPrice;
+        const advancesMonotonically =
+          nextBreakpoint !== null &&
+          nextBreakpoint !== undefined &&
+          Number.isFinite(nextBreakpoint) &&
+          (direction > 0
+            ? nextBreakpoint > breakpoint + STEP_EPS
+            : nextBreakpoint < breakpoint - STEP_EPS);
+
+        if (!advancesMonotonically) {
+          return;
+        }
+        current = nextStep;
+      }
+
+      // Jika bahan sudah keluar (0%) saat harga naik, atau mencapai harga 0 saat turun, berhenti.
+      if (direction > 0 && nextFrac <= 1e-6 && lastPushedFrac <= 1e-6) return;
+      if (direction < 0 && nextPrice <= STEP_EPS) return;
     }
   };
 

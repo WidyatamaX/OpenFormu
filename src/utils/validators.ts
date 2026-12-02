@@ -1,6 +1,9 @@
 import type {
   Basis,
   Bounds,
+  ConstraintTier,
+  DynamicCalculationBreakdown,
+  DynamicCalculationStep,
   EnzymeConfig,
   FeedClassCode,
   FormulationConfig,
@@ -56,6 +59,8 @@ const VALID_NUTRIENT_TIERS = new Set<NutrientTier>([
   "mineral_electrolyte",
   "anf_physical",
 ]);
+const VALID_CONSTRAINT_TIERS = new Set<ConstraintTier>(["tier0", "tier1", "tier2", "tier3"]);
+const SIGNED_NUTRIENT_IDS = new Set<string>(["dcad", "deb"]);
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -239,7 +244,8 @@ export function validateIngredient(
         nutrients[cleanKey] = null;
       } else {
         const num = parseFiniteNumber(v);
-        if (num === null || num < 0) {
+        const allowNegative = SIGNED_NUTRIENT_IDS.has(cleanKey);
+        if (num === null || (!allowNegative && num < 0)) {
           errors.push(
             `${contextLabel}: nilai nutrien '${cleanKey}' tidak valid (< 0 atau bukan angka).`,
           );
@@ -318,6 +324,7 @@ export function validateIngredient(
     ...(zeroInclusionRule ? { zeroInclusionRule } : {}),
     ...(groupId ? { groupId } : {}),
     ...(phytateP !== undefined ? { phytateP } : {}),
+    ...(typeof raw.isCustom === "boolean" ? { isCustom: raw.isCustom } : {}),
   };
 
   return { ok: true, data: validated };
@@ -381,12 +388,13 @@ export function validateRequirement(
         errors.push(`${contextLabel}.constraints[${idx}].nutrientId tidak valid.`);
         return;
       }
+      const allowNegative = SIGNED_NUTRIENT_IDS.has(nutrientId);
       let minVal: number | undefined;
       let maxVal: number | undefined;
       let idealTarget: number | undefined;
       if (cRaw.min !== undefined) {
         const parsed = parseFiniteNumber(cRaw.min);
-        if (parsed === null || parsed < 0) {
+        if (parsed === null || (!allowNegative && parsed < 0)) {
           errors.push(`${contextLabel}.constraints[${idx}].min tidak valid.`);
         } else {
           minVal = parsed;
@@ -394,7 +402,7 @@ export function validateRequirement(
       }
       if (cRaw.max !== undefined) {
         const parsed = parseFiniteNumber(cRaw.max);
-        if (parsed === null || parsed < 0) {
+        if (parsed === null || (!allowNegative && parsed < 0)) {
           errors.push(`${contextLabel}.constraints[${idx}].max tidak valid.`);
         } else {
           maxVal = parsed;
@@ -402,7 +410,7 @@ export function validateRequirement(
       }
       if (cRaw.idealTarget !== undefined) {
         const parsed = parseFiniteNumber(cRaw.idealTarget);
-        if (parsed === null || parsed < 0) {
+        if (parsed === null || (!allowNegative && parsed < 0)) {
           errors.push(`${contextLabel}.constraints[${idx}].idealTarget tidak valid.`);
         } else {
           idealTarget = parsed;
@@ -412,6 +420,48 @@ export function validateRequirement(
         errors.push(`${contextLabel}.constraints[${idx}]: min (${minVal}) > max (${maxVal}).`);
       }
 
+      let tier: ConstraintTier | undefined;
+      if (cRaw.tier !== undefined) {
+        if (
+          typeof cRaw.tier === "string" &&
+          VALID_CONSTRAINT_TIERS.has(cRaw.tier as ConstraintTier)
+        ) {
+          tier = cRaw.tier as ConstraintTier;
+        } else {
+          errors.push(`${contextLabel}.constraints[${idx}].tier tidak valid.`);
+        }
+      }
+
+      let requirementStdDev: number | undefined;
+      if (cRaw.requirementStdDev !== undefined) {
+        const parsed = parseFiniteNumber(cRaw.requirementStdDev);
+        if (parsed === null || parsed < 0) {
+          errors.push(`${contextLabel}.constraints[${idx}].requirementStdDev tidak valid.`);
+        } else {
+          requirementStdDev = parsed;
+        }
+      }
+
+      let targetProbability: number | undefined;
+      if (cRaw.targetProbability !== undefined) {
+        const parsed = parseFiniteNumber(cRaw.targetProbability);
+        if (parsed === null || parsed <= 0 || parsed >= 1) {
+          errors.push(`${contextLabel}.constraints[${idx}].targetProbability harus pada (0, 1).`);
+        } else {
+          targetProbability = parsed;
+        }
+      }
+
+      let sourceType: "primary" | "literature_range" | undefined;
+      if (cRaw.sourceType !== undefined) {
+        if (cRaw.sourceType === "primary" || cRaw.sourceType === "literature_range") {
+          sourceType = cRaw.sourceType;
+        } else {
+          errors.push(`${contextLabel}.constraints[${idx}].sourceType tidak valid.`);
+        }
+      }
+      const sourceCitation = sanitizeText(cRaw.sourceCitation, { maxLength: 400 });
+
       constraints.push({
         nutrientId,
         ...(minVal !== undefined ? { min: minVal } : {}),
@@ -419,6 +469,12 @@ export function validateRequirement(
         ...(idealTarget !== undefined ? { idealTarget } : {}),
         ...(typeof cRaw.isAdvance === "boolean" ? { isAdvance: cRaw.isAdvance } : {}),
         ...(typeof cRaw.enabled === "boolean" ? { enabled: cRaw.enabled } : {}),
+        ...(tier !== undefined ? { tier } : {}),
+        ...(requirementStdDev !== undefined ? { requirementStdDev } : {}),
+        ...(targetProbability !== undefined ? { targetProbability } : {}),
+        ...(typeof cRaw.useCantelli === "boolean" ? { useCantelli: cRaw.useCantelli } : {}),
+        ...(sourceType !== undefined ? { sourceType } : {}),
+        ...(sourceCitation ? { sourceCitation } : {}),
       });
     });
   }
@@ -459,6 +515,17 @@ export function validateRequirement(
         if (rMin !== undefined && rMax !== undefined && rMin > rMax) {
           errors.push(`${contextLabel}.ratios[${idx}]: min > max.`);
         }
+        let rTier: ConstraintTier | undefined;
+        if (rRaw.tier !== undefined) {
+          if (
+            typeof rRaw.tier === "string" &&
+            VALID_CONSTRAINT_TIERS.has(rRaw.tier as ConstraintTier)
+          ) {
+            rTier = rRaw.tier as ConstraintTier;
+          } else {
+            errors.push(`${contextLabel}.ratios[${idx}].tier tidak valid.`);
+          }
+        }
         ratios?.push({
           numerator,
           denominator,
@@ -466,6 +533,7 @@ export function validateRequirement(
           ...(rLabel ? { label: rLabel } : {}),
           ...(rMin !== undefined ? { min: rMin } : {}),
           ...(rMax !== undefined ? { max: rMax } : {}),
+          ...(rTier !== undefined ? { tier: rTier } : {}),
         });
       });
     }
@@ -499,14 +567,71 @@ export function validateRequirement(
           `${contextLabel}.ingredientGroups[${idx}]`,
           errors,
         );
+        let gTier: ConstraintTier | undefined;
+        if (gRaw.tier !== undefined) {
+          if (
+            typeof gRaw.tier === "string" &&
+            VALID_CONSTRAINT_TIERS.has(gRaw.tier as ConstraintTier)
+          ) {
+            gTier = gRaw.tier as ConstraintTier;
+          } else {
+            errors.push(`${contextLabel}.ingredientGroups[${idx}].tier tidak valid.`);
+          }
+        }
         ingredientGroups?.push({
           id: gId,
           name: gName,
           ingredientIds: ids,
           ...(bounds?.min !== undefined ? { min: bounds.min } : {}),
           ...(bounds?.max !== undefined ? { max: bounds.max } : {}),
+          ...(gTier !== undefined ? { tier: gTier } : {}),
         });
       });
+    }
+  }
+
+  let dynamicCalculation: DynamicCalculationBreakdown | undefined;
+  if (raw.dynamicCalculation !== undefined) {
+    if (isPlainObject(raw.dynamicCalculation)) {
+      const dc = raw.dynamicCalculation;
+      const standardName = sanitizeText(dc.standardName, { maxLength: 160 });
+      const method =
+        dc.method === "interpolated" || dc.method === "extrapolated" ? dc.method : null;
+      const inputsSummaryId = sanitizeText(dc.inputsSummaryId, { maxLength: 240 });
+      const inputsSummaryEn = sanitizeText(dc.inputsSummaryEn, { maxLength: 240 });
+      const dmiKg = parseFiniteNumber(dc.dmiKg);
+      const fcm4PctKg = dc.fcm4PctKg !== undefined ? parseFiniteNumber(dc.fcm4PctKg) : undefined;
+      if (standardName && method && dmiKg !== null && dmiKg > 0 && Array.isArray(dc.steps)) {
+        const steps: DynamicCalculationStep[] = [];
+        for (const sRaw of dc.steps.slice(0, 32)) {
+          if (!isPlainObject(sRaw)) continue;
+          const sNutrientId = sanitizeText(sRaw.nutrientId, { maxLength: 60 });
+          const labelId = sanitizeText(sRaw.labelId, { maxLength: 160 });
+          const labelEn = sanitizeText(sRaw.labelEn, { maxLength: 160 });
+          const dailyAmountLabel = sanitizeText(sRaw.dailyAmountLabel, { maxLength: 120 });
+          const formulaText = sanitizeText(sRaw.formulaText, { maxLength: 240 });
+          const resultLabel = sanitizeText(sRaw.resultLabel, { maxLength: 120 });
+          if (sNutrientId && labelId) {
+            steps.push({
+              nutrientId: sNutrientId,
+              labelId,
+              labelEn: labelEn || labelId,
+              dailyAmountLabel,
+              formulaText,
+              resultLabel,
+            });
+          }
+        }
+        dynamicCalculation = {
+          standardName,
+          method,
+          inputsSummaryId,
+          inputsSummaryEn,
+          dmiKg,
+          ...(fcm4PctKg !== undefined && fcm4PctKg !== null && fcm4PctKg >= 0 ? { fcm4PctKg } : {}),
+          steps,
+        };
+      }
     }
   }
 
@@ -527,6 +652,7 @@ export function validateRequirement(
       ...(ratios ? { ratios } : {}),
       ...(ingredientGroups ? { ingredientGroups } : {}),
       ...(source ? { source } : {}),
+      ...(dynamicCalculation ? { dynamicCalculation } : {}),
     },
   };
 }
@@ -702,10 +828,12 @@ export function validateFormulationConfig(raw: unknown): ValidationResult<Formul
       const retention = parseFiniteNumber(item.thermalRetention);
       const incl = parseFiniteNumber(item.inclusionFraction);
       const subId = sanitizeText(item.substrateNutrientId, { maxLength: 80 });
+      const enzymeBasis = validateBasis(item.basis);
       parsedEnzymes.push({
         id: eid,
         type: etype,
         matrix,
+        ...(enzymeBasis !== null ? { basis: enzymeBasis } : {}),
         ...(retention !== null ? { thermalRetention: Math.min(1, Math.max(0, retention)) } : {}),
         ...(incl !== null ? { inclusionFraction: Math.min(1, Math.max(0, incl)) } : {}),
         ...(subId ? { substrateNutrientId: subId } : {}),

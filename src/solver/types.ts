@@ -20,6 +20,12 @@ export type LpRowMeta =
   | { readonly kind: "nutrient_eq"; readonly nutrientId: string; readonly boundValue: number }
   | { readonly kind: "denominator_floor"; readonly nutrientId: string; readonly floor: number }
   | {
+      readonly kind: "ratio_denominator_floor";
+      readonly numeratorId: string;
+      readonly denominatorId: string;
+      readonly floor: number;
+    }
+  | {
       readonly kind: "ratio_min";
       readonly numeratorId: string;
       readonly denominatorId: string;
@@ -84,6 +90,8 @@ export interface LpModel {
   readonly isPureCostObjective: boolean;
   /** PR-03: true bila objektif adalah rasio biaya/nutrien (Dinkelbach) - dual bukan IDR/kg. */
   readonly fractionalActive: boolean;
+  /** PR-04: true bila linearisasi peluang SLP stokastik (Munford) diterapkan pada baris model. */
+  readonly stochasticActive?: boolean;
   readonly normalizedIngredients: readonly Ingredient[];
   readonly ingredientVarMap: ReadonlyMap<string, string>;
   readonly variables: readonly LpVariable[];

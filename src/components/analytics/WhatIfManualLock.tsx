@@ -32,7 +32,7 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
   const active = ingredients.filter((i) => i.isActive !== false);
   const compMap = new Map(composition.map((c) => [c.ingredientId, c.fraction * 100]));
-  const totalLocked = Object.values(manualLocks).reduce((acc, v) => acc + v, 0);
+  const totalLocked = active.reduce((acc, ing) => acc + (manualLocks[ing.id] ?? 0), 0);
 
   return (
     <div className="space-y-2.5 text-xs">
@@ -109,7 +109,7 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
                 <button
                   type="button"
                   onClick={() =>
-                    onSetManualLock(ing.id, isLocked ? null : Number(currentPct.toFixed(3)))
+                    onSetManualLock(ing.id, isLocked ? null : Number(currentPct.toFixed(6)))
                   }
                   className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-left font-semibold text-[var(--text-primary)] md:min-h-7"
                 >
@@ -135,9 +135,15 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
                   <div className="w-20">
                     <NumericCellInput
                       value={currentPct}
+                      commitOnlyIfDirty={!isLocked}
                       fractionDigits={resolveDisplayDigits("%", "min", decimalPlaces, currentPct)}
                       ariaLabel={`${pickLang(language, "Persentase What-If", "What-If %")} ${ingName}`}
-                      onCommit={(val) => onSetManualLock(ing.id, val)}
+                      onCommit={(val) => {
+                        if (!isLocked && val !== null && Math.abs(val - currentPct) < 1e-6) {
+                          return;
+                        }
+                        onSetManualLock(ing.id, val);
+                      }}
                     />
                   </div>
                 </div>

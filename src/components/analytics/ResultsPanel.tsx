@@ -19,8 +19,10 @@ import type {
   Requirement,
 } from "../../types";
 import { cn } from "../../utils/cn";
+import { isDerivedNutrient } from "../../utils/equations";
 import {
   formatCurrencyIdr,
+  formatCurrencyIdrAdaptive,
   formatNumberLocale,
   resolveDisplayDigits,
 } from "../../utils/locale-number";
@@ -192,7 +194,18 @@ export const ResultsPanel = memo(function ResultsPanel({
               </span>
             </div>
 
-            <div className="border-l border-[var(--border-subtle)] pl-4">
+            <div
+              className="border-l border-[var(--border-subtle)] pl-4"
+              title={
+                result.basis === "dry_matter"
+                  ? pickLang(
+                      language,
+                      "Total biaya batch fisik segar (As-Fed) dihitung dari berat timbang As-Fed × harga per kg As-Fed.",
+                      "Physical fresh As-Fed batch cost calculated from As-Fed scale weights × As-Fed price/kg.",
+                    )
+                  : undefined
+              }
+            >
               <span className="block text-[11px] font-semibold text-[var(--text-secondary)]">
                 {pickLang(language, "Biaya", "Cost")} / {config.batchSizeKg} kg
               </span>
@@ -201,6 +214,13 @@ export const ResultsPanel = memo(function ResultsPanel({
                   ? formatCurrencyIdr(result.batchTotalCost)
                   : emptyDash}
               </span>
+              {result.basis === "dry_matter" &&
+                result.costPerKgAsFed !== null &&
+                result.costPerKgAsFed !== undefined && (
+                  <span className="block text-[10px] font-medium tabular-nums text-[var(--text-muted)]">
+                    As-Fed: {formatCurrencyIdr(result.costPerKgAsFed)}/kg
+                  </span>
+                )}
             </div>
           </div>
 
@@ -257,7 +277,7 @@ export const ResultsPanel = memo(function ResultsPanel({
           <div className="flex flex-wrap items-center gap-1.5">
             {result.fractionalCost !== undefined && result.fractionalCost !== null && (
               <Badge tone="sky">
-                {formatCurrencyIdr(result.fractionalCost)} /{" "}
+                {formatCurrencyIdrAdaptive(result.fractionalCost, { unit: fracNutMeta?.unit })} /{" "}
                 {fracNutMeta
                   ? getNutrientDisplayName(fracNutMeta, language, simpleMode)
                   : config.fractionalObjective?.nutrientId}
@@ -364,9 +384,19 @@ export const ResultsPanel = memo(function ResultsPanel({
                         <tbody className="divide-y divide-[var(--border-subtle)]">
                           {visibleSummaryNutrients.map((nut) => {
                             const res = nutrientResultMap.get(nut.id);
-                            const constraint = requirement?.constraints.find(
+                            const rawConstraint = requirement?.constraints.find(
                               (c) => c.nutrientId === nut.id,
                             );
+                            const isDefaultEnabled =
+                              (nut.tier ?? "basic") === "basic" ||
+                              nut.isCustom === true ||
+                              isDerivedNutrient(nut.id);
+                            const isConstraintActive =
+                              res !== undefined
+                                ? res.status !== "unconstrained"
+                                : rawConstraint !== undefined &&
+                                  (rawConstraint.enabled ?? isDefaultEnabled);
+                            const constraint = isConstraintActive ? rawConstraint : undefined;
                             const singleTarget = constraint
                               ? resolveSingleTargetValue(constraint)
                               : null;

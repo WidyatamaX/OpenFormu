@@ -35,9 +35,12 @@ export function normalInverseCdf(p: number): number {
     7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416,
   ] as const;
 
+  if (!Number.isFinite(p)) {
+    throw new RangeError(`normalInverseCdf memerlukan probabilitas terhingga, diterima ${p}.`);
+  }
   const clamped = Math.min(1 - 1e-6, Math.max(1e-6, p));
   const q = clamped - 0.5;
-  if (Math.abs(q) < 0.425) {
+  if (Math.abs(q) <= 0.47575) {
     const r = q * q;
     return (
       ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) /
@@ -61,7 +64,11 @@ export function computeKappa(
   targetProbability: number | undefined,
   useCantelli: boolean | undefined,
 ): number {
-  const p = Math.min(1 - 1e-6, Math.max(1e-6, targetProbability ?? DEFAULT_TARGET_PROBABILITY));
+  const rawP =
+    targetProbability !== undefined && Number.isFinite(targetProbability)
+      ? targetProbability
+      : DEFAULT_TARGET_PROBABILITY;
+  const p = Math.min(1 - 1e-6, Math.max(1e-6, rawP));
   return useCantelli === true ? Math.sqrt(p / (1 - p)) : normalInverseCdf(p);
 }
 

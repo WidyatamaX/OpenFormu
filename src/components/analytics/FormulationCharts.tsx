@@ -70,7 +70,10 @@ export const FormulationCharts = memo(function FormulationCharts({
       n.min !== undefined && n.max !== undefined
         ? (n.min + n.max) / 2
         : (n.min ?? n.max ?? (n.value || 1));
-    return ref > 0 ? n.value / ref : 1;
+    const halfSpan = n.min !== undefined && n.max !== undefined ? Math.abs(n.max - n.min) / 2 : 0;
+    const scale = Math.max(Math.abs(ref), halfSpan);
+    if (scale > 0) return 1 + (n.value - ref) / scale;
+    return 1 + n.value / Math.max(Math.abs(n.value), 1);
   });
   const actualPolygon = getPolygonPoints(actualRatios);
 
@@ -311,12 +314,33 @@ export const FormulationCharts = memo(function FormulationCharts({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {radarItems.map((n) => {
               const meta = nutMap.get(n.nutrientId);
-              const lo = n.min ?? 0;
-              const hi = n.max ?? (n.min !== undefined ? n.min * 1.25 : n.value * 1.25);
-              const scaleMax = Math.max(hi * 1.15, n.value * 1.05, 1);
-              const minPct = (lo / scaleMax) * 100;
-              const maxPct = (hi / scaleMax) * 100;
-              const valPct = Math.min(100, Math.max(0, (n.value / scaleMax) * 100));
+              const baseLo =
+                n.min !== undefined
+                  ? n.min
+                  : n.max !== undefined
+                    ? n.max >= 0
+                      ? Math.min(0, n.value)
+                      : Math.min(n.value, n.max - Math.max(Math.abs(n.max) * 0.25, 1))
+                    : Math.min(0, n.value);
+              const baseHi =
+                n.max !== undefined
+                  ? n.max
+                  : n.min !== undefined
+                    ? n.min + Math.max(Math.abs(n.min) * 0.25, 1)
+                    : Math.max(0, n.value);
+              const lo = Math.min(baseLo, baseHi);
+              const hi = Math.max(baseLo, baseHi);
+              const span = Math.max(hi - lo, Math.abs(lo) * 0.25, Math.abs(hi) * 0.25, 1);
+              const pad = span * 0.15;
+              const domainMin =
+                lo >= 0 && n.value >= 0 ? 0 : Math.min(lo - pad, n.value - pad * 0.5);
+              const domainMax = Math.max(hi + pad, n.value + pad * 0.5, domainMin + 1e-6);
+              const domainSpan = Math.max(domainMax - domainMin, 1e-6);
+              const toPct = (v: number) =>
+                Math.min(100, Math.max(0, ((v - domainMin) / domainSpan) * 100));
+              const minPct = toPct(lo);
+              const maxPct = toPct(hi);
+              const valPct = toPct(n.value);
               const nutName = meta
                 ? getNutrientDisplayName(meta, language, simpleMode)
                 : n.nutrientId;

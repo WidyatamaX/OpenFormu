@@ -161,6 +161,8 @@ export interface FractionalObjective {
 export interface EnzymeConfig {
   readonly id: string;
   readonly type: "phytase" | "xylanase" | "protease";
+  /** Basis nilai matriks enzim (default "as_fed"). */
+  readonly basis?: Basis;
   /** Nutrien yang dilepaskan (tersedia tambahan) per fraksi enzim. */
   readonly matrix: Readonly<Record<NutrientId, number>>;
   /** Koefisien retensi termal 0-1 (mis. peleting < 1). */
@@ -261,7 +263,8 @@ export interface ConflictDiagnostic {
     | "ADVANCE_NULL_DATA"
     | "SOLVER_INFEASIBLE"
     | "FRACTIONAL_DENOMINATOR_ZERO"
-    | "STOCHASTIC_UNSTABLE";
+    | "STOCHASTIC_UNSTABLE"
+    | "BASIS_MISMATCH";
   readonly severity: "error" | "warning";
   readonly message: string;
   readonly targetId?: string;
@@ -293,7 +296,10 @@ export interface RumenEvaluation {
 export interface FormulationResult {
   readonly status: FormulationStatus;
   readonly basis: Basis;
+  /** Biaya per kg pada basis model aktif (`Rp/kg BK` saat `dry_matter`, `Rp/kg As-Fed` saat `as_fed`). */
   readonly costPerKg: number | null;
+  /** Biaya per kg pakan fisik segar (As-Fed), konsisten dengan `batchTotalCost = costPerKgAsFed * batchSizeKg`. */
+  readonly costPerKgAsFed?: number | null;
   readonly batchTotalCost?: number | null;
   readonly batchSizeKg?: number;
   readonly composition: readonly CompositionItem[];

@@ -558,7 +558,43 @@ function estimateDairyDmiPctBwWithExtrapolation(
     pct: colEstimates[idx]!.values["pct"]!,
   }));
   const bwRes = interpolatePiecewise1D(colPoints, "bw", bwKg, ["pct"]);
-  const fcmExtrapolated = colEstimates[0]!.extrapolated;
+
+  let c0 = 0;
+  let c1 = 0;
+  const minW = NRC_DMI_WEIGHTS[0];
+  const maxW = NRC_DMI_WEIGHTS[NRC_DMI_WEIGHTS.length - 1]!;
+  if (bwKg < minW) {
+    c0 = 0;
+    c1 = 1;
+  } else if (bwKg === minW) {
+    c0 = 0;
+    c1 = 0;
+  } else if (bwKg > maxW) {
+    c0 = NRC_DMI_WEIGHTS.length - 2;
+    c1 = NRC_DMI_WEIGHTS.length - 1;
+  } else if (bwKg === maxW) {
+    c0 = NRC_DMI_WEIGHTS.length - 1;
+    c1 = NRC_DMI_WEIGHTS.length - 1;
+  } else {
+    for (let i = 0; i < NRC_DMI_WEIGHTS.length - 1; i++) {
+      const w0 = NRC_DMI_WEIGHTS[i]!;
+      const w1 = NRC_DMI_WEIGHTS[i + 1]!;
+      if (bwKg >= w0 && bwKg <= w1) {
+        if (bwKg === w0) {
+          c0 = i;
+          c1 = i;
+        } else if (bwKg === w1) {
+          c0 = i + 1;
+          c1 = i + 1;
+        } else {
+          c0 = i;
+          c1 = i + 1;
+        }
+        break;
+      }
+    }
+  }
+  const fcmExtrapolated = colEstimates[c0]!.extrapolated || colEstimates[c1]!.extrapolated;
   return {
     pctBw: clamp(bwRes.values["pct"]!, 1.8, 5.5),
     extrapolated: bwRes.extrapolated || fcmExtrapolated,

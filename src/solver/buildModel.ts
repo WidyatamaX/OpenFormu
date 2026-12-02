@@ -26,8 +26,12 @@ import type { BuildModelOptions, LpModel, LpRow, LpTerm, LpVariable } from "./ty
 const EPS = 1e-9;
 /** Lantai penyebut Charnes-Cooper (F-09+): Σ e_j x_j >= ε agar 0/0 tertutup. */
 const DENOMINATOR_FLOOR = 1e-4;
+/** Lantai penyebut rasio nutrien: Σ a_den x_j >= 1e-5 (10× di atas VERIFY_TOL 1e-6) agar rasio 0/0, pembalikan tanda penyebut negatif, dan bentrok toleransi batas dicegah. */
+export const RATIO_DENOMINATOR_FLOOR = 1e-5;
 /** Batas toleransi kelebihan maksimal Serat Kasar (SK / cf): tidak boleh lebih dari +15% di atas max. */
 export const CRUDE_FIBER_MAX_OVER_TOLERANCE = 0.15;
+/** Nutrien ANF/fisik max-only yang tidak boleh diberi insentif menaikkan nilai (negCoeff = 0). */
+const MAX_ONLY_ANF_NUTRIENTS: ReadonlySet<string> = new Set(["tannin", "liquid_fat", "ash"]);
 
 interface ElasticRowOverrides {
   readonly negPenaltyScale?: number;
@@ -41,7 +45,7 @@ function ingValue(ing: Ingredient, nutrientId: string): number {
 }
 
 function filterNonZeroTerms(terms: readonly LpTerm[]): readonly LpTerm[] {
-  return terms.filter((t) => Number.isFinite(t.coeff) && Math.abs(t.coeff) > EPS);
+  return terms.filter((t) => !Number.isFinite(t.coeff) || Math.abs(t.coeff) > EPS);
 }
 
 function tierPenalty(tier: ConstraintTier | undefined, baseM: number): number {
@@ -347,7 +351,35 @@ export function buildLpModel(
   }
 
   // 3. Linearisasi rasio nutrien (Ca:P -> Σ (a_num - R * a_den) x_j >=|<= 0)
+  // Tambah baris keras penyebut Σ a_den x_j >= 1e-6 (tier0) agar 0/0 dan pembalikan ketidaksamaan pada penyebut negatif dicegah.
+  const emittedRatioDenFloors = new Set<string>();
   for (const ratio of requirement.ratios ?? []) {
+    if (
+      (ratio.min !== undefined || ratio.max !== undefined) &&
+      !emittedRatioDenFloors.has(ratio.denominator)
+    ) {
+      emittedRatioDenFloors.add(ratio.denominator);
+      const denTerms: LpTerm[] = normalized.map((ing, idx) => ({
+        varName: ingVarNames[idx]!,
+        coeff: nutValue(ing, ratio.denominator),
+      }));
+      pushConstraintRow(
+        "ratio_den",
+        denTerms,
+        ">=",
+        RATIO_DENOMINATOR_FLOOR,
+        {
+          kind: "ratio_denominator_floor",
+          numeratorId: ratio.numerator,
+          denominatorId: ratio.denominator,
+          floor: RATIO_DENOMINATOR_FLOOR,
+        },
+        1,
+        "tier0",
+        true,
+      );
+    }
+
     if (ratio.min !== undefined) {
       const minRatio = ratio.min;
       const terms: LpTerm[] = normalized.map((ing, idx) => {
@@ -410,9 +442,9 @@ export function buildLpModel(
         memberVars.push({ varName: ingVarNames[idx]!, coeff: 1 });
       }
     });
-    if (memberVars.length === 0) continue;
+    const hasMembers = memberVars.length > 0;
 
-    if (grp.min !== undefined) {
+    if (grp.min !== undefined && (hasMembers || grp.min > EPS)) {
       pushConstraintRow(
         "grp_min",
         memberVars,
@@ -429,7 +461,7 @@ export function buildLpModel(
         grp.tier ?? "tier3",
       );
     }
-    if (grp.max !== undefined) {
+    if (grp.max !== undefined && hasMembers) {
       pushConstraintRow(
         "grp_max",
         memberVars,
@@ -456,10 +488,10 @@ export function buildLpModel(
         memberVars.push({ varName: ingVarNames[idx]!, coeff: 1 });
       }
     });
-    if (memberVars.length === 0) continue;
+    const hasMembers = memberVars.length > 0;
 
     const category: IngredientCategory = grp.category;
-    if (grp.minPct !== undefined) {
+    if (grp.minPct !== undefined && (hasMembers || grp.minPct > EPS)) {
       pushConstraintRow(
         "grp_min",
         memberVars,
@@ -470,7 +502,7 @@ export function buildLpModel(
         "tier3",
       );
     }
-    if (grp.maxPct !== undefined) {
+    if (grp.maxPct !== undefined && hasMembers) {
       pushConstraintRow(
         "grp_max",
         memberVars,
@@ -491,20 +523,25 @@ export function buildLpModel(
       const dnVar = `dn${gIdx}`;
       const goalScale = computeScaleFactor(target);
       const isCf = constraint.nutrientId === "cf";
+      const isMaxOnlyAnf =
+        MAX_ONLY_ANF_NUTRIENTS.has(constraint.nutrientId) && constraint.min === undefined;
       const isUpperOnly =
         singleTargetMode && isUpperBoundOnlyNutrient(constraint.nutrientId, constraint);
       // Untuk batas maksimal (SK/cf): kekurangan di bawah min boleh ditoleransi lebih longgar,
       // namun kelebihan di atas max ditolak keras dan diberi penalti sangat besar.
+      // Untuk ANF max-only (tannin, liquid_fat, ash): jangan pernah menghukum nilai rendah (negCoeff = 0).
       const posCoeff = isCf
         ? (perGoalWeight * 3.0) / goalScale
-        : isUpperOnly
+        : isMaxOnlyAnf || isUpperOnly
           ? (perGoalWeight * 2) / goalScale
           : perGoalWeight / goalScale;
-      const negCoeff = isCf
-        ? (perGoalWeight * 0.35) / goalScale
-        : isUpperOnly
-          ? (perGoalWeight * 0.55) / goalScale
-          : perGoalWeight / goalScale;
+      const negCoeff = isMaxOnlyAnf
+        ? 0
+        : isCf
+          ? (perGoalWeight * 0.35) / goalScale
+          : isUpperOnly
+            ? (perGoalWeight * 0.55) / goalScale
+            : perGoalWeight / goalScale;
 
       variables.push(
         {
@@ -559,6 +596,7 @@ export function buildLpModel(
       const dpVar = `dp${gIdx}`;
       const dnVar = `dn${gIdx}`;
       const goalScale = computeScaleFactor(target);
+      const isMaxOnly = constraint.min === undefined && constraint.max !== undefined;
 
       variables.push(
         { varName: dpVar, role: "goal_pos", objectiveCoeff: 0, lower: 0, upper: null },
@@ -580,14 +618,20 @@ export function buildLpModel(
         meta: { kind: "goal_deviation", nutrientId: constraint.nutrientId, target },
       });
 
-      // (dp + dn) / s <= D  =>  dp + dn - s*D <= 0
+      // Untuk batas max-only (min === undefined): satu sisi dp - s*D <= 0 agar nilai rendah (mis. tannin=0 / SK rendah) tidak dihukum.
+      // Untuk rentang/min: dua sisi dp + dn - s*D <= 0.
       rows.push({
         name: nextRowName("cheb"),
-        terms: [
-          { varName: dpVar, coeff: 1 },
-          { varName: dnVar, coeff: 1 },
-          { varName: dVar, coeff: -goalScale },
-        ],
+        terms: isMaxOnly
+          ? [
+              { varName: dpVar, coeff: 1 },
+              { varName: dVar, coeff: -goalScale },
+            ]
+          : [
+              { varName: dpVar, coeff: 1 },
+              { varName: dnVar, coeff: 1 },
+              { varName: dVar, coeff: -goalScale },
+            ],
         sense: "<=",
         rhs: 0,
         meta: { kind: "chebyshev", nutrientId: constraint.nutrientId, scale: goalScale },
@@ -597,6 +641,12 @@ export function buildLpModel(
 
   // 6. PR-03: lantai penyebut fraksional Σ e_j x_j >= ε (guard 0/0 Charnes-Cooper).
   if (fractional) {
+    const denFloor =
+      fractional.denominatorEpsilon !== undefined &&
+      Number.isFinite(fractional.denominatorEpsilon) &&
+      fractional.denominatorEpsilon > 0
+        ? fractional.denominatorEpsilon
+        : DENOMINATOR_FLOOR;
     const denTerms = filterNonZeroTerms(
       normalized.map((ing, idx) => ({
         varName: ingVarNames[idx]!,
@@ -607,11 +657,11 @@ export function buildLpModel(
       name: nextRowName("den_floor"),
       terms: denTerms,
       sense: ">=",
-      rhs: DENOMINATOR_FLOOR,
+      rhs: denFloor,
       meta: {
         kind: "denominator_floor",
         nutrientId: fractional.nutrientId,
-        floor: DENOMINATOR_FLOOR,
+        floor: denFloor,
       },
     });
   }
@@ -627,6 +677,7 @@ export function buildLpModel(
     costObjFactor,
     isPureCostObjective,
     fractionalActive: fractional != null,
+    stochasticActive: options.stochastic !== undefined,
     normalizedIngredients: normalized,
     ingredientVarMap,
     variables,

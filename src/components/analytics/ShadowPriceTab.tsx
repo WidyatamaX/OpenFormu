@@ -18,8 +18,10 @@ import type {
 import { cn } from "../../utils/cn";
 import {
   formatCurrencyIdr,
+  formatCurrencyIdrAdaptive,
   formatNumberLocale,
   resolveDisplayDigits,
+  resolveIdrFractionDigits,
 } from "../../utils/locale-number";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -191,7 +193,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                                 n.rhsRange.min,
                               ),
                             )
-                          : "0"
+                          : "-∞"
                       } - ${
                         n.rhsRange.max !== null
                           ? formatNumberLocale(
@@ -239,18 +241,20 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                           {pickLang(language, "Harga Bayangan", "Shadow Price")}
                         </span>
                         <span className="font-bold text-[var(--text-primary)]">
-                          {sp !== 0 ? formatCurrencyIdr(sp) : "Rp 0"}
+                          {sp !== 0 ? formatCurrencyIdrAdaptive(sp, { unit: meta?.unit }) : "Rp 0"}
                         </span>
                         {n.isDegenerate &&
                           (n.shadowPriceDown !== undefined || n.shadowPriceUp !== undefined) && (
                             <span className="block text-[10px] text-[var(--text-muted)]">
                               ↓{" "}
                               {n.shadowPriceDown != null
-                                ? formatCurrencyIdr(n.shadowPriceDown)
+                                ? formatCurrencyIdrAdaptive(n.shadowPriceDown, {
+                                    unit: meta?.unit,
+                                  })
                                 : emptyDash}{" "}
                               · ↑{" "}
                               {n.shadowPriceUp != null
-                                ? formatCurrencyIdr(n.shadowPriceUp)
+                                ? formatCurrencyIdrAdaptive(n.shadowPriceUp, { unit: meta?.unit })
                                 : emptyDash}
                             </span>
                           )}
@@ -305,17 +309,25 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                           {nutLabel} ({meta?.unit ?? ""})
                         </td>
                         <td className="px-2.5 py-2 text-right font-medium whitespace-nowrap tabular-nums text-[var(--text-primary)]">
-                          <div>{sp !== 0 ? formatCurrencyIdr(sp) : "Rp 0"}</div>
+                          <div>
+                            {sp !== 0
+                              ? formatCurrencyIdrAdaptive(sp, { unit: meta?.unit })
+                              : "Rp 0"}
+                          </div>
                           {n.isDegenerate &&
                             (n.shadowPriceDown !== undefined || n.shadowPriceUp !== undefined) && (
                               <div className="text-[10px] font-normal text-[var(--text-muted)]">
                                 ↓{" "}
                                 {n.shadowPriceDown != null
-                                  ? formatCurrencyIdr(n.shadowPriceDown)
+                                  ? formatCurrencyIdrAdaptive(n.shadowPriceDown, {
+                                      unit: meta?.unit,
+                                    })
                                   : emptyDash}{" "}
                                 · ↑{" "}
                                 {n.shadowPriceUp != null
-                                  ? formatCurrencyIdr(n.shadowPriceUp)
+                                  ? formatCurrencyIdrAdaptive(n.shadowPriceUp, {
+                                      unit: meta?.unit,
+                                    })
                                   : emptyDash}
                               </div>
                             )}
@@ -333,7 +345,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                                         n.rhsRange.min,
                                       ),
                                     )
-                                  : "0"
+                                  : "-∞"
                               } - ${
                                 n.rhsRange.max !== null
                                   ? formatNumberLocale(
@@ -665,11 +677,17 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                 )}
               </p>
               <p className="mb-1.5 text-[10px] text-[var(--text-secondary)]">
-                {pickLang(
-                  language,
-                  "Perkiraan perubahan biaya ransum per kg jika batas Min/Maks bahan digeser 1%.",
-                  "Estimated ration cost change per kg if the ingredient Min/Max limit shifts by 1%.",
-                )}
+                {config?.activeBasis === "dry_matter"
+                  ? pickLang(
+                      language,
+                      "Perkiraan perubahan biaya ransum (Rp/kg BK) jika batas Min/Maks bahan digeser 1%.",
+                      "Estimated ration cost change (Rp/kg DM) if the ingredient Min/Max limit shifts by 1%.",
+                    )
+                  : pickLang(
+                      language,
+                      "Perkiraan perubahan biaya ransum (Rp/kg As-Fed) jika batas Min/Maks bahan digeser 1%.",
+                      "Estimated ration cost change (Rp/kg As-Fed) if the ingredient Min/Max limit shifts by 1%.",
+                    )}
               </p>
               {boundDuals.map((bd) => {
                 const ing = ingMap.get(bd.ingredientId);
@@ -678,15 +696,22 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                     ? ing.name
                     : (ing.nameEn ?? ing.name)
                   : bd.ingredientId;
+                const boundUnit =
+                  config?.activeBasis === "dry_matter"
+                    ? pickLang(language, "Rp/kg BK per 1%", "Rp/kg DM per 1%")
+                    : pickLang(language, "Rp/kg As-Fed per 1%", "Rp/kg As-Fed per 1%");
                 return (
                   <div
                     key={bd.ingredientId}
-                    className="flex justify-between text-[11px] tabular-nums text-[var(--text-secondary)]"
+                    className="flex justify-between gap-2 text-[11px] tabular-nums text-[var(--text-secondary)]"
                   >
-                    <span>
+                    <span className="min-w-0 truncate">
                       {ingLabel} ({bd.boundHit === "min" ? "Min" : "Maks"})
                     </span>
-                    <span>{formatNumberLocale(bd.dualValue, 0)} Rp/%</span>
+                    <span className="shrink-0">
+                      {formatNumberLocale(bd.dualValue, resolveIdrFractionDigits(bd.dualValue))}{" "}
+                      {boundUnit}
+                    </span>
                   </div>
                 );
               })}

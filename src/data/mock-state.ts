@@ -1034,19 +1034,21 @@ export function evaluateMockFormulation(
   }
 
   let totalCostPerKgModel = 0;
+  let totalCostPerKgAsFed = 0;
   const composition: CompositionItem[] = rawComposition
     .map((item) => {
       const unitPrice = item.ing.priceOverride ?? item.ing.pricePerKg;
       const modelPrice = convertPriceToBasis(unitPrice, activeBasis, item.ing.dryMatter);
-      totalCostPerKgModel += item.fraction * modelPrice;
+      const costContribution = item.fraction * modelPrice;
+      totalCostPerKgModel += costContribution;
 
       const asFedFraction =
         activeBasis === "dry_matter" && afNormDenom > 0
           ? item.fraction / (Math.max(item.ing.dryMatter, 1) / 100) / afNormDenom
           : item.fraction;
 
-      const weightKg = item.fraction * config.batchSizeKg;
-      const costContribution = weightKg * modelPrice;
+      const weightKg = asFedFraction * config.batchSizeKg;
+      totalCostPerKgAsFed += asFedFraction * unitPrice;
 
       return {
         ingredientId: item.ing.id,
@@ -1144,6 +1146,7 @@ export function evaluateMockFormulation(
       status: "infeasible",
       basis: activeBasis,
       costPerKg: null,
+      costPerKgAsFed: null,
       batchTotalCost: null,
       batchSizeKg: config.batchSizeKg,
       composition: [],
@@ -1169,7 +1172,8 @@ export function evaluateMockFormulation(
     status: hasViolation ? "near_feasible" : "optimal",
     basis: activeBasis,
     costPerKg: totalCostPerKgModel,
-    batchTotalCost: totalCostPerKgModel * config.batchSizeKg,
+    costPerKgAsFed: totalCostPerKgAsFed,
+    batchTotalCost: totalCostPerKgAsFed * config.batchSizeKg,
     batchSizeKg: config.batchSizeKg,
     composition,
     nutrients: nutrientResults,

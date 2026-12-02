@@ -3,7 +3,8 @@ import { ChevronRight, RotateCcw } from "lucide-react";
 import { resolveFeedClass } from "../../data/feed-classes";
 import { getCategoryLabel, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
-import type { AppLanguage, Ingredient } from "../../types";
+import type { AppLanguage, Basis, Ingredient } from "../../types";
+import { convertNutrientValue } from "../../utils/basis";
 import { cn } from "../../utils/cn";
 import {
   formatCurrencyIdr,
@@ -20,6 +21,7 @@ import { NumericCellInput } from "./NumericCellInput";
 export interface IngredientMobileCardsProps {
   readonly ingredients: readonly Ingredient[];
   readonly activeSpecies?: string | undefined;
+  readonly activeBasis?: Basis | undefined;
   readonly decimalPlaces?: 0 | 1 | 2;
   readonly simpleMode?: boolean;
   readonly language: AppLanguage;
@@ -37,6 +39,7 @@ export interface IngredientMobileCardsProps {
 export const IngredientMobileCards = memo(function IngredientMobileCards({
   ingredients,
   activeSpecies,
+  activeBasis,
   decimalPlaces = 0,
   simpleMode = true,
   language,
@@ -64,6 +67,14 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
     return `${formatNumberLocale(val, resolveDisplayDigits("%", nutrientId, decimalPlaces, val))}%`;
   };
 
+  const toDisplayBasis = (val: number | null | undefined, ing: Ingredient): number | null => {
+    if (val === null || val === undefined || !Number.isFinite(val)) return null;
+    if (!activeBasis || activeBasis === ing.basis || ing.dryMatter <= 0 || ing.dryMatter > 100) {
+      return val;
+    }
+    return convertNutrientValue(val, ing.basis, activeBasis, ing.dryMatter);
+  };
+
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {ingredients.map((ing) => {
@@ -75,33 +86,52 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
         const feedClass = resolveFeedClass(ing);
         const ingName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
 
+        const tdnVal = toDisplayBasis(ing.nutrients.tdn, ing);
+        const meVal = toDisplayBasis(ing.nutrients.me_poultry, ing);
         let energyTitle = meLabelShort;
         let energyText = "N/A";
         if (isRuminant) {
           energyTitle = "TDN";
-          energyText = formatPctOrNa(ing.nutrients.tdn, "tdn");
+          energyText = formatPctOrNa(tdnVal, "tdn");
         } else if (isPoultry) {
           energyTitle = meLabelShort;
-          const meVal = ing.nutrients.me_poultry;
           energyText =
-            meVal !== null && meVal !== undefined && Number.isFinite(meVal)
-              ? formatNumberLocale(meVal, 0)
-              : "N/A";
-        } else if (ing.nutrients.me_poultry !== null && ing.nutrients.me_poultry !== undefined) {
+            meVal !== null && Number.isFinite(meVal) ? formatNumberLocale(meVal, 0) : "N/A";
+        } else if (meVal !== null) {
           energyTitle = meLabelShort;
-          energyText = formatNumberLocale(ing.nutrients.me_poultry, 0);
-        } else if (ing.nutrients.tdn !== null && ing.nutrients.tdn !== undefined) {
+          energyText = formatNumberLocale(meVal, 0);
+        } else if (tdnVal !== null) {
           energyTitle = "TDN";
-          energyText = formatPctOrNa(ing.nutrients.tdn, "tdn");
+          energyText = formatPctOrNa(tdnVal, "tdn");
         }
 
         const nutrientCells = [
-          { id: "cp", label: cpLabel, value: formatPctOrNa(ing.nutrients.cp, "cp") },
+          {
+            id: "cp",
+            label: cpLabel,
+            value: formatPctOrNa(toDisplayBasis(ing.nutrients.cp, ing), "cp"),
+          },
           { id: "energy", label: energyTitle, value: energyText },
-          { id: "ee", label: eeLabel, value: formatPctOrNa(ing.nutrients.ee, "ee") },
-          { id: "cf", label: cfLabel, value: formatPctOrNa(ing.nutrients.cf, "cf") },
-          { id: "ca", label: "Ca", value: formatPctOrNa(ing.nutrients.ca, "ca") },
-          { id: "p", label: "P", value: formatPctOrNa(ing.nutrients.p, "p") },
+          {
+            id: "ee",
+            label: eeLabel,
+            value: formatPctOrNa(toDisplayBasis(ing.nutrients.ee, ing), "ee"),
+          },
+          {
+            id: "cf",
+            label: cfLabel,
+            value: formatPctOrNa(toDisplayBasis(ing.nutrients.cf, ing), "cf"),
+          },
+          {
+            id: "ca",
+            label: "Ca",
+            value: formatPctOrNa(toDisplayBasis(ing.nutrients.ca, ing), "ca"),
+          },
+          {
+            id: "p",
+            label: "P",
+            value: formatPctOrNa(toDisplayBasis(ing.nutrients.p, ing), "p"),
+          },
           {
             id: "dm",
             label: pickLang(language, "BK", "DM"),

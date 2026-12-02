@@ -12,6 +12,13 @@ function formatLpNumber(value: number): string {
 }
 
 function formatLinearTerms(terms: readonly LpTerm[], fallbackVarName: string): readonly string[] {
+  for (const term of terms) {
+    if (!Number.isFinite(term.coeff)) {
+      throw new Error(
+        `Invalid non-finite LP coefficient on "${term.varName}": ${String(term.coeff)}`,
+      );
+    }
+  }
   const nonZero = terms.filter((t) => Math.abs(t.coeff) > EPS);
   if (nonZero.length === 0) {
     return [`0 ${fallbackVarName}`];

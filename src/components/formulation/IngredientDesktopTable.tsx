@@ -17,12 +17,14 @@ import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18
 import { useOptionalThemeContext } from "../../theme";
 import type {
   AppLanguage,
+  Basis,
   CompositionItem,
   Ingredient,
   Nutrient,
   NutrientTier,
   TableViewTier,
 } from "../../types";
+import { convertNutrientValue } from "../../utils/basis";
 import { cn } from "../../utils/cn";
 import { isDerivedNutrient, resolveNutrientValue } from "../../utils/equations";
 import {
@@ -42,6 +44,7 @@ export interface IngredientDesktopTableProps {
   readonly allNutrients?: readonly Nutrient[];
   readonly composition?: readonly CompositionItem[];
   readonly activeSpecies?: string;
+  readonly activeBasis?: Basis;
   readonly showAdvanceColumns: boolean;
   readonly showNdf?: boolean;
   readonly showBetn?: boolean;
@@ -96,6 +99,7 @@ interface IngredientTableRowProps {
   readonly nameColWidth: number;
   readonly coreCols: CoreColumnVisibility;
   readonly visibleNutrients: readonly Nutrient[];
+  readonly activeBasis?: Basis | undefined;
   readonly decimalPlaces: 0 | 1 | 2;
   readonly simpleMode: boolean;
   readonly isAntiSlop: boolean;
@@ -117,6 +121,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
   nameColWidth,
   coreCols,
   visibleNutrients,
+  activeBasis,
   decimalPlaces,
   simpleMode,
   isAntiSlop,
@@ -325,9 +330,18 @@ const IngredientTableRow = memo(function IngredientTableRow({
           : isEnergySlot
             ? "w-[74px] min-w-[74px] max-w-[74px]"
             : "w-[58px] min-w-[58px] max-w-[58px]";
+        const canConvertBasis =
+          activeBasis !== undefined &&
+          activeBasis !== ing.basis &&
+          ing.dryMatter > 0 &&
+          ing.dryMatter <= 100;
 
         if (isDerivedNutrient(nut.id)) {
-          const derivedVal = resolveNutrientValue(ing, nut.id);
+          const derivedRaw = resolveNutrientValue(ing, nut.id);
+          const derivedVal =
+            derivedRaw !== null && canConvertBasis && activeBasis
+              ? convertNutrientValue(derivedRaw, ing.basis, activeBasis, ing.dryMatter)
+              : derivedRaw;
           return (
             <td
               key={nut.id}
@@ -340,7 +354,11 @@ const IngredientTableRow = memo(function IngredientTableRow({
             </td>
           );
         }
-        const val = ing.nutrients[nut.id];
+        const rawVal = ing.nutrients[nut.id];
+        const val =
+          rawVal !== null && rawVal !== undefined && canConvertBasis && activeBasis
+            ? convertNutrientValue(rawVal, ing.basis, activeBasis, ing.dryMatter)
+            : rawVal;
         const isNull = val === null || val === undefined;
         const digits = resolveDisplayDigits(nut.unit, nut.id, decimalPlaces, val);
         return (
@@ -348,6 +366,8 @@ const IngredientTableRow = memo(function IngredientTableRow({
             <NumericCellInput
               value={val ?? null}
               allowNull
+              allowNegative={nut.id === "dcad" || nut.id === "deb"}
+              commitOnlyIfDirty
               fractionDigits={digits}
               gridRow={rowIdx}
               gridCol={nut.id}
@@ -358,11 +378,18 @@ const IngredientTableRow = memo(function IngredientTableRow({
                 isNull &&
                   "border-dashed border-[var(--status-warning-border)] bg-[var(--status-warning-soft)]",
               )}
-              onCommit={(next) =>
+              onCommit={(next) => {
+                if (next === null && isNull) {
+                  return;
+                }
+                const storedVal =
+                  next !== null && canConvertBasis && activeBasis
+                    ? convertNutrientValue(next, activeBasis, ing.basis, ing.dryMatter)
+                    : next;
                 onUpdateIngredient(ing.id, {
-                  nutrients: { ...ing.nutrients, [nut.id]: next },
-                })
-              }
+                  nutrients: { ...ing.nutrients, [nut.id]: storedVal },
+                });
+              }}
             />
           </td>
         );
@@ -405,6 +432,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
   allNutrients = MOCK_NUTRIENTS,
   composition,
   activeSpecies,
+  activeBasis,
   showAdvanceColumns,
   showNdf = false,
   showBetn = false,
@@ -660,6 +688,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
         orderedCols,
         startRowIdx,
         startColKey,
+        ...(activeBasis !== undefined ? { activeBasis } : {}),
       });
 
       if (!outcome.isGrid) return;
@@ -677,7 +706,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
         warnings: outcome.warnings,
       });
     },
-    [allIngredients, ingredients, language, onBatchIngredientsUpdate, orderedCols],
+    [activeBasis, allIngredients, ingredients, language, onBatchIngredientsUpdate, orderedCols],
   );
 
   const inclusionTooltip = pickLang(
@@ -1191,6 +1220,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                 nameColWidth={nameColWidth}
                 coreCols={coreCols}
                 visibleNutrients={visibleNutrients}
+                activeBasis={activeBasis}
                 decimalPlaces={decimalPlaces}
                 simpleMode={simpleMode}
                 isAntiSlop={isAntiSlop}

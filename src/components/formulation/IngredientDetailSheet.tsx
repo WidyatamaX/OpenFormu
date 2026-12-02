@@ -134,6 +134,7 @@ export function IngredientDetailSheet({
               <NumericCellInput
                 value={val ?? null}
                 allowNull
+                allowNegative={nut.id === "dcad" || nut.id === "deb"}
                 fractionDigits={digits}
                 placeholder={pickLang(language, "N/A (kosong)", "N/A (empty)")}
                 ariaLabel={`${nutName} ${ingName}`}

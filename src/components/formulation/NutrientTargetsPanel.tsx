@@ -481,10 +481,28 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
             <span />
           )}
 
-          <Badge tone={activeBasis === "as_fed" ? "sky" : "emerald"}>
-            {pickLang(language, "Basis", "Basis")}:{" "}
-            {activeBasis === "as_fed" ? "As-Fed" : pickLang(language, "BK (DM)", "DM")}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={activeBasis === "as_fed" ? "sky" : "emerald"}>
+              {pickLang(language, "Basis", "Basis")}:{" "}
+              {activeBasis === "as_fed" ? "As-Fed" : pickLang(language, "BK (DM)", "DM")}
+            </Badge>
+            {activeBasis !== requirement.basis && (
+              <Badge
+                tone="amber"
+                title={pickLang(
+                  language,
+                  `Basis standar kebutuhan (${requirement.basis === "dry_matter" ? "BK/DM" : "As-Fed"}) berbeda dari basis formulasi aktif (${activeBasis === "dry_matter" ? "BK/DM" : "As-Fed"}).`,
+                  `Requirement standard basis (${requirement.basis === "dry_matter" ? "DM" : "As-Fed"}) differs from active formulation basis (${activeBasis === "dry_matter" ? "DM" : "As-Fed"}).`,
+                )}
+              >
+                {pickLang(
+                  language,
+                  `Target: ${requirement.basis === "dry_matter" ? "BK" : "As-Fed"} ≠ Model`,
+                  `Target: ${requirement.basis === "dry_matter" ? "DM" : "As-Fed"} ≠ Model`,
+                )}
+              </Badge>
+            )}
+          </div>
         </div>
 
         <p className="min-w-0 truncate text-[11px] font-medium text-[var(--text-secondary)]">
@@ -1006,6 +1024,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                         <NumericCellInput
                           value={singleTarget}
                           allowNull
+                          allowNegative={nut.id === "dcad" || nut.id === "deb"}
                           disabled={!enabled}
                           fractionDigits={digits}
                           ariaLabel={`${pickLang(language, "Target 1 Angka", "Single Target")} ${fullName}`}
@@ -1041,6 +1060,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                           <NumericCellInput
                             value={c?.min ?? null}
                             allowNull
+                            allowNegative={nut.id === "dcad" || nut.id === "deb"}
                             disabled={!enabled}
                             fractionDigits={digits}
                             invalid={invalidRange}
@@ -1060,6 +1080,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                           <NumericCellInput
                             value={c?.max ?? null}
                             allowNull
+                            allowNegative={nut.id === "dcad" || nut.id === "deb"}
                             disabled={!enabled}
                             fractionDigits={digits}
                             invalid={invalidRange}

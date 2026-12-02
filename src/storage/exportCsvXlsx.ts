@@ -1,7 +1,8 @@
 import { FEED_CLASSES, resolveFeedClass } from "../data/feed-classes";
 import { MOCK_NUTRIENTS } from "../data/mock-state";
 import type { FormulationResult, Ingredient, Nutrient, Requirement } from "../types";
-import { resolveDisplayDigits } from "../utils/locale-number";
+import { convertNutrientValue, convertPriceToModelBasis } from "../utils/basis";
+import { resolveDisplayDigits, resolveIdrFractionDigits } from "../utils/locale-number";
 import {
   computeRationDryMatterPct,
   estimateDailyConsumption,
@@ -92,8 +93,32 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
   const { ingMap, nutMap } = buildLookupMaps(input);
   const { result, requirement, recipeName, decimalPlaces = 0 } = input;
   const batchKg = result.batchSizeKg ?? 100;
+  const basisTag = result.basis === "dry_matter" ? "BK" : "As-Fed";
   const rationDmPct = computeRationDryMatterPct(result.composition, input.ingredients);
   const dmiEst = estimateDailyConsumption(requirement, rationDmPct);
+  const computedBatchTotalCost = result.composition.reduce((sum, item) => {
+    const ing = ingMap.get(item.ingredientId);
+    const activePrice = ing ? (ing.priceOverride ?? ing.pricePerKg) : 0;
+    const afFrac = item.asFedFraction ?? item.fraction;
+    const weight = item.weightKg ?? afFrac * batchKg;
+    return sum + weight * activePrice;
+  }, 0);
+  const resolvedCostPerKgAf =
+    result.costPerKgAsFed ??
+    (result.basis === "dry_matter"
+      ? result.composition.reduce((sum, item) => {
+          const ing = ingMap.get(item.ingredientId);
+          const activePrice = ing ? (ing.priceOverride ?? ing.pricePerKg) : 0;
+          return sum + (item.asFedFraction ?? item.fraction) * activePrice;
+        }, 0)
+      : result.costPerKg);
+  const resolvedBatchTotalCost =
+    result.composition.length > 0
+      ? computedBatchTotalCost
+      : (result.batchTotalCost ??
+        (resolvedCostPerKgAf !== null && resolvedCostPerKgAf !== undefined
+          ? resolvedCostPerKgAf * batchKg
+          : null));
 
   const lines: CellValue[][] = [
     ["OPENFORMU - LAPORAN FORMULASI PAKAN"],
@@ -105,11 +130,24 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
     ["Kadar BK Ransum (%)", Number(rationDmPct.toFixed(2))],
     ["Konsumsi BK / Ekor / Hari (kg)", Number(dmiEst.dmiKgPerHead.toFixed(3))],
     ["Konsumsi Segar As-Fed / Ekor / Hari (kg)", Number(dmiEst.asFedKgPerHead.toFixed(3))],
-    ["Biaya per kg (Rp)", result.costPerKg !== null ? Math.round(result.costPerKg) : "-"],
     [
-      "Total Biaya Batch (Rp)",
-      result.batchTotalCost !== null && result.batchTotalCost !== undefined
-        ? Math.round(result.batchTotalCost)
+      `Biaya per kg (${basisTag}) (Rp)`,
+      result.costPerKg !== null ? Math.round(result.costPerKg) : "-",
+    ],
+    ...(result.basis === "dry_matter"
+      ? [
+          [
+            "Biaya per kg As-Fed (Rp)",
+            resolvedCostPerKgAf !== null && resolvedCostPerKgAf !== undefined
+              ? Math.round(resolvedCostPerKgAf)
+              : "-",
+          ] as CellValue[],
+        ]
+      : []),
+    [
+      "Total Biaya Batch As-Fed (Rp)",
+      resolvedBatchTotalCost !== null && resolvedBatchTotalCost !== undefined
+        ? Math.round(resolvedBatchTotalCost)
         : "-",
     ],
     ["Waktu Solve", result.solvedAt],
@@ -125,8 +163,8 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
       "Takaran Presisi (xx.xxx kg)",
       "Berat Batch Bulat (kg)",
       "Konsumsi Segar/hr (kg)",
-      "Harga (Rp/kg)",
-      "Kontribusi Biaya (Rp/kg pakan)",
+      "Harga (Rp/kg As-Fed)",
+      `Kontribusi Biaya (Rp/kg ${basisTag})`,
       "Min Harga Shadow (Rp/kg)",
       "Max Harga Shadow (Rp/kg)",
     ],
@@ -135,11 +173,16 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
   result.composition.forEach((item, idx) => {
     const ing = ingMap.get(item.ingredientId);
     const activePrice = ing ? (ing.priceOverride ?? ing.pricePerKg) : 0;
+    const dm = ing?.dryMatter ?? 88;
     const modelPct = item.fraction * 100;
     const asFedFraction = item.asFedFraction ?? item.fraction;
     const asFedPct = asFedFraction * 100;
     const weight = item.weightKg ?? asFedFraction * batchKg;
     const weightDigits = Math.max(1, decimalPlaces);
+    const contribVal =
+      item.costContribution ??
+      item.fraction * convertPriceToModelBasis(activePrice, result.basis, dm);
+    const contribDigits = resolveIdrFractionDigits(contribVal);
     lines.push([
       idx + 1,
       item.ingredientId,
@@ -151,7 +194,7 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
       Number(weight.toFixed(weightDigits)),
       Number((asFedFraction * dmiEst.asFedKgPerHead).toFixed(3)),
       activePrice,
-      Number((item.costContribution ?? item.fraction * activePrice).toFixed(0)),
+      Number(contribVal.toFixed(contribDigits)),
       item.priceRange?.minPrice !== null && item.priceRange?.minPrice !== undefined
         ? Math.round(item.priceRange.minPrice)
         : "-",
@@ -180,6 +223,10 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
     const valDigits = resolveDisplayDigits(meta?.unit, nr.nutrientId, decimalPlaces, nr.value);
     const minDigits = resolveDisplayDigits(meta?.unit, nr.nutrientId, decimalPlaces, nr.min);
     const maxDigits = resolveDisplayDigits(meta?.unit, nr.nutrientId, decimalPlaces, nr.max);
+    const spDigits =
+      nr.shadowPrice !== null && nr.shadowPrice !== undefined
+        ? resolveIdrFractionDigits(nr.shadowPrice, meta?.unit)
+        : 0;
     lines.push([
       nr.nutrientId,
       meta?.name ?? nr.nutrientId,
@@ -190,7 +237,7 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
       nr.max !== undefined ? Number(nr.max.toFixed(maxDigits)) : "-",
       nr.status,
       nr.shadowPrice !== null && nr.shadowPrice !== undefined
-        ? Number(nr.shadowPrice.toFixed(0))
+        ? Number(nr.shadowPrice.toFixed(spDigits))
         : "-",
     ]);
   }
@@ -503,6 +550,7 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
   const { ingMap, nutMap } = buildLookupMaps(input);
   const { result, requirement, recipeName, decimalPlaces = 0 } = input;
   const batchKg = result.batchSizeKg ?? 100;
+  const basisTag = result.basis === "dry_matter" ? "BK" : "As-Fed";
   const rationDmPct = computeRationDryMatterPct(result.composition, input.ingredients);
   const dmiEst = estimateDailyConsumption(requirement, rationDmPct);
   const dailyCostPerHead =
@@ -511,6 +559,22 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
         ? dmiEst.dmiKgPerHead * result.costPerKg
         : dmiEst.asFedKgPerHead * result.costPerKg
       : null;
+
+  let computedBatchTotalCost = 0;
+  let computedCostPerKgAf = 0;
+  for (const item of result.composition) {
+    const ing = ingMap.get(item.ingredientId);
+    const activePrice = ing ? (ing.priceOverride ?? ing.pricePerKg) : 0;
+    const afFrac = item.asFedFraction ?? item.fraction;
+    const weight = item.weightKg ?? afFrac * batchKg;
+    computedBatchTotalCost += weight * activePrice;
+    computedCostPerKgAf += afFrac * activePrice;
+  }
+  const resolvedCostPerKgAf =
+    result.costPerKgAsFed ??
+    (result.basis === "dry_matter" ? computedCostPerKgAf : result.costPerKg);
+  const resolvedBatchTotalCost =
+    result.composition.length > 0 ? computedBatchTotalCost : (result.batchTotalCost ?? null);
 
   // Sheet 1: Komposisi, Timbang 2-Versi (xx,xxx & Bulat) & Konsumsi Harian
   const sheet1Rows: CellValue[][] = [
@@ -525,12 +589,18 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
     [
       "Batch (kg)",
       Number(batchKg.toFixed(2)),
-      "Biaya / kg (Rp)",
+      `Biaya / kg (${basisTag}) (Rp)`,
       result.costPerKg !== null ? Math.round(result.costPerKg) : "-",
-      "Total Biaya Batch (Rp)",
-      result.batchTotalCost !== null && result.batchTotalCost !== undefined
-        ? Math.round(result.batchTotalCost)
-        : "-",
+      "Total Biaya Batch As-Fed (Rp)",
+      resolvedBatchTotalCost !== null ? Math.round(resolvedBatchTotalCost) : "-",
+      ...(result.basis === "dry_matter"
+        ? [
+            "Biaya / kg As-Fed (Rp)",
+            resolvedCostPerKgAf !== null && resolvedCostPerKgAf !== undefined
+              ? Math.round(resolvedCostPerKgAf)
+              : "-",
+          ]
+        : []),
     ],
     [
       "Kadar BK Ransum (%)",
@@ -559,8 +629,8 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
       "Takaran Bulat (kg)",
       "Konsumsi Segar/hr (kg/ekor)",
       "Konsumsi BK/hr (kg/ekor)",
-      "Harga (Rp/kg)",
-      "Kontribusi (Rp/kg)",
+      "Harga (Rp/kg As-Fed)",
+      `Kontribusi (Rp/kg ${basisTag})`,
       "Subtotal Batch (Rp)",
       "Min Stabil (Rp/kg)",
       "Max Stabil (Rp/kg)",
@@ -581,7 +651,10 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
     const weightDigits = Math.max(1, decimalPlaces);
     const dailyAsFedItemKg = asFedFraction * dmiEst.asFedKgPerHead;
     const dailyDmItemKg = dailyAsFedItemKg * (dm / 100);
-    const costContrib = item.costContribution ?? item.fraction * activePrice;
+    const costContrib =
+      item.costContribution ??
+      item.fraction * convertPriceToModelBasis(activePrice, result.basis, dm);
+    const contribDigits = Math.max(2, resolveIdrFractionDigits(costContrib));
 
     sheet1Rows.push([
       idx + 1,
@@ -599,7 +672,7 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
       Number(dailyAsFedItemKg.toFixed(3)),
       Number(dailyDmItemKg.toFixed(3)),
       activePrice,
-      Number(costContrib.toFixed(2)),
+      Number(costContrib.toFixed(contribDigits)),
       Math.round(weight * activePrice),
       item.priceRange?.minPrice !== null && item.priceRange?.minPrice !== undefined
         ? Math.round(item.priceRange.minPrice)
@@ -635,6 +708,10 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
     const minDigits = resolveDisplayDigits(meta?.unit, nr.nutrientId, decimalPlaces, nr.min);
     const maxDigits = resolveDisplayDigits(meta?.unit, nr.nutrientId, decimalPlaces, nr.max);
     const diffVsMin = nr.min !== undefined ? Number((nr.value - nr.min).toFixed(3)) : "-";
+    const spDigits =
+      nr.shadowPrice !== null && nr.shadowPrice !== undefined
+        ? Math.max(2, resolveIdrFractionDigits(nr.shadowPrice, meta?.unit))
+        : 2;
     sheet2Rows.push([
       nr.nutrientId,
       meta?.name ?? nr.nutrientId,
@@ -647,7 +724,7 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
       diffVsMin,
       nr.status,
       nr.shadowPrice !== null && nr.shadowPrice !== undefined
-        ? Number(nr.shadowPrice.toFixed(2))
+        ? Number(nr.shadowPrice.toFixed(spDigits))
         : "-",
     ]);
   }
@@ -661,11 +738,12 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
   for (const nr of result.nutrients) {
     if (nr.shadowPrice === undefined || nr.shadowPrice === null) continue;
     const meta = nutMap.get(nr.nutrientId);
+    const spDigits = Math.max(2, resolveIdrFractionDigits(nr.shadowPrice, meta?.unit));
     sheet3Rows.push([
       nr.nutrientId,
       meta?.name ?? nr.nutrientId,
       nr.status,
-      Number(nr.shadowPrice.toFixed(2)),
+      Number(nr.shadowPrice.toFixed(spDigits)),
     ]);
   }
   sheet3Rows.push([]);
@@ -712,7 +790,7 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
     ]);
   }
 
-  // Sheet 4: Matriks Nutrien Bahan Lengkap (Semua Sel Nutrien Terisi)
+  // Sheet 4: Matriks Nutrien Bahan Lengkap (diselaraskan ke basis model aktif; N/A tidak ditimpa 0)
   const compMap = new Map(result.composition.map((c) => [c.ingredientId, c]));
   const matrixIngredients = input.ingredients.filter(
     (ing) => ing.isActive !== false || compMap.has(ing.id),
@@ -723,7 +801,9 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
   });
 
   const sheet4Rows: CellValue[][] = [
-    ["Matriks Kandungan Nutrien Lengkap Bahan Pakan Aktif & Terpilih (25 Parameter)"],
+    [
+      `Matriks Kandungan Nutrien Lengkap Bahan Pakan Aktif & Terpilih — Basis ${basisTag} (25 Parameter)`,
+    ],
     [
       "No",
       "ID Bahan",
@@ -731,7 +811,7 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
       "Nama Bahan (EN)",
       "Kelas IFN",
       "Kategori",
-      "Basis Data",
+      "Basis Data Asli",
       "BK (%)",
       "Harga Aktif (Rp/kg)",
       "Min Inklusi (%)",
@@ -751,8 +831,12 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
     const asFedFrac = comp ? (comp.asFedFraction ?? comp.fraction) : 0;
     const weight = comp ? (comp.weightKg ?? asFedFrac * batchKg) : 0;
     const nutCells: CellValue[] = MATRIX_NUTRIENT_KEYS.map((key) => {
-      const val = ing.nutrients[key];
-      return typeof val === "number" && Number.isFinite(val) ? Number(val.toFixed(3)) : 0;
+      const rawVal = ing.nutrients[key];
+      if (typeof rawVal !== "number" || !Number.isFinite(rawVal)) {
+        return "N/A";
+      }
+      const aligned = convertNutrientValue(rawVal, ing.basis, result.basis, ing.dryMatter);
+      return aligned !== null && Number.isFinite(aligned) ? Number(aligned.toFixed(3)) : "N/A";
     });
 
     sheet4Rows.push([
@@ -829,7 +913,7 @@ export function generateIngredientDatabaseXlsx(input: IngredientDatabaseXlsxInpu
     const activePrice = ing.priceOverride ?? ing.pricePerKg;
     const nutCells: CellValue[] = MATRIX_NUTRIENT_KEYS.map((key) => {
       const val = ing.nutrients[key];
-      return typeof val === "number" && Number.isFinite(val) ? Number(val.toFixed(3)) : 0;
+      return typeof val === "number" && Number.isFinite(val) ? Number(val.toFixed(3)) : "N/A";
     });
 
     sheet1Rows.push([
