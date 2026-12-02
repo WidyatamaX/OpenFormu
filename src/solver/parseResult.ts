@@ -43,7 +43,16 @@ function modelDeltaToAsFedPrice(
   dryMatterPct: number,
   model: LpModel,
 ): number | null {
-  if (!Number.isFinite(valueModelObj) || model.costObjFactor <= 0 || !model.isPureCostObjective) {
+  // Izinkan ekstraksi priceRange pada Mode 1 murni maupun Mode 1 + Rubber Band (costObjFactor === 1),
+  // karena koefisien objektif variabel bahan x_j tetap bersatuan murni Rp/kg sehingga ranging stabil untuk komposisi aktual.
+  const hasDirectMonetaryCost =
+    model.isPureCostObjective ||
+    (model.optimizationMode === 1 &&
+      model.rubberBandActive &&
+      !model.elasticMode &&
+      !model.fractionalActive &&
+      model.costObjFactor === 1);
+  if (!Number.isFinite(valueModelObj) || model.costObjFactor <= 0 || !hasDirectMonetaryCost) {
     return null;
   }
   const modelBasisPrice = valueModelObj / model.costObjFactor;
@@ -128,6 +137,19 @@ function computeRelaxationPenalty(model: LpModel, output: LpSolveOutput): number
     total += v.objectiveCoeff * primal;
   }
   return total;
+}
+
+function computeRubberBandPenalty(model: LpModel, output: LpSolveOutput): number {
+  let total = 0;
+  for (const v of model.variables) {
+    if (v.role !== "rubber_band_over" && v.role !== "rubber_band_under") continue;
+    const col = output.solution.Columns[v.varName];
+    const primal = col && "Primal" in col ? col.Primal : 0;
+    if (!Number.isFinite(primal) || primal <= 0) continue;
+    total += v.objectiveCoeff * primal;
+  }
+  // Normalisasi dengan costObjFactor agar selalu bersatuan konsisten (ekuivalen Rp/kg basis model) di Mode 1–4.
+  return model.costObjFactor > 0 ? total / model.costObjFactor : total;
 }
 
 export function parseHighsResult(
@@ -698,6 +720,7 @@ export function parseHighsResult(
     : precheckWarnings;
 
   const relaxationPenalty = model.elasticMode ? computeRelaxationPenalty(model, output) : 0;
+  const rubberBandPenalty = model.rubberBandActive ? computeRubberBandPenalty(model, output) : 0;
 
   let fractionalCost: number | null | undefined;
   if (model.fractionalActive && config.fractionalObjective) {
@@ -738,6 +761,7 @@ export function parseHighsResult(
     boundDuals,
     conflicts: allConflicts,
     ...(relaxationPenalty > 0 ? { relaxationPenalty } : {}),
+    ...(rubberBandPenalty > VERIFY_TOL ? { rubberBandPenalty } : {}),
     ...(fractionalCost !== undefined ? { fractionalCost } : {}),
     ...(rumenEvaluation ? { rumenEvaluation } : {}),
     messages,

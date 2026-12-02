@@ -12,6 +12,7 @@ Tipe kanonik didefinisikan di [`src/types/index.ts`](../src/types/index.ts). Dok
 - `LivestockSpecies`: `"broiler" | "layer" | "buras" | "duck" | "quail" | "turkey" | "goose" | "cattle_beef" | "cattle_dairy" | "buffalo" | "goat" | "sheep" | "goat_sheep" | "swine" | "fish" | "custom"`
 - `OptimizationMode`: `1 | 2 | 3 | 4 | 5` (`1=Hemat`, `2=Agak Hemat`, `3=Seimbang`, `4=Presisi`, `5=Presisi Tinggi`)
 - `TargetInputMode`: `"range" | "single"` (`"range"` = batas Min–Max standar; `"single"` = pendekatan presisi 1 angka dengan SK batas maksimal ketat)
+- `RubberBandStrength`: `"off" | "gentle" | "balanced"` (kekuatan tarikan lunak _Rubber Band_ pada LP, default `"balanced"`)
 - `FormulationStatus`: `"optimal" | "near_feasible" | "infeasible" | "error"`
 - `NutrientStatus`: `"met" | "below_min" | "above_max" | "unconstrained"`
 - `UiMode`: `"biasa" | "enhanced" | "anti-slop"` (default `"enhanced"` pada `DEFAULT_PREFERENCES`)
@@ -107,6 +108,7 @@ Menyimpan parameter aktif workbench formulasi:
 - `fractionalObjective?`: `FractionalObjective` (`{ mode: "cost_per_nutrient", nutrientId, denominatorEpsilon? }`)
 - `enableStochasticSlp?`, `stochasticMaxIter?`, `stochasticDamping?`, `stochasticTolerance?` (parameter SLP Munford `PR-04`)
 - `enzymes?`: `readonly EnzymeConfig[]` (`id`, `type`, `matrix`, `basis?` [default `"as_fed"`, dikonversi otomatis ke basis model], `thermalRetention?`, `inclusionFraction?`, `substrateNutrientId?`) & `enzymeSubAdditiveCap?` (`PR-05`)
+- `rubberBandStrength?`: `RubberBandStrength` (`"off" | "gentle" | "balanced"`, default `"balanced"`) & `rubberBandOverrides?`: `Record<NutrientId, Partial<NutrientRubberBandProfile>>` (tarikan lunak anti-deviasi ekstrem sadar domain)
 
 ## `FormulationResult`
 
@@ -125,6 +127,8 @@ Output hasil formulasi yang dihasilkan oleh engine LP HiGHS WASM di Web Worker (
 - `conflicts?`: array `ConflictDiagnostic` (`code` [termasuk `BASIS_MISMATCH`], `severity`, `message`, `targetId?`, `suggestion?`)
 - `iis?`: array `IisItem` (`kind`, `targetId`, `bound`, `tier?`, `message` — output _Chinneck Deletion Filter_ `PR-01`)
 - `relaxationPenalty?`: `number` (total penalti relaksasi bertingkat pada status `near_feasible`)
+- `rubberBandPenalty?`: `number` (total penalti virtual _rubber band_ dalam satuan ekuivalen Rp/kg basis model untuk diagnostik; terpisah dari `costPerKg`)
+- `pureCostPerKg?`: `number | null` (biaya per kg murni dari _pass_ ekonomi tanpa penalti _rubber band_ pada basis aktif sebagai pembanding transparan di UI)
 - `fractionalCost?`: `number | null` (biaya per unit nutrien saat `fractionalObjective` aktif)
 - `stochasticIterations?`: `number` (jumlah iterasi konvergensi SLP `PR-04`)
 - `rumenEvaluation?`: `RumenEvaluation` (`forageFractionPct`, `ndfPct`, `peuNdf240Pct`, `estimatedDmiPctBw`, `kpForagePctPerH`, `kpConcPctPerH`, `microbialProteinGPerKgDm`, `predictedMethaneGPerKgDm`, `acidosisRisk`)

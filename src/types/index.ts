@@ -150,6 +150,25 @@ export type OptimizationMode = 1 | 2 | 3 | 4 | 5;
 /** Mode input & pendekatan Target Nutrien: rentang Min-Max standar vs pendekatan presisi 1 angka. */
 export type TargetInputMode = "range" | "single";
 
+/** Kekuatan tarikan lunak (Rubber Band) untuk mencegah deviasi nutrien ekstrem pada LP. */
+export type RubberBandStrength = "off" | "gentle" | "balanced";
+
+/** Profil perilaku tarikan lunak (Rubber Band) per nutrien yang sadar domain nutrisi. */
+export interface NutrientRubberBandProfile {
+  /** Aktifkan penalti lunak bila nutrien melebihi batas atas lunak (soft_max). */
+  readonly penalizeOver: boolean;
+  /** Buffer relatif di atas `min` (mis. 0.10 = +10% relatif) untuk menentukan `soft_max`. */
+  readonly overBufferRatio: number;
+  /** Pengali bobot penalti relatif untuk kelebihan di atas `soft_max` (1.0 = acuan PK). */
+  readonly overWeightMultiplier: number;
+  /** Aktifkan penalti lunak bila nutrien anjlok di bawah `soft_min` (khusus batas max-only, mis. SK/NDF). */
+  readonly penalizeUnder: boolean;
+  /** Rasio lantai lunak terhadap `max` (mis. 0.70 = 70% dari max) untuk menentukan `soft_min`. */
+  readonly underFloorRatio: number;
+  /** Pengali bobot penalti relatif untuk kekurangan di bawah `soft_min`. */
+  readonly underWeightMultiplier: number;
+}
+
 /** Mode objektif fraksional PR-03: minimasi biaya per satuan nutrien. */
 export interface FractionalObjective {
   readonly mode: "cost_per_nutrient";
@@ -203,6 +222,10 @@ export interface FormulationConfig {
   readonly enzymes?: readonly EnzymeConfig[];
   /** PR-05: plafon sub-aditif gabungan ψ (0-1) terhadap total uplift individual per substrat; default 1 = tanpa cap. */
   readonly enzymeSubAdditiveCap?: number;
+  /** Kekuatan tarikan lunak (Rubber Band) untuk mencegah over/under-formulation ekstrem (default "balanced"). */
+  readonly rubberBandStrength?: RubberBandStrength;
+  /** Override profil rubber band per nutrientId (opsional). */
+  readonly rubberBandOverrides?: Readonly<Record<NutrientId, Partial<NutrientRubberBandProfile>>>;
 }
 
 export type FormulationStatus = "optimal" | "near_feasible" | "infeasible" | "error";
@@ -311,6 +334,10 @@ export interface FormulationResult {
   readonly iis?: readonly IisItem[];
   /** PR-01: total pelanggaran relaksasi elastik bertingkat (LpUnit). */
   readonly relaxationPenalty?: number;
+  /** Total penalti virtual rubber band dalam ekuivalen Rp/kg basis model (diagnostik; tidak dicampur ke biaya riil pakan). */
+  readonly rubberBandPenalty?: number;
+  /** Biaya referensi Least-Cost murni (Mode 1 tanpa deviasi/rubber band) bila dievaluasi via econPass. */
+  readonly pureCostPerKg?: number | null;
   /** PR-03: nilai objektif fraksional (mis. Rp/Mcal) bila mode fractional aktif. */
   readonly fractionalCost?: number | null;
   /** PR-04: jumlah iterasi SLP stokastik yang dijalankan. */

@@ -346,13 +346,14 @@ async function isStateInfeasible(
     return x;
   };
 
-  let xPrev = extractX(seedModel, seedOut.solution.Columns);
+  const seedX = extractX(seedModel, seedOut.solution.Columns);
+  let xPrev = seedX;
   let lastModel: LpModel = seedModel;
   let lastOut = seedOut;
   for (let t = 0; t < maxIter; t++) {
     const linModel = buildLpModel(state.ingredients, state.requirement, state.config, {
       ...buildOpts,
-      stochastic: { xPrev },
+      stochastic: { xPrev, rubberBandAnchorX: seedX },
     });
     const linOut = await solveLp(toLpString(linModel));
     lastModel = linModel;
@@ -414,7 +415,14 @@ export async function findMinimalIis(
   const deferredRatioDenFloors: LpRow[] = [];
 
   for (const row of fullModel.rows) {
-    if (row.meta.kind === "goal_deviation" || row.meta.kind === "chebyshev") continue;
+    if (
+      row.meta.kind === "goal_deviation" ||
+      row.meta.kind === "chebyshev" ||
+      row.meta.kind === "rubber_band_over" ||
+      row.meta.kind === "rubber_band_under"
+    ) {
+      continue;
+    }
     // Pada mode elastik, hanya baris tak terelaksasi (tier0) atau berplafon keras (mis. SK +15%)
     // yang secara matematis dapat memicu infeasibility.
     if (elastic) {

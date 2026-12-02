@@ -165,6 +165,7 @@ export interface PrototypeStore {
     readonly stochasticTolerance?: number;
     readonly enzymes?: FormulationConfig["enzymes"] | null;
     readonly enzymeSubAdditiveCap?: number | null;
+    readonly rubberBandStrength?: FormulationConfig["rubberBandStrength"];
   }) => void;
   readonly setGlobalZeroInclusion: (enforceNonZero: boolean, minIfSelected?: number) => void;
   readonly setManualLock: (ingredientId: string, pct: number | null) => void;
@@ -735,6 +736,7 @@ export function usePrototypeStore(): PrototypeStore {
       readonly stochasticTolerance?: number;
       readonly enzymes?: FormulationConfig["enzymes"] | null;
       readonly enzymeSubAdditiveCap?: number | null;
+      readonly rubberBandStrength?: FormulationConfig["rubberBandStrength"];
     }) => {
       setSessionDirty(true);
       setConfig((prev) => {
@@ -771,6 +773,9 @@ export function usePrototypeStore(): PrototypeStore {
             : {}),
           ...(patch.stochasticTolerance !== undefined
             ? { stochasticTolerance: patch.stochasticTolerance }
+            : {}),
+          ...(patch.rubberBandStrength !== undefined
+            ? { rubberBandStrength: patch.rubberBandStrength }
             : {}),
           ...(nextFractional !== undefined ? { fractionalObjective: nextFractional } : {}),
           ...(nextEnzymes !== undefined ? { enzymes: nextEnzymes } : {}),

@@ -151,18 +151,20 @@ async function runStochasticSlp(
     return { ...seed, iterations: 0, converged: false };
   }
 
-  let xPrev = extractFractions(seed.model, seed.output);
+  const seedX = extractFractions(seed.model, seed.output);
+  let xPrev = seedX;
   let lastModel: LpModel = seed.model;
   let lastOutput: LpSolveOutput = seed.output;
   let converged = false;
   let iterations = 0;
 
   // Pastikan selalu menjalankan minimal 1 pass terlinearisasi setelah seed (termasuk saat maxIter = 1).
+  // Jangkar `rubberBandAnchorX` dibekukan di `seedX` agar threshold rubber band stasioner selama iterasi SLP.
   for (let t = 0; t < maxIter; t++) {
     const model = buildLpModel(ingredients, requirement, config, {
       elastic,
       groupLimits,
-      stochastic: { xPrev },
+      stochastic: { xPrev, rubberBandAnchorX: seedX },
     });
     const output = await solveLp(toLpString(model));
     iterations++;
@@ -374,6 +376,7 @@ export async function solveFormulationWithRunner(
         ...config,
         optimizationMode: 1,
         targetInputMode: "range",
+        rubberBandStrength: "off",
       };
       const econPass = await runPass(
         ingredients,
@@ -450,11 +453,18 @@ export async function solveFormulationWithRunner(
             };
           }),
           composition: result.composition.map((c) => {
+            // Bila komposisi sudah memiliki priceRange langsung (mis. Mode 1 + Rubber Band), pertahankan
+            // agar tetap koheren dengan basis komposisi aktual; untuk Mode 2–5, hanya salin econPass
+            // bila status aktif/nol bahan selaras antara dua basis.
+            if (c.priceRange) return c;
             const econComp = econCompMap.get(c.ingredientId);
-            return econComp?.priceRange ? { ...c, priceRange: econComp.priceRange } : c;
+            if (!econComp?.priceRange) return c;
+            const sameBasisPresence = c.fraction > 1e-6 === econComp.fraction > 1e-6;
+            return sameBasisPresence ? { ...c, priceRange: econComp.priceRange } : c;
           }),
           opportunityCosts: alignedOpportunityCosts,
           boundDuals: alignedBoundDuals,
+          ...(econResult.costPerKg !== null ? { pureCostPerKg: econResult.costPerKg } : {}),
         };
       }
     } else if (

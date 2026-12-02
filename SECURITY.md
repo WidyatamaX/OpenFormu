@@ -2,10 +2,10 @@
 
 ## Versi yang Didukung
 
-| Versi                | Didukung |
-| -------------------- | -------- |
-| `main` (pre-release) | ✅       |
-| < 1.0 tag lama       | ❌       |
+| Versi              | Didukung |
+| ------------------ | -------- |
+| `main` / `v1.1.x`  | ✅       |
+| `< 1.1` (tag lama) | ❌       |
 
 ## Melaporkan Kerentanan
 

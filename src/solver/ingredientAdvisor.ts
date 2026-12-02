@@ -6,8 +6,12 @@ import type {
   Nutrient,
   Requirement,
 } from "../types";
-import { convertNutrientValue, normalizeIngredientToBasis } from "../utils/basis";
-import { resolveNutrientValue } from "../utils/equations";
+import {
+  convertNutrientValue,
+  convertPriceToModelBasis,
+  normalizeIngredientToBasis,
+} from "../utils/basis";
+import { isDerivedNutrient, resolveNutrientValue } from "../utils/equations";
 import { isPoultrySpecies, isRuminantSpecies } from "../utils/species";
 import { computeIngredientEnzymeUplift } from "./enzymes";
 import {
@@ -16,8 +20,15 @@ import {
   resolveEffectiveConstraintBounds,
   resolveEffectiveInclusion,
   resolveEffectivePricePerKg,
+  resolveNutrientGoalTarget,
   resolveSingleTargetValue,
 } from "./modelHelpers";
+import {
+  computeConstraintRubberBand,
+  DEFAULT_RUBBER_BAND_STRENGTH,
+  resolveNutrientRubberBandProfile,
+  RUBBER_BAND_STRENGTH_MULTIPLIERS,
+} from "./rubberBand";
 
 export type IndonesiaAvailabilityTier = "high" | "medium" | "low";
 
@@ -28,6 +39,10 @@ export interface NutrientGapInfo {
   readonly targetValue: number;
   readonly relativeGap: number;
   readonly isViolation: boolean;
+  /** True bila celah berasal dari zona lunak Rubber Band (melampaui soft_max atau di bawah soft_min). */
+  readonly isRubberBandGap?: boolean;
+  /** Bobot domain nutrien dari profil Rubber Band (mis. mineral 1.45, energi 1.25, serat ruminansia 1.15). */
+  readonly domainWeight?: number;
 }
 
 export interface IngredientSuggestion {
@@ -392,10 +407,26 @@ export function detectNutrientGaps(
   }
 
   const resMap = new Map(result.nutrients.map((r) => [r.nutrientId, r]));
+  const customNutrientMap = new Map((config.customNutrients ?? []).map((n) => [n.id, n]));
+  const rubberBandStrength = config.rubberBandStrength ?? DEFAULT_RUBBER_BAND_STRENGTH;
+  const rubberBandMult = RUBBER_BAND_STRENGTH_MULTIPLIERS[rubberBandStrength];
+  const isPoultry = isPoultrySpecies(requirement.species);
+  const useGoals =
+    !config.fractionalObjective &&
+    config.optimizationMode >= 2 &&
+    config.optimizationMode <= 4 &&
+    !singleMode;
 
   for (const c of activeConstraints) {
     const res = resMap.get(c.nutrientId);
     if (!res) continue;
+
+    const profile = resolveNutrientRubberBandProfile(
+      c.nutrientId,
+      requirement.species,
+      customNutrientMap.get(c.nutrientId),
+      config.rubberBandOverrides?.[c.nutrientId],
+    );
 
     if (res.status === "below_min" && res.min !== undefined) {
       const scale = Math.max(Math.abs(res.min), 1e-3);
@@ -406,6 +437,7 @@ export function detectNutrientGaps(
         targetValue: res.min,
         relativeGap: Math.max(0, (res.min - res.value) / scale),
         isViolation: true,
+        domainWeight: Math.max(1, profile.overWeightMultiplier),
       });
       continue;
     }
@@ -419,36 +451,70 @@ export function detectNutrientGaps(
         targetValue: res.max,
         relativeGap: Math.max(0, (res.value - res.max) / scale),
         isViolation: true,
+        domainWeight: Math.max(1, profile.overWeightMultiplier),
       });
       continue;
     }
 
-    // Khusus Mode Pendekatan 1 Angka: deteksi bila hasil jauh dari angka target meski feasible
-    if (singleMode) {
-      const target = resolveSingleTargetValue(c);
-      if (target === null || target <= 0) continue;
-      const isUpper = isUpperBoundOnlyNutrient(c.nutrientId, c);
-      const relDiff = Math.abs(res.value - target) / Math.max(Math.abs(target), 1e-3);
+    // Deteksi deviasi zona lunak Rubber Band (berlaku pada Mode Rentang maupun Mode 1 Angka):
+    // - Memakai profil domain per nutrien (EM ketat +4%, PK +10%, Ca +8% / P +10% 1.45x, SK ruminansia 75% vs layer 55%, broiler bebas under-pull).
+    // - Kadar Air, Abu, Tanin, Lemak Cair Mixer & ANF (penalizeOver/Under = false) tidak pernah dipicu.
+    const shouldCheckSoftBand =
+      rubberBandStrength !== "off" || (singleMode && resolveSingleTargetValue(c) !== null);
+    if (!shouldCheckSoftBand) continue;
 
-      if (!isUpper && res.value > target * 1.15) {
-        // Nutrien minimal melampaui target jauh (> +15%)
+    const eff = resolveEffectiveConstraintBounds(c, singleMode);
+    const effectiveStrength = rubberBandStrength === "off" ? "gentle" : rubberBandStrength;
+    const stochasticMinShift =
+      res.stochasticMargin !== undefined && res.stochasticMargin > 0 ? res.stochasticMargin : 0;
+    const goalTarget = useGoals ? (resolveNutrientGoalTarget(c) ?? undefined) : undefined;
+    const rb = computeConstraintRubberBand({
+      constraint: c,
+      ...(eff.min !== undefined ? { effMin: eff.min } : {}),
+      ...(eff.max !== undefined ? { effMax: eff.max } : {}),
+      ...(stochasticMinShift > 0 ? { stochasticMinShift } : {}),
+      ...(goalTarget !== undefined ? { goalTarget } : {}),
+      profile,
+      priceAnchor: 1,
+      costObjFactor: 1,
+      strength: effectiveStrength,
+    });
+
+    const effectiveStrengthMult = rubberBandStrength === "off" ? 0.5 : rubberBandMult;
+
+    if (rb.over) {
+      const relExcess = (res.value - rb.over.threshold) / rb.over.referenceValue;
+      const isBoundedBoth = eff.min !== undefined && eff.max !== undefined;
+      const triggerMargin = isBoundedBoth ? 0.05 : 0.02;
+      if (relExcess > triggerMargin) {
         gaps.push({
           nutrientId: c.nutrientId,
           direction: "decrease",
           currentValue: res.value,
-          targetValue: target,
-          relativeGap: relDiff,
+          targetValue: rb.over.threshold,
+          relativeGap: relExcess,
           isViolation: false,
+          isRubberBandGap: true,
+          domainWeight: profile.overWeightMultiplier * effectiveStrengthMult,
         });
-      } else if (isUpper && res.value < target * 0.65) {
-        // Batas maksimal (mis. SK) masih terlalu jauh di bawah target (< 65% target)
+        continue;
+      }
+    }
+
+    if (rb.under) {
+      const relDeficit = (rb.under.threshold - res.value) / rb.under.referenceValue;
+      // Unggas diberi ambang picu lebih longgar agar ransum broiler normal tidak terlalu sensitif pada SK rendah
+      const triggerMargin = isPoultry ? 0.08 : 0.03;
+      if (relDeficit > triggerMargin) {
         gaps.push({
           nutrientId: c.nutrientId,
           direction: "increase",
           currentValue: res.value,
-          targetValue: target,
-          relativeGap: relDiff * 0.55,
+          targetValue: rb.under.threshold,
+          relativeGap: relDeficit,
           isViolation: false,
+          isRubberBandGap: true,
+          domainWeight: profile.underWeightMultiplier * effectiveStrengthMult,
         });
       }
     }
@@ -503,18 +569,80 @@ export function recommendIngredientsForGaps(
   if (gaps.length === 0) return [];
 
   const singleMode = config.targetInputMode === "single";
-  const cfConstraint = requirement.constraints.find((c) => c.nutrientId === "cf");
-  const cfMaxLimit = cfConstraint
-    ? resolveEffectiveConstraintBounds(cfConstraint, singleMode).max
-    : undefined;
+  const activeConstraints = resolveActiveConstraints(requirement, config);
+  const resMap = new Map(result.nutrients.map((r) => [r.nutrientId, r]));
+  const customNutrientMap = new Map((config.customNutrients ?? []).map((n) => [n.id, n]));
+  const rubberBandStrength = config.rubberBandStrength ?? DEFAULT_RUBBER_BAND_STRENGTH;
+  const effectiveStrength =
+    rubberBandStrength === "off" && singleMode ? "gentle" : rubberBandStrength;
+  const rubberBandActiveForAdvisor = effectiveStrength !== "off";
+  const rubberBandMult = RUBBER_BAND_STRENGTH_MULTIPLIERS[effectiveStrength];
+  const useGoals =
+    !config.fractionalObjective &&
+    config.optimizationMode >= 2 &&
+    config.optimizationMode <= 4 &&
+    !singleMode;
 
-  // Catat keluarga bahan yang SUDAH aktif (kapasitas > 0) agar tidak menyarankan duplikat bahan identik
+  // Pra-hitung batas keras & batas lunak Rubber Band untuk seluruh kendala aktif guna evaluasi efek samping multi-nutrien
+  const constraintGuards = activeConstraints.map((c) => {
+    const eff = resolveEffectiveConstraintBounds(c, singleMode);
+    const profile = resolveNutrientRubberBandProfile(
+      c.nutrientId,
+      requirement.species,
+      customNutrientMap.get(c.nutrientId),
+      config.rubberBandOverrides?.[c.nutrientId],
+    );
+    const resEntry = resMap.get(c.nutrientId);
+    const guardHasRb =
+      rubberBandStrength !== "off" || (singleMode && resolveSingleTargetValue(c) !== null);
+    const stochasticMinShift =
+      resEntry?.stochasticMargin !== undefined && resEntry.stochasticMargin > 0
+        ? resEntry.stochasticMargin
+        : 0;
+    const goalTarget = useGoals ? (resolveNutrientGoalTarget(c) ?? undefined) : undefined;
+    const rb = guardHasRb
+      ? computeConstraintRubberBand({
+          constraint: c,
+          ...(eff.min !== undefined ? { effMin: eff.min } : {}),
+          ...(eff.max !== undefined ? { effMax: eff.max } : {}),
+          ...(stochasticMinShift > 0 ? { stochasticMinShift } : {}),
+          ...(goalTarget !== undefined ? { goalTarget } : {}),
+          profile,
+          priceAnchor: 1,
+          costObjFactor: 1,
+          strength: effectiveStrength,
+        })
+      : {};
+    return {
+      constraint: c,
+      eff,
+      profile,
+      rb,
+      currentValue: resEntry?.value,
+    };
+  });
+
+  // Catat keluarga bahan yang SUDAH aktif (kapasitas > 0) serta skala harga bahan aktif pada basis model aktif
   const activeFamilies = new Set<string>();
+  let weightedPriceSum = 0;
+  let capWeightSum = 0;
   for (const ing of allIngredients) {
     if (ing.isActive !== false && (ing.inclusion?.max ?? 100) > 0) {
       activeFamilies.add(resolveFamilyKey(ing));
+      const effInc = resolveEffectiveInclusion(ing, config);
+      const cap = Math.max(0, effInc.maxPct);
+      if (cap > 1e-6) {
+        const basisPrice = convertPriceToModelBasis(
+          resolveEffectivePricePerKg(ing),
+          config.activeBasis,
+          ing.dryMatter,
+        );
+        weightedPriceSum += basisPrice * cap;
+        capWeightSum += cap;
+      }
     }
   }
+  const activePriceAnchor = capWeightSum > 1e-6 ? weightedPriceSum / capWeightSum : 6000;
 
   const inactiveCandidates = allIngredients.filter((ing) => {
     if (ing.isActive !== false) return false;
@@ -547,21 +675,41 @@ export function recommendIngredientsForGaps(
       if (candVal === null || !Number.isFinite(candVal)) continue;
 
       const scale = Math.max(Math.abs(gap.targetValue), 1e-3);
-      const priorityW = gap.isViolation ? 2.4 : 1.0;
+      const domainW = Math.max(0.35, gap.domainWeight ?? 1.0);
+      const priorityW = (gap.isViolation ? 2.4 : 1.15) * domainW;
 
       if (gap.direction === "increase") {
-        // Kandidat harus lebih kaya dari kondisi saat ini & melampaui target agar mampu menarik rata-rata naik
+        // Kandidat harus lebih kaya dari kondisi saat ini & mampu menarik rata-rata naik
         const aboveTarget = candVal - gap.targetValue;
         const aboveCurrent = candVal - gap.currentValue;
         if (aboveCurrent <= 0) continue;
+
+        const isUpperMaxOnly = isUpperBoundOnlyNutrient(gap.nutrientId);
         // Untuk batas maksimal (mis. SK yang terlalu rendah), jangan sarankan bahan yang terlalu ekstrem seratnya
-        if (isUpperBoundOnlyNutrient(gap.nutrientId) && candVal > gap.targetValue * 3.5) {
+        if (isUpperMaxOnly && candVal > gap.targetValue * 3.8) {
           continue;
         }
-        const effectiveLift =
-          aboveTarget > 0
-            ? Math.min(2.5, aboveCurrent / scale)
-            : Math.min(0.6, (aboveCurrent / scale) * 0.45);
+
+        let effectiveLift: number;
+        if (gap.isRubberBandGap && isUpperMaxOnly) {
+          // Skoring proporsional Rubber Band: hargai bahan serat seimbang (1.0x–2.2x soft_min),
+          // dan kurangi skor secara halus bila terlalu ekstrem agar tidak memicu lonjakan serat kasar.
+          const ratioToTarget = candVal / scale;
+          if (aboveTarget > 0) {
+            const rawLift = Math.min(1.6, aboveCurrent / scale);
+            const overshootDamping =
+              ratioToTarget > 2.2 ? Math.max(0.45, 1 - (ratioToTarget - 2.2) * 0.35) : 1.0;
+            effectiveLift = rawLift * overshootDamping;
+          } else {
+            effectiveLift = Math.min(0.6, (aboveCurrent / scale) * 0.45);
+          }
+        } else {
+          effectiveLift =
+            aboveTarget > 0
+              ? Math.min(2.5, aboveCurrent / scale)
+              : Math.min(0.6, (aboveCurrent / scale) * 0.45);
+        }
+
         if (effectiveLift <= 0.05) continue;
         const contrib = effectiveLift * Math.min(2.0, Math.max(0.25, gap.relativeGap)) * priorityW;
         totalGain += contrib;
@@ -571,9 +719,12 @@ export function recommendIngredientsForGaps(
         if (candVal >= gap.targetValue) continue;
         const dilution = Math.min(1.8, (gap.currentValue - candVal) / scale);
         if (dilution <= 0.08) continue;
-        // Untuk pengenceran, bahan energi/makro berguna; hindari menyarankan mineral murni (kapur/garam) untuk menurunkan PK!
+        // Untuk pengenceran makro (PK/SK/EM/TDN), bahan energi/hijauan berguna; hindari menyarankan mineral/premix murni
         if (
-          (gap.nutrientId === "cp" || gap.nutrientId === "cf") &&
+          (gap.nutrientId === "cp" ||
+            gap.nutrientId === "cf" ||
+            gap.nutrientId === "me_poultry" ||
+            gap.nutrientId === "tdn") &&
           (rawIng.category === "mineral" ||
             rawIng.category === "premix" ||
             rawIng.category === "additive")
@@ -588,21 +739,98 @@ export function recommendIngredientsForGaps(
 
     if (totalGain <= 0 || matchedGaps.length === 0) continue;
 
-    // Penalti ringan jika bahan menyumbang serat kasar terlalu tinggi melampaui batas SK standar
-    let sideEffectFactor = 1.0;
-    const candCf = resolveNutrientValue(normIng, "cf");
-    if (
-      cfMaxLimit !== undefined &&
-      candCf !== null &&
-      candCf > cfMaxLimit * 2.2 &&
-      !matchedGaps.some((m) => m.gap.nutrientId === "cf" && m.gap.direction === "increase")
-    ) {
-      sideEffectFactor = 0.65;
+    // Evaluasi efek samping multi-nutrien sadar Rubber Band:
+    // Menghukum kandidat yang berisiko mendorong nutrien lain melampaui soft_max/hard max
+    // atau menjatuhkan serat (SK/NDF/ADF) di bawah soft_min.
+    const matchedDirByNutrient = new Map(
+      matchedGaps.map((m) => [m.gap.nutrientId, m.gap.direction]),
+    );
+    let sidePenalty = 0;
+
+    for (const guard of constraintGuards) {
+      const nutId = guard.constraint.nutrientId;
+      const candVal = resolveNutrientValue(normIng, nutId);
+      if (candVal === null || !Number.isFinite(candVal)) continue;
+
+      const matchedDir = matchedDirByNutrient.get(nutId);
+
+      // 1. Efek samping kelebihan (melewati hard max atau soft_max Rubber Band)
+      if (matchedDir !== "increase") {
+        const hardMax = guard.eff.max;
+        const softMax = guard.rb.over?.threshold;
+        const upperLimit =
+          softMax !== undefined && hardMax !== undefined
+            ? Math.min(softMax, hardMax)
+            : (softMax ?? hardMax);
+
+        if (upperLimit !== undefined && candVal > upperLimit) {
+          const refScale =
+            guard.rb.over?.referenceValue ??
+            Math.max(Math.abs(upperLimit), isDerivedNutrient(nutId) ? 50 : 1e-3);
+          const relOver = (candVal - upperLimit) / refScale;
+          const isAnfOrHardOnly =
+            !guard.profile.penalizeOver && !guard.profile.penalizeUnder && hardMax !== undefined;
+
+          if (nutId === "cf" && hardMax !== undefined) {
+            if (candVal > hardMax * 2.2) {
+              sidePenalty += Math.min(1.0, 0.55 + Math.max(0, relOver - 1.2) * 0.25);
+            }
+          } else if (isAnfOrHardOnly && hardMax !== undefined && relOver > 0.5) {
+            sidePenalty += Math.min(1.2, relOver * 0.4);
+          } else if (softMax === undefined && hardMax !== undefined && relOver > 0.5) {
+            // Kendala hard-max tanpa soft_max (mis. DCAD negatif close-up dairy <= -50 mEq/kg)
+            const currentNearOrOver =
+              guard.currentValue !== undefined && guard.currentValue >= hardMax - 0.1 * refScale;
+            const urgency = currentNearOrOver ? 0.45 : 0.25;
+            sidePenalty += Math.min(1.2, relOver * urgency) * guard.profile.overWeightMultiplier;
+          } else if (rubberBandActiveForAdvisor && softMax !== undefined && relOver > 0.35) {
+            // Penalti lebih kuat bila kondisi ransum saat ini sudah dekat atau melewati soft_max
+            const currentNearOrOver =
+              guard.currentValue !== undefined && guard.currentValue >= softMax - 0.08 * refScale;
+            const urgency = currentNearOrOver ? 0.45 : 0.16;
+            sidePenalty +=
+              Math.min(1.2, (relOver - 0.35) * urgency) *
+              guard.profile.overWeightMultiplier *
+              rubberBandMult;
+          }
+        }
+      }
+
+      // 2. Efek samping kekurangan serat (menjatuhkan SK/NDF/ADF di bawah soft_min)
+      if (
+        matchedDir !== "decrease" &&
+        rubberBandActiveForAdvisor &&
+        guard.rb.under !== undefined &&
+        guard.profile.penalizeUnder
+      ) {
+        const softMin = guard.rb.under.threshold;
+        const currentNearOrUnder =
+          guard.currentValue !== undefined && guard.currentValue <= softMin * 1.08;
+        if (currentNearOrUnder && candVal < softMin * 0.7) {
+          const relUnder = (softMin - candVal) / guard.rb.under.referenceValue;
+          sidePenalty +=
+            Math.min(0.9, relUnder * 0.45) * guard.profile.underWeightMultiplier * rubberBandMult;
+        }
+      }
     }
 
-    // Faktor keekonomisan wajar (bahan yang sangat mahal sedikit turun skornya pada tie-break)
-    const price = resolveEffectivePricePerKg(rawIng);
-    const priceFactor = price > 45000 ? 0.78 : price > 20000 ? 0.9 : 1.0;
+    const sideEffectFactor = Math.max(0.25, 1 / (1 + sidePenalty));
+
+    // Faktor keekonomisan relatif terhadap skala harga bahan aktif pada basis model aktif (DM atau As-Fed)
+    const basisPrice = convertPriceToModelBasis(
+      resolveEffectivePricePerKg(rawIng),
+      config.activeBasis,
+      rawIng.dryMatter,
+    );
+    const priceRatio = activePriceAnchor > 1e-3 ? basisPrice / activePriceAnchor : 1;
+    const priceFactor =
+      basisPrice > 45000 || priceRatio > 5.5
+        ? 0.72
+        : basisPrice > 20000 || priceRatio > 3.2
+          ? 0.86
+          : priceRatio > 2.2
+            ? 0.94
+            : 1.0;
 
     const finalScore = totalGain * availW * sideEffectFactor * priceFactor;
     if (finalScore <= 0.02) continue;
@@ -617,13 +845,21 @@ export function recommendIngredientsForGaps(
       unit === "kcal/kg" ? Math.round(primary.candVal).toString() : primary.candVal.toFixed(1);
 
     const actionId =
-      primary.gap.direction === "increase"
-        ? `membantu menaikkan ${nutLabelId} (kandungan ${candDisplay} ${unit})`
-        : `membantu menurunkan ${nutLabelId} mendekati standar (${candDisplay} ${unit})`;
+      primary.gap.isRubberBandGap === true
+        ? primary.gap.direction === "increase"
+          ? `membantu menjaga ${nutLabelId} tetap di zona aman (${candDisplay} ${unit})`
+          : `membantu menyeimbangkan ${nutLabelId} agar tidak terlalu berlebih (${candDisplay} ${unit})`
+        : primary.gap.direction === "increase"
+          ? `membantu menaikkan ${nutLabelId} (kandungan ${candDisplay} ${unit})`
+          : `membantu menurunkan ${nutLabelId} mendekati standar (${candDisplay} ${unit})`;
     const actionEn =
-      primary.gap.direction === "increase"
-        ? `helps raise ${nutLabelEn} (contains ${candDisplay} ${unit})`
-        : `helps bring ${nutLabelEn} closer to target (${candDisplay} ${unit})`;
+      primary.gap.isRubberBandGap === true
+        ? primary.gap.direction === "increase"
+          ? `helps keep ${nutLabelEn} within the comfort zone (${candDisplay} ${unit})`
+          : `helps balance ${nutLabelEn} to prevent excess over-formulation (${candDisplay} ${unit})`
+        : primary.gap.direction === "increase"
+          ? `helps raise ${nutLabelEn} (contains ${candDisplay} ${unit})`
+          : `helps bring ${nutLabelEn} closer to target (${candDisplay} ${unit})`;
 
     const tierHintId =
       tier === "high"

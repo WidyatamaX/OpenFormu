@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ArrowRight, FlaskConical, Gauge, RotateCcw, Sliders } from "lucide-react";
+import { ArrowRight, FlaskConical, Gauge, RotateCcw, Scale, Sliders } from "lucide-react";
 import { pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type {
@@ -8,6 +8,7 @@ import type {
   FormulationConfig,
   Nutrient,
   NutrientId,
+  RubberBandStrength,
 } from "../../types";
 import { cn } from "../../utils/cn";
 import { Badge } from "../ui/Badge";
@@ -38,6 +39,7 @@ export interface PrecisionEngineDialogProps {
     readonly stochasticTolerance?: number;
     readonly enzymes?: FormulationConfig["enzymes"] | null;
     readonly enzymeSubAdditiveCap?: number | null;
+    readonly rubberBandStrength?: RubberBandStrength;
   }) => void;
 }
 
@@ -89,6 +91,28 @@ export function PrecisionEngineDialog({
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
   const activeEnzymes = config.enzymes ?? [];
   const capPsi = config.enzymeSubAdditiveCap ?? 1;
+  const rubberBandStrength: RubberBandStrength = config.rubberBandStrength ?? "balanced";
+  const rubberBandBypassReason =
+    config.fractionalObjective !== undefined
+      ? pickLang(
+          language,
+          "Dijeda otomatis saat Optimasi Biaya per Nutrien aktif.",
+          "Auto-paused while Cost-per-Nutrient fractional optimization is active.",
+        )
+      : config.targetInputMode === "single"
+        ? pickLang(
+            language,
+            "Dijeda otomatis pada Mode Target 1 Angka (menggunakan pendekatan target tunggal).",
+            "Auto-paused in Single-Target mode (uses direct single-target balancing).",
+          )
+        : config.optimizationMode === 5
+          ? pickLang(
+              language,
+              "Dijeda otomatis pada Mode 5 (Chebyshev Minimax).",
+              "Auto-paused in Mode 5 (Chebyshev Minimax).",
+            )
+          : null;
+  const isRubberBandBypassed = rubberBandStrength !== "off" && rubberBandBypassReason !== null;
   const fractionalRef = useRef<HTMLDivElement | null>(null);
   const stochasticRef = useRef<HTMLDivElement | null>(null);
   const enzymeRef = useRef<HTMLDivElement | null>(null);
@@ -167,6 +191,7 @@ export function PrecisionEngineDialog({
                 enableStochasticSlp: false,
                 enzymes: null,
                 enzymeSubAdditiveCap: null,
+                rubberBandStrength: "balanced",
               })
             }
           >
@@ -180,6 +205,106 @@ export function PrecisionEngineDialog({
       }
     >
       <div className="space-y-4 text-xs">
+        {/* Rubber Band: Soft-Target Deviation Penalty */}
+        <div
+          data-precision-section="rubber-band"
+          className={cn(
+            "modal-section-card p-3.5 transition-shadow duration-200",
+            isAntiSlop ? "rounded-xl" : "rounded-2xl",
+          )}
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Scale className="h-4 w-4 text-[var(--color-primary)]" aria-hidden="true" />
+              <h3 className="font-bold text-[var(--text-primary)]">
+                {pickLang(
+                  language,
+                  "Keseimbangan Nutrien (Rubber Band)",
+                  "Nutrient Balance Pull (Rubber Band)",
+                )}
+              </h3>
+            </div>
+            <Badge
+              tone={
+                rubberBandStrength === "off"
+                  ? "neutral"
+                  : isRubberBandBypassed
+                    ? "amber"
+                    : "emerald"
+              }
+            >
+              {rubberBandStrength === "off"
+                ? pickLang(language, "Mati (Biaya Murni)", "Off (Pure Cost)")
+                : isRubberBandBypassed
+                  ? pickLang(language, "Dijeda Otomatis", "Auto-Paused")
+                  : rubberBandStrength === "gentle"
+                    ? pickLang(language, "Halus", "Gentle")
+                    : pickLang(language, "Seimbang", "Balanced")}
+            </Badge>
+          </div>
+          <p className="mb-2.5 text-[11px] text-[var(--text-secondary)]">
+            {pickLang(
+              language,
+              "Mencegah hasil nutrien melenceng ekstrem (mis. PK terlalu tinggi di atas Min atau SK terlalu rendah di bawah Max) tanpa mengubah batas keras atau biaya riil pakan.",
+              "Prevents extreme nutrient drift (such as excess CP above Min or collapsed CF below Max) without altering hard bounds or reported feed cost.",
+            )}
+          </p>
+          <ThemedSelect
+            ariaLabel={pickLang(
+              language,
+              "Kekuatan tarikan keseimbangan nutrien",
+              "Nutrient balance rubber band strength",
+            )}
+            modalTitle={pickLang(
+              language,
+              "Pilih Kekuatan Tarikan Keseimbangan Nutrien",
+              "Select Nutrient Balance Pull Strength",
+            )}
+            value={rubberBandStrength}
+            language={language}
+            popoverMinWidthPx={260}
+            onChange={(val) => {
+              if (val === "off" || val === "gentle" || val === "balanced") {
+                onUpdatePrecision({ rubberBandStrength: val });
+              }
+            }}
+            options={[
+              {
+                value: "balanced",
+                label: pickLang(language, "Seimbang (Bawaan)", "Balanced (Default)"),
+                subtitle: pickLang(
+                  language,
+                  "Tarikan elastis terkalibrasi harga pakan agar profil gizi tetap natural",
+                  "Price-calibrated elastic pull to keep nutrient profiles natural",
+                ),
+              },
+              {
+                value: "gentle",
+                label: pickLang(language, "Halus", "Gentle"),
+                subtitle: pickLang(
+                  language,
+                  "Tarikan lebih ringan, memberi prioritas ekstra pada penghematan harga",
+                  "Lighter pull giving extra priority to raw cost savings",
+                ),
+              },
+              {
+                value: "off",
+                label: pickLang(language, "Mati (Off)", "Off"),
+                subtitle: pickLang(
+                  language,
+                  "Biaya paling murah murni tanpa penalti deviasi lunak",
+                  "Pure least-cost without soft deviation penalties",
+                ),
+              },
+            ]}
+          />
+          {isRubberBandBypassed && rubberBandBypassReason && (
+            <p role="status" className="mt-2 text-[11px] font-medium text-[var(--status-warning)]">
+              {rubberBandBypassReason}
+            </p>
+          )}
+        </div>
+
         {/* PR-03: Fractional LP Objective */}
         <div
           ref={fractionalRef}

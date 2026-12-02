@@ -21,6 +21,12 @@ import {
   resolveSingleTargetValue,
 } from "./modelHelpers";
 import { computeKappa, linearizeChanceConstraint } from "./stochastic";
+import {
+  computeConstraintRubberBand,
+  DEFAULT_RUBBER_BAND_STRENGTH,
+  resolveNutrientRubberBandProfile,
+  RUBBER_BAND_GOAL_MODE_DAMPING,
+} from "./rubberBand";
 import type { BuildModelOptions, LpModel, LpRow, LpTerm, LpVariable } from "./types";
 
 const EPS = 1e-9;
@@ -87,6 +93,41 @@ export function buildLpModel(
       ? normalized.reduce((sum, ing) => sum + (modelPrices.get(ing.id) ?? 0), 0) / normalized.length
       : 1;
   const costScale = Math.max(avgPrice, 1);
+
+  // Skala harga bahan menggunakan median tertimbang kapasitas inklusi maksimal (maxPct) bahan makro,
+  // agar aditif mikro mahal atau 1 bahan aktif mahal tak terpakai tidak mendistorsi skala penalti rubber band,
+  // dan lantai 1e-3 menjaga invarian lintas mata uang (IDR/USD/EUR).
+  const computeWeightedMedianPrice = (
+    entries: ReadonlyArray<{ readonly price: number; readonly weight: number }>,
+  ): number | null => {
+    const valid = entries
+      .filter((e) => Number.isFinite(e.price) && e.price > EPS && e.weight > EPS)
+      .sort((a, b) => a.price - b.price);
+    if (valid.length === 0) return null;
+    const totalW = valid.reduce((s, e) => s + e.weight, 0);
+    const half = totalW / 2;
+    let cum = 0;
+    for (let i = 0; i < valid.length; i++) {
+      const e = valid[i]!;
+      cum += e.weight;
+      if (Math.abs(cum - half) <= EPS && i + 1 < valid.length) {
+        return (e.price + valid[i + 1]!.price) / 2;
+      }
+      if (cum > half + EPS) {
+        return e.price;
+      }
+    }
+    return valid[valid.length - 1]!.price;
+  };
+  const MACRO_ANCHOR_CATS = new Set(["energy", "protein", "forage", "other"]);
+  const allPriceEntries = normalized.map((ing) => ({
+    price: modelPrices.get(ing.id) ?? 0,
+    weight: Math.max(0, resolveEffectiveInclusion(ing, config).maxPct),
+    isMacro: MACRO_ANCHOR_CATS.has(ing.category),
+  }));
+  const macroMedian = computeWeightedMedianPrice(allPriceEntries.filter((e) => e.isMacro));
+  const anyMedian = macroMedian ?? computeWeightedMedianPrice(allPriceEntries);
+  const priceAnchor = anyMedian !== null ? Math.max(anyMedian, 1e-3) : Math.max(avgPrice, 1);
 
   // PR-05: uplift enzim (sub-aditif + retensi termal + batas substrat bahan) per (bahan, nutrien).
   const enzymes = config.enzymes ?? [];
@@ -639,6 +680,144 @@ export function buildLpModel(
     });
   }
 
+  // 5c. Rubber Band (Soft-Target / Deviation Penalty 2-tahap linear konveks)
+  // Aktif pada Mode 1–4 rentang (bukan Chebyshev Mode 5, Mode 1 Angka, atau Fraksional)
+  // untuk mencegah over-formulation & under-formulation ekstrem tanpa pernah memicu infeasible.
+  const rubberBandStrength = config.rubberBandStrength ?? DEFAULT_RUBBER_BAND_STRENGTH;
+  const useRubberBand =
+    !fractional &&
+    !useChebyshev &&
+    !singleTargetMode &&
+    rubberBandStrength !== "off" &&
+    costObjFactor > 0;
+  let rubberBandActive = false;
+
+  if (useRubberBand) {
+    const customNutrientMap = new Map((config.customNutrients ?? []).map((n) => [n.id, n]));
+    const goalTargetByNutrient = new Map(
+      useGoals ? goalTargets.map(({ constraint, target }) => [constraint.nutrientId, target]) : [],
+    );
+    const rbAnchorX = options.stochastic?.rubberBandAnchorX ?? xPrev;
+    let rbCounter = 0;
+
+    for (const c of activeConstraints) {
+      const eff = resolveEffectiveConstraintBounds(c, singleTargetMode);
+      const nutTerms = filterNonZeroTerms(
+        normalized.map((ing, idx) => ({
+          varName: ingVarNames[idx]!,
+          coeff: nutValue(ing, c.nutrientId),
+        })),
+      );
+      if (nutTerms.length === 0) continue;
+
+      let stochasticMinShift = 0;
+      if (rbAnchorX && eff.min !== undefined) {
+        const sigmas = normalized.map((ing) => resolveIngredientStdDev(ing, c.nutrientId));
+        const reqVar = resolveRequirementVariance(c.requirementStdDev);
+        if (reqVar > 0 || sigmas.some((s) => s > 0)) {
+          const kappa = computeKappa(c.targetProbability, c.useCantelli);
+          let variance = reqVar + 1e-12;
+          for (let j = 0; j < sigmas.length; j++) {
+            const xj = rbAnchorX.get(ingVarNames[j]!) ?? 0;
+            variance += (sigmas[j] ?? 0) ** 2 * xj * xj;
+          }
+          stochasticMinShift = kappa * Math.sqrt(variance);
+        }
+      }
+
+      const profile = resolveNutrientRubberBandProfile(
+        c.nutrientId,
+        requirement.species,
+        customNutrientMap.get(c.nutrientId),
+        config.rubberBandOverrides?.[c.nutrientId],
+      );
+      const goalTarget = goalTargetByNutrient.get(c.nutrientId);
+
+      const rb = computeConstraintRubberBand({
+        constraint: c,
+        ...(eff.min !== undefined ? { effMin: eff.min } : {}),
+        ...(eff.max !== undefined ? { effMax: eff.max } : {}),
+        ...(stochasticMinShift > 0 ? { stochasticMinShift } : {}),
+        ...(goalTarget !== undefined ? { goalTarget } : {}),
+        ...(useGoals ? { goalModeDamping: RUBBER_BAND_GOAL_MODE_DAMPING } : {}),
+        profile,
+        priceAnchor,
+        costObjFactor,
+        strength: rubberBandStrength,
+      });
+
+      if (rb.over) {
+        const idx = rbCounter++;
+        const v1 = `rbo1_${idx}`;
+        const v2 = `rbo2_${idx}`;
+        variables.push(
+          {
+            varName: v1,
+            role: "rubber_band_over",
+            objectiveCoeff: rb.over.stage1ObjCoeff,
+            lower: 0,
+            upper: rb.over.stage1Cap,
+          },
+          {
+            varName: v2,
+            role: "rubber_band_over",
+            objectiveCoeff: rb.over.stage2ObjCoeff,
+            lower: 0,
+            upper: null,
+          },
+        );
+        rows.push({
+          name: nextRowName("rb_over"),
+          terms: [...nutTerms, { varName: v1, coeff: -1 }, { varName: v2, coeff: -1 }],
+          sense: "<=",
+          rhs: rb.over.threshold,
+          meta: {
+            kind: "rubber_band_over",
+            nutrientId: c.nutrientId,
+            softMax: rb.over.threshold,
+            referenceValue: rb.over.referenceValue,
+          },
+        });
+        rubberBandActive = true;
+      }
+
+      if (rb.under) {
+        const idx = rbCounter++;
+        const v1 = `rbu1_${idx}`;
+        const v2 = `rbu2_${idx}`;
+        variables.push(
+          {
+            varName: v1,
+            role: "rubber_band_under",
+            objectiveCoeff: rb.under.stage1ObjCoeff,
+            lower: 0,
+            upper: rb.under.stage1Cap,
+          },
+          {
+            varName: v2,
+            role: "rubber_band_under",
+            objectiveCoeff: rb.under.stage2ObjCoeff,
+            lower: 0,
+            upper: null,
+          },
+        );
+        rows.push({
+          name: nextRowName("rb_under"),
+          terms: [...nutTerms, { varName: v1, coeff: 1 }, { varName: v2, coeff: 1 }],
+          sense: ">=",
+          rhs: rb.under.threshold,
+          meta: {
+            kind: "rubber_band_under",
+            nutrientId: c.nutrientId,
+            softMin: rb.under.threshold,
+            referenceValue: rb.under.referenceValue,
+          },
+        });
+        rubberBandActive = true;
+      }
+    }
+  }
+
   // 6. PR-03: lantai penyebut fraksional Σ e_j x_j >= ε (guard 0/0 Charnes-Cooper).
   if (fractional) {
     const denFloor =
@@ -667,7 +846,12 @@ export function buildLpModel(
   }
 
   const isPureCostObjective =
-    !fractional && !useChebyshev && !useGoals && !elasticMode && costObjFactor === 1;
+    !fractional &&
+    !useChebyshev &&
+    !useGoals &&
+    !elasticMode &&
+    !rubberBandActive &&
+    costObjFactor === 1;
 
   return {
     basis: config.activeBasis,
@@ -676,6 +860,7 @@ export function buildLpModel(
     optimizationMode: config.optimizationMode,
     costObjFactor,
     isPureCostObjective,
+    rubberBandActive,
     fractionalActive: fractional != null,
     stochasticActive: options.stochastic !== undefined,
     normalizedIngredients: normalized,

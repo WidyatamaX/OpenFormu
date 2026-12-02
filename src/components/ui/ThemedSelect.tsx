@@ -486,7 +486,7 @@ export function ThemedSelect({
           isMobileViewport ? (
             <div
               data-themed-select-overlay="true"
-              className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55"
+              className="fixed inset-0 z-[110] flex items-end justify-center bg-black/55"
               role="dialog"
               aria-modal="true"
               aria-label={modalTitle ?? ariaLabel}
@@ -547,7 +547,7 @@ export function ThemedSelect({
                     }
               }
               className={cn(
-                "fixed z-[70] flex flex-col overflow-hidden rounded-xl border bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]",
+                "fixed z-[110] flex flex-col overflow-hidden rounded-xl border bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]",
                 isAntiSlop
                   ? "border-[var(--border-strong)] shadow-[0_12px_28px_-6px_rgba(0,0,0,0.28)]"
                   : "border-[var(--border-subtle)] shadow-[0_20px_44px_-12px_rgba(0,0,0,0.34),0_4px_14px_-4px_rgba(0,0,0,0.16)]",

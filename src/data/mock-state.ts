@@ -660,6 +660,7 @@ export const DEFAULT_CONFIG: FormulationConfig = {
   showBetn: false,
   enableDigestibleBasis: false,
   enableElasticFallback: true,
+  rubberBandStrength: "balanced",
   globalZeroInclusion: { enforceNonZero: true, minIfSelected: 1 },
   manualLocks: {},
   customNutrients: [],

@@ -45,6 +45,7 @@ export async function computeCriticalRegionStepping(
     ...restConfig,
     optimizationMode: 1,
     targetInputMode: "range",
+    rubberBandStrength: "off",
     enableElasticFallback: false,
     enableStochasticSlp: false,
   };

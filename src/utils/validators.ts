@@ -14,6 +14,7 @@ import type {
   MotionEngineMode,
   Nutrient,
   NutrientConstraint,
+  NutrientRubberBandProfile,
   NutrientTier,
   NutrientUnit,
   OptimizationMode,
@@ -21,6 +22,7 @@ import type {
   Recipe,
   RenderingEngineMode,
   Requirement,
+  RubberBandStrength,
   TableViewTier,
   ThemeModeSetting,
   ThemePaletteId,
@@ -856,6 +858,46 @@ export function validateFormulationConfig(raw: unknown): ValidationResult<Formul
         ? ("range" as const)
         : undefined;
 
+  const rubberBandStrength: RubberBandStrength | undefined =
+    raw.rubberBandStrength === "off" ||
+    raw.rubberBandStrength === "gentle" ||
+    raw.rubberBandStrength === "balanced"
+      ? raw.rubberBandStrength
+      : undefined;
+
+  let rubberBandOverrides: Record<string, Partial<NutrientRubberBandProfile>> | undefined;
+  if (isPlainObject(raw.rubberBandOverrides)) {
+    const parsedOverrides: Record<string, Partial<NutrientRubberBandProfile>> = {};
+    for (const [k, v] of Object.entries(raw.rubberBandOverrides)) {
+      const cleanKey = sanitizeText(k, { maxLength: 60 });
+      if (!cleanKey || FORBIDDEN_KEYS.has(cleanKey) || !isPlainObject(v)) continue;
+      const overBufferRatio = parseFiniteNumber(v.overBufferRatio);
+      const overWeightMultiplier = parseFiniteNumber(v.overWeightMultiplier);
+      const underFloorRatio = parseFiniteNumber(v.underFloorRatio);
+      const underWeightMultiplier = parseFiniteNumber(v.underWeightMultiplier);
+      const entry: Partial<NutrientRubberBandProfile> = {
+        ...(typeof v.penalizeOver === "boolean" ? { penalizeOver: v.penalizeOver } : {}),
+        ...(overBufferRatio !== null && overBufferRatio >= 0 ? { overBufferRatio } : {}),
+        ...(overWeightMultiplier !== null && overWeightMultiplier >= 0
+          ? { overWeightMultiplier }
+          : {}),
+        ...(typeof v.penalizeUnder === "boolean" ? { penalizeUnder: v.penalizeUnder } : {}),
+        ...(underFloorRatio !== null && underFloorRatio >= 0 && underFloorRatio < 1
+          ? { underFloorRatio }
+          : {}),
+        ...(underWeightMultiplier !== null && underWeightMultiplier >= 0
+          ? { underWeightMultiplier }
+          : {}),
+      };
+      if (Object.keys(entry).length > 0) {
+        parsedOverrides[cleanKey] = entry;
+      }
+    }
+    if (Object.keys(parsedOverrides).length > 0) {
+      rubberBandOverrides = parsedOverrides;
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -886,6 +928,8 @@ export function validateFormulationConfig(raw: unknown): ValidationResult<Formul
       ...(enzymeSubAdditiveCap !== null
         ? { enzymeSubAdditiveCap: Math.min(1, Math.max(0.1, enzymeSubAdditiveCap)) }
         : {}),
+      ...(rubberBandStrength !== undefined ? { rubberBandStrength } : {}),
+      ...(rubberBandOverrides ? { rubberBandOverrides } : {}),
     },
   };
 }

@@ -17,6 +17,22 @@ export {
 } from "./modelHelpers";
 export { runPrecheck } from "./precheck";
 export { evaluateRumenBiology, isRumenEvaluationRelevant } from "./rumenEvaluator";
+export {
+  computeConstraintRubberBand,
+  DEFAULT_CUSTOM_RUBBER_BAND_PROFILE,
+  DEFAULT_RUBBER_BAND_STRENGTH,
+  resolveNutrientRubberBandProfile,
+  RUBBER_BAND_BOUNDED_RANGE_DAMPING,
+  RUBBER_BAND_GOAL_MODE_DAMPING,
+  RUBBER_BAND_STAGE1_OVER_SPAN,
+  RUBBER_BAND_STAGE1_SLOPE,
+  RUBBER_BAND_STAGE1_UNDER_SPAN,
+  RUBBER_BAND_STAGE2_SLOPE,
+  RUBBER_BAND_STRENGTH_MULTIPLIERS,
+  type ComputeConstraintRubberBandInput,
+  type ResolvedConstraintRubberBand,
+  type RubberBandSideSpec,
+} from "./rubberBand";
 export { solveFormulationWithRunner, type SolveOptions } from "./solveFormulation";
 export { computeCriticalPriceLadder, prewarmSolver, solveFormulation } from "./solverClient";
 export { toLpString } from "./toLpString";

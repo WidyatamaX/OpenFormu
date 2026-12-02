@@ -52,7 +52,19 @@ export type LpRowMeta =
       readonly groupName?: string;
     }
   | { readonly kind: "goal_deviation"; readonly nutrientId: string; readonly target: number }
-  | { readonly kind: "chebyshev"; readonly nutrientId: string; readonly scale: number };
+  | { readonly kind: "chebyshev"; readonly nutrientId: string; readonly scale: number }
+  | {
+      readonly kind: "rubber_band_over";
+      readonly nutrientId: string;
+      readonly softMax: number;
+      readonly referenceValue: number;
+    }
+  | {
+      readonly kind: "rubber_band_under";
+      readonly nutrientId: string;
+      readonly softMin: number;
+      readonly referenceValue: number;
+    };
 
 export interface LpRow {
   readonly name: string;
@@ -65,7 +77,14 @@ export interface LpRow {
 }
 
 export type LpVariableRole =
-  "ingredient" | "goal_pos" | "goal_neg" | "elastic_pos" | "elastic_neg" | "chebyshev";
+  | "ingredient"
+  | "goal_pos"
+  | "goal_neg"
+  | "elastic_pos"
+  | "elastic_neg"
+  | "chebyshev"
+  | "rubber_band_over"
+  | "rubber_band_under";
 
 export interface LpVariable {
   readonly varName: string;
@@ -86,8 +105,10 @@ export interface LpModel {
   readonly elasticPenaltyM: number;
   readonly optimizationMode: OptimizationMode;
   readonly costObjFactor: number;
-  /** True hanya bila objektif murni biaya ekonomi (Mode 1 tanpa deviasi goal/Chebyshev/elastik/fraksional). */
+  /** True hanya bila objektif murni biaya ekonomi (Mode 1 tanpa deviasi goal/Chebyshev/elastik/fraksional/rubber band). */
   readonly isPureCostObjective: boolean;
+  /** True bila minimal satu baris penalti lunak rubber band ditambahkan ke model LP. */
+  readonly rubberBandActive: boolean;
   /** PR-03: true bila objektif adalah rasio biaya/nutrien (Dinkelbach) - dual bukan IDR/kg. */
   readonly fractionalActive: boolean;
   /** PR-04: true bila linearisasi peluang SLP stokastik (Munford) diterapkan pada baris model. */
@@ -107,6 +128,8 @@ export interface GroupLimitRule {
 export interface StochasticLinearization {
   /** varName -> x_j^(t): titik linearisasi Taylor saat ini (SLP Munford). */
   readonly xPrev: ReadonlyMap<string, number>;
+  /** Titik jangkar tetap (seed x^(0)) untuk `stochasticMinShift` Rubber Band agar objektif SLP tetap stasioner. */
+  readonly rubberBandAnchorX?: ReadonlyMap<string, number>;
 }
 
 export interface BuildModelOptions {

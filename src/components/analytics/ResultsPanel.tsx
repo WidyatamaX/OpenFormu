@@ -171,6 +171,15 @@ export const ResultsPanel = memo(function ResultsPanel({
   const fracNutMeta = config.fractionalObjective
     ? nutrientsCatalog.find((n) => n.id === config.fractionalObjective?.nutrientId)
     : undefined;
+  const pureCostDelta =
+    result.status === "optimal" &&
+    result.costPerKg !== null &&
+    result.pureCostPerKg !== null &&
+    result.pureCostPerKg !== undefined &&
+    config.optimizationMode === 1 &&
+    (config.rubberBandStrength ?? "balanced") !== "off"
+      ? result.costPerKg - result.pureCostPerKg
+      : null;
 
   return (
     <Card
@@ -192,6 +201,19 @@ export const ResultsPanel = memo(function ResultsPanel({
               <span className="text-base font-bold tracking-tight tabular-nums text-[var(--status-warning)]">
                 {result.costPerKg !== null ? formatCurrencyIdr(result.costPerKg) : emptyDash}
               </span>
+              {pureCostDelta !== null && pureCostDelta > 1 && result.pureCostPerKg != null && (
+                <span
+                  className="block text-[10px] font-medium tabular-nums text-[var(--text-muted)]"
+                  title={pickLang(
+                    language,
+                    `Biaya murni tanpa keseimbangan nutrien (Rubber Band): ${formatCurrencyIdr(result.pureCostPerKg)}/kg. Selisih ini menjaga profil nutrien tetap natural.`,
+                    `Pure least-cost without Nutrient Balance Pull (Rubber Band): ${formatCurrencyIdr(result.pureCostPerKg)}/kg. This delta keeps the nutrient profile natural.`,
+                  )}
+                >
+                  +{formatCurrencyIdr(pureCostDelta)}{" "}
+                  {pickLang(language, "keseimbangan", "balance")}
+                </span>
+              )}
             </div>
 
             <div
