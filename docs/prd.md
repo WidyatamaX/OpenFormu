@@ -1,4 +1,4 @@
-# Product Requirements Document (PRD) & Panduan Spesifikasi Fitur Lengkap — OpenFormul
+# Product Requirements Document (PRD) & Panduan Spesifikasi Fitur Lengkap — OpenFormu
 
 Dokumen ini adalah **panduan induk (_Single Source of Truth_)** yang menyatukan seluruh fitur fungsional, aturan anti-bentrok, arsitektur lintas platform (_Desktop & Mobile PWA_), model data, formulasi matematis, hingga modul rekayasa kelas industri untuk repositori **OpenFormul**.
 
