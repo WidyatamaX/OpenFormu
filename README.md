@@ -1,4 +1,4 @@
-# OpenFormu — Offline-First Precision Feed Formulation Engine
+# OpenFormu - Offline-First Precision Feed Formulation Engine
 
 <p align="center">
   <img src="assets/banner.jpg" alt="OpenFormu - Precision Feed Optimization" width="100%">
