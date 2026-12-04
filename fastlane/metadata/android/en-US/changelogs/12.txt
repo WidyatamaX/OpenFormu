@@ -1,0 +1,4 @@
+- Added Rubber Band 2-stage soft-target LP balancing across Modes 1-4 Range mode
+- Hardened Dry Matter vs As-Fed batch costing, economic sensitivity duals, stochastic SLP, enzyme uplifts, and rumen evaluator
+- Unified package ID and internal branding to OpenFormu (io.github.widyatamax.openformu)
+- Prepared F-Droid compliant Gradle build without proprietary Google Play Services metadata

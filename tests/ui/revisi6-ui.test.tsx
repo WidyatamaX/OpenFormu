@@ -131,10 +131,10 @@ describe("Revisi 6 — OpenFormu Branding, Dynamic 2-Decimal Target Details, Sim
     expect(screen.getByRole("button", { name: /Tampilkan detail 2 angka/i })).toBeInTheDocument();
   });
 
-  it("R6-04: URL repo SettingsPage mengarah ke Widyatama-Pro/OpenFormu & ThemeSwitcherMenu navigasi keyboard panah", async () => {
+  it("R6-04: URL repo SettingsPage mengarah ke WidyatamaX/OpenFormu & ThemeSwitcherMenu navigasi keyboard panah", async () => {
     const user = userEvent.setup();
-    expect(GITHUB_REPO_URL).toBe("https://github.com/Widyatama-Pro/OpenFormu");
-    expect(GITHUB_RELEASES_URL).toBe("https://github.com/Widyatama-Pro/OpenFormu/releases");
+    expect(GITHUB_REPO_URL).toBe("https://github.com/WidyatamaX/OpenFormu");
+    expect(GITHUB_RELEASES_URL).toBe("https://github.com/WidyatamaX/OpenFormu/releases");
 
     render(
       <ThemeProvider>
@@ -177,9 +177,9 @@ describe("Revisi 6 — OpenFormu Branding, Dynamic 2-Decimal Target Details, Sim
   it("R6-06: openExternalUrl membuka tab baru di Web browser dan mendeteksi Tauri runtime secara akurat", async () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
     expect(isTauriRuntime()).toBe(false);
-    await openExternalUrl("https://github.com/Widyatama-Pro/OpenFormu");
+    await openExternalUrl("https://github.com/WidyatamaX/OpenFormu");
     expect(openSpy).toHaveBeenCalledWith(
-      "https://github.com/Widyatama-Pro/OpenFormu",
+      "https://github.com/WidyatamaX/OpenFormu",
       "_blank",
       "noopener,noreferrer",
     );

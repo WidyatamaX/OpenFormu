@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.widyatamax.openformu</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>OpenFormu</name>
+  <summary>Offline-first precision livestock feed ration formulation</summary>
+  <summary xml:lang="id">Formulasi ransum pakan ternak presisi offline-first</summary>
+
+  <developer id="io.github.widyatamax">
+    <name>Reza Widya Utama</name>
+  </developer>
+
+  <launchable type="desktop-id">io.github.widyatamax.openformu.desktop</launchable>
+
+  <description>
+    <p>
+      OpenFormu is an offline-first, open-source least-cost livestock feed ration formulation
+      application powered by Linear Programming (HiGHS WebAssembly). All calculations, ingredient
+      libraries, custom feeds, nutrient standards, and saved recipes stay 100% local on your device
+      with no backend server, no account required, and zero telemetry.
+    </p>
+    <p xml:lang="id">
+      OpenFormu adalah aplikasi open-source offline-first untuk formulasi ransum pakan ternak
+      presisi berbasis Linear Programming (HiGHS WebAssembly). Seluruh kalkulasi, katalog bahan
+      pakan, bahan kustom, standar kebutuhan nutrien, dan resep tersimpan tetap 100% lokal di
+      perangkat Anda tanpa server backend, tanpa akun, dan tanpa telemetri.
+    </p>
+    <ul>
+      <li>
+        Precision LP and SLP solver with 5 optimization modes (Least-Cost to Chebyshev minimax),
+        As-Fed and Dry Matter (DM) basis conversion, Rubber Band soft-target balancing, fractional
+        Cost/Nutrient optimization, stochastic chance-constrained formulation, and Minimal IIS
+        conflict diagnostics
+      </li>
+      <li xml:lang="id">
+        Mesin optimasi LP dan SLP presisi dengan 5 mode optimasi (biaya termurah hingga presisi
+        tinggi), konversi basis As-Fed dan Bahan Kering (BK), penyeimbang Rubber Band, optimasi
+        rasio Biaya/Nutrien, formulasi stokastik, serta diagnosis konflik Minimal IIS
+      </li>
+      <li>
+        Built-in nutrition libraries with 344 calibrated feed ingredients (Hartadi 1980, Kearl 1982,
+        NRC 1994) and 160+ livestock nutrient standards (SNI, NRC 1994, Kearl 1982, NRC 1988), plus
+        dynamic Beef and Dairy cattle calculators
+      </li>
+      <li xml:lang="id">
+        Pustaka nutrisi bawaan berisi 344 bahan pakan terkalibrasi (Hartadi 1980, Kearl 1982, NRC
+        1994) dan 160+ standar nutrien ternak (SNI, NRC 1994, Kearl 1982, NRC 1988), ditambah
+        kalkulator dinamis Sapi Potong dan Sapi Perah
+      </li>
+      <li>
+        Economic and biological analytics including shadow prices, opportunity costs, buy/no-buy
+        price ladders, What-If manual locks, sub-additive multi-enzyme uplift matrices, and
+        algebraic rumen evaluation
+      </li>
+      <li xml:lang="id">
+        Analitik ekonomi dan biologi meliputi harga bayangan (Shadow Price), Opportunity Cost,
+        tangga harga beli, simulasi What-If, matriks multi-enzim, serta evaluator rumen aljabar
+      </li>
+      <li>
+        Portable offline exports to print-ready PDF sheets, 4-sheet Excel (.xlsx), CSV, and
+        reproducible .feed.json recipe files
+      </li>
+      <li xml:lang="id">
+        Ekspor offline lengkap ke dokumen PDF siap cetak, Excel (.xlsx) 4-sheet, CSV, serta resep
+        portabel .feed.json
+      </li>
+      <li>
+        Bilingual Indonesian and English interface with 5 curated themes across Light, Dark, and
+        AMOLED modes
+      </li>
+      <li xml:lang="id">
+        Antarmuka bilingual Bahasa Indonesia dan Inggris dengan 5 palet tema dalam mode Terang,
+        Gelap, dan AMOLED
+      </li>
+    </ul>
+  </description>
+
+  <categories>
+    <category>Science</category>
+    <category>Education</category>
+    <category>Utility</category>
+  </categories>
+
+  <keywords>
+    <keyword>livestock</keyword>
+    <keyword>feed</keyword>
+    <keyword>ration</keyword>
+    <keyword>formulation</keyword>
+    <keyword>nutrition</keyword>
+    <keyword>linear-programming</keyword>
+    <keyword>agriculture</keyword>
+    <keyword>offline</keyword>
+    <keyword xml:lang="id">pakan</keyword>
+    <keyword xml:lang="id">ransum</keyword>
+    <keyword xml:lang="id">ternak</keyword>
+    <keyword xml:lang="id">formulasi</keyword>
+  </keywords>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#e8f3ec</color>
+    <color type="primary" scheme_preference="dark">#143326</color>
+  </branding>
+
+  <url type="homepage">https://widyatamax.github.io/OpenFormu/</url>
+  <url type="bugtracker">https://github.com/WidyatamaX/OpenFormu/issues</url>
+  <url type="vcs-browser">https://github.com/WidyatamaX/OpenFormu</url>
+  <url type="help">https://github.com/WidyatamaX/OpenFormu#readme</url>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+
+  <requires>
+    <display_length compare="ge">390</display_length>
+  </requires>
+
+  <!--
+    Note for Flathub submission: These screenshot URLs reference the existing upstream Fastlane
+    screenshots as interim metadata. Before opening a Flathub PR, replace them with Linux desktop
+    16:9 screenshots (e.g. 1280x720 or 1280x800) pinned to a release tag.
+  -->
+  <screenshots>
+    <screenshot type="default">
+      <caption>Ration formulation controls with livestock standard and optimization mode selection</caption>
+      <caption xml:lang="id">Panel kontrol formulasi ransum dengan pilihan standar ternak dan mode optimasi</caption>
+      <image type="source" width="453" height="1024">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Nutrient target bounds and real-time attainment status in As-Fed or Dry Matter basis</caption>
+      <caption xml:lang="id">Batas target nutrien dan status pencapaian waktu nyata dalam basis As-Fed atau Bahan Kering</caption>
+      <image type="source" width="453" height="1024">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Optimal ration breakdown showing inclusion percentages, batch weights, and cost</caption>
+      <caption xml:lang="id">Hasil komposisi ransum optimal lengkap dengan persentase, bobot batch, dan biaya</caption>
+      <image type="source" width="453" height="1024">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/fastlane/metadata/android/en-US/images/phoneScreenshots/4.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Nutrient radar chart and ingredient weight versus cost share analytics</caption>
+      <caption xml:lang="id">Grafik radar nutrien serta perbandingan porsi berat dan porsi biaya bahan</caption>
+      <image type="source" width="453" height="1024">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png</image>
+    </screenshot>
+  </screenshots>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="1.2.0" date="2026-12-04">
+      <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.2.0</url>
+      <description>
+        <p>
+          Multi-platform distribution release introducing official Linux desktop packages, Flathub
+          packaging metadata, cryptographic build provenance attestations, and canonical app ID
+          standardization.
+        </p>
+        <ul>
+          <li>Standardized canonical application ID to io.github.widyatamax.openformu across desktop and mobile builds</li>
+          <li>Added Linux x64 .deb, .rpm, and .AppImage release builds alongside Flathub Flatpak and AppStream metadata</li>
+          <li>Added SHA256SUMS.txt checksums and GitHub build provenance attestations for release artifacts</li>
+          <li>Added Windows multi-architecture builds (x64, x86 32-bit, ARM64), SignPath Foundation signing integration, and F-Droid compliance</li>
+          <li>Fixed UTF-8 text encoding glitches across formulation table and theme UI controls</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.1.0" date="2026-12-02">
+      <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.1.0</url>
+      <description>
+        <p>
+          Added the Rubber Band LP soft-target balancing system and comprehensive mathematical,
+          economic sensitivity, basis-consistency, enzyme uplift, and algebraic rumen evaluator
+          improvements.
+        </p>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-12-01">
+      <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.0.0</url>
+      <description>
+        <p>
+          Initial public OpenFormu release with offline-first HiGHS WebAssembly LP solver, 344 feed
+          ingredients, 160+ livestock nutrient standards, PDF and Excel exports, and cross-platform
+          desktop, Android, and PWA builds.
+        </p>
+      </description>
+    </release>
+  </releases>
+</component>

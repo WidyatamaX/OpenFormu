@@ -2,12 +2,12 @@
 
 Dokumen ini adalah **panduan induk (_Single Source of Truth_)** yang menyatukan seluruh fitur fungsional, aturan anti-bentrok, arsitektur lintas platform (_Desktop & Mobile PWA_), model data, formulasi matematis, hingga modul rekayasa kelas industri untuk repositori **OpenFormu**.
 
-> **Sumber Primer (`project-brief/`):**
+> **Sumber Primer (arsip perancangan internal):**
 >
-> 1. [spesifikasi_rancangan_repositori_formulasi_pakan.md](../project-brief/spesifikasi_rancangan_repositori_formulasi_pakan.md) (168 baris) — Spesifikasi fitur inti, analisis 5 bentrok logika, 5 fitur tambahan lapangan, 7 fitur komersial hasil _reverse engineering_, dan fitur ekosistem _open-source_.
-> 2. [analisis_arsitektur_perangkat_lunak_formulasi_pakan.md](../project-brief/analisis_arsitektur_perangkat_lunak_formulasi_pakan.md) (603 baris) — Analisis arsitektur 4 lapis, perbandingan 10 platform komersial/akademis global, persamaan regresi & biologis, serta spesifikasi _state logic_ 12 modul kelas industri.
+> 1. `spesifikasi_rancangan_repositori_formulasi_pakan.md` (168 baris) — Spesifikasi fitur inti, analisis 5 bentrok logika, 5 fitur tambahan lapangan, 7 fitur komersial hasil _reverse engineering_, dan fitur ekosistem _open-source_.
+> 2. `analisis_arsitektur_perangkat_lunak_formulasi_pakan.md` (603 baris) — Analisis arsitektur 4 lapis, perbandingan 10 platform komersial/akademis global, persamaan regresi & biologis, serta spesifikasi _state logic_ 12 modul kelas industri.
 >
-> **Dokumen Repositori Terkait:** [src/types/index.ts](../src/types/index.ts) · [docs/data-schema.md](data-schema.md) · [docs/formulation-math.md](formulation-math.md) · [docs/architecture.md](architecture.md) · [docs/advanced-feature-research-plan.md](advanced-feature-research-plan.md) · [docs/ROADMAP.md](ROADMAP.md) · [docs/DESIGN.md](DESIGN.md)
+> **Dokumen Repositori Terkait:** [src/types/index.ts](../src/types/index.ts) · [docs/data-schema.md](data-schema.md) · [docs/formulation-math.md](formulation-math.md) · [docs/architecture.md](architecture.md) · [docs/advanced-feature-research-plan.md](advanced-feature-research-plan.md) · [docs/ROADMAP.md](ROADMAP.md) · [src/theme/anti-slop.css](../src/theme/anti-slop.css)
 
 ---
 
@@ -24,7 +24,7 @@ Biaya pakan menyumbang **60–70% total biaya produksi peternakan**. Di lapangan
 
 ### 1.2 Visi Produk
 
-Membangun **OpenFormul**: aplikasi formulasi pakan ternak **open-source** dengan arsitektur **offline-first (Desktop & Mobile Android/PWA)** yang memadukan pengalaman pakai yang ringkas untuk peternak harian dengan kekuatan optimasi matematis, analitik ekonomi, dan pemodelan biologis kelas industri—berjalan **100% di sisi klien** untuk lingkup inti (_HiGHS WebAssembly + IndexedDB_) serta siap diekspansi ke modul riset dan pabrik (_All-in-One Architecture_).
+Membangun **OpenFormu**: aplikasi formulasi pakan ternak **open-source** dengan arsitektur **offline-first (Desktop & Mobile Android/PWA)** yang memadukan pengalaman pakai yang ringkas untuk peternak harian dengan kekuatan optimasi matematis, analitik ekonomi, dan pemodelan biologis kelas industri—berjalan **100% di sisi klien** untuk lingkup inti (_HiGHS WebAssembly + IndexedDB_) serta siap diekspansi ke modul riset dan pabrik (_All-in-One Architecture_).
 
 ### 1.3 Persona & Target Pengguna
 
@@ -60,22 +60,22 @@ Untuk menyatukan paradigma **Manufaktur Pakan Komposit/Monogastrik** (Bestmix, B
 3. **Lapisan 3 — Hybrid Optimization Solver Engine:** Menggabungkan _Single-Mix LP_ (dengan 5 mode optimasi & _Elastic Fallback_), _Chance-Constrained Stochastic Solver_ ($\sigma$), _Multi-Blend MILP_ (silo & langkah produksi), dan _Non-Linear / Genetic IOFC Optimizer_.
 4. **Lapisan 4 — Mill Operations, Analytics & Compliance Output:** Kalkulator _batching_ (kg & kompensasi timbangan/_Mill Cost_), pelabelan regulasi & _premix explosion_, urutan produksi VFD _anti-carryover_, analitik _Shadow Price / Opportunity Cost_, dan ekspor portabel (`.feed.json`, CSV, XLSX, PDF).
 
-### 3.2 Pemisahan Lapisan Teknis OpenFormul (Client-Side PWA vs Ekspansi)
+### 3.2 Pemisahan Lapisan Teknis OpenFormu (Client-Side PWA vs Ekspansi)
 
-| Lapisan                                       | Implementasi Wajib                                                                                                                | Prinsip Teknis                                                                                                                                                |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Core Engine (`src/solver/`, `src/utils/`)** | TypeScript murni bebas React + **HiGHS WASM (`highs`)** di Web Worker                                                             | 100% offline-first, tipe `readonly`, validasi pasca-solve toleransi `1e-6`, pembatalan `requestId` usang                                                      |
-| **Penyimpanan Lokal (`src/storage/`)**        | **IndexedDB** (`openformul-db`: `ingredients`, `requirements`, `recipes`, `preferences`) + **Service Worker** (`vite-plugin-pwa`) | Dilarang menyimpan katalog/riwayat di `localStorage`; aset `.wasm` wajib ter-_precache_                                                                       |
-| **UI Cross-Platform (`src/components/`)**     | React 19 + TypeScript ketat (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) + Tailwind CSS v4                | Mematuhi `DESIGN.md`, `frontend-anti-slop` (8pt spacing grid, `tabular-nums`, palet netral + semantik `emerald/amber/rose`), target sentuh mobile `≥ 44×44px` |
+| Lapisan                                       | Implementasi Wajib                                                                                                               | Prinsip Teknis                                                                                                                                                |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Core Engine (`src/solver/`, `src/utils/`)** | TypeScript murni bebas React + **HiGHS WASM (`highs`)** di Web Worker                                                            | 100% offline-first, tipe `readonly`, validasi pasca-solve toleransi `1e-6`, pembatalan `requestId` usang                                                      |
+| **Penyimpanan Lokal (`src/storage/`)**        | **IndexedDB** (`openformu-db`: `ingredients`, `requirements`, `recipes`, `preferences`) + **Service Worker** (`vite-plugin-pwa`) | Dilarang menyimpan katalog/riwayat di `localStorage`; aset `.wasm` wajib ter-_precache_                                                                       |
+| **UI Cross-Platform (`src/components/`)**     | React 19 + TypeScript ketat (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) + Tailwind CSS v4               | Mematuhi `DESIGN.md`, `frontend-anti-slop` (8pt spacing grid, `tabular-nums`, palet netral + semantik `emerald/amber/rose`), target sentuh mobile `≥ 44×44px` |
 
 ### 3.3 Audit Lingkup Offline-First PWA (_In-Scope vs Out-of-Scope_)
 
-Agar OpenFormul tetap **100% offline-first**, ringan di browser/Android, dan bertumpu pada satu mesin solver (**HiGHS WASM LP/MILP + IndexedDB**), seluruh fitur di PRD diklasifikasikan tegas menjadi tiga kategori:
+Agar OpenFormu tetap **100% offline-first**, ringan di browser/Android, dan bertumpu pada satu mesin solver (**HiGHS WASM LP/MILP + IndexedDB**), seluruh fitur di PRD diklasifikasikan tegas menjadi tiga kategori:
 
 | Klasifikasi Lingkup                                  | Daftar Fitur / Modul                                                                                                                                                                                   | Alasan Arsitektural                                                                                                                                                                                                    |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **✅ In-Scope PWA (Inti & Lanjutan LP/Aljabar)**     | `F-01` s/d `F-18`, `F-20`, `F-22`, `F-23`, `F-24`, `F-25` _(hanya evaluator DMI/rumen pasca-solve)_, `F-31` _(evaluator emisi ringan)_, `F-32` s/d `F-36`, `F-41` (`PR-01`, `PR-02`, `PR-04`, `PR-05`) | Murni LP/SLP/aljabar di Web Worker HiGHS WASM + IndexedDB tanpa internet runtime, hardware eksternal, maupun solver non-linear baru.                                                                                   |
-| **🔧 Dipisah ke Tooling / CLI Terpisah**             | `F-19` (_Auto-Crawler_ dataset), `F-35` / `EN-01` (paket `@openformul/core`)                                                                                                                           | Crawler butuh akses internet & terblokir CORS di browser sehingga dijalankan saat _build-time_ (CLI) untuk menghasilkan JSON statis terkurasi.                                                                         |
+| **🔧 Dipisah ke Tooling / CLI Terpisah**             | `F-19` (_Auto-Crawler_ dataset), `F-35` / `EN-01` (paket `@openformu/core`)                                                                                                                            | Crawler butuh akses internet & terblokir CORS di browser sehingga dijalankan saat _build-time_ (CLI) untuk menghasilkan JSON statis terkurasi.                                                                         |
 | **🕒 Opsional Single-Mix Pabrik (LP/MILP Terbatas)** | `F-28` (`ML-02` _Moisture Shrink_), `F-37` (`ML-03` bentrok aditif & mikotoksin), `ML-01` (_semi-continuous_ & step timbangan)                                                                         | Masih dapat diselesaikan HiGHS LP/MILP untuk 1 formula tunggal secara offline, namun opsional dan bukan prioritas pengguna harian.                                                                                     |
 | **🚫 Out of Scope (PWA Offline)**                    | `F-21` (lintas pabrik), `F-25` (_Genetic Algorithm_ IOFC), `F-26` (Gompertz GRG), `F-27`, `F-29`, `F-30`, `F-38`, `F-39`, `F-40` (`ML-04`, `ML-05`, `EN-02`–`EN-05`)                                   | Bentrok dengan prinsip offline-first/PWA: butuh sinkronisasi server multi-user, driver hardware pabrik (FT-NIR/timbangan/PLC), liabilitas regulasi dinamis, database LCA berlisensi, atau solver NLP/GA di luar HiGHS. |
 
@@ -246,7 +246,7 @@ Ekstraksi variabel dual dari solusi Simplex akhir (Brill, Bestmix, WinFeed, Ara,
 
 - **Tujuan:** Paket data terstruktur yang mudah dibaca manusia dan siap kontribusi Pull Request komunitas, mencakup bahan standar maupun bahan lokal tropis/Indonesia (jagung kuning, bungkil kedelai, dedak padi, bungkil inti sawit/BIS, onggok, maggot BSF, azolla, rumput gajah, tebon jagung, dll.) serta standar kebutuhan ternak.
 - **Aturan Ketat:** **Dilarang menambah data nutrien tanpa mencantumkan sumber (`source`)** (mis. NRC, SNI, CVB, INRA, Feedipedia, Tabel Komposisi Pakan Indonesia / Hartadi).
-- **Status / Rilis:** Sampel JSON dasar tersedia di `src/data/` ✅ · Ekspansi penuh pustaka [`hartadi-feeds.ts`](../src/data/hartadi-feeds.ts) (304 bahan), [`kearl-requirements.ts`](../src/data/kearl-requirements.ts) (`KEARL_REQUIREMENTS` 82 profil & `NRC_1988_DAIRY_REQUIREMENTS` 24 profil), serta arsip PDF/JSON/MD lengkap di [`docs/references/`](references/) ✅.
+- **Status / Rilis:** Sampel JSON dasar tersedia di `src/data/` ✅ · Ekspansi penuh pustaka [`hartadi-feeds.ts`](../src/data/hartadi-feeds.ts) (344 bahan), [`kearl-requirements.ts`](../src/data/kearl-requirements.ts) (`KEARL_REQUIREMENTS` 98 profil & `NRC_1988_DAIRY_REQUIREMENTS` 24 profil), serta rentang rujukan literatur di [`standard-nutrient-ranges.ts`](../src/data/standard-nutrient-ranges.ts) ✅.
 
 #### `F-19` Auto-Search & Crawler Database Nutrisi Terbuka _(🔧 Dipisah ke CLI Build-Time)_
 
@@ -380,7 +380,7 @@ Ekstraksi variabel dual dari solusi Simplex akhir (Brill, Bestmix, WinFeed, Ara,
 #### `F-32` Penyimpanan Lokal Offline (_IndexedDB Projects & Preferences_)
 
 - **Tujuan:** Menyimpan katalog bahan, standar kebutuhan ternak, resep tersimpan, riwayat formulasi, dan preferensi pengguna secara persisten di **IndexedDB** (`idb`), disertai _Service Worker_ (`vite-plugin-pwa`) yang melakukan _precache_ aplikasi dan `highs.wasm` agar berjalan 100% tanpa jaringan di Desktop & Android.
-- **Status / Rilis:** Fase 3 ✅ (`STG-01`, `STG-02`: IndexedDB `openformul-db` v1 di `src/storage/db.ts` + PWA offline `vite-plugin-pwa` precache `highs-*.wasm`).
+- **Status / Rilis:** Fase 3 ✅ (`STG-01`, `STG-02`: IndexedDB `openformu-db` v1 di `src/storage/db.ts` + PWA offline `vite-plugin-pwa` precache `highs-*.wasm`).
 
 #### `F-33` Resep Portabel & Reproduktif (`.feed.json`)
 
@@ -401,7 +401,7 @@ Ekstraksi variabel dual dari solusi Simplex akhir (Brill, Bestmix, WinFeed, Ara,
 - **Decoupled Core Engine:** Seluruh logika optimasi dan konversi domain (`src/solver`, `src/utils`) bebas DOM/React agar dapat diuji unit secara terisolasi maupun dikemas ulang di Fase 4B sebagai paket CLI/library/API riset (Jupyter Notebook).
 - **Internasionalisasi (`ID / EN`) & Tema (`Light / Dark`):** Switch bahasa antarmuka Bahasa Indonesia ↔ English dan Light/Dark mode.
 - **Input Desimal Lokal & Windowing Progresif:** Mendukung tanda koma (`,`) dan titik (`.`) (`src/utils/locale-number.ts`) serta _windowing_ progresif ketika tabel memuat `> 50` hingga `300+` bahan baku maupun profil kebutuhan ternak.
-- **Status / Rilis:** Parser angka lokal (Fase 1 ✅) · _windowing_ progresif `> 50` item (Fase 3 ✅) · Deploy PWA Desktop/Mobile & i18n penuh (Fase 4 🟨) → Paket `@openformul/core` (Fase 6 `EN-01` ⬜).
+- **Status / Rilis:** Parser angka lokal (Fase 1 ✅) · _windowing_ progresif `> 50` item (Fase 3 ✅) · Deploy PWA Desktop/Mobile & i18n penuh (Fase 4 🟨) → Paket `@openformu/core` (Fase 6 `EN-01` ⬜).
 
 ---
 
@@ -472,12 +472,12 @@ Kontrak tipe kanonik didefinisikan secara ketat di [src/types/index.ts](../src/t
 | **Fase 4**  | Deploy, PWA & i18n    | Deploy GitHub Pages + Bundel Portabel GitHub Releases, tombol instal PWA lintas Desktop & Mobile (`beforeinstallprompt`), halaman Modul Lanjutan (`AdvancedModulesPreview.tsx`), serta i18n penuh (`ID / EN` via `src/i18n/`)                                                                                                     | **✅ Selesai** — workflow GitHub Pages & Releases, `.exe` Tauri / `.apk` Capacitor, PWA offline, & kamus `ID / EN` aktif _(signing Store opsional saat publikasi toko aplikasi)_                                                                                                    |
 | **Fase 4A** | `PR-01` s/d `PR-05`   | _Precision Core & SLP (Offline PWA):_ Minimal IIS _Deletion Filter_ + Priority Tiers, _RHS Validity Ranging_ & _Critical-Region Stepping_, _Charnes–Cooper / Dinkelbach Fractional LP_ & kendala aktif `dEB/DCAD`, Stokastik SLP (Munford & Cantelli), Multi-Enzim Sub-Aditif, & evaluator biologis rumen CNCPS/NASEM pasca-solve | **✅ Selesai (100% Offline HiGHS LP/SLP)** — terimplementasi di `src/solver/`, terhubung ke Workbench UI (`PrecisionEngineDialog`, `ShadowPriceTab`, `ResultsPanel`, `NutrientTargetsPanel`, `IngredientDetailSheet`) & lolos unit test `solver-pr01`–`pr05`                        |
 | **Fase 5**  | `ML-01` s/d `ML-05`   | _Single-Mix Mill MILP vs Eco/NLP:_ `ML-01` (_semi-continuous_ & step timbangan), `ML-02` (_Moisture Shrink_ & PDI), `ML-03` (bentrok aditif & mikotoksin); sedangkan `ML-04` (Pareto LCA GFLI/ECOALIM) & `ML-05` (IOFC Gompertz/GA) ditandai keluar dari lingkup PWA                                                              | **🕒 `ML-01`–`ML-03` Opsional Single-Mix · 🚫 `ML-04`–`ML-05` Out of Scope PWA** (butuh database LCA komersial / solver NLP-GA di luar HiGHS WASM)                                                                                                                                  |
-| **Fase 6**  | `EN-01` s/d `EN-05`   | _CLI Terpisah vs Enterprise Pabrik:_ `EN-01` (`@openformul/core` & crawler _build-time_ CLI terpisah); sedangkan `EN-02` (_Multi-Blend / Silo / Multi-Lot_), `EN-03` (_Procurement Matrix_), `EN-04` (FT-NIR EWMA), & `EN-05` (_Batch Sequencing_ & label regulasi) ditandai keluar dari lingkup PWA                              | **🔧 `EN-01` Dipisah ke CLI/NPM · 🚫 `EN-02`–`EN-05` Out of Scope PWA** (butuh server multi-user, hardware pabrik/FT-NIR, & regulasi hukum dinamis)                                                                                                                                 |
+| **Fase 6**  | `EN-01` s/d `EN-05`   | _CLI Terpisah vs Enterprise Pabrik:_ `EN-01` (`@openformu/core` & crawler _build-time_ CLI terpisah); sedangkan `EN-02` (_Multi-Blend / Silo / Multi-Lot_), `EN-03` (_Procurement Matrix_), `EN-04` (FT-NIR EWMA), & `EN-05` (_Batch Sequencing_ & label regulasi) ditandai keluar dari lingkup PWA                               | **🔧 `EN-01` Dipisah ke CLI/NPM · 🚫 `EN-02`–`EN-05` Out of Scope PWA** (butuh server multi-user, hardware pabrik/FT-NIR, & regulasi hukum dinamis)                                                                                                                                 |
 
 ### 7.2 Rencana Struktur Modul Target (Fase 1–3 Penuh)
 
 ```text
-OpenFormul/
+OpenFormu/
 ├── README.md
 ├── docs/                              # prd.md (dokumen ini), DESIGN.md, anti-slop-design-direction.md, ROADMAP.md, architecture.md, data-schema.md, formulation-math.md
 ├── e2e/                               # Suite E2E Playwright opaque-box (run-e2e.mjs, lib/, tiers/) ✅

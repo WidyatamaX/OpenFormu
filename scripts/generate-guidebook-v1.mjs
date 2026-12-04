@@ -216,7 +216,7 @@ const pages = [
       <tbody>
         <tr><td><strong>Mesin Solver LP</strong></td><td><code>highs</code> (HiGHS WebAssembly) di Web Worker</td><td>Menghitung solusi LP optimal presisi ganda (Dual Simplex) di background tanpa membuat UI lag.</td></tr>
         <tr><td><strong>Frontend &amp; Tipe</strong></td><td>React 19, TypeScript (<code>strict: true</code>), Tailwind CSS v4</td><td>Antarmuka responsif PC &amp; Android dengan validasi skema ketat bebas pembulatan internal.</td></tr>
-        <tr><td><strong>Penyimpanan Lokal</strong></td><td>IndexedDB (<code>openformul-db</code>) via <code>idb</code> + <code>localStorage</code></td><td>Katalog bahan, Bahan Custom, harga lokal, profil ternak, dan resep tersimpan aman offline.</td></tr>
+        <tr><td><strong>Penyimpanan Lokal</strong></td><td>IndexedDB (<code>openformu-db</code>) via <code>idb</code> + <code>localStorage</code></td><td>Katalog bahan, Bahan Custom, harga lokal, profil ternak, dan resep tersimpan aman offline.</td></tr>
         <tr><td><strong>Platform Target</strong></td><td>Web PWA (Service Worker precache), Windows <code>.exe</code> (Tauri v2), Android <code>.apk</code> (Capacitor 8)</td><td>Jalan mulus di browser, PC pabrik/gudang pakan, maupun HP Android langsung di kandang.</td></tr>
         <tr><td><strong>Katalog &amp; Ekspor</strong></td><td>GitHub Static JSON Sync, PDF 1.4 Berlogo, Excel <code>.xlsx</code> 4-Sheet, CSV, TSV, <code>.feed.json</code></td><td>Pembaruan katalog gratis tanpa backend + dokumen siap cetak profesional &amp; kompatibel Excel.</td></tr>
       </tbody>
@@ -280,7 +280,7 @@ const pages = [
 
         <rect x="378" y="160" width="354" height="54" rx="8" fill="#F8FAFC" stroke="#0F3D3E" stroke-width="1.2"/>
         <text x="390" y="176" font-size="8.5" font-weight="700" fill="#0F3D3E">LAPISAN 3B - PENYIMPANAN LOKAL PERANGKAT</text>
-        <text x="390" y="191" font-size="9.5" font-weight="700" fill="#0F172A">IndexedDB (openformul-db) + Service Worker</text>
+        <text x="390" y="191" font-size="9.5" font-weight="700" fill="#0F172A">IndexedDB (openformu-db) + Service Worker</text>
         <text x="390" y="204" font-size="7.8" fill="#475569">Katalog 344 Bahan, Bahan Custom, Resep, Preferensi &amp; Cache WASM</text>
 
         <!-- Arrow L3B <-> L4 (Optional Online) -->

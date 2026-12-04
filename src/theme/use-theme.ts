@@ -24,15 +24,15 @@ export const THEME_STORAGE_KEYS = {
 } as const;
 
 const LEGACY_STORAGE_KEYS: Readonly<Record<keyof typeof THEME_STORAGE_KEYS, readonly string[]>> = {
-  id: ["openformul-theme-id", "app-theme-id"],
-  mode: ["openformul-theme-mode", "app-theme-mode"],
-  amoled: ["openformul-theme-amoled", "app-theme-amoled"],
-  uiMode: ["openformul-ui-mode"],
-  uiEnhancer: ["openformul-theme-enhancer"],
-  renderingEngine: ["openformul-engine-mode"],
-  motionEngine: ["openformul-motion-engine"],
-  glassBlurPx: ["openformul-glass-blur-px"],
-  glowIntensityPct: ["openformul-glow-intensity-pct"],
+  id: ["app-theme-id"],
+  mode: ["app-theme-mode"],
+  amoled: ["app-theme-amoled"],
+  uiMode: [],
+  uiEnhancer: [],
+  renderingEngine: [],
+  motionEngine: [],
+  glassBlurPx: [],
+  glowIntensityPct: [],
 };
 
 export function isUiMode(value: string | null): value is UiMode {
@@ -56,12 +56,12 @@ export function isAndroidPlatform(): boolean {
       readonly getPlatform?: () => string;
       readonly isNativePlatform?: () => boolean;
     };
-    readonly OpenFormulSystemBars?: unknown;
+    readonly OpenFormuSystemBars?: unknown;
   };
   const capPlatform = win.Capacitor?.getPlatform?.();
   if (capPlatform === "android") return true;
   if (capPlatform === "ios") return false;
-  if (win.Capacitor?.isNativePlatform?.() || Boolean(win.OpenFormulSystemBars)) {
+  if (win.Capacitor?.isNativePlatform?.() || Boolean(win.OpenFormuSystemBars)) {
     return true;
   }
   const nav = win.navigator ?? (typeof navigator !== "undefined" ? navigator : undefined);

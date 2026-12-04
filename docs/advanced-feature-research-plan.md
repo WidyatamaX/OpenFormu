@@ -1,6 +1,6 @@
-# Rencana Riset & Bedah Teknis Fitur Lanjutan — OpenFormul
+# Rencana Riset & Bedah Teknis Fitur Lanjutan — OpenFormu
 
-Dokumen ini menjadi panduan cetak biru (**Research & Dissection Plan**) pasca-deploy untuk membedah, memverifikasi secara matematis terhadap literatur _peer-reviewed_, lalu mengimplementasikan **15 modul formulasi presisi, operasional pabrik, dan ekosistem enterprise** secara bertahap pada engine **OpenFormul** (`src/solver/`, `src/utils/`, `src/storage/`, dan UI _Advance_).
+Dokumen ini menjadi panduan cetak biru (**Research & Dissection Plan**) pasca-deploy untuk membedah, memverifikasi secara matematis terhadap literatur _peer-reviewed_, lalu mengimplementasikan **15 modul formulasi presisi, operasional pabrik, dan ekosistem enterprise** secara bertahap pada engine **OpenFormu** (`src/solver/`, `src/utils/`, `src/storage/`, dan UI _Advance_).
 
 > **Status Implementasi Saat Ini:** Modul **Fase 4A (`PR-01` s/d `PR-05`)** telah aktif di engine HiGHS WASM (`src/solver/`) dan antarmuka Workbench ([AdvancedModulesPreview.tsx](../src/components/formulation/AdvancedModulesPreview.tsx)); `ML-01`–`ML-03` berstatus opsional _single-mix_, `EN-01` dipisah ke CLI/_build-time_, dan `ML-04`, `ML-05`, `EN-02`–`EN-05` berstatus **🚫 Out of Scope PWA** sesuai audit lingkup offline-first.
 
@@ -9,7 +9,7 @@ Dokumen ini menjadi panduan cetak biru (**Research & Dissection Plan**) pasca-de
 ## Urutan Eksekusi Strategis
 
 1. **Tahap 1 — Deploy & Instalasi Lintas Platform (Prioritas Aktif):**
-   - Publikasi PWA _offline-first_ ke GitHub Pages (`/OpenFormul/`) + bundel portabel GitHub Releases agar langsung dapat dipasang di **Desktop (Windows/macOS/Linux)** dan **Mobile (Android/iOS)** lengkap dengan halaman **Modul Lanjutan (`Coming Soon`)**.
+   - Publikasi PWA _offline-first_ ke GitHub Pages (`/OpenFormu/`) + bundel portabel GitHub Releases agar langsung dapat dipasang di **Desktop (Windows/macOS/Linux)** dan **Mobile (Android/iOS)** lengkap dengan halaman **Modul Lanjutan (`Coming Soon`)**.
 2. **Tahap 2 — Riset & Bedah Cara Kerja Fitur (Modul Lanjut PWA & CLI):**
    - Untuk tiap modul yang dilanjutkan (`PR-01` s/d `PR-05`, serta opsi `ML-01`–`ML-03` dan CLI `EN-01`), menyusun skenario uji numerik terhadap kasus jurnal acuan sebelum menulis kode solver, memverifikasi kecocokan solver HiGHS WASM (`LP` / `SLP` / `MILP`), serta menentukan kontrak tipe di `src/types/index.ts`.
 3. **Tahap 3 — Implementasi Bertahap & Validasi:**
@@ -31,7 +31,7 @@ Dokumen ini menjadi panduan cetak biru (**Research & Dissection Plan**) pasca-de
 | **`ML-03`** | Matriks Kontraindikasi Aditif (_Ionophore–Tiamulin_), Rotasi Koksidiostat, & Beban Mikotoksin Kumulatif                       | Keamanan Obat & Toksikologi   | Baru (`F-37`)                                | MILP Biner + LP Toksikologi              | 🕒 **Opsional Single-Mix MILP**                                       |
 | **`ML-04`** | LCA _Cradle-to-Mill-Gate_ (GFLI/ECOALIM), Neraca Retensi N/P Monogastrik, & Kurva Pareto $\epsilon$-Constraint                | Eco-Nutrition & Emisi         | Ada–Dangkal (`F-31`) + Baru (`F-40`)         | Multi-Objective $\epsilon$-Constraint LP | 🚫 **Out of Scope PWA** _(evaluator ringan $\text{eCH}\_4$/N-P saja)_ |
 | **`ML-05`** | Optimasi Profit Karkas / Susu (_IOFC_, Gompertz GRG, & Algoritma Genetika Ruminansia)                                         | Model Pertumbuhan & Profit    | Ada–Dangkal (`F-25`, `F-26`)                 | NLP (GRG / Genetic Algorithm)            | 🚫 **Out of Scope PWA** _(butuh solver NLP/GA di luar HiGHS)_         |
-| **`EN-01`** | Paket Mesin Terpisah (`@openformul/core` CLI/NPM) & _Auto-Crawler_ Database Terbuka                                           | Ekosistem Riset & Kontributor | Ada–Terjadwal (`F-19`, `F-35`)               | Core Engine Bundling                     | 🔧 **Dipisah ke CLI / Build-Time Tooling** _(bukan runtime PWA)_      |
+| **`EN-01`** | Paket Mesin Terpisah (`@openformu/core` CLI/NPM) & _Auto-Crawler_ Database Terbuka                                            | Ekosistem Riset & Kontributor | Ada–Terjadwal (`F-19`, `F-35`)               | Core Engine Bundling                     | 🔧 **Dipisah ke CLI / Build-Time Tooling** _(bukan runtime PWA)_      |
 | **`EN-02`** | _Multi-Blend_ Multi-Pabrik, Konservasi Stok $I_{j,p,t}$, Tight Big-M Silo, & _Multi-Lot Blending_                             | Rantai Pasok & Silo Pabrik    | Ada–Dangkal (`F-27`) + Baru (`F-38`)         | Block-Angular MILP                       | 🚫 **Out of Scope PWA** _(butuh server multi-user & MILP pabrik)_     |
 | **`EN-03`** | _Cross-Formula Procurement Valuation Matrix_ (Evaluasi Harga Pemasok Lintas Formula)                                          | Pengadaan Strategis           | Baru (`F-38`)                                | Multi-LP / Block LP                      | 🚫 **Out of Scope PWA** _(butuh data kontrak/inventaris terpusat)_    |
 | **`EN-04`** | _Closed-Loop_ QC FT-NIR ($\hat{\sigma}_{\text{EWMA}}$) ke Stokastik + _DAG Equation Topological Sort_                         | QC / LIMS Terintegrasi        | Ada–Dangkal (`F-21`, `F-29`) + Baru (`F-41`) | EWMA + DAG Evaluator                     | 🚫 **Out of Scope PWA** _(butuh hardware FT-NIR & LIMS pabrik)_       |
@@ -91,7 +91,7 @@ Dokumen ini menjadi panduan cetak biru (**Research & Dissection Plan**) pasca-de
 
 ### Fase 6 — Enterprise Feed Mill Suite & Ekosistem Terbuka (`EN-01` s/d `EN-05`)
 
-- **`EN-01`:** Paket NPM/CLI `@openformul/core` + alat kurasi dataset terbuka.
+- **`EN-01`:** Paket NPM/CLI `@openformu/core` + alat kurasi dataset terbuka.
 - **`EN-02` & `EN-03`:** _Block-Angular Multi-Blend MILP_ lintas pabrik & periode ($I_{j,p,t} = (1-\gamma)I_{j,p,t-1} + \text{Masuk} - \sum_f T_{f,p,t} x_{j,f,p,t}$), _tight Big-M_ $x_{j,f,p,t} \le \frac{U_{j,f}}{100} y_{j,p}$, _Multi-Lot Blending_, dan matriks valuasi pengadaan lintas formula.
 - **`EN-04`:** _Sample Basket_ FT-NIR memperbarui $\hat{\mu}_t, \hat{\sigma}_t^2$ secara EWMA dan mengevaluasi persamaan energi dalam urutan DAG _topological sort_.
 - **`EN-05`:** Penjadwalan urutan batch anti-carryover berbasis ATSP/GLSP (Toso, Morabito & Clark, 2009; Clark et al., 2010) serta generator label regulasi **SNI / Permentan RI**, **AAFCO**, dan **EU Reg 767/2009**.

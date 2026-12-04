@@ -1,0 +1,4 @@
+- Penyeragaman merek OpenFormu & WidyatamaX dengan ID paket io.github.widyatamax.openformu
+- Kepatuhan F-Droid, metadata Fastlane dwibahasa, 5 tangkapan layar Android, dan penandatanganan rilis APK opsional di CI
+- Rilis Windows x64/x86/ARM64 & SignPath, paket Linux (.deb/.rpm/.AppImage) & Flathub, SHA256SUMS.txt, serta atestasi provenance GitHub
+- Pembersihan simbol UTF-8 mojibake pada tabel formulasi dan antarmuka tema

@@ -39,8 +39,8 @@ import { ThemedSelect } from "../ui/ThemedSelect";
 import { TrakteerSupportButton } from "../ui/TrakteerSupportButton";
 import { ThemeSwitcherMenu, type ThemeChangePayload } from "./ThemeSwitcherMenu";
 
-export const GITHUB_REPO_URL = "https://github.com/Widyatama-Pro/OpenFormu";
-export const GITHUB_RELEASES_URL = "https://github.com/Widyatama-Pro/OpenFormu/releases";
+export const GITHUB_REPO_URL = "https://github.com/WidyatamaX/OpenFormu";
+export const GITHUB_RELEASES_URL = "https://github.com/WidyatamaX/OpenFormu/releases";
 
 export interface SettingsPageProps {
   readonly preferences: UserPreferences;

@@ -20,7 +20,7 @@
             capPlatform === "android" ||
             (capPlatform !== "ios" &&
               ((cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform()) ||
-                Boolean(window.OpenFormulSystemBars) ||
+                Boolean(window.OpenFormuSystemBars) ||
                 (window.navigator && /\bAndroid\b/i.test(window.navigator.userAgent || "")) ||
                 (typeof navigator !== "undefined" &&
                   /\bAndroid\b/i.test(navigator.userAgent || ""))));
@@ -33,7 +33,6 @@
           ];
           var palette =
             localStorage.getItem("openformu-theme-id") ||
-            localStorage.getItem("openformul-theme-id") ||
             localStorage.getItem("app-theme-id") ||
             "template-04";
           if (validPalettes.indexOf(palette) === -1) {
@@ -41,7 +40,6 @@
           }
           var modeSetting =
             localStorage.getItem("openformu-theme-mode") ||
-            localStorage.getItem("openformul-theme-mode") ||
             localStorage.getItem("app-theme-mode") ||
             (isAndroid ? "light" : "dark");
           var prefersDark =
@@ -51,24 +49,17 @@
             modeSetting === "dark" || (modeSetting === "system" && prefersDark) ? "dark" : "light";
           var amoled =
             (localStorage.getItem("openformu-theme-amoled") ||
-              localStorage.getItem("openformul-theme-amoled") ||
               localStorage.getItem("app-theme-amoled")) === "true";
           var validUiModes = ["biasa", "enhanced", "anti-slop"];
-          var uiMode =
-            localStorage.getItem("openformu-ui-mode") || localStorage.getItem("openformul-ui-mode");
+          var uiMode = localStorage.getItem("openformu-ui-mode");
           if (validUiModes.indexOf(uiMode) === -1) {
-            var legacyEnhancer =
-              localStorage.getItem("openformu-theme-enhancer") ||
-              localStorage.getItem("openformul-theme-enhancer");
+            var legacyEnhancer = localStorage.getItem("openformu-theme-enhancer");
             uiMode = legacyEnhancer === "false" ? "biasa" : "enhanced";
           }
           var engineMode =
-            localStorage.getItem("openformu-engine-mode") ||
-            localStorage.getItem("openformul-engine-mode") ||
-            (isAndroid ? "crisp" : "ultra");
+            localStorage.getItem("openformu-engine-mode") || (isAndroid ? "crisp" : "ultra");
           var motionEngine =
             localStorage.getItem("openformu-motion-engine") ||
-            localStorage.getItem("openformul-motion-engine") ||
             (isAndroid ? "css_native" : "gpu_flip");
 
           var root = document.documentElement;

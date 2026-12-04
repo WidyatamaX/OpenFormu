@@ -152,3 +152,7 @@ docs/superpowers/
 docs/references/
 docs/DESIGN.md
 docs/anti-slop-design-direction.md
+
+# Android release signing keys (never commit private keystores)
+*.keystore
+*.jks

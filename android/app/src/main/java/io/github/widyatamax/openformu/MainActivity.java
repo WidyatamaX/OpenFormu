@@ -1,4 +1,4 @@
-package io.github.widyatamapro.openformul;
+package io.github.widyatamax.openformu;
 
 import android.graphics.Color;
 import android.os.Build;
@@ -62,7 +62,7 @@ public class MainActivity extends BridgeActivity {
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
-            webView.addJavascriptInterface(new SystemBarsBridge(), "OpenFormulSystemBars");
+            webView.addJavascriptInterface(new SystemBarsBridge(), "OpenFormuSystemBars");
         }
     }
 

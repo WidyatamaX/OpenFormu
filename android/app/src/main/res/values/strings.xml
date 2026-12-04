@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">OpenFormu</string>
     <string name="title_activity_main">OpenFormu</string>
-    <string name="package_name">io.github.widyatamapro.openformul</string>
-    <string name="custom_url_scheme">io.github.widyatamapro.openformul</string>
+    <string name="package_name">io.github.widyatamax.openformu</string>
+    <string name="custom_url_scheme">io.github.widyatamax.openformu</string>
 </resources>

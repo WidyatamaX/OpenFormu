@@ -19,8 +19,8 @@ export {
   type CatalogSyncOutcome,
 } from "./catalogSync";
 export {
-  OPEN_FORMUL_DB_NAME,
-  OPEN_FORMUL_DB_VERSION,
+  OPEN_FORMU_DB_NAME,
+  OPEN_FORMU_DB_VERSION,
   clearAllUserData,
   createDefaultSession,
   createDefaultState,

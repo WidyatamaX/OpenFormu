@@ -79,10 +79,10 @@ export const tier2Cases = [
     id: "T2-F1-04",
     tier: 2,
     feature: "F1",
-    title: "Legacy openformul-theme-enhancer='false' migrates safely to Biasa",
+    title: "Legacy openformu-theme-enhancer='false' migrates safely to Biasa",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp({
-        localStorageSeed: { "openformul-theme-enhancer": "false" },
+        localStorageSeed: { "openformu-theme-enhancer": "false" },
       });
       const state = await session.runScript(async (page) => {
         return await page.evaluate(() => ({

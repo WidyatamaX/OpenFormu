@@ -1,0 +1,8 @@
+OpenFormu adalah aplikasi open-source offline-first untuk formulasi ransum pakan ternak presisi berbasis Linear Programming (HiGHS WebAssembly). Seluruh kalkulasi, katalog bahan pakan, bahan kustom, standar kebutuhan nutrien, dan resep tersimpan tetap 100% lokal di perangkat Anda tanpa server backend, tanpa akun, dan tanpa telemetri.
+
+Fitur Utama:
+- Mesin Optimasi LP & SLP Presisi: Mendukung 5 mode optimasi (biaya termurah hingga presisi tinggi), konversi basis As-Fed dan Bahan Kering (BK), mode Rentang dan Pendekatan 1 Angka, penyeimbang Rubber Band, optimasi rasio Biaya/Nutrien, formulasi stokastik, serta diagnosis konflik Minimal IIS.
+- Pustaka Nutrisi Bawaan: 344 bahan pakan terkalibrasi (Hartadi 1980, Kearl 1982, NRC 1994) dalam 8 kelas pakan dan 160+ standar nutrien ternak (SNI, NRC 1994, Kearl 1982, NRC 1988), ditambah kalkulator dinamis Sapi Potong dan Sapi Perah.
+- Analitik Ekonomi & Biologi: Harga bayangan (Shadow Price), Opportunity Cost, tangga harga beli, simulasi What-If, matriks multi-enzim, serta evaluator rumen aljabar.
+- Ekspor Offline Lengkap: Ekspor dokumen PDF siap cetak (formula lengkap maupun lembar timbang gudang), Excel (.xlsx) 4-sheet, CSV, serta resep portabel .feed.json.
+- Antarmuka Adaptif & Bilingual: Tersedia dalam Bahasa Indonesia dan Inggris, 5 palet tema (Terang, Gelap, AMOLED), serta 3 Mode UI (Biasa, Enhanced, Anti-Slop).

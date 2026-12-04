@@ -22,7 +22,7 @@ import {
 import { applyAndroidSystemInsets, syncAndroidSystemBars } from "../../src/theme";
 
 interface MockBridgeWindow extends Window {
-  OpenFormulSystemBars?: {
+  OpenFormuSystemBars?: {
     setSystemBars?: (statusHex: string, navHex: string, isDarkBackground: boolean) => void;
     getSystemInsetsCss?: () => string;
   };
@@ -30,7 +30,7 @@ interface MockBridgeWindow extends Window {
 
 describe("Revisi 5 — Android Mobile/Landscape UX, Table Scroll, Mobile Nutrients & Cattle LK/SK", () => {
   afterEach(() => {
-    delete (window as MockBridgeWindow).OpenFormulSystemBars;
+    delete (window as MockBridgeWindow).OpenFormuSystemBars;
     document.documentElement.style.removeProperty("--android-inset-top");
     document.documentElement.style.removeProperty("--android-inset-right");
     document.documentElement.style.removeProperty("--android-inset-bottom");
@@ -112,9 +112,9 @@ describe("Revisi 5 — Android Mobile/Landscape UX, Table Scroll, Mobile Nutrien
     expect(deskHeader.className).not.toMatch(/(^|\s)sticky(\s|$)/);
   });
 
-  it("R5-03: syncAndroidSystemBars memanggil bridge native OpenFormulSystemBars & mengisi --android-inset-*", async () => {
+  it("R5-03: syncAndroidSystemBars memanggil bridge native OpenFormuSystemBars & mengisi --android-inset-*", async () => {
     const setSystemBars = vi.fn();
-    (window as MockBridgeWindow).OpenFormulSystemBars = {
+    (window as MockBridgeWindow).OpenFormuSystemBars = {
       setSystemBars,
       getSystemInsetsCss: () => JSON.stringify({ top: 32, right: 0, bottom: 20, left: 0 }),
     };

@@ -368,7 +368,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
 
   it("mereaktifkan penanda tema pada FormulationCharts saat palet atau mode berubah & fallback aman palet lama", async () => {
     const user = userEvent.setup();
-    window.localStorage.setItem("openformul-theme-id", "prd-custom");
+    window.localStorage.setItem("openformu-theme-id", "prd-custom");
     render(
       <ThemeProvider>
         <ThemeChartProbe />
@@ -522,7 +522,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
 
     window.localStorage.clear();
-    window.localStorage.setItem("openformul-theme-enhancer", "false");
+    window.localStorage.setItem("openformu-theme-enhancer", "false");
     runInNewContext(scriptMatch![1]!, {
       localStorage: window.localStorage,
       document,

@@ -42,16 +42,15 @@ export type CatalogSyncOutcome =
     };
 
 export const GITHUB_PAGES_MANIFEST_URL =
-  "https://widyatama-pro.github.io/OpenFormu/catalog/manifest.json";
+  "https://widyatamax.github.io/OpenFormu/catalog/manifest.json";
 export const GITHUB_RAW_MANIFEST_URL =
-  "https://raw.githubusercontent.com/Widyatama-Pro/OpenFormu/main/public/catalog/manifest.json";
+  "https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/public/catalog/manifest.json";
 export const GITHUB_PAGES_CATALOG_URL =
-  "https://widyatama-pro.github.io/OpenFormu/catalog/feeds-catalog.json";
+  "https://widyatamax.github.io/OpenFormu/catalog/feeds-catalog.json";
 export const GITHUB_RAW_CATALOG_URL =
-  "https://raw.githubusercontent.com/Widyatama-Pro/OpenFormu/main/public/catalog/feeds-catalog.json";
+  "https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/public/catalog/feeds-catalog.json";
 
-export const DEFAULT_SUPPORT_REDIRECT_URL =
-  "https://widyatama-pro.github.io/OpenFormu/support.html";
+export const DEFAULT_SUPPORT_REDIRECT_URL = "https://widyatamax.github.io/OpenFormu/support.html";
 export const TRAKTEER_FALLBACK_URL = "https://trakteer.id/reza_widya_utama/tip?open=true";
 
 const STORAGE_CATALOG_VERSION_KEY = "openformu-catalog-version";

@@ -3,14 +3,14 @@
   "short_name": "OpenFormu",
   "description": "Aplikasi PWA offline-first lintas platform (Desktop & Mobile) untuk formulasi pakan ternak presisi berbasis Linear Programming (HiGHS WASM).",
   "id": "./",
-  "start_url": "./?source=pwa",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "orientation": "any",
   "lang": "id",
-  "theme_color": "#F5F4EF",
-  "background_color": "#F5F4EF",
+  "theme_color": "#141B26",
+  "background_color": "#141B26",
   "categories": ["productivity", "utilities", "education"],
   "icons": [
     {
@@ -33,8 +33,8 @@
     }
   ],
   "x_theme_placeholders": {
-    "defaultPalette": "original-default",
-    "defaultMode": "light",
+    "defaultPalette": "template-04",
+    "defaultMode": "dark",
     "syncWith": "src/theme/pwa-theme-sync.ts",
     "tokens": {
       "theme_color": "var(--bg-canvas)",

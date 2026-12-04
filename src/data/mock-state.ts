@@ -857,7 +857,7 @@ export function evaluateMockFormulation(
       conflicts.push({
         code: "ANTI_NOL_CONFLICT",
         severity: "warning",
-        message: `Aturan Anti-Nol global mengunci ${active.length} �- ${autoMin}% = ${(active.length * autoMin).toFixed(1)}% (> 50%) komposisi.`,
+        message: `Aturan Anti-Nol global mengunci ${active.length} × ${autoMin}% = ${(active.length * autoMin).toFixed(1)}% (> 50%) komposisi.`,
         suggestion: "Gunakan pengaturan Anti-Nol per-bahan agar Mode Hemat tetap leluasa.",
       });
     }

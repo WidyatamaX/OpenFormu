@@ -28,7 +28,7 @@ const OUT_CATALOG_PATH = path.join(OUT_DIR, "feeds-catalog.json");
 const OUT_MANIFEST_PATH = path.join(OUT_DIR, "manifest.json");
 
 const SUPPORT_URL = "https://trakteer.id/reza_widya_utama/tip?open=true";
-const PAGES_CATALOG_URL = "https://widyatama-pro.github.io/OpenFormu/catalog/feeds-catalog.json";
+const PAGES_CATALOG_URL = "https://widyatamax.github.io/OpenFormu/catalog/feeds-catalog.json";
 
 function parseCsvLine(line) {
   const result = [];

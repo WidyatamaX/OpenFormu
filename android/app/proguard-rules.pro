@@ -19,3 +19,11 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Keep WebView JavaScript interface bridge (OpenFormuSystemBars) when minifyEnabled is enabled
+-keep class io.github.widyatamax.openformu.MainActivity$SystemBarsBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepclassmembers class io.github.widyatamax.openformu.MainActivity$SystemBarsBridge {
+    public *;
+}

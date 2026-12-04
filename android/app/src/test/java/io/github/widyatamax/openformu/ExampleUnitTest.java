@@ -1,4 +1,4 @@
-package com.getcapacitor.myapp;
+package io.github.widyatamax.openformu;
 
 import static org.junit.Assert.*;
 
