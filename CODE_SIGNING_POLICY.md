@@ -2,9 +2,9 @@
 
 This document defines the code signing policy for official **OpenFormu** binary releases distributed via [github.com/WidyatamaX/OpenFormu](https://github.com/WidyatamaX/OpenFormu).
 
-## Code Signing Service Attribution
+## Code Signing Policy & Service Attribution
 
-Free Windows code signing for eligible Open Source releases is requested through [SignPath.io](https://signpath.io/), using a certificate issued by the [SignPath Foundation](https://signpath.org/).
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 ## Project Roles & Access Control
 
