@@ -1,0 +1,152 @@
+name: Build Microsoft Store MSIX Bundle (.msixbundle)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "packaging/windows/**"
+      - ".github/workflows/build-msix.yml"
+  release:
+    types:
+      - published
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-msix-arch:
+    name: Build MSIX (${{ matrix.msix_arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            msix_arch: x64
+          - target: i686-pc-windows-msvc
+            msix_arch: x86
+          - target: aarch64-pc-windows-msvc
+            msix_arch: arm64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: msix-windows-${{ matrix.msix_arch }}
+      - run: npm ci
+      - name: Build Tauri release binary (${{ matrix.target }})
+        run: npx tauri build --target ${{ matrix.target }} --no-bundle
+      - name: Pack unsigned MSIX (${{ matrix.msix_arch }}) for Microsoft Store
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -Raw "package.json" | ConvertFrom-Json
+          $msixVersion = "$($pkg.version).0"
+          $arch = "${{ matrix.msix_arch }}"
+          $targetDir = "src-tauri/target/${{ matrix.target }}/release"
+          $exePath = Join-Path $targetDir "openformu.exe"
+          if (-not (Test-Path $exePath)) {
+            throw "Binary openformu.exe tidak ditemukan di $exePath"
+          }
+
+          $staging = "msix-staging"
+          $assetsDir = Join-Path $staging "Assets"
+          New-Item -ItemType Directory -Force -Path $assetsDir, "msix-out" | Out-Null
+
+          Copy-Item $exePath -Destination (Join-Path $staging "openformu.exe") -Force
+          $wv2 = Join-Path $targetDir "WebView2Loader.dll"
+          if (Test-Path $wv2) {
+            Copy-Item $wv2 -Destination (Join-Path $staging "WebView2Loader.dll") -Force
+          }
+
+          $icons = @(
+            "StoreLogo.png",
+            "Square44x44Logo.png",
+            "Square71x71Logo.png",
+            "Square150x150Logo.png",
+            "Square310x310Logo.png"
+          )
+          foreach ($icon in $icons) {
+            Copy-Item "src-tauri/icons/$icon" -Destination (Join-Path $assetsDir $icon) -Force
+          }
+
+          $manifest = (Get-Content -Raw "packaging/windows/AppxManifest.template.xml") `
+            -replace "__VERSION__", $msixVersion `
+            -replace "__ARCH__", $arch
+          [System.IO.File]::WriteAllText(
+            (Join-Path (Resolve-Path $staging) "AppxManifest.xml"),
+            $manifest,
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+          $makeAppx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Filter "makeappx.exe" -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\makeappx\.exe$' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if (-not $makeAppx) {
+            throw "MakeAppx.exe tidak ditemukan di Windows Kits 10"
+          }
+
+          $outFile = "msix-out/OpenFormu_${msixVersion}_${arch}.msix"
+          & $makeAppx.FullName pack /o /d $staging /p $outFile
+          if ($LASTEXITCODE -ne 0) {
+            throw "MakeAppx pack gagal dengan exit code $LASTEXITCODE"
+          }
+          Get-Item $outFile | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msix-${{ matrix.msix_arch }}
+          path: msix-out/*.msix
+          retention-days: 30
+
+  bundle-msix:
+    name: Bundle Multi-Arch MSIX (.msixbundle)
+    needs: [build-msix-arch]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: msix-*
+          path: msix-bundle-input
+          merge-multiple: true
+      - name: Create unsigned .msixbundle for Microsoft Store
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -Raw "package.json" | ConvertFrom-Json
+          $msixVersion = "$($pkg.version).0"
+          New-Item -ItemType Directory -Force -Path "msix-final" | Out-Null
+
+          $makeAppx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Filter "makeappx.exe" -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\makeappx\.exe$' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if (-not $makeAppx) {
+            throw "MakeAppx.exe tidak ditemukan di Windows Kits 10"
+          }
+
+          $bundlePath = "msix-final/OpenFormu_${msixVersion}_MicrosoftStore.msixbundle"
+          & $makeAppx.FullName bundle /o /d "msix-bundle-input" /p $bundlePath
+          if ($LASTEXITCODE -ne 0) {
+            throw "MakeAppx bundle gagal dengan exit code $LASTEXITCODE"
+          }
+
+          Copy-Item "msix-bundle-input/*.msix" -Destination "msix-final/" -Force
+          Get-ChildItem "msix-final" | ForEach-Object {
+            $h = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          } | Set-Content -Path "msix-final/SHA256SUMS-MSIX.txt" -Encoding ascii
+          Get-Content "msix-final/SHA256SUMS-MSIX.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenFormu-MicrosoftStore-MSIX
+          path: msix-final/*
+          retention-days: 30
