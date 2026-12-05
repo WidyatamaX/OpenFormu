@@ -150,7 +150,19 @@ describe("Revisi 4 — Cutout Sidebar Flush, Kontras Header Light/Dark, Progress
     expect(underSingle.tone).toBe("alert");
     expect(underSingle.isOver).toBe(false);
 
-    // Mode 1 Angka — Batas Maksimal SK (<= 5): patuh = 100%, melewati (> 5) = berkurang + alert
+    // Mode 1 Angka — Batas Maksimal SK (<= 5): tepat 5 = 100%, jauh di bawah (3.5) = 70% aman, melewati (> 5) = berkurang + alert
+    expect(
+      computeNutrientProximityMeter({
+        actual: 5,
+        min: undefined,
+        max: 5,
+        singleMode: true,
+        singleTarget: 5,
+        isUpperOnly: true,
+        status: "met",
+        nutrientId: "cf",
+      }),
+    ).toEqual({ pct: 100, tone: "exact", isOver: false });
     expect(
       computeNutrientProximityMeter({
         actual: 3.5,
@@ -160,6 +172,19 @@ describe("Revisi 4 — Cutout Sidebar Flush, Kontras Header Light/Dark, Progress
         singleTarget: 5,
         isUpperOnly: true,
         status: "met",
+        nutrientId: "cf",
+      }),
+    ).toEqual({ pct: 70, tone: "exact", isOver: false });
+    expect(
+      computeNutrientProximityMeter({
+        actual: 3.5,
+        min: undefined,
+        max: 5,
+        singleMode: true,
+        singleTarget: 5,
+        isUpperOnly: true,
+        status: "met",
+        nutrientId: "tannin",
       }),
     ).toEqual({ pct: 100, tone: "exact", isOver: false });
     expect(

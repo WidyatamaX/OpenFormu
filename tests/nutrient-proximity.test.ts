@@ -130,4 +130,73 @@ describe("R4 — Dynamic Nutrient Proximity Score (0-100) & Continuous HSL Color
     expect(dark50.hue).toBe(c50.hue);
     expect(dark50.barColor).not.toBe(c50.barColor);
   });
+
+  it("batas maksimal <= max (non-ANF seperti SK) menyusut saat jauh di bawah target di Mode 1 Angka & di bawah -20% di Mode Rentang, sedangkan ANF tetap 100%", () => {
+    // Mode 1 Angka: SK <= 5.00 -> 3.28 adalah 65.6% (bukan 100% palsu), 5.00 adalah 100%
+    const cfSingleLow = computeNutrientProximityMeter({
+      actual: 3.28,
+      min: undefined,
+      max: 5,
+      singleMode: true,
+      singleTarget: 5,
+      isUpperOnly: true,
+      status: "met",
+      nutrientId: "cf",
+    });
+    expect(cfSingleLow.pct).toBeCloseTo(65.6, 1);
+    expect(cfSingleLow.tone).toBe("exact");
+    expect(cfSingleLow.isOver).toBe(false);
+
+    const cfSingleExact = computeNutrientProximityMeter({
+      actual: 5.0,
+      min: undefined,
+      max: 5,
+      singleMode: true,
+      singleTarget: 5,
+      isUpperOnly: true,
+      status: "met",
+      nutrientId: "cf",
+    });
+    expect(cfSingleExact).toEqual({ pct: 100, tone: "exact", isOver: false });
+
+    // Mode Rentang: SK <= 5.00 -> zona [4.0, 5.0] adalah 100%, 3.28 di bawah 4.0 menyusut (~85.6%)
+    const cfRangeInBuffer = computeNutrientProximityMeter({
+      actual: 4.5,
+      min: undefined,
+      max: 5,
+      singleMode: false,
+      singleTarget: null,
+      isUpperOnly: true,
+      status: "met",
+      nutrientId: "cf",
+    });
+    expect(cfRangeInBuffer).toEqual({ pct: 100, tone: "exact", isOver: false });
+
+    const cfRangeTooLow = computeNutrientProximityMeter({
+      actual: 3.28,
+      min: undefined,
+      max: 5,
+      singleMode: false,
+      singleTarget: null,
+      isUpperOnly: true,
+      status: "met",
+      nutrientId: "cf",
+    });
+    expect(cfRangeTooLow.pct).toBeCloseTo(85.6, 1);
+    expect(cfRangeTooLow.isOver).toBe(false);
+
+    // ANF (tannin <= 0.5): nilai rendah 0.05 tetap 100% ideal
+    expect(
+      computeNutrientProximityMeter({
+        actual: 0.05,
+        min: undefined,
+        max: 0.5,
+        singleMode: true,
+        singleTarget: 0.5,
+        isUpperOnly: true,
+        status: "met",
+        nutrientId: "tannin",
+      }),
+    ).toEqual({ pct: 100, tone: "exact", isOver: false });
+  });
 });

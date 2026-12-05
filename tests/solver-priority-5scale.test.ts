@@ -2,7 +2,13 @@ import { createElement } from "react";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ConflictDiagnosticsBanner } from "../src/components/analytics/ConflictDiagnosticsBanner";
-import { DEFAULT_CONFIG, MOCK_NUTRIENTS, evaluateMockFormulation } from "../src/data/mock-state";
+import {
+  DEFAULT_CONFIG,
+  MOCK_INGREDIENTS,
+  MOCK_NUTRIENTS,
+  MOCK_REQUIREMENTS,
+  evaluateMockFormulation,
+} from "../src/data/mock-state";
 import { buildLpModel } from "../src/solver/buildModel";
 import { solveLpInNode } from "../src/solver/highsNodeRunner";
 import { findMinimalIis } from "../src/solver/iis";
@@ -378,7 +384,7 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
     expect(limeScore).toBeGreaterThan(sbmScore);
   });
 
-  it("6. Mode 5 Chebyshev + targetInputMode 'single' dengan cf [15, 28] memperlakukan SK sebagai batas atas saja (tanpa dnVar di baris cheb)", () => {
+  it("6. Mode 5 Chebyshev + targetInputMode 'single' memperlakukan SK P3 sebagai satu sisi, dan saat P1/P2 menyertakan dnVar agar mendekati target maks", () => {
     const cornWithCf: Ingredient = {
       ...lowCaCorn,
       nutrients: { ...lowCaCorn.nutrients, cf: 2.5 },
@@ -388,40 +394,210 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
       nutrients: { ...highCpSbm.nutrients, cf: 6.0 },
     };
 
-    const reqWithCfRange: Requirement = {
-      id: "req-cheb-single-cf",
-      name: "Chebyshev Single Cf Upper-Only",
+    const reqP3: Requirement = {
+      id: "req-cheb-single-cf-p3",
+      name: "Chebyshev Single Cf Upper-Only P3",
       species: "cattle_dairy",
       basis: "as_fed",
       constraints: [
         { nutrientId: "cp", min: 15, max: 19, idealTarget: 17, tier: "P3", enabled: true },
-        { nutrientId: "cf", min: 15, max: 28, idealTarget: 19, tier: "P2", enabled: true },
+        { nutrientId: "cf", min: 15, max: 28, idealTarget: 19, tier: "P3", enabled: true },
       ],
     };
-
-    const model = buildLpModel([cornWithCf, sbmWithCf], reqWithCfRange, {
+    const modelP3 = buildLpModel([cornWithCf, sbmWithCf], reqP3, {
       ...baseCfg,
       optimizationMode: 5,
       targetInputMode: "single",
     });
-
-    const cfGoalRow = model.rows.find(
+    const cfGoalRowP3 = modelP3.rows.find(
       (r) => r.meta.kind === "goal_deviation" && r.meta.nutrientId === "cf",
     );
-    const cfChebRow = model.rows.find(
+    const cfChebRowP3 = modelP3.rows.find(
       (r) => r.meta.kind === "chebyshev" && r.meta.nutrientId === "cf",
     );
-    expect(cfGoalRow).toBeDefined();
-    expect(cfChebRow).toBeDefined();
-    expect(cfGoalRow?.rhs).toBe(28);
+    expect(cfGoalRowP3?.rhs).toBe(28);
+    const dpP3 = cfGoalRowP3!.terms.find((t) => t.varName.startsWith("dp"))?.varName;
+    const dnP3 = cfGoalRowP3!.terms.find((t) => t.varName.startsWith("dn"))?.varName;
+    expect(cfChebRowP3!.terms.some((t) => t.varName === dpP3)).toBe(true);
+    expect(cfChebRowP3!.terms.some((t) => t.varName === dnP3)).toBe(false);
+    expect(modelP3.variables.find((v) => v.varName === dnP3)?.objectiveCoeff).toBe(0);
 
-    const dpVarName = cfGoalRow!.terms.find((t) => t.varName.startsWith("dp"))?.varName;
-    const dnVarName = cfGoalRow!.terms.find((t) => t.varName.startsWith("dn"))?.varName;
-    expect(dpVarName).toBeDefined();
-    expect(dnVarName).toBeDefined();
+    const reqP1: Requirement = {
+      ...reqP3,
+      id: "req-cheb-single-cf-p1",
+      constraints: [
+        { nutrientId: "cp", min: 15, max: 19, idealTarget: 17, tier: "P3", enabled: true },
+        { nutrientId: "cf", min: 15, max: 28, idealTarget: 19, tier: "P1", enabled: true },
+      ],
+    };
+    const modelP1 = buildLpModel([cornWithCf, sbmWithCf], reqP1, {
+      ...baseCfg,
+      optimizationMode: 5,
+      targetInputMode: "single",
+    });
+    const cfGoalRowP1 = modelP1.rows.find(
+      (r) => r.meta.kind === "goal_deviation" && r.meta.nutrientId === "cf",
+    );
+    const cfChebRowP1 = modelP1.rows.find(
+      (r) => r.meta.kind === "chebyshev" && r.meta.nutrientId === "cf",
+    );
+    const dnP1 = cfGoalRowP1!.terms.find((t) => t.varName.startsWith("dn"))?.varName;
+    expect(cfChebRowP1!.terms.some((t) => t.varName === dnP1)).toBe(true);
+    expect(modelP1.variables.find((v) => v.varName === dnP1)?.objectiveCoeff).toBeGreaterThan(0);
+  });
 
-    expect(cfChebRow!.terms.some((t) => t.varName === dpVarName)).toBe(true);
-    expect(cfChebRow!.terms.some((t) => t.varName === dnVarName)).toBe(false);
-    expect(model.variables.find((v) => v.varName === dnVarName)?.objectiveCoeff).toBe(0);
+  it("7. HiGHS Live Broiler SK <= 5,00: menaikkan SK ke P1 menarik SK lebih mendekati 5,00 (tetap <= 5,00) di Mode 1 Angka, Mode Rentang 1 (Rubber Band), Mode 3 (GP), dan Mode 5 (Chebyshev)", async () => {
+    // Pool realistis: bahan berserat (rice-bran) cukup kapasitas untuk mencapai SK 5,00%,
+    // namun sedikit lebih mahal sehingga least-cost alami berhenti di SK rendah (~3,3%).
+    const poolWithFiberHeadroom: readonly Ingredient[] = MOCK_INGREDIENTS.map((ing) =>
+      ing.id === "rice-bran"
+        ? { ...ing, isActive: true, pricePerKg: 7600, inclusion: { min: 0, max: 35 } }
+        : ing,
+    );
+
+    const makeBroilerReq = (cfTier: "P1" | "P3"): Requirement => ({
+      ...MOCK_REQUIREMENTS[0]!,
+      id: `req-broiler-cf-${cfTier}`,
+      constraints: [
+        { nutrientId: "cp", min: 20, max: 23, idealTarget: 21.5, tier: "P3", enabled: true },
+        {
+          nutrientId: "me_poultry",
+          min: 2950,
+          max: 3150,
+          idealTarget: 3000,
+          tier: "P3",
+          enabled: true,
+        },
+        { nutrientId: "cf", max: 5, tier: cfTier, enabled: true },
+        { nutrientId: "ca", min: 0.9, max: 1.05, idealTarget: 0.95, tier: "P3", enabled: true },
+        { nutrientId: "p", min: 0.65, max: 0.8, idealTarget: 0.7, tier: "P3", enabled: true },
+      ],
+    });
+
+    const [singleP3, singleP1] = await Promise.all([
+      solveFormulationWithRunner(
+        poolWithFiberHeadroom,
+        makeBroilerReq("P3"),
+        {
+          ...DEFAULT_CONFIG,
+          optimizationMode: 1,
+          targetInputMode: "single",
+          enableElasticFallback: false,
+        },
+        solveLpInNode,
+      ),
+      solveFormulationWithRunner(
+        poolWithFiberHeadroom,
+        makeBroilerReq("P1"),
+        {
+          ...DEFAULT_CONFIG,
+          optimizationMode: 1,
+          targetInputMode: "single",
+          enableElasticFallback: false,
+        },
+        solveLpInNode,
+      ),
+    ]);
+    expect(singleP3.status).toBe("optimal");
+    expect(singleP1.status).toBe("optimal");
+    const cfSingleP3 = singleP3.nutrients.find((n) => n.nutrientId === "cf")!.value;
+    const cfSingleP1 = singleP1.nutrients.find((n) => n.nutrientId === "cf")!.value;
+    expect(cfSingleP1).toBeLessThanOrEqual(5 + 1e-6);
+    expect(cfSingleP1).toBeGreaterThan(cfSingleP3 + 0.1);
+
+    const [rbP3, rbP1] = await Promise.all([
+      solveFormulationWithRunner(
+        poolWithFiberHeadroom,
+        makeBroilerReq("P3"),
+        {
+          ...DEFAULT_CONFIG,
+          optimizationMode: 1,
+          targetInputMode: "range",
+          rubberBandStrength: "balanced",
+          enableElasticFallback: false,
+        },
+        solveLpInNode,
+      ),
+      solveFormulationWithRunner(
+        poolWithFiberHeadroom,
+        makeBroilerReq("P1"),
+        {
+          ...DEFAULT_CONFIG,
+          optimizationMode: 1,
+          targetInputMode: "range",
+          rubberBandStrength: "balanced",
+          enableElasticFallback: false,
+        },
+        solveLpInNode,
+      ),
+    ]);
+    expect(rbP3.status).toBe("optimal");
+    expect(rbP1.status).toBe("optimal");
+    const cfRbP3 = rbP3.nutrients.find((n) => n.nutrientId === "cf")!.value;
+    const cfRbP1 = rbP1.nutrients.find((n) => n.nutrientId === "cf")!.value;
+    expect(cfRbP1).toBeLessThanOrEqual(5 + 1e-6);
+    expect(cfRbP1).toBeGreaterThan(cfRbP3 + 0.1);
+
+    const [gpP3, gpP1] = await Promise.all([
+      solveFormulationWithRunner(
+        poolWithFiberHeadroom,
+        makeBroilerReq("P3"),
+        {
+          ...DEFAULT_CONFIG,
+          optimizationMode: 3,
+          targetInputMode: "range",
+          enableElasticFallback: false,
+        },
+        solveLpInNode,
+      ),
+      solveFormulationWithRunner(
+        poolWithFiberHeadroom,
+        makeBroilerReq("P1"),
+        {
+          ...DEFAULT_CONFIG,
+          optimizationMode: 3,
+          targetInputMode: "range",
+          enableElasticFallback: false,
+        },
+        solveLpInNode,
+      ),
+    ]);
+    expect(gpP3.status).toBe("optimal");
+    expect(gpP1.status).toBe("optimal");
+    const cfGpP3 = gpP3.nutrients.find((n) => n.nutrientId === "cf")!.value;
+    const cfGpP1 = gpP1.nutrients.find((n) => n.nutrientId === "cf")!.value;
+    expect(cfGpP1).toBeLessThanOrEqual(5 + 1e-6);
+    expect(cfGpP1).toBeGreaterThan(cfGpP3 + 0.1);
+
+    const [chebP3, chebP1] = await Promise.all([
+      solveFormulationWithRunner(
+        poolWithFiberHeadroom,
+        makeBroilerReq("P3"),
+        {
+          ...DEFAULT_CONFIG,
+          optimizationMode: 5,
+          targetInputMode: "single",
+          enableElasticFallback: false,
+        },
+        solveLpInNode,
+      ),
+      solveFormulationWithRunner(
+        poolWithFiberHeadroom,
+        makeBroilerReq("P1"),
+        {
+          ...DEFAULT_CONFIG,
+          optimizationMode: 5,
+          targetInputMode: "single",
+          enableElasticFallback: false,
+        },
+        solveLpInNode,
+      ),
+    ]);
+    expect(chebP3.status).toBe("optimal");
+    expect(chebP1.status).toBe("optimal");
+    const cfChebP3 = chebP3.nutrients.find((n) => n.nutrientId === "cf")!.value;
+    const cfChebP1 = chebP1.nutrients.find((n) => n.nutrientId === "cf")!.value;
+    expect(cfChebP1).toBeLessThanOrEqual(5 + 1e-6);
+    expect(cfChebP1).toBeGreaterThan(cfChebP3 + 0.1);
   });
 });

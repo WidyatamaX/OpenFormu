@@ -9,11 +9,13 @@ import type {
 import { convertPriceToModelBasis, normalizeIngredientToBasis } from "../utils/basis";
 import { isDerivedNutrient, resolveNutrientValue } from "../utils/equations";
 
-export {
+import {
   getPriorityElasticPenalty,
   getPriorityGoalWeight,
   normalizeConstraintTier,
 } from "../utils/priorityTier";
+
+export { getPriorityElasticPenalty, getPriorityGoalWeight, normalizeConstraintTier };
 
 /** Mengembalikan nilai nutrien bahan (null/undefined -> 0; NaN/Infinity diteruskan agar toLpString/verifikasi mendeteksi data korup). */
 export function resolveSafeNutrientValue(
@@ -254,6 +256,17 @@ export function getModeWeights(mode: OptimizationMode): {
   }
 }
 
+const ANF_MAX_ONLY_GOAL_EXCLUSIONS: ReadonlySet<string> = new Set([
+  "tannin",
+  "liquid_fat",
+  "ash",
+  "aflatoxin",
+  "moisture",
+  "water",
+  "kadar_air",
+  "abu",
+]);
+
 export function resolveNutrientGoalTarget(constraint: NutrientConstraint): number | null {
   if (constraint.idealTarget !== undefined && Number.isFinite(constraint.idealTarget)) {
     let clamped = constraint.idealTarget;
@@ -266,6 +279,16 @@ export function resolveNutrientGoalTarget(constraint: NutrientConstraint): numbe
   }
   if (constraint.min !== undefined) {
     return constraint.min;
+  }
+  if (
+    constraint.max !== undefined &&
+    Number.isFinite(constraint.max) &&
+    !ANF_MAX_ONLY_GOAL_EXCLUSIONS.has(constraint.nutrientId.trim().toLowerCase())
+  ) {
+    const tier = normalizeConstraintTier(constraint.tier);
+    if (tier === "P1" || tier === "P2") {
+      return constraint.max;
+    }
   }
   return null;
 }

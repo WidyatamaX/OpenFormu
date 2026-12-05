@@ -1,4 +1,5 @@
 import type {
+  ConstraintTier,
   Nutrient,
   NutrientConstraint,
   NutrientRubberBandProfile,
@@ -341,6 +342,8 @@ export interface ComputeConstraintRubberBandInput {
   readonly goalModeDamping?: number;
   /** Pengali prioritas ternormalisasi (P1–P5) untuk skala kekuatan tarikan rubber band (default 1.0). */
   readonly priorityMultiplier?: number | undefined;
+  /** Skala prioritas batas (P1–P5) untuk mengencangkan buffer & mengaktifkan tarikan bawah pada batas maksimal berprioritas tinggi (default P3). */
+  readonly tier?: ConstraintTier | undefined;
   readonly profile: NutrientRubberBandProfile;
   /** Skala harga bahan pakan tertimbang kapasitas (pada basis model aktif). */
   readonly priceAnchor: number;
@@ -381,6 +384,9 @@ export function computeConstraintRubberBand(
     input.priorityMultiplier > 0
       ? input.priorityMultiplier
       : 1.0;
+  const tier: ConstraintTier = input.tier ?? "P3";
+  const overBufferScale =
+    tier === "P1" ? 0.1 : tier === "P2" ? 0.45 : tier === "P4" ? 1.35 : tier === "P5" ? 1.75 : 1.0;
   const baseMonetaryScale =
     input.priceAnchor * input.costObjFactor * strengthMult * goalDamping * prioMult;
   let over: RubberBandSideSpec | undefined;
@@ -395,7 +401,8 @@ export function computeConstraintRubberBand(
       ? Math.max(Math.abs(minAnchor), SIGNED_REFERENCE_FLOOR)
       : Math.max(Math.abs(minAnchor), 1e-3);
 
-    const rawSoftMax = minAnchor + referenceValue * profile.overBufferRatio;
+    const effectiveOverBufferRatio = profile.overBufferRatio * overBufferScale;
+    const rawSoftMax = minAnchor + referenceValue * effectiveOverBufferRatio;
     const idealAnchor =
       constraint.idealTarget !== undefined &&
       Number.isFinite(constraint.idealTarget) &&
@@ -425,7 +432,14 @@ export function computeConstraintRubberBand(
     const minMeaningfulGap = Math.max(EPS, referenceValue * 0.01);
 
     if (marginBeforeHardMax > minMeaningfulGap) {
-      const rangeDamping = effMax !== undefined ? RUBBER_BAND_BOUNDED_RANGE_DAMPING : 1.0;
+      const rangeDamping =
+        effMax !== undefined
+          ? tier === "P1"
+            ? 1.0
+            : tier === "P2"
+              ? 0.75
+              : RUBBER_BAND_BOUNDED_RANGE_DAMPING
+          : 1.0;
       const sideScale = baseMonetaryScale * rangeDamping * profile.overWeightMultiplier;
       const stage1Cap = Math.min(
         RUBBER_BAND_STAGE1_OVER_SPAN * referenceValue,
@@ -441,20 +455,40 @@ export function computeConstraintRubberBand(
     }
   }
 
-  // 2. Sisi Under (d_under >= soft_min - actual): aktif untuk nutrien max-only tertentu (mis. SK/NDF)
+  // 2. Sisi Under (d_under >= soft_min - actual): aktif untuk nutrien max-only non-ANF (mis. SK/NDF)
   // saat batas `min` tidak ditetapkan (atau bernilai 0 sebagai placeholder).
+  // Pada P1/P2, pengguna secara eksplisit meminta nutrien batas maksimal (termasuk SK broiler) mendekati target maksnya.
   const isEffectivelyMaxOnly =
     effMax !== undefined && effMax > EPS && (effMin === undefined || (!isSigned && effMin <= EPS));
+  const isHighPriorityMaxPull = profile.penalizeOver && (tier === "P1" || tier === "P2");
+  const effectivePenalizeUnder = profile.penalizeUnder || isHighPriorityMaxPull;
+  const effectiveUnderFloorRatio =
+    tier === "P1" && profile.penalizeOver
+      ? Math.max(profile.underFloorRatio, 0.96)
+      : tier === "P2" && profile.penalizeOver
+        ? Math.max(profile.underFloorRatio, 0.85)
+        : tier === "P4"
+          ? profile.underFloorRatio * 0.85
+          : tier === "P5"
+            ? profile.underFloorRatio * 0.7
+            : profile.underFloorRatio;
+  const effectiveUnderWeight =
+    tier === "P1" && profile.penalizeOver
+      ? Math.max(profile.underWeightMultiplier, 1.8)
+      : tier === "P2" && profile.penalizeOver
+        ? Math.max(profile.underWeightMultiplier, 1.0)
+        : profile.underWeightMultiplier;
+
   if (
     isEffectivelyMaxOnly &&
-    profile.penalizeUnder &&
-    profile.underFloorRatio > EPS &&
-    profile.underWeightMultiplier > EPS
+    effectivePenalizeUnder &&
+    effectiveUnderFloorRatio > EPS &&
+    effectiveUnderWeight > EPS
   ) {
     const referenceValue = Math.max(Math.abs(effMax), 1e-3);
-    const softMin = effMax * profile.underFloorRatio;
+    const softMin = effMax * effectiveUnderFloorRatio;
     if (softMin > EPS && softMin < effMax - EPS) {
-      const sideScale = baseMonetaryScale * profile.underWeightMultiplier;
+      const sideScale = baseMonetaryScale * effectiveUnderWeight;
       const stage1Cap = Math.min(softMin, RUBBER_BAND_STAGE1_UNDER_SPAN * referenceValue);
       under = {
         threshold: softMin,

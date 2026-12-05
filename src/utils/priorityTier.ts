@@ -37,11 +37,11 @@ export function normalizeConstraintTier(
 }
 
 const PRIORITY_GOAL_WEIGHTS: Readonly<Record<ConstraintTier, number>> = {
-  P1: 2.25,
-  P2: 1.5,
+  P1: 4.0,
+  P2: 2.0,
   P3: 1.0,
-  P4: 0.6,
-  P5: 0.3,
+  P4: 0.5,
+  P5: 0.2,
 };
 
 export function getPriorityGoalWeight(

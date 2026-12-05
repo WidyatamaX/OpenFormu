@@ -729,6 +729,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
               singleTarget,
               isUpperOnly,
               status: res?.status,
+              nutrientId: nut.id,
             });
             const trackPct = meter.pct;
             const colors =
@@ -742,11 +743,17 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
             const hintSep = isAntiSlop ? ": " : " - ";
             const meterHint =
               meter.tone === "exact"
-                ? pickLang(
-                    language,
-                    `${Math.round(trackPct)}%${hintSep}Tepat target`,
-                    `${Math.round(trackPct)}%${hintSep}Exact target`,
-                  )
+                ? trackPct >= 95
+                  ? pickLang(
+                      language,
+                      `${Math.round(trackPct)}%${hintSep}Tepat target`,
+                      `${Math.round(trackPct)}%${hintSep}Exact target`,
+                    )
+                  : pickLang(
+                      language,
+                      `${Math.round(trackPct)}%${hintSep}Terpenuhi (mendekati target)`,
+                      `${Math.round(trackPct)}%${hintSep}Met (approaching target)`,
+                    )
                 : meter.tone === "over"
                   ? pickLang(
                       language,

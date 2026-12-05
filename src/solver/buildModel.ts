@@ -564,10 +564,12 @@ export function buildLpModel(
     const meanWeight =
       goalPriorityWeights.reduce((sum, w) => sum + w, 0) / Math.max(goalPriorityWeights.length, 1);
 
-    goalTargets.forEach(({ constraint, target }, gIdx) => {
+    goalTargets.forEach((gt, gIdx) => {
+      const { constraint, target } = gt;
       const dpVar = `dp${gIdx}`;
       const dnVar = `dn${gIdx}`;
       const goalScale = computeScaleFactor(target);
+      const tier = normalizeConstraintTier(gt.tier ?? constraint.tier);
       const pWeight = goalPriorityWeights[gIdx] ?? 1.0;
       const priorityFactor = (pWeight / meanWeight) * Math.sqrt(meanWeight);
       const effGoalWeight = perGoalWeight * priorityFactor;
@@ -575,22 +577,37 @@ export function buildLpModel(
       const isMaxOnlyAnf =
         MAX_ONLY_ANF_NUTRIENTS.has(constraint.nutrientId) && constraint.min === undefined;
       const isUpperOnly =
-        singleTargetMode && isUpperBoundOnlyNutrient(constraint.nutrientId, constraint);
-      // Untuk batas maksimal (SK/cf): kekurangan di bawah min boleh ditoleransi lebih longgar,
-      // namun kelebihan di atas max ditolak keras dan diberi penalti sangat besar.
+        (singleTargetMode && isUpperBoundOnlyNutrient(constraint.nutrientId, constraint)) ||
+        (constraint.min === undefined && constraint.max !== undefined);
+      // Untuk batas maksimal (SK/cf & max-only non-ANF): kelebihan di atas max ditolak keras,
+      // sedangkan tarikan ke bawah mengikuti prioritas — saat P1/P2, nutrien benar-benar ditarik mendekati target.
       // Untuk ANF max-only (tannin, liquid_fat, ash): jangan pernah menghukum nilai rendah (negCoeff = 0).
       const posCoeff = isCf
         ? (effGoalWeight * 3.0) / goalScale
         : isMaxOnlyAnf || isUpperOnly
           ? (effGoalWeight * 2) / goalScale
           : effGoalWeight / goalScale;
+      const upperNegScale =
+        tier === "P1"
+          ? 1.0
+          : tier === "P2"
+            ? 0.8
+            : tier === "P4"
+              ? isCf
+                ? 0.25
+                : 0.4
+              : tier === "P5"
+                ? isCf
+                  ? 0.15
+                  : 0.25
+                : isCf
+                  ? 0.45
+                  : 0.6;
       const negCoeff = isMaxOnlyAnf
         ? 0
-        : isCf
-          ? (effGoalWeight * 0.35) / goalScale
-          : isUpperOnly
-            ? (effGoalWeight * 0.55) / goalScale
-            : effGoalWeight / goalScale;
+        : isCf || isUpperOnly
+          ? (effGoalWeight * upperNegScale) / goalScale
+          : effGoalWeight / goalScale;
 
       variables.push(
         {
@@ -646,19 +663,25 @@ export function buildLpModel(
       const dpVar = `dp${gIdx}`;
       const dnVar = `dn${gIdx}`;
       const goalScale = computeScaleFactor(target);
-      const pWeight = getPriorityGoalWeight(normalizeConstraintTier(gt.tier ?? constraint.tier));
+      const tier = normalizeConstraintTier(gt.tier ?? constraint.tier);
+      const pWeight = getPriorityGoalWeight(tier);
       const weightedScale = goalScale / pWeight;
       const tieBreaker = (1e-7 * pWeight) / Math.max(goalScale, 1e-9);
+      const isMaxOnlyAnf =
+        MAX_ONLY_ANF_NUTRIENTS.has(constraint.nutrientId) && constraint.min === undefined;
       const isMaxOnly =
         (singleTargetMode && isUpperBoundOnlyNutrient(constraint.nutrientId, constraint)) ||
         (constraint.min === undefined && constraint.max !== undefined);
+      // Pada batas max-only non-ANF (mis. SK <= 5), saat pengguna memilih P1/P2, sertakan deviasi bawah (dn)
+      // agar solver juga menarik nilai aktual mendekati target maksimal. Untuk ANF / P3–P5, tetap satu sisi.
+      const isOneSidedMax = isMaxOnly && (isMaxOnlyAnf || (tier !== "P1" && tier !== "P2"));
 
       variables.push(
         { varName: dpVar, role: "goal_pos", objectiveCoeff: tieBreaker, lower: 0, upper: null },
         {
           varName: dnVar,
           role: "goal_neg",
-          objectiveCoeff: isMaxOnly ? 0 : tieBreaker,
+          objectiveCoeff: isOneSidedMax ? 0 : tieBreaker,
           lower: 0,
           upper: null,
         },
@@ -679,11 +702,11 @@ export function buildLpModel(
         meta: { kind: "goal_deviation", nutrientId: constraint.nutrientId, target },
       });
 
-      // Untuk batas max-only (min === undefined): satu sisi dp - weightedScale*D <= 0 agar nilai rendah (mis. tannin=0 / SK rendah) tidak dihukum.
-      // Untuk rentang/min: dua sisi dp + dn - weightedScale*D <= 0.
+      // Untuk batas satu sisi (ANF atau max-only P3–P5): dp - weightedScale*D <= 0.
+      // Untuk rentang/min atau max-only non-ANF P1/P2: dua sisi dp + dn - weightedScale*D <= 0.
       rows.push({
         name: nextRowName("cheb"),
-        terms: isMaxOnly
+        terms: isOneSidedMax
           ? [
               { varName: dpVar, coeff: 1 },
               { varName: dVar, coeff: -weightedScale },
@@ -762,6 +785,7 @@ export function buildLpModel(
       );
       const goalTarget = goalTargetByNutrient.get(c.nutrientId);
 
+      const constraintTier = normalizeConstraintTier(c.tier);
       const baseInput: ComputeConstraintRubberBandInput = {
         constraint: c,
         ...(eff.min !== undefined ? { effMin: eff.min } : {}),
@@ -769,6 +793,7 @@ export function buildLpModel(
         ...(stochasticMinShift > 0 ? { stochasticMinShift } : {}),
         ...(goalTarget !== undefined ? { goalTarget } : {}),
         ...(useGoals ? { goalModeDamping: RUBBER_BAND_GOAL_MODE_DAMPING } : {}),
+        tier: constraintTier,
         profile,
         priceAnchor,
         costObjFactor,
@@ -782,7 +807,7 @@ export function buildLpModel(
         nutTerms,
         baseInput,
         baseRb,
-        pWeight: getPriorityGoalWeight(normalizeConstraintTier(c.tier)),
+        pWeight: getPriorityGoalWeight(constraintTier),
       });
     }
 
