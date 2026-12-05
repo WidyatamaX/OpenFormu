@@ -166,6 +166,13 @@ jobs:
             release-artifacts/OpenFormu-Linux-x64.deb
             release-artifacts/OpenFormu-Linux-x64.rpm
             release-artifacts/OpenFormu-Linux-x64.AppImage
+      - name: Upload Linux Cargo.lock (for Flathub offline packaging)
+        if: exists('src-tauri/Cargo.lock')
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock-linux
+          path: src-tauri/Cargo.lock
+          retention-days: 30
 
   build-android-apk:
     name: Build Android APK (via Capacitor 8)

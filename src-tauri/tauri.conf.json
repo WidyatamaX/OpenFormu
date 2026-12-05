@@ -30,7 +30,7 @@
   },
   "bundle": {
     "active": true,
-    "category": "Science",
+    "category": "Education",
     "shortDescription": "Offline-first precision livestock feed ration formulation",
     "targets": [
       "nsis"

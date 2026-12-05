@@ -156,3 +156,7 @@ docs/anti-slop-design-direction.md
 # Android release signing keys (never commit private keystores)
 *.keystore
 *.jks
+
+# Local downloaded release installers (kept on the dedicated `releases` branch and GitHub Releases)
+releases/*
+!releases/README.md
