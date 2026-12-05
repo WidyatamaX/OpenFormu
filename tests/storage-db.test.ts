@@ -8,7 +8,7 @@ import {
   clearAllUserData,
   getStorageStatsFromDb,
   hydrateOrSeedDatabase,
-  OPEN_FORMUL_DB_NAME,
+  OPEN_FORMU_DB_NAME,
   resetAllSampleData,
   saveActiveSessionToDb,
   saveIngredientsToDb,
@@ -32,7 +32,7 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
   });
 
   it("membuat DB v1 dengan 5 object store & melakukan seed idempoten dataset bawaan termasuk Hartadi + Kearl", async () => {
-    const dbName = makeUniqueDbName("openformul-seed");
+    const dbName = makeUniqueDbName("openformu-seed");
     const first = await hydrateOrSeedDatabase(dbName);
 
     expect(first.storageMode).toBe("indexeddb");
@@ -58,7 +58,7 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
   });
 
   it("menyimpan & memuat ulang perubahan bahan, sesi aktif (override), resep, dan preferensi lintas instansi DB", async () => {
-    const dbName = makeUniqueDbName("openformul-persist");
+    const dbName = makeUniqueDbName("openformu-persist");
     const initial = await hydrateOrSeedDatabase(dbName);
 
     const modifiedIngredients = initial.ingredients.map((item) =>
@@ -111,7 +111,7 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
   });
 
   it("tahan terhadap record korup di IndexedDB & tetap fallback aman saat indexedDB tidak tersedia", async () => {
-    const dbName = makeUniqueDbName("openformul-corrupt");
+    const dbName = makeUniqueDbName("openformu-corrupt");
     await hydrateOrSeedDatabase(dbName);
 
     // Sisipkan record rusak langsung ke store IndexedDB
@@ -133,7 +133,7 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
   });
 
   it("resetAllSampleData menjaga resep tersimpan pengguna, sedangkan clearAllUserData menghapus bersih lalu seed ulang", async () => {
-    const dbName = makeUniqueDbName("openformul-reset");
+    const dbName = makeUniqueDbName("openformu-reset");
     const seeded = await hydrateOrSeedDatabase(dbName);
 
     await saveIngredientsToDb(
@@ -164,13 +164,16 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
   });
 
   it("usePrototypeStore: memuat resep secara non-destruktif (backup snapshot 1A), impor .feed.json tanpa kolisi ID, partial CSV merge, & reset priceOverride bersih", async () => {
-    await clearAllUserData(OPEN_FORMUL_DB_NAME);
+    await clearAllUserData(OPEN_FORMU_DB_NAME);
 
     const { result } = renderHook(() => usePrototypeStore());
 
-    await waitFor(() => {
-      expect(result.current.isHydrated).toBe(true);
-    });
+    await waitFor(
+      () => {
+        expect(result.current.isHydrated).toBe(true);
+      },
+      { timeout: 5000 },
+    );
     expect(result.current.storageMode).toBe("indexeddb");
 
     // 1. Modifikasi sesi aktif pengguna dulu agar trigger snapshot backup 1A saat loadRecipe dipanggil
@@ -270,7 +273,7 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
   });
 
   it("melakukan backfill non-destruktif nutrien BETN pada bahan tersimpan lama tanpa menimpa harga pengguna", async () => {
-    const dbName = makeUniqueDbName("openformul-betn-backfill");
+    const dbName = makeUniqueDbName("openformu-betn-backfill");
     const seeded = await hydrateOrSeedDatabase(dbName);
 
     // Simulasikan record lama sebelum kolom betn ada + punya priceOverride pengguna

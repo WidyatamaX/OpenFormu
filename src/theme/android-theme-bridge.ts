@@ -47,14 +47,14 @@ interface CapacitorGlobal {
   };
 }
 
-interface OpenFormulSystemBarsBridge {
+interface OpenFormuSystemBarsBridge {
   readonly setSystemBars?: (statusHex: string, navHex: string, isDarkBackground: boolean) => void;
   readonly getSystemInsetsCss?: () => string;
 }
 
 interface CapacitorWindow extends Window {
   readonly Capacitor?: CapacitorGlobal;
-  readonly OpenFormulSystemBars?: OpenFormulSystemBarsBridge;
+  readonly OpenFormuSystemBars?: OpenFormuSystemBarsBridge;
 }
 
 export interface SystemInsetsPx {
@@ -73,7 +73,7 @@ export function applyAndroidSystemInsets(insets?: Partial<SystemInsetsPx>): bool
   let parsed: Partial<SystemInsetsPx> | undefined = insets;
 
   if (!parsed && typeof window !== "undefined") {
-    const raw = (window as CapacitorWindow).OpenFormulSystemBars?.getSystemInsetsCss?.();
+    const raw = (window as CapacitorWindow).OpenFormuSystemBars?.getSystemInsetsCss?.();
     if (raw) {
       try {
         parsed = JSON.parse(raw) as Partial<SystemInsetsPx>;
@@ -145,7 +145,7 @@ export function resolveSystemBarAppearance(bgHex: string): {
 
 interface SyncedAndroidBarCache {
   readonly signature: string;
-  readonly nativeBridge: OpenFormulSystemBarsBridge | undefined;
+  readonly nativeBridge: OpenFormuSystemBarsBridge | undefined;
   readonly statusBarPlugin: CapacitorStatusBarPlugin | undefined;
   readonly navBarPlugin: CapacitorNavBarPlugin | undefined;
   readonly appliedToCapacitor: boolean;
@@ -202,7 +202,7 @@ export async function syncAndroidSystemBars(
 
   const win = typeof window !== "undefined" ? (window as CapacitorWindow) : undefined;
   const capacitorObj = win?.Capacitor;
-  const nativeBridge = win?.OpenFormulSystemBars;
+  const nativeBridge = win?.OpenFormuSystemBars;
   const statusBarPlugin = capacitorObj?.Plugins?.StatusBar;
   const navBarPlugin = capacitorObj?.Plugins?.NavigationBar ?? capacitorObj?.Plugins?.EdgeToEdge;
 

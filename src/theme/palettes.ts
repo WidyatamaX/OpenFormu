@@ -79,9 +79,6 @@ export const OPENFORMU_PALETTE_CATALOG: readonly PaletteDescriptor[] = [
   },
 ];
 
-/** Alias kompatibilitas; gunakan `OPENFORMU_PALETTE_CATALOG`. */
-export const OPENFORMUL_PALETTE_CATALOG = OPENFORMU_PALETTE_CATALOG;
-
 const PALETTE_ID_SET = new Set<string>(OPENFORMU_PALETTE_CATALOG.map((p) => p.id));
 
 export function isThemePaletteId(value: unknown): value is ThemePaletteId {

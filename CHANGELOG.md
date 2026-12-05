@@ -2,6 +2,25 @@
 
 All notable changes to **OpenFormu** are documented in this file.
 
+## [1.2.0] - 2026-12-04
+
+**Summary:** Completes the canonical **OpenFormu** (`WidyatamaX`) brand and package ID unification, expands official distribution to multi-architecture Windows, Linux (`.deb`, `.rpm`, `.AppImage`, Flathub Flatpak), and F-Droid-ready Android builds, adds cryptographic release verification (`SHA256SUMS.txt`, SignPath Foundation integration, and GitHub build provenance attestations), and cleans up UTF-8 mojibake symbols in the UI.
+
+### Added — Multi-Platform Distribution, Signing & Supply-Chain Integrity
+
+- **Windows Multi-Architecture & SignPath Foundation Integration:** Builds NSIS installers for `x64` (`OpenFormu-Windows-x64-setup.exe`), 32-bit `x86` (`OpenFormu-Windows-x86-32bit-setup.exe`), and `ARM64` (`OpenFormu-Windows-arm64-setup.exe`) via GitHub Actions with optional SignPath Foundation signing, published [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md), and [docs/windows-signing.md](docs/windows-signing.md).
+- **Linux Desktop Packaging & Flathub Readiness:** Adds automated `ubuntu-latest` CI builds producing `OpenFormu-Linux-x64.deb`, `OpenFormu-Linux-x64.rpm`, and `OpenFormu-Linux-x64.AppImage`, plus AppStream metainfo (`packaging/linux/io.github.widyatamax.openformu.metainfo.xml`), Flathub Flatpak manifest (`packaging/linux/io.github.widyatamax.openformu.yml`), and [docs/flathub-submission.md](docs/flathub-submission.md).
+- **F-Droid Compliance & Fastlane Metadata:** Strips proprietary Google Play Services Gradle hooks and disables encrypted Google Play `dependenciesInfo` metadata blocks (`includeInApk = false`, `includeInBundle = false`), adds bilingual Fastlane metadata (`fastlane/metadata/android/en-US/` and `id/`) with 5 Android screenshots per locale, supports optional Android release keystore signing in CI, and documents submission in [docs/fdroid-submission.md](docs/fdroid-submission.md).
+- **Release Checksums & Cryptographic Provenance:** Generates `SHA256SUMS.txt` covering all Windows, Linux, Android, and portable offline artifacts and signs release assets with GitHub build provenance attestations (`actions/attest-build-provenance`).
+
+### Changed & Fixed — Brand Unification & UI Encoding
+
+- **Full OpenFormu & WidyatamaX Rebrand:** Unifies package identifier (`io.github.widyatamax.openformu`), repository links (`WidyatamaX/OpenFormu`), Tauri/Capacitor manifests, IndexedDB identifiers (`openformu-db`), and documentation under **OpenFormu**.
+  - **Upgrade / Backup Note:** Self-hosted/localhost or `openformu-offline-portable.zip` users upgrading from `v1.0.x`–`v1.1.x` on the same browser origin should export their saved recipes & custom ingredients (`.feed.json` / **Unduh Cadangan Data**) before upgrading, as `v1.2.0` opens a fresh `openformu-db` IndexedDB store and does not automatically migrate the legacy v1.x database.
+- **UI UTF-8 Mojibake Cleanup:** Fixes broken UTF-8 mojibake glyphs (e.g., `↔`, `×`, `·`) across the desktop ingredient table, mobile ingredient cards, theme switcher UI, and PDF/diagnostics utilities.
+
+---
+
 ## [1.1.0] — 2026-12-02
 
 **Summary:** Adds the **Rubber Band LP soft-target balancing system** and completes comprehensive mathematical, nutritional, basis-consistency, and economic-sensitivity hardening across the entire solver, ingredient advisor, exporters, and precision UI.

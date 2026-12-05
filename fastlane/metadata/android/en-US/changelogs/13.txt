@@ -1,0 +1,4 @@
+- Unified OpenFormu & WidyatamaX branding with package ID io.github.widyatamax.openformu
+- Added F-Droid compliant Gradle build, bilingual Fastlane metadata, screenshots, and optional release keystore signing in CI
+- Added Windows x64/x86/ARM64 SignPath support, Linux (.deb/.rpm/.AppImage) & Flathub packaging, SHA256SUMS.txt, and GitHub build provenance attestations
+- Cleaned up UTF-8 mojibake symbols across the formulation table and theme UI

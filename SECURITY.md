@@ -4,8 +4,8 @@
 
 | Versi              | Didukung |
 | ------------------ | -------- |
-| `main` / `v1.1.x`  | ✅       |
-| `< 1.1` (tag lama) | ❌       |
+| `main` / `v1.2.x`  | ✅       |
+| `< 1.2` (tag lama) | ❌       |
 
 ## Melaporkan Kerentanan
 
@@ -27,3 +27,7 @@ Gunakan fitur [GitHub Private Vulnerability Reporting](../../security/advisories
 ## Ruang Lingkup Khusus
 
 Karena OpenFormu berjalan sepenuhnya di sisi klien, area yang relevan meliputi: XSS melalui data impor (JSON/CSV), _supply-chain_ dependensi npm, integritas file WASM, dan cache Service Worker.
+
+## Kebijakan Code Signing
+
+Kebijakan tanda tangan digital rilis biner resmi dan prosedur pencabutan sertifikat didokumentasikan di [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).

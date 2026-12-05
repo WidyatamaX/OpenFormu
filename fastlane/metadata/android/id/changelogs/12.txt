@@ -1,0 +1,4 @@
+- Menambahkan sistem penyeimbang lunak Rubber Band 2-tahap pada Mode 1-4 mode Rentang
+- Penyempurnaan matematis biaya batch As-Fed/BK, harga bayangan, stokastik SLP, matriks enzim, dan evaluator rumen
+- Penyeragaman penuh ID paket dan nama internal ke OpenFormu (io.github.widyatamax.openformu)
+- Pembersihan build Gradle Android untuk kepatuhan F-Droid tanpa metadata Google Play Services

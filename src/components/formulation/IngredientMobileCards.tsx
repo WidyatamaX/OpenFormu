@@ -36,7 +36,7 @@ export interface IngredientMobileCardsProps {
  * Transformasi tabel matriks bahan untuk layar sempit (<768px):
  * - Nama bahan pakan tampil penuh hingga 2 baris (line-clamp-2) tanpa terjepit tombol Nutrien >
  * - Input Harga/kg, Min %, dan Max % selalu aktif permanen dalam grid 3 kolom yang simetris
- * - Menampilkan seluruh nutrien dasar (PK, EM/TDN adaptif spesies, LK, SK, Ca, P, BK & Pasar) dalam kisi 4Ã-2 yang lapang
+ * - Menampilkan seluruh nutrien dasar (PK, EM/TDN adaptif spesies, LK, SK, Ca, P, BK & Pasar) dalam kisi 4×2 yang lapang
  */
 export const IngredientMobileCards = memo(function IngredientMobileCards({
   ingredients,

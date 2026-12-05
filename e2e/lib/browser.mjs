@@ -875,7 +875,7 @@ export async function createBrowserSession({ baseUrl, sessionPrefix = "openformu
           }
           await new Promise((resolve) => {
             try {
-              const req = indexedDB.deleteDatabase("openformul-db");
+              const req = indexedDB.deleteDatabase("openformu-db");
               req.onsuccess = () => resolve();
               req.onerror = () => resolve();
               req.onblocked = () => resolve();

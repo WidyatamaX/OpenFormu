@@ -1,8 +1,84 @@
 import { execFile } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
+
+function parseHexColor(value) {
+  let hex = String(value ?? "")
+    .trim()
+    .replace(/^#/, "");
+  if (hex.length === 3) {
+    hex = hex
+      .split("")
+      .map((ch) => ch + ch)
+      .join("");
+  }
+  if (!/^[0-9A-Fa-f]{6}$/.test(hex)) {
+    throw new Error(`Expected a hex color like #FFFFFF, got ${JSON.stringify(value)}`);
+  }
+  return [
+    Number.parseInt(hex.slice(0, 2), 16),
+    Number.parseInt(hex.slice(2, 4), 16),
+    Number.parseInt(hex.slice(4, 6), 16),
+  ];
+}
+
+function srgbChannelToLinear(channel) {
+  const c = channel / 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+function relativeLuminance(rgb) {
+  const [r, g, b] = rgb.map(srgbChannelToLinear);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function wcagContrastRatio(fgHex, bgHex) {
+  const lumA = relativeLuminance(parseHexColor(fgHex));
+  const lumB = relativeLuminance(parseHexColor(bgHex));
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function evaluateContrastJs(fgHex, bgHex) {
+  const ratio = wcagContrastRatio(fgHex, bgHex);
+  const normalPass = ratio >= 4.5;
+  const largePass = ratio >= 3.0;
+  const ratioText = `${ratio.toFixed(2)}:1`;
+  const raw = [
+    `ratio: ${ratioText}`,
+    `normal text (4.5:1): ${normalPass ? "PASS" : "FAIL"}`,
+    `large text (3.0:1): ${largePass ? "PASS" : "FAIL"}`,
+  ].join("\n");
+  return { ratio, ratioText, normalPass, largePass, raw };
+}
+
+function runBuiltinContrastSelftest() {
+  const referencePairs = [
+    { fg: "#000000", bg: "#FFFFFF", expectedRatio: 21.0, normal: true, large: true },
+    { fg: "#767676", bg: "#FFFFFF", expectedRatio: 4.54, normal: true, large: true },
+    { fg: "#777777", bg: "#FFFFFF", expectedRatio: 4.48, normal: false, large: true },
+    { fg: "#949494", bg: "#FFFFFF", expectedRatio: 3.03, normal: false, large: true },
+    { fg: "#959595", bg: "#FFFFFF", expectedRatio: 3.0, normal: false, large: false },
+  ];
+  for (const ref of referencePairs) {
+    const res = evaluateContrastJs(ref.fg, ref.bg);
+    const rounded = Number(res.ratio.toFixed(2));
+    if (
+      Math.abs(rounded - ref.expectedRatio) > 0.01 ||
+      res.normalPass !== ref.normal ||
+      res.largePass !== ref.large
+    ) {
+      throw new Error(
+        `Built-in WCAG 2.1 contrast selftest failed for ${ref.fg} on ${ref.bg}: got ${res.ratioText} (normal=${res.normalPass}, large=${res.largePass})`,
+      );
+    }
+  }
+  return `OK (built-in JS WCAG 2.1 fallback; ${referencePairs.length}/${referencePairs.length} reference pairs)`;
+}
 
 async function execPython(args, cwd) {
   const candidates = process.platform === "win32" ? ["python", "python3"] : ["python3", "python"];
@@ -35,6 +111,9 @@ function contrastScriptPath(rootDir) {
 
 export async function runContrastSelftest(rootDir) {
   const script = contrastScriptPath(rootDir);
+  if (!fs.existsSync(script)) {
+    return runBuiltinContrastSelftest();
+  }
   const res = await execPython([script, "--selftest"], rootDir);
   const exitCode = res.exitCode ?? 0;
   const out = `${res.stdout ?? ""}\n${res.stderr ?? ""}`.trim();
@@ -46,31 +125,35 @@ export async function runContrastSelftest(rootDir) {
 
 const contrastCache = new Map();
 
-// Use unrounded WCAG AA checks from contrast-check.py (4.5:1 normal, 3.0:1 large/UI).
+// Use unrounded WCAG AA checks (4.5:1 normal, 3.0:1 large/UI), using contrast-check.py when present or the built-in JS WCAG 2.1 calculator on clean clones.
 export async function checkContrastPair(rootDir, fgHex, bgHex, { minRatio = 4.5 } = {}) {
   const key = `${fgHex.toUpperCase()}|${bgHex.toUpperCase()}`;
   let parsed = contrastCache.get(key);
 
   if (!parsed) {
     const script = contrastScriptPath(rootDir);
-    const res = await execPython([script, fgHex, bgHex], rootDir);
-    const exitCode = res.exitCode ?? 0;
-    const stdout = String(res.stdout ?? "");
-    const stderr = String(res.stderr ?? "");
-    if (exitCode === 2) {
-      throw new Error(
-        `contrast-check.py parse error for ${fgHex} vs ${bgHex}: ${stdout} ${stderr}`,
-      );
+    if (!fs.existsSync(script)) {
+      parsed = evaluateContrastJs(fgHex, bgHex);
+    } else {
+      const res = await execPython([script, fgHex, bgHex], rootDir);
+      const exitCode = res.exitCode ?? 0;
+      const stdout = String(res.stdout ?? "");
+      const stderr = String(res.stderr ?? "");
+      if (exitCode === 2) {
+        throw new Error(
+          `contrast-check.py parse error for ${fgHex} vs ${bgHex}: ${stdout} ${stderr}`,
+        );
+      }
+      const ratioMatch = /ratio:\s*([\d.]+):1/i.exec(stdout);
+      const normalPass = /normal text \(4\.5:1\):\s*PASS/i.test(stdout);
+      const largePass = /large text\s*\(3\.0:1\):\s*PASS/i.test(stdout);
+      parsed = {
+        ratioText: ratioMatch ? `${ratioMatch[1]}:1` : "unknown",
+        normalPass,
+        largePass,
+        raw: stdout.trim(),
+      };
     }
-    const ratioMatch = /ratio:\s*([\d.]+):1/i.exec(stdout);
-    const normalPass = /normal text \(4\.5:1\):\s*PASS/i.test(stdout);
-    const largePass = /large text\s*\(3\.0:1\):\s*PASS/i.test(stdout);
-    parsed = {
-      ratioText: ratioMatch ? `${ratioMatch[1]}:1` : "unknown",
-      normalPass,
-      largePass,
-      raw: stdout.trim(),
-    };
     contrastCache.set(key, parsed);
   }
 

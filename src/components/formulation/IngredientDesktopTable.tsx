@@ -1142,7 +1142,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                     )}
                     className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[10px] font-bold text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)]"
                   >
-                    â†”
+                    ↔
                   </button>
                 </div>
                 <div
@@ -1160,7 +1160,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                   style={{ touchAction: "none" }}
                   title={pickLang(
                     language,
-                    "Geser kiri/kanan untuk atur lebar (klik 2Ã- untuk perkecil/perbesar)",
+                    "Geser kiri/kanan untuk atur lebar (klik 2× untuk perkecil/perbesar)",
                     "Drag left/right to resize (double-click to toggle compact)",
                   )}
                   onPointerDown={handleResizePointerDown}

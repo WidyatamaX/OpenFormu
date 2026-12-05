@@ -1,0 +1,105 @@
+# Flathub Flatpak manifest template for OpenFormu (Tauri v2 + React 19 + Vite + HiGHS WASM).
+#
+# Runtime notes:
+# - org.gnome.Platform / org.gnome.Sdk 51 (Freedesktop 26.08 base) is the current supported
+#   stable runtime and ships WebKitGTK 4.1 and libsoup 3.0 required by Tauri v2 out of the box.
+# - SDK extensions provide offline Rust (rust-stable//26.08) and Node.js 22 (node22//26.08).
+#
+# Before opening a Pull Request on https://github.com/flathub/flathub (branch: new-pr):
+# 1. Generate and commit `src-tauri/Cargo.lock` upstream before tagging the release for Flathub
+#    (required by `cargo build --release --offline --locked`), or uncomment the `type: file`
+#    `Cargo.lock` fallback under `sources:` below if the tag does not yet track it.
+# 2. Pin the exact 40-char git `commit:` for tag `v1.2.0` under `sources:` below.
+# 3. Generate offline dependency manifests (`generated-sources-npm.json` and
+#    `generated-sources-cargo.json`) using `flatpak-node-generator` and `flatpak-cargo-generator`
+#    (see docs/flathub-submission.md), then uncomment both entries under `sources:`.
+
+id: io.github.widyatamax.openformu
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+command: openformu
+
+finish-args:
+  # Wayland + X11 fallback display and shared memory for WebKitGTK
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  # Hardware-accelerated WebKitGTK rendering
+  - --device=dri
+  # Optional network permission used only for user-initiated "Update Database" static GitHub
+  # catalog sync. Users can revoke it via Flatseal for strict air-gapped usage.
+  # File exports (PDF/XLSX/CSV/.feed.json) and external links rely on XDG Desktop Portals,
+  # so broad --filesystem=home access is not needed.
+  - --share=network
+
+modules:
+  - name: openformu
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+      prepend-ld-library-path: /usr/lib/sdk/node22/lib
+      env:
+        CARGO_HOME: /run/build/openformu/cargo
+        CARGO_NET_OFFLINE: "true"
+        npm_config_offline: "true"
+        npm_config_cache: /run/build/openformu/flatpak-node/npm-cache
+    build-commands:
+      # 1. Build React 19 + Vite + HiGHS WASM frontend strictly offline (matches beforeBuildCommand)
+      - npm ci --offline --no-audit --no-fund
+      - npm run build:native
+      # 2. Build Tauri v2 release binary strictly offline (embeds ../dist via tauri-build)
+      - cargo build --release --offline --locked --manifest-path src-tauri/Cargo.toml
+      # 3. Install binary, desktop launcher, AppStream metadata, icons, and MIT license
+      - install -Dm755 src-tauri/target/release/openformu /app/bin/openformu
+      - install -Dm644 io.github.widyatamax.openformu.desktop /app/share/applications/io.github.widyatamax.openformu.desktop
+      - install -Dm644 packaging/linux/io.github.widyatamax.openformu.metainfo.xml /app/share/metainfo/io.github.widyatamax.openformu.metainfo.xml
+      - install -Dm644 src-tauri/icons/32x32.png /app/share/icons/hicolor/32x32/apps/io.github.widyatamax.openformu.png
+      - install -Dm644 src-tauri/icons/64x64.png /app/share/icons/hicolor/64x64/apps/io.github.widyatamax.openformu.png
+      - install -Dm644 src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/io.github.widyatamax.openformu.png
+      - install -Dm644 src-tauri/icons/128x128@2x.png /app/share/icons/hicolor/256x256/apps/io.github.widyatamax.openformu.png
+      - install -Dm644 src-tauri/icons/icon.png /app/share/icons/hicolor/512x512/apps/io.github.widyatamax.openformu.png
+      - install -Dm644 LICENSE /app/share/licenses/io.github.widyatamax.openformu/LICENSE
+    sources:
+      # Pin the exact git commit hash alongside the release tag before submitting to Flathub.
+      # For quick local testing against your local repository checkout, temporarily replace this
+      # git source with:
+      #   - type: dir
+      #     path: ../..
+      - type: git
+        url: https://github.com/WidyatamaX/OpenFormu.git
+        tag: v1.2.0
+        # commit: <40-char-git-commit-hash-for-v1.2.0>
+
+      - type: inline
+        dest-filename: io.github.widyatamax.openformu.desktop
+        contents: |
+          [Desktop Entry]
+          Type=Application
+          Name=OpenFormu
+          GenericName=Livestock Feed Ration Formulator
+          GenericName[id]=Formulator Ransum Pakan Ternak
+          Comment=Offline-first precision livestock feed ration formulation
+          Comment[id]=Formulasi ransum pakan ternak presisi offline-first
+          Exec=openformu
+          Icon=io.github.widyatamax.openformu
+          Terminal=false
+          Categories=Science;Education;Utility;
+          Keywords=livestock;feed;ration;formulation;nutrition;pakan;ransum;ternak;
+          StartupNotify=true
+          StartupWMClass=openformu
+
+      # Fallback if the pinned upstream git tag does not yet track `src-tauri/Cargo.lock`
+      # (preferred: generate & commit `src-tauri/Cargo.lock` upstream before tagging for Flathub):
+      # - type: file
+      #   path: Cargo.lock
+      #   dest: src-tauri
+      #   dest-filename: Cargo.lock
+
+      # Offline npm & Cargo dependency sources required by Flathub's air-gapped build sandbox.
+      # Generate with flatpak-node-generator & flatpak-cargo-generator, then uncomment both lines:
+      # - generated-sources-npm.json
+      # - generated-sources-cargo.json

@@ -1,0 +1,8 @@
+OpenFormu is an offline-first, open-source least-cost livestock feed ration formulation engine powered by Linear Programming (HiGHS WebAssembly). All calculations, ingredient libraries, custom feeds, nutrient standards, and saved recipes stay 100% local on your device with no backend server, no account required, and zero telemetry.
+
+Key Features:
+- Precision LP & SLP Solver: Supports 5 optimization modes (Least-Cost to Chebyshev minimax), As-Fed and Dry Matter (DM) basis conversion, Range and Single-Target modes, Rubber Band soft-target balancing, fractional Cost/Nutrient optimization, stochastic chance-constrained formulation, and Minimal IIS conflict diagnostics.
+- Built-in Nutrition Libraries: 344 calibrated feed ingredients (Hartadi 1980, Kearl 1982, NRC 1994) across 8 IFN feed classes and 160+ livestock nutrient standards (SNI, NRC 1994, Kearl 1982, NRC 1988), plus dynamic Beef and Dairy cattle calculators.
+- Economic & Biological Analytics: Shadow prices, opportunity costs, buy/no-buy price ladders, What-If manual locks, sub-additive multi-enzyme uplifts, and algebraic rumen evaluation.
+- Portable Offline Exports: Export print-ready PDF sheets (full formula or warehouse batch-only), 4-sheet Excel (.xlsx), CSV, and reproducible .feed.json recipe files.
+- Adaptive & Bilingual UI: Indonesian and English interface, 5 curated themes with Light, Dark, and AMOLED modes, and 3 UI modes (Biasa, Enhanced, Anti-Slop).

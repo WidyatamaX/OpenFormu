@@ -116,7 +116,7 @@ describe("OpenFormu v1.0.0 release features", () => {
       version: "1.0.0-20261201",
       updatedAt: "2026-12-01T14:00:00.000Z",
       feedCount: 344,
-      catalogUrl: "https://widyatama-pro.github.io/OpenFormu/catalog/feeds-catalog.json",
+      catalogUrl: "https://widyatamax.github.io/OpenFormu/catalog/feeds-catalog.json",
       supportUrl: "https://trakteer.id/reza_widya_utama/tip?open=true",
     });
     expect(manifest?.version).toBe("1.0.0-20261201");

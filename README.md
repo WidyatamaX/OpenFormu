@@ -5,32 +5,29 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Widyatama-Pro/OpenFormu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Widyatama-Pro/OpenFormu/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
-  <a href="https://github.com/Widyatama-Pro/OpenFormu/releases"><img src="https://img.shields.io/github/v/release/Widyatama-Pro/OpenFormu?include_prereleases&style=flat-square" alt="Releases"></a>
-  <img src="https://img.shields.io/badge/version-1.1.0-0F766E?style=flat-square" alt="Version 1.1.0">
+  <a href="https://github.com/WidyatamaX/OpenFormu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/WidyatamaX/OpenFormu/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
+  <a href="https://github.com/WidyatamaX/OpenFormu/releases"><img src="https://img.shields.io/github/v/release/WidyatamaX/OpenFormu?include_prereleases&style=flat-square" alt="Releases"></a>
+  <img src="https://img.shields.io/badge/version-1.2.0-0F766E?style=flat-square" alt="Version 1.2.0">
   <img src="https://img.shields.io/badge/solver-HiGHS%20WASM-10B981?style=flat-square" alt="HiGHS WASM">
   <img src="https://img.shields.io/badge/offline-PWA%20%2B%20IndexedDB-0F766E?style=flat-square" alt="Offline-First">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3B82F6?style=flat-square" alt="MIT License"></a>
 </p>
 
-**OpenFormu** is a client-side least-cost ration formulation engine powered by Linear Programming (**HiGHS WebAssembly**). It runs as an installable Progressive Web App (PWA) in modern browsers, a native Windows desktop application via **Tauri v2**, and an offline Android application via **Capacitor 8**. Under the hood, a pure TypeScript model builder compiles nutrient, ratio, stochastic, enzyme, and soft-balancing constraints into CPLEX LP problems and solves them off the main thread in a Web Worker.
+**OpenFormu** is a client-side least-cost ration formulation engine powered by Linear Programming (**HiGHS WebAssembly**). It runs as an installable Progressive Web App (PWA) in modern browsers, a native Windows and Linux desktop application via **Tauri v2**, and an offline Android application via **Capacitor 8**. Under the hood, a pure TypeScript model builder compiles nutrient, ratio, stochastic, enzyme, and soft-balancing constraints into CPLEX LP problems and solves them off the main thread in a Web Worker.
 
 **100% local & offline-first.** Every ingredient catalog, custom ingredient, price override, nutrient standard, and saved ration remains on your device in IndexedDB (`idb`) paired with a precached `.wasm` Service Worker for zero-connectivity farm and mill work. No backend server, no cloud account, and zero telemetry leave your machine.
 
 ---
 
-## What's New in `v1.1.0`
+## What's New in `v1.2.0`
 
-See the full history in [CHANGELOG.md](CHANGELOG.md). Highlights of **v1.1.0** (`Adding Rubber Band & Improving Overall Mathematics`):
+See the full release history (including the **v1.1.0** Rubber Band soft-target LP system and solver hardening) in [CHANGELOG.md](CHANGELOG.md). Highlights of **v1.2.0**:
 
-- **Rubber Band Soft-Target LP System ([`src/solver/rubberBand.ts`](src/solver/rubberBand.ts)):**
-  - Introduces domain-aware **2-stage convex piecewise-linear soft bounds** (`Off` / `Gentle` / `Balanced`, default `Balanced`) across Modes 1–4 Range mode to prevent extreme nutrient over-formulation (such as runaway excess crude protein) and extreme fiber collapse without tightening hard constraints or causing false infeasibility.
-  - **Physiological & Currency-Invariant Calibration:** Uses a capacity-weighted **median feed price anchor** (`priceAnchor`) resistant to unused premix price outliers and invariant across IDR/USD scales; applies tighter macro-mineral buffers (`Ca +8%`, `P/AvP +10%`), tight energy buffers (`+4%`), species-specific fiber floors (`75%` ruminants, `55%` laying poultry, disabled for broiler/meat poultry so corn–SBM starter diets stay clean), skips negative signed bounds (`dcad` close-up dairy), protects `idealTarget` / `goalTarget` even on open-ended `min`-only bounds, and damps Modes 2–4 (`0.35×`) to avoid double penalty stacking.
-  - **Transparent Cost & Sensitivity Separation:** Real ration costs (`costPerKg`, `costPerKgAsFed`, `batchTotalCost`) always reflect pure $\sum x_i c_i$; `rubberBandPenalty` is normalized to equivalent `Rp/kg` model basis, Mode 1 + Rubber Band extracts basis-coherent `priceRange` directly from $x_{\text{RB}}^*$, [`ResultsPanel.tsx`](src/components/analytics/ResultsPanel.tsx) surfaces the pure-cost comparison (`pureCostPerKg`), and [`PrecisionEngineDialog.tsx`](src/components/formulation/PrecisionEngineDialog.tsx) displays clear `Auto-Paused` status in Mode 5, Single-Target, and Fractional LP modes.
-- **Overall Mathematical, Nutritional & Diagnostic Hardening:**
-  - **Basis & Dimensional Consistency:** Exact As-Fed physical batch costing (`costPerKgAsFed`, `batchTotalCost = costPerKgAsFed × batchSizeKg`) when formulating on Dry Matter (DM/BK), automatic target basis conversion (`convertRequirementToBasis` + `BASIS_MISMATCH`), DM-consistent `boundDuals`, and aligned PDF/XLSX batch subtotals.
-  - **Economic Sensitivity & Stochastic Stationarity:** Pure Least-Cost `shadowPrice` and directional duals under basis degeneracy, parametric Buy/No-Buy stepping ([`criticalStepping.ts`](src/solver/criticalStepping.ts)), stationary `rubberBandAnchorX` across Munford SLP (`PR-04`) and Chinneck Deletion Filter IIS ([`iis.ts`](src/solver/iis.ts)), and a Rubber-Band-aware local feed advisor ([`ingredientAdvisor.ts`](src/solver/ingredientAdvisor.ts)) matching DM-basis prices, SLP margins, and negative DCAD side-effect guards.
-  - **Sub-Additive Enzymes & Rumen Evaluator:** Pool-constrained phytase/xylanase/protease uplift (`pool === null → 0`) with thermal retention and sub-additive caps $\psi$ ([`enzymes.ts`](src/solver/enzymes.ts)), plus DM-normalized Seo (2006) / CNCPS v6.5 / NASEM 2021 ruminal kinetics ([`rumenEvaluator.ts`](src/solver/rumenEvaluator.ts)).
+- **Full OpenFormu & WidyatamaX Unification:** Canonical package ID `io.github.widyatamax.openformu` across Tauri desktop, Capacitor Android, PWA manifests, and documentation.
+- **Multi-Architecture Windows & SignPath Foundation Integration:** Official NSIS installers for `x64`, 32-bit `x86`, and `ARM64` with optional SignPath signing and a published [Code Signing Policy](CODE_SIGNING_POLICY.md).
+- **Linux Desktop & Flathub Readiness:** Automated `.deb`, `.rpm`, and `.AppImage` builds in CI alongside AppStream metainfo, Flathub Flatpak manifest (`packaging/linux/`), and [Linux & Flathub Guide](docs/flathub-submission.md).
+- **F-Droid Compliance & Optional Android Release Signing:** Clean Gradle configuration without proprietary Google Play metadata, bilingual Fastlane metadata (`en-US` / `id`) with 5 Android screenshots per locale, and optional CI keystore signing.
+- **Supply-Chain Verification & UI Polish:** `SHA256SUMS.txt` checksums, GitHub build provenance attestations (`actions/attest-build-provenance`), and clean UTF-8 symbol rendering across desktop/mobile tables and theme menus.
 
 ---
 
@@ -87,16 +84,17 @@ flowchart LR
 
 ## Platforms & Downloads
 
-- **Windows Desktop (`.exe`):** `OpenFormu-Windows-x64-setup.exe` via [GitHub Releases](https://github.com/Widyatama-Pro/OpenFormu/releases) (Tauri v2)
-- **Android (`.apk`):** `OpenFormu-Android.apk` via [GitHub Releases](https://github.com/Widyatama-Pro/OpenFormu/releases) (Capacitor 8)
-- **Portable Offline Bundle (`.zip`):** `openformu-offline-portable.zip` via [GitHub Releases](https://github.com/Widyatama-Pro/OpenFormu/releases)
+- **Windows Desktop (`.exe`):** `OpenFormu-Windows-x64-setup.exe`, `OpenFormu-Windows-x86-32bit-setup.exe`, & `OpenFormu-Windows-arm64-setup.exe` via [GitHub Releases](https://github.com/WidyatamaX/OpenFormu/releases) (Tauri v2). Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) — see our [Code Signing Policy](CODE_SIGNING_POLICY.md).
+- **Linux Desktop (`.deb` / `.rpm` / `.AppImage`):** `OpenFormu-Linux-x64.deb`, `OpenFormu-Linux-x64.rpm`, & `OpenFormu-Linux-x64.AppImage` via [GitHub Releases](https://github.com/WidyatamaX/OpenFormu/releases) (Tauri v2; Flathub Flatpak packaging in [docs/flathub-submission.md](docs/flathub-submission.md))
+- **Android (`.apk`):** `OpenFormu-Android.apk` via [GitHub Releases](https://github.com/WidyatamaX/OpenFormu/releases) (Capacitor 8; F-Droid preparation in [docs/fdroid-submission.md](docs/fdroid-submission.md))
+- **Portable Offline Bundle (`.zip`), Checksums & Provenance:** `openformu-offline-portable.zip`, `SHA256SUMS.txt`, & GitHub build provenance attestations via [GitHub Releases](https://github.com/WidyatamaX/OpenFormu/releases)
 
 ---
 
 ## Quick Start (Development)
 
 ```bash
-git clone https://github.com/Widyatama-Pro/OpenFormu.git
+git clone https://github.com/WidyatamaX/OpenFormu.git
 cd OpenFormu
 npm install
 npm run dev
@@ -123,14 +121,15 @@ node scripts/build-catalog.mjs
 
 ## Documentation
 
-- [Release Changelog (v1.1.0)](CHANGELOG.md)
+- [Release Changelog (v1.2.0)](CHANGELOG.md)
 - [System Architecture](docs/architecture.md)
 - [Formulation Mathematics](docs/formulation-math.md)
 - [Data Schema](docs/data-schema.md)
 - [Roadmap](docs/ROADMAP.md)
-- [Anti-Slop Design Direction](docs/anti-slop-design-direction.md)
+- [Anti-Slop WCAG AA Theme](src/theme/anti-slop.css)
 - [Complete Guidebook v1.0.0 (PDF)](docs/OpenFormu-Booklet-Panduan-Lengkap.pdf)
-- [Contributing Guide](CONTRIBUTING.md) | [Security Policy](SECURITY.md)
+- [Contributing Guide](CONTRIBUTING.md) | [Security Policy](SECURITY.md) | [Code Signing Policy](CODE_SIGNING_POLICY.md)
+- [Windows Code Signing Guide](docs/windows-signing.md) | [Linux & Flathub Guide](docs/flathub-submission.md) | [Android F-Droid Guide](docs/fdroid-submission.md)
 
 ---
 

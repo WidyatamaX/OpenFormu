@@ -1,4 +1,4 @@
-name: Build & Publish Native Installers (.exe, .apk) & Offline Bundle
+name: Build & Publish Native Installers (.exe, .deb, .rpm, .AppImage, .apk) & Offline Bundle
 
 on:
   push:
@@ -7,16 +7,32 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag rilis GitHub (contoh: v1.1.0)"
-        required: false
-        default: "v1.1.0"
+        description: "Tag rilis GitHub (contoh: v1.2.0)"
+        required: true
+        default: "v1.2.0"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows-exe:
-    name: Build Windows Installer (.exe via Tauri v2)
+    name: Build Windows Installer (${{ matrix.arch }})
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            arch: x64
+            filename: OpenFormu-Windows-x64-setup.exe
+          - target: i686-pc-windows-msvc
+            arch: x86-32bit
+            filename: OpenFormu-Windows-x86-32bit-setup.exe
+          - target: aarch64-pc-windows-msvc
+            arch: arm64
+            filename: OpenFormu-Windows-arm64-setup.exe
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,24 +41,138 @@ jobs:
           node-version: "22"
           cache: "npm"
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          key: windows-${{ matrix.arch }}
       - run: npm ci
       - run: npm run typecheck
-      - name: Build Tauri NSIS installer (.exe)
-        run: npx tauri build
+      - name: Build Tauri NSIS installer (${{ matrix.target }})
+        run: npx tauri build --target ${{ matrix.target }} --bundles nsis
       - name: Normalize Windows installer filename
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
-          $exe = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
-          if (-not $exe) { throw "NSIS .exe installer tidak ditemukan" }
-          Copy-Item $exe.FullName -Destination "release-artifacts/OpenFormu-Windows-x64-setup.exe"
-      - uses: actions/upload-artifact@v4
+          New-Item -ItemType Directory -Force -Path unsigned-artifacts, release-artifacts | Out-Null
+          $exe = Get-ChildItem -Path "src-tauri/target/${{ matrix.target }}/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "NSIS .exe installer tidak ditemukan untuk target ${{ matrix.target }}" }
+          Copy-Item $exe.FullName -Destination "unsigned-artifacts/${{ matrix.filename }}"
+          Copy-Item $exe.FullName -Destination "release-artifacts/${{ matrix.filename }}"
+      - name: Upload unsigned Windows artifact (for SignPath origin verification)
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
         with:
-          name: windows-exe
-          path: release-artifacts/OpenFormu-Windows-x64-setup.exe
+          name: unsigned-windows-${{ matrix.arch }}
+          path: unsigned-artifacts/${{ matrix.filename }}
+          retention-days: 7
+      - name: Check SignPath Foundation configuration
+        id: signpath-check
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN) -and -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORGANIZATION_ID)) {
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Output "::notice::SIGNPATH_API_TOKEN / SIGNPATH_ORGANIZATION_ID belum diset; menggunakan installer Windows tanpa tanda tangan."
+          }
+      - name: Sign Windows installer via SignPath Foundation
+        if: steps.signpath-check.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'openformu' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ./signed-artifacts
+      - name: Promote signed Windows installer to release artifact
+        if: steps.signpath-check.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $zips = Get-ChildItem -Path "./signed-artifacts" -Filter "*.zip" -Recurse
+          foreach ($z in $zips) {
+            Expand-Archive -Path $z.FullName -DestinationPath "./signed-artifacts/extracted" -Force
+          }
+          $signedExe = Get-ChildItem -Path "./signed-artifacts" -Filter "*.exe" -Recurse | Select-Object -First 1
+          if (-not $signedExe) { throw "Installer .exe bertanda tangan dari SignPath tidak ditemukan di ./signed-artifacts" }
+          Copy-Item $signedExe.FullName -Destination "release-artifacts/${{ matrix.filename }}" -Force
+      - name: Upload final Windows release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: release-artifacts/${{ matrix.filename }}
+
+  build-linux:
+    name: Build Linux Packages (.deb, .rpm, .AppImage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tauri v2 Linux system prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            rpm \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: linux-x64
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Build Tauri Linux packages (.deb, .rpm, .AppImage)
+        env:
+          NO_STRIP: "true"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npx tauri build --bundles deb,rpm,appimage
+      - name: Normalize Linux package filenames
+        run: |
+          mkdir -p release-artifacts
+          DEB_FILE=$(find src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name "*.deb" | head -n 1)
+          RPM_FILE=$(find src-tauri/target/release/bundle/rpm -maxdepth 1 -type f -name "*.rpm" | head -n 1)
+          APPIMAGE_FILE=$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name "*.AppImage" | head -n 1)
+          if [ -z "$DEB_FILE" ]; then echo "Paket .deb tidak ditemukan" >&2; exit 1; fi
+          if [ -z "$RPM_FILE" ]; then echo "Paket .rpm tidak ditemukan" >&2; exit 1; fi
+          if [ -z "$APPIMAGE_FILE" ]; then echo "Paket .AppImage tidak ditemukan" >&2; exit 1; fi
+          cp "$DEB_FILE" release-artifacts/OpenFormu-Linux-x64.deb
+          cp "$RPM_FILE" release-artifacts/OpenFormu-Linux-x64.rpm
+          cp "$APPIMAGE_FILE" release-artifacts/OpenFormu-Linux-x64.AppImage
+          chmod +x release-artifacts/OpenFormu-Linux-x64.AppImage
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-x64
+          path: |
+            release-artifacts/OpenFormu-Linux-x64.deb
+            release-artifacts/OpenFormu-Linux-x64.rpm
+            release-artifacts/OpenFormu-Linux-x64.AppImage
+      - name: Upload Linux Cargo.lock (for Flathub offline packaging)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock-linux
+          path: src-tauri/Cargo.lock
+          if-no-files-found: ignore
+          retention-days: 30
 
   build-android-apk:
     name: Build Android APK (via Capacitor 8)
@@ -65,18 +195,55 @@ jobs:
         run: npm run build:native
       - name: Sync Capacitor Android project
         run: npx cap sync android
-      - name: Build Android APK (debug-signed, installable offline)
+      - name: Decode Android release keystore (when GitHub Secrets are configured)
+        id: android-keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/openformu-release.keystore"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$ANDROID_KEYSTORE_BASE64" ] || [ -n "$ANDROID_KEYSTORE_PASSWORD" ] || [ -n "$ANDROID_KEY_ALIAS" ] || [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Konfigurasi secret signing Android tidak lengkap (wajib isi keempatnya: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD); fallback ke assembleDebug."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Secret signing Android belum diset; fallback ke assembleDebug."
+          fi
+      - name: Build Android Release APK (signed with release keystore)
+        if: steps.android-keystore.outputs.signed == 'true'
+        working-directory: ./android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/openformu-release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+      - name: Build Android Debug APK (fallback when release secrets are not configured)
+        if: steps.android-keystore.outputs.signed != 'true'
         working-directory: ./android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/openformu-release.keystore"
       - name: Normalize Android APK filename
         run: |
           mkdir -p release-artifacts
-          cp android/app/build/outputs/apk/debug/app-debug.apk release-artifacts/OpenFormu-Android.apk
+          if [ "${{ steps.android-keystore.outputs.signed }}" = "true" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk release-artifacts/OpenFormu-Android.apk
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk release-artifacts/OpenFormu-Android.apk
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: android-apk
+          name: release-android-apk
           path: release-artifacts/OpenFormu-Android.apk
 
   build-portable-zip:
@@ -157,24 +324,52 @@ jobs:
           (cd release-bundle && zip -r ../release-artifacts/openformu-offline-portable.zip .)
       - uses: actions/upload-artifact@v4
         with:
-          name: portable-zip
+          name: release-portable-zip
           path: release-artifacts/openformu-offline-portable.zip
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-windows-exe, build-android-apk, build-portable-zip]
+    needs: [build-windows-exe, build-linux, build-android-apk, build-portable-zip]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: release-*
           path: release-assets
           merge-multiple: true
-      - name: Attach .exe, .apk, and .zip to GitHub Release
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          sha256sum \
+            OpenFormu-Windows-x64-setup.exe \
+            OpenFormu-Windows-x86-32bit-setup.exe \
+            OpenFormu-Windows-arm64-setup.exe \
+            OpenFormu-Linux-x64.deb \
+            OpenFormu-Linux-x64.rpm \
+            OpenFormu-Linux-x64.AppImage \
+            OpenFormu-Android.apk \
+            openformu-offline-portable.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "release-assets/*"
+      - name: Attach release installers, Linux packages, APK, portable bundle, and SHA256SUMS to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           files: |
             release-assets/OpenFormu-Windows-x64-setup.exe
+            release-assets/OpenFormu-Windows-x86-32bit-setup.exe
+            release-assets/OpenFormu-Windows-arm64-setup.exe
+            release-assets/OpenFormu-Linux-x64.deb
+            release-assets/OpenFormu-Linux-x64.rpm
+            release-assets/OpenFormu-Linux-x64.AppImage
             release-assets/OpenFormu-Android.apk
             release-assets/openformu-offline-portable.zip
+            release-assets/SHA256SUMS.txt
           generate_release_notes: true

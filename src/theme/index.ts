@@ -14,7 +14,6 @@ export {
 } from "./use-theme";
 export {
   OPENFORMU_PALETTE_CATALOG,
-  OPENFORMUL_PALETTE_CATALOG,
   getPaletteLabel,
   getPaletteSubtitle,
   isThemePaletteId,

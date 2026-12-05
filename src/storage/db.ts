@@ -16,8 +16,8 @@ import {
   validateUserPreferences,
 } from "../utils/validators";
 
-export const OPEN_FORMUL_DB_NAME = "openformul-db";
-export const OPEN_FORMUL_DB_VERSION = 1;
+export const OPEN_FORMU_DB_NAME = "openformu-db";
+export const OPEN_FORMU_DB_VERSION = 1;
 
 export interface ActiveSessionRecord {
   readonly id: "current";
@@ -45,7 +45,7 @@ export interface HydratedDatabaseState {
   readonly warnings: readonly string[];
 }
 
-interface OpenFormulDbSchema extends DBSchema {
+interface OpenFormuDbSchema extends DBSchema {
   ingredients: {
     key: string;
     value: Ingredient;
@@ -100,8 +100,8 @@ export function createDefaultState(
   };
 }
 
-async function openOpenFormulDb(dbName: string): Promise<IDBPDatabase<OpenFormulDbSchema>> {
-  return openDB<OpenFormulDbSchema>(dbName, OPEN_FORMUL_DB_VERSION, {
+async function openOpenFormuDb(dbName: string): Promise<IDBPDatabase<OpenFormuDbSchema>> {
+  return openDB<OpenFormuDbSchema>(dbName, OPEN_FORMU_DB_VERSION, {
     upgrade(db) {
       if (!db.objectStoreNames.contains("ingredients")) {
         db.createObjectStore("ingredients", { keyPath: "id" });
@@ -123,7 +123,7 @@ async function openOpenFormulDb(dbName: string): Promise<IDBPDatabase<OpenFormul
 }
 
 async function seedDatabase(
-  db: IDBPDatabase<OpenFormulDbSchema>,
+  db: IDBPDatabase<OpenFormuDbSchema>,
   options: { readonly includeRecipesAndPrefs: boolean },
 ): Promise<HydratedDatabaseState> {
   const defaultSession = createDefaultSession();
@@ -225,7 +225,7 @@ function parseSessionRecord(
 }
 
 export async function hydrateOrSeedDatabase(
-  dbName = OPEN_FORMUL_DB_NAME,
+  dbName = OPEN_FORMU_DB_NAME,
 ): Promise<HydratedDatabaseState> {
   if (!isIndexedDbAvailable()) {
     return createDefaultState("memory", [
@@ -233,9 +233,9 @@ export async function hydrateOrSeedDatabase(
     ]);
   }
 
-  let db: IDBPDatabase<OpenFormulDbSchema> | null = null;
+  let db: IDBPDatabase<OpenFormuDbSchema> | null = null;
   try {
-    db = await openOpenFormulDb(dbName);
+    db = await openOpenFormuDb(dbName);
     const [rawIngs, rawReqs, rawRecipes, rawSession, rawPrefs] = await Promise.all([
       db.getAll("ingredients"),
       db.getAll("requirements"),
@@ -345,12 +345,12 @@ export async function hydrateOrSeedDatabase(
 
 export async function saveIngredientsToDb(
   items: readonly Ingredient[],
-  dbName = OPEN_FORMUL_DB_NAME,
+  dbName = OPEN_FORMU_DB_NAME,
 ): Promise<void> {
   if (!isIndexedDbAvailable()) return;
-  let db: IDBPDatabase<OpenFormulDbSchema> | null = null;
+  let db: IDBPDatabase<OpenFormuDbSchema> | null = null;
   try {
-    db = await openOpenFormulDb(dbName);
+    db = await openOpenFormuDb(dbName);
     const tx = db.transaction("ingredients", "readwrite");
     await tx.store.clear();
     for (const item of items) {
@@ -366,12 +366,12 @@ export async function saveIngredientsToDb(
 
 export async function saveRequirementsToDb(
   items: readonly Requirement[],
-  dbName = OPEN_FORMUL_DB_NAME,
+  dbName = OPEN_FORMU_DB_NAME,
 ): Promise<void> {
   if (!isIndexedDbAvailable()) return;
-  let db: IDBPDatabase<OpenFormulDbSchema> | null = null;
+  let db: IDBPDatabase<OpenFormuDbSchema> | null = null;
   try {
-    db = await openOpenFormulDb(dbName);
+    db = await openOpenFormuDb(dbName);
     const tx = db.transaction("requirements", "readwrite");
     await tx.store.clear();
     for (const item of items) {
@@ -387,12 +387,12 @@ export async function saveRequirementsToDb(
 
 export async function saveRecipesToDb(
   items: readonly Recipe[],
-  dbName = OPEN_FORMUL_DB_NAME,
+  dbName = OPEN_FORMU_DB_NAME,
 ): Promise<void> {
   if (!isIndexedDbAvailable()) return;
-  let db: IDBPDatabase<OpenFormulDbSchema> | null = null;
+  let db: IDBPDatabase<OpenFormuDbSchema> | null = null;
   try {
-    db = await openOpenFormulDb(dbName);
+    db = await openOpenFormuDb(dbName);
     const tx = db.transaction("recipes", "readwrite");
     await tx.store.clear();
     for (const item of items) {
@@ -408,12 +408,12 @@ export async function saveRecipesToDb(
 
 export async function saveActiveSessionToDb(
   session: ActiveSessionRecord,
-  dbName = OPEN_FORMUL_DB_NAME,
+  dbName = OPEN_FORMU_DB_NAME,
 ): Promise<void> {
   if (!isIndexedDbAvailable()) return;
-  let db: IDBPDatabase<OpenFormulDbSchema> | null = null;
+  let db: IDBPDatabase<OpenFormuDbSchema> | null = null;
   try {
-    db = await openOpenFormulDb(dbName);
+    db = await openOpenFormuDb(dbName);
     await db.put("active_session", session, "current");
   } catch {
     // Graceful no-op
@@ -424,12 +424,12 @@ export async function saveActiveSessionToDb(
 
 export async function savePreferencesToDb(
   prefs: UserPreferences,
-  dbName = OPEN_FORMUL_DB_NAME,
+  dbName = OPEN_FORMU_DB_NAME,
 ): Promise<void> {
   if (!isIndexedDbAvailable()) return;
-  let db: IDBPDatabase<OpenFormulDbSchema> | null = null;
+  let db: IDBPDatabase<OpenFormuDbSchema> | null = null;
   try {
-    db = await openOpenFormulDb(dbName);
+    db = await openOpenFormuDb(dbName);
     await db.put("preferences", prefs, "user");
   } catch {
     // Graceful no-op
@@ -451,7 +451,7 @@ export function estimateSnapshotBytes(snapshot: {
   return json.length;
 }
 
-export async function getStorageStatsFromDb(dbName = OPEN_FORMUL_DB_NAME): Promise<StorageStats> {
+export async function getStorageStatsFromDb(dbName = OPEN_FORMU_DB_NAME): Promise<StorageStats> {
   if (!isIndexedDbAvailable()) {
     return {
       storageMode: "memory",
@@ -467,9 +467,9 @@ export async function getStorageStatsFromDb(dbName = OPEN_FORMUL_DB_NAME): Promi
     };
   }
 
-  let db: IDBPDatabase<OpenFormulDbSchema> | null = null;
+  let db: IDBPDatabase<OpenFormuDbSchema> | null = null;
   try {
-    db = await openOpenFormulDb(dbName);
+    db = await openOpenFormuDb(dbName);
     const [ingredients, requirements, savedRecipes, prefs] = await Promise.all([
       db.getAll("ingredients"),
       db.getAll("requirements"),
@@ -502,15 +502,15 @@ export async function getStorageStatsFromDb(dbName = OPEN_FORMUL_DB_NAME): Promi
 }
 
 export async function resetAllSampleData(
-  dbName = OPEN_FORMUL_DB_NAME,
+  dbName = OPEN_FORMU_DB_NAME,
 ): Promise<HydratedDatabaseState> {
   if (!isIndexedDbAvailable()) {
     return createDefaultState("memory");
   }
 
-  let db: IDBPDatabase<OpenFormulDbSchema> | null = null;
+  let db: IDBPDatabase<OpenFormuDbSchema> | null = null;
   try {
-    db = await openOpenFormulDb(dbName);
+    db = await openOpenFormuDb(dbName);
     return await seedDatabase(db, { includeRecipesAndPrefs: false });
   } catch {
     return createDefaultState("memory");
@@ -520,15 +520,15 @@ export async function resetAllSampleData(
 }
 
 export async function clearAllUserData(
-  dbName = OPEN_FORMUL_DB_NAME,
+  dbName = OPEN_FORMU_DB_NAME,
 ): Promise<HydratedDatabaseState> {
   if (!isIndexedDbAvailable()) {
     return createDefaultState("memory");
   }
 
-  let db: IDBPDatabase<OpenFormulDbSchema> | null = null;
+  let db: IDBPDatabase<OpenFormuDbSchema> | null = null;
   try {
-    db = await openOpenFormulDb(dbName);
+    db = await openOpenFormuDb(dbName);
     const tx = db.transaction(
       ["ingredients", "requirements", "recipes", "active_session", "preferences"],
       "readwrite",
