@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/WidyatamaX/OpenFormu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/WidyatamaX/OpenFormu/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
   <a href="https://github.com/WidyatamaX/OpenFormu/releases"><img src="https://img.shields.io/github/v/release/WidyatamaX/OpenFormu?include_prereleases&style=flat-square" alt="Releases"></a>
-  <img src="https://img.shields.io/badge/version-1.2.0-0F766E?style=flat-square" alt="Version 1.2.0">
+  <img src="https://img.shields.io/badge/version-1.2.1-0F766E?style=flat-square" alt="Version 1.2.1">
   <img src="https://img.shields.io/badge/solver-HiGHS%20WASM-10B981?style=flat-square" alt="HiGHS WASM">
   <img src="https://img.shields.io/badge/offline-PWA%20%2B%20IndexedDB-0F766E?style=flat-square" alt="Offline-First">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3B82F6?style=flat-square" alt="MIT License"></a>
@@ -19,15 +19,15 @@
 
 ---
 
-## What's New in `v1.2.0`
+## What's New in `v1.2.1`
 
-See the full release history (including the **v1.1.0** Rubber Band soft-target LP system and solver hardening) in [CHANGELOG.md](CHANGELOG.md). Highlights of **v1.2.0**:
+See the full release history (including **v1.2.0** multi-platform packaging & signing and **v1.1.0** Rubber Band soft-target LP) in [CHANGELOG.md](CHANGELOG.md). Highlights of **v1.2.1**:
 
-- **Full OpenFormu & WidyatamaX Unification:** Canonical package ID `io.github.widyatamax.openformu` across Tauri desktop, Capacitor Android, PWA manifests, and documentation.
-- **Multi-Architecture Windows & SignPath Foundation Integration:** Official NSIS installers for `x64`, 32-bit `x86`, and `ARM64` with optional SignPath signing and a published [Code Signing Policy](CODE_SIGNING_POLICY.md).
-- **Linux Desktop & Flathub Readiness:** Automated `.deb`, `.rpm`, and `.AppImage` builds in CI alongside AppStream metainfo, Flathub Flatpak manifest (`packaging/linux/`), and [Linux & Flathub Guide](docs/flathub-submission.md).
-- **F-Droid Compliance & Optional Android Release Signing:** Clean Gradle configuration without proprietary Google Play metadata, bilingual Fastlane metadata (`en-US` / `id`) with 5 Android screenshots per locale, and optional CI keystore signing.
-- **Supply-Chain Verification & UI Polish:** `SHA256SUMS.txt` checksums, GitHub build provenance attestations (`actions/attest-build-provenance`), and clean UTF-8 symbol rendering across desktop/mobile tables and theme menus.
+- **Smooth First-Switch UI Mode (`Biasa` / `Enhanced` ↔ `Anti-Slop`):** Eliminates WebView/Android hang and force-close on first `uiMode` toggle via 2-frame transition suppression, direct palette lookup, and deduplicated system-bar bridge calls.
+- **5-Scale Constraint Priorities (`P1`–`P5`) Wired to Solver:** Replaces `tier0`–`tier3` with `P1`–`P5` quick selectors in Standard & Advanced modes, dynamically driving Goal Programming, Rubber Band, Chebyshev Minimax, Elastic/IIS (`P1` hard), and Ingredient Advisor.
+- **Dynamic Nutrient Optimality Charts:** `0–100` deviation-based scoring (shrinking on both deficiency and excess) with continuous `0°`–`145°` HSL color feedback, plus `0,00` decimal display enabled by default in Standard & Advanced tiers.
+- **Safe Ingredient Editing & Session Isolation:** Basic-only Add/Edit nutrient modal, automatic `(Custom User N)` duplication when editing built-in database feeds, and ephemeral `"Sesi"`/`"Session"` overrides in the Formulation table with one-click `"Reset ke DB"`.
+- **Practical LP Precision Guides:** Plain-language collapsible field guides for all 4 precision modules (Rubber Band, Fractional Objective, Stochastic SLP, Multi-Enzyme Matrix) in Indonesian & English.
 
 ---
 

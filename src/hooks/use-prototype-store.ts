@@ -209,7 +209,7 @@ function stripSessionValueOverrides(
 function isIngredientSessionValueModified(base: Ingredient, effective: Ingredient): boolean {
   if (base === effective) return false;
   if (effective.pricePerKg !== base.pricePerKg) return true;
-  if (("priceOverride" in effective) !== ("priceOverride" in base)) return true;
+  if ("priceOverride" in effective !== "priceOverride" in base) return true;
   if (effective.priceOverride !== base.priceOverride) return true;
   if (effective.dryMatter !== base.dryMatter) return true;
   if (effective.phytateP !== base.phytateP) return true;
@@ -487,9 +487,7 @@ export function usePrototypeStore(): PrototypeStore {
   const [sessionIngredientOverrides, setSessionIngredientOverrides] = useState<
     Readonly<Record<string, SessionIngredientOverride>>
   >({});
-  const [sessionExtraIngredients, setSessionExtraIngredients] = useState<readonly Ingredient[]>(
-    [],
-  );
+  const [sessionExtraIngredients, setSessionExtraIngredients] = useState<readonly Ingredient[]>([]);
   const [requirements, setRequirements] = useState<readonly Requirement[]>(MOCK_REQUIREMENTS);
   const [activeReqId, setActiveReqId] = useState<string>(MOCK_REQUIREMENTS[0]!.id);
   const [activeRequirementOverride, setActiveRequirementOverride] = useState<Requirement | null>(
@@ -800,9 +798,7 @@ export function usePrototypeStore(): PrototypeStore {
         (originalIngredient !== undefined &&
           originalIngredient !== null &&
           isCustomIngredient(originalIngredient)) ||
-        databaseIngredients.some(
-          (item) => item.id === ingredient.id && isCustomIngredient(item),
-        );
+        databaseIngredients.some((item) => item.id === ingredient.id && isCustomIngredient(item));
 
       if (isExistingCustom) {
         setDatabaseIngredients((prev) =>

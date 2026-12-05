@@ -374,7 +374,11 @@ describe("Mode Pendekatan 1 Angka (Single-Target Precision) & Saran Bahan Indone
         { nutrientId: "ca", min: 2.0, tier: "P5", enabled: true },
       ],
     };
-    const res = evaluateMockFormulation([baseCorn, proteinFixer, calciumFixer], reqPriority, DEFAULT_CONFIG);
+    const res = evaluateMockFormulation(
+      [baseCorn, proteinFixer, calciumFixer],
+      reqPriority,
+      DEFAULT_CONFIG,
+    );
     // Paksa hasil seolah kedua nutrien punya gap persentase identik (50% shortfall)
     const equalGapRes = {
       ...res,

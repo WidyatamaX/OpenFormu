@@ -300,13 +300,7 @@ describe("Task 1 — Validators, .feed.json Transfer, CSV Partial Merge & TSV Pa
 
     expect(migrated.ok).toBe(true);
     if (migrated.ok) {
-      expect(migrated.data.constraints.map((c) => c.tier)).toEqual([
-        "P1",
-        "P2",
-        "P3",
-        "P4",
-        "P5",
-      ]);
+      expect(migrated.data.constraints.map((c) => c.tier)).toEqual(["P1", "P2", "P3", "P4", "P5"]);
       expect(migrated.data.ratios?.[0]?.tier).toBe("P2");
       expect(migrated.data.ingredientGroups?.[0]?.tier).toBe("P4");
     }

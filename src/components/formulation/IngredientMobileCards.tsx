@@ -152,7 +152,9 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
         return (
           <Card
             key={ing.id}
-            highlight={invalidBounds ? "coral" : isSessionModified || hasOverride ? "amber" : "none"}
+            highlight={
+              invalidBounds ? "coral" : isSessionModified || hasOverride ? "amber" : "none"
+            }
             className={cn("p-3.5", !isActive && "opacity-60")}
           >
             {/* Baris 1A: Checkbox + Ikon Kelas Kontekstual + Judul Nama Bahan Penuh (max 2 baris) */}

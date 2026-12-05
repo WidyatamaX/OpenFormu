@@ -117,7 +117,11 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     document.documentElement.removeAttribute("data-amoled");
     document.documentElement.removeAttribute("data-ui-mode");
     document.documentElement.removeAttribute("data-ui-enhancer");
-    document.documentElement.classList.remove("dark", "theme-transition-ready", "ui-mode-switching");
+    document.documentElement.classList.remove(
+      "dark",
+      "theme-transition-ready",
+      "ui-mode-switching",
+    );
     resetAndroidBridgeCacheForTests();
     document.head
       .querySelectorAll(
@@ -133,7 +137,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       Reflect.deleteProperty(window, "matchMedia");
     }
     delete (window as MockCapacitorWindow).Capacitor;
-    delete (window as Window & { OpenFormulSystemBars?: unknown }).OpenFormulSystemBars;
+    delete (window as Window & { OpenFormuSystemBars?: unknown }).OpenFormuSystemBars;
     window.localStorage.clear();
     vi.restoreAllMocks();
   });
@@ -579,12 +583,12 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     const setSystemBars = vi.fn();
     (
       window as Window & {
-        OpenFormulSystemBars?: {
+        OpenFormuSystemBars?: {
           setSystemBars: (statusHex: string, navHex: string, isDark: boolean) => void;
           getSystemInsetsCss: () => string;
         };
       }
-    ).OpenFormulSystemBars = {
+    ).OpenFormuSystemBars = {
       setSystemBars,
       getSystemInsetsCss: () => "{}",
     };

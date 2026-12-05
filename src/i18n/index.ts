@@ -137,13 +137,14 @@ export function getNutrientStatusLabel(language: AppLanguage, status: NutrientSt
   }
 }
 
-const TIER_LABELS: Readonly<Record<ConstraintTier, { readonly id: string; readonly en: string }>> = {
-  P1: { id: "P1 · Mutlak", en: "P1 · Mandatory" },
-  P2: { id: "P2 · Tinggi", en: "P2 · High" },
-  P3: { id: "P3 · Standar", en: "P3 · Standard" },
-  P4: { id: "P4 · Fleksibel", en: "P4 · Flexible" },
-  P5: { id: "P5 · Minimal", en: "P5 · Minimal" },
-};
+const TIER_LABELS: Readonly<Record<ConstraintTier, { readonly id: string; readonly en: string }>> =
+  {
+    P1: { id: "P1 · Mutlak", en: "P1 · Mandatory" },
+    P2: { id: "P2 · Tinggi", en: "P2 · High" },
+    P3: { id: "P3 · Standar", en: "P3 · Standard" },
+    P4: { id: "P4 · Fleksibel", en: "P4 · Flexible" },
+    P5: { id: "P5 · Minimal", en: "P5 · Minimal" },
+  };
 
 const TIER_DESCRIPTIONS: Readonly<
   Record<ConstraintTier, { readonly id: string; readonly en: string }>

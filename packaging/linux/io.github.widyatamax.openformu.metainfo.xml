@@ -144,6 +144,23 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.2.1" date="2026-12-05">
+      <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.2.1</url>
+      <description>
+        <p>
+          Patch release improving UI mode switching stability, 5-scale constraint priorities
+          connected directly to the LP solver, dynamic nutrient optimality charts, and clean
+          isolation between database edits and formulation session overrides.
+        </p>
+        <ul>
+          <li>Fixed first-time UI mode switch hang/force-close between Biasa/Enhanced and Anti-Slop</li>
+          <li>Upgraded constraint priority to 5 scales (P1–P5) wired into Goal Programming, Rubber Band, Chebyshev, Elastic/IIS, and Advisor</li>
+          <li>Replaced nutrient progress bars with 0–100 deviation-based optimality scoring and continuous HSL color interpolation</li>
+          <li>Protected root database ingredients via automatic (Custom User N) duplication and isolated formulation edits to the active session</li>
+          <li>Added practical plain-language guides for all 4 LP Precision Engine modules and defaulted 0,00 decimals on in Standard/Advanced tiers</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-04">
       <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.2.0</url>
       <description>

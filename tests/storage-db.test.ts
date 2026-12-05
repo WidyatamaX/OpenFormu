@@ -296,7 +296,7 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
   });
 
   it("R6 Store Separation: edit sesi formulasi (updateIngredient, TSV batch) tidak mengubah databaseIngredients/IndexedDB dan reset bersih saat selectPreset/reset", async () => {
-    await clearAllUserData(OPEN_FORMUL_DB_NAME);
+    await clearAllUserData(OPEN_FORMU_DB_NAME);
 
     const { result } = renderHook(() => usePrototypeStore());
     await waitFor(() => {
@@ -329,7 +329,7 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
     expect(dbCornAfterEdit.dryMatter).toBe(originalCorn.dryMatter);
     expect(dbCornAfterEdit.nutrients.cp).toBe(originalCp);
 
-    const persistedAfterSessionEdit = await hydrateOrSeedDatabase(OPEN_FORMUL_DB_NAME);
+    const persistedAfterSessionEdit = await hydrateOrSeedDatabase(OPEN_FORMU_DB_NAME);
     const idbCorn = persistedAfterSessionEdit.ingredients.find((i) => i.id === "corn-ground")!;
     expect(idbCorn.priceOverride).toBeUndefined();
     expect(idbCorn.pricePerKg).toBe(originalPrice);
@@ -401,12 +401,12 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
       result.current.saveDatabaseIngredientEdit(customCopy, originalCorn);
     });
     expect(result.current.databaseIngredients.some((i) => i.id === "custom-corn-r6")).toBe(true);
-    expect(
-      result.current.databaseIngredients.find((i) => i.id === "corn-ground")?.pricePerKg,
-    ).toBe(originalPrice);
+    expect(result.current.databaseIngredients.find((i) => i.id === "corn-ground")?.pricePerKg).toBe(
+      originalPrice,
+    );
 
     await waitFor(async () => {
-      const persistedAfterDbEdit = await hydrateOrSeedDatabase(OPEN_FORMUL_DB_NAME);
+      const persistedAfterDbEdit = await hydrateOrSeedDatabase(OPEN_FORMU_DB_NAME);
       expect(persistedAfterDbEdit.ingredients.some((i) => i.id === "custom-corn-r6")).toBe(true);
     });
 

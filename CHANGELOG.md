@@ -2,6 +2,21 @@
 
 All notable changes to **OpenFormu** are documented in this file.
 
+## [1.2.1] - 2026-12-05
+
+**Summary:** Fixes first-switch UI mode hangs/force-closes on WebView/Android, upgrades constraint priorities to a 5-scale system (`P1`–`P5`) coupled directly to the LP solver, introduces dynamic `0–100` deviation-based nutrient target charts, isolates temporary formulation edits from permanent database entries, and adds practical guides for all 4 LP Precision Engine modules.
+
+### Fixed & Improved
+
+- **First-Switch UI Mode Stability (`Biasa` / `Enhanced` ↔ `Anti-Slop`):** Suppresses global `*` CSS transitions for 2 `requestAnimationFrame` frames during `uiMode` changes, removes synchronous `getComputedStyle` lookups in favor of direct palette resolution, deduplicates Android `setSystemBars` bridge calls, and prevents Framer Motion `reducedMotion` / `layoutId` single-frame reflow clashes.
+- **5-Scale Constraint Priority (`P1`–`P5`) Connected to Solver:** Replaces `tier0`–`tier3` (with automatic backward-compatible migration) with a 5-option quick selector (`P1`–`P5`, `P3` default) visible in Standard and Advanced modes, dynamically weighting Goal Programming, Rubber Band, Mode 5 Chebyshev Minimax, Elastic/IIS relaxation (`P1` strictly hard), and Ingredient Advisor scores.
+- **Dynamic Nutrient Target Chart (`0–100` Optimality & Continuous HSL):** Converts nutrient progress bars to absolute-deviation optimality scores (`clamp(100 - penalty, 0, 100)`) that shrink on both deficiency and excess, with synchronized continuous HSL (`0°`–`145°`) coloring.
+- **Default `0,00` Precision in Standard & Advanced Modes:** Enables 2-decimal display by default in Standard and Advanced tiers while preserving manual user toggles across re-renders.
+- **Database Protection & Ephemeral Session Edits:** Limits the Add/Edit Ingredient modal to the 7 basic nutrients; editing a built-in root ingredient in the Database duplicates it as `<Name> (Custom User N)` without modifying root data; edits in the Formulation table stay scoped to the active session with `"Sesi"`/`"Session"` badges and `"Reset ke DB"`/`"Reset to DB"` controls.
+- **Practical LP Precision Guides:** Aligns all 4 precision modules (`Rubber Band`, `Fractional Objective`, `Stochastic SLP`, `Multi-Enzyme Matrix`) across Settings and `PrecisionEngineDialog` with collapsible plain-language explanations and field examples (ID & EN).
+
+---
+
 ## [1.2.0] - 2026-12-04
 
 **Summary:** Completes the canonical **OpenFormu** (`WidyatamaX`) brand and package ID unification, expands official distribution to multi-architecture Windows, Linux (`.deb`, `.rpm`, `.AppImage`, Flathub Flatpak), and F-Droid-ready Android builds, adds cryptographic release verification (`SHA256SUMS.txt`, SignPath Foundation integration, and GitHub build provenance attestations), and cleans up UTF-8 mojibake symbols in the UI.

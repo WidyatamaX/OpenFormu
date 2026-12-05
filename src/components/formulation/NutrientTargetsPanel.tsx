@@ -300,7 +300,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
             </h2>
           </div>
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
-              <Button
+            <Button
               variant={showDecimalDetail ? "primary" : "secondary"}
               size="sm"
               aria-pressed={showDecimalDetail}

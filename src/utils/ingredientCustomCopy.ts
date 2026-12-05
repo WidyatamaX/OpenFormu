@@ -1,14 +1,6 @@
 import type { Ingredient } from "../types";
 
-export const BASIC_NUTRIENT_IDS = [
-  "cp",
-  "me_poultry",
-  "tdn",
-  "ee",
-  "cf",
-  "ca",
-  "p",
-] as const;
+export const BASIC_NUTRIENT_IDS = ["cp", "me_poultry", "tdn", "ee", "cf", "ca", "p"] as const;
 
 export type BasicNutrientId = (typeof BASIC_NUTRIENT_IDS)[number];
 

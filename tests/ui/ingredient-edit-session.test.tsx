@@ -5,11 +5,7 @@ import { AddEditIngredientModal } from "../../src/components/database/AddEditIng
 import { IngredientLibraryPage } from "../../src/components/database/IngredientLibraryPage";
 import { IngredientDesktopTable } from "../../src/components/formulation/IngredientDesktopTable";
 import { IngredientDetailSheet } from "../../src/components/formulation/IngredientDetailSheet";
-import {
-  DEFAULT_CONFIG,
-  MOCK_INGREDIENTS,
-  MOCK_REQUIREMENTS,
-} from "../../src/data/mock-state";
+import { DEFAULT_CONFIG, MOCK_INGREDIENTS, MOCK_REQUIREMENTS } from "../../src/data/mock-state";
 import { solveLpInNode } from "../../src/solver/highsNodeRunner";
 import { solveFormulationWithRunner } from "../../src/solver/solveFormulation";
 import type { Ingredient } from "../../src/types";
@@ -93,9 +89,7 @@ describe("R5 & R6 UI — Basic-Tier Add/Edit Modal, (Custom User N) Duplication 
       />,
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      `${rootCorn.name} (Custom User 1)`,
-    );
+    expect(screen.getByRole("status")).toHaveTextContent(`${rootCorn.name} (Custom User 1)`);
     await user.clear(screen.getByLabelText("Harga / kg As-Fed (Rp)"));
     await user.type(screen.getByLabelText("Harga / kg As-Fed (Rp)"), "6100");
     await user.click(screen.getByRole("button", { name: "Simpan Salinan Custom" }));
@@ -123,9 +117,7 @@ describe("R5 & R6 UI — Basic-Tier Add/Edit Modal, (Custom User N) Duplication 
         onSave={onSaveSecond}
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      `${rootCorn.name} (Custom User 2)`,
-    );
+    expect(screen.getByRole("status")).toHaveTextContent(`${rootCorn.name} (Custom User 2)`);
     await user.click(screen.getByRole("button", { name: "Simpan Salinan Custom" }));
     const custom2 = onSaveSecond.mock.calls[0]![0] as Ingredient;
     expect(custom2.name).toBe(`${rootCorn.name} (Custom User 2)`);
@@ -217,9 +209,7 @@ describe("R5 & R6 UI — Basic-Tier Add/Edit Modal, (Custom User N) Duplication 
     );
 
     expect(screen.getByText("Session")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Temporarily modified for this active session/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Temporarily modified for this active session/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reset to DB" }));
     expect(onResetFromSheet).toHaveBeenCalledWith(corn.id);
   });

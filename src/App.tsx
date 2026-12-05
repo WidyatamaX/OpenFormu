@@ -48,9 +48,7 @@ function AppContent() {
   const hasRumenEvaluation = isRuminantSpecies(store.activeRequirement.species);
 
   const libraryIngredients = useMemo<readonly Ingredient[]>(() => {
-    const activeById = new Map(
-      store.ingredients.map((item) => [item.id, item.isActive] as const),
-    );
+    const activeById = new Map(store.ingredients.map((item) => [item.id, item.isActive] as const));
     return store.databaseIngredients.map((dbIng) => {
       const activeFlag = activeById.get(dbIng.id);
       if (activeFlag === undefined || activeFlag === dbIng.isActive) {
@@ -175,8 +173,7 @@ function AppContent() {
             setAddIngredientOpen(true);
           }}
           onEditIngredient={(ing) => {
-            const dbIng =
-              store.databaseIngredients.find((item) => item.id === ing.id) ?? ing;
+            const dbIng = store.databaseIngredients.find((item) => item.id === ing.id) ?? ing;
             setEditingDbIngredient(dbIng);
             setAddIngredientOpen(true);
           }}

@@ -266,7 +266,9 @@ describe("Revisi 8 — Input Numerik Bebas-Kosong, Presisi 0.00x, Konsumsi Haria
       within(dialogElId).getAllByText(/2\. Masalah Lapangan, Kapan Dipakai & Contoh/i),
     ).toHaveLength(4);
     expect(within(dialogElId).getByText(/Jeda Otomatis:/i)).toBeInTheDocument();
-    expect(within(dialogElId).getByText(/Biaya \/ Unit Energi atau Asam Amino:/i)).toBeInTheDocument();
+    expect(
+      within(dialogElId).getByText(/Biaya \/ Unit Energi atau Asam Amino:/i),
+    ).toBeInTheDocument();
     expect(within(dialogElId).getByText(/Redaman α \(0,1-1,0\):/i)).toBeInTheDocument();
     expect(within(dialogElId).getByText(/Plafon Sub-Aditif Gabungan \(ψ\):/i)).toBeInTheDocument();
     expect(dialogElId.textContent).not.toContain("\u2014");
@@ -293,7 +295,9 @@ describe("Revisi 8 — Input Numerik Bebas-Kosong, Presisi 0.00x, Konsumsi Haria
       expect(btn).toHaveAttribute("aria-expanded", "true");
     }
     expect(within(dialogElEn).getAllByText(/1\. What It Does/i)).toHaveLength(4);
-    expect(within(dialogElEn).getByText(/Thermal Retention \(Mash \/ Pellet \/ Extruder\):/i)).toBeInTheDocument();
+    expect(
+      within(dialogElEn).getByText(/Thermal Retention \(Mash \/ Pellet \/ Extruder\):/i),
+    ).toBeInTheDocument();
     expect(dialogElEn.textContent).not.toContain("\u2014");
   });
 });

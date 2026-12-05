@@ -1,0 +1,5 @@
+- Fixed first-time hang/force-close when switching between Biasa/Enhanced and Anti-Slop UI modes on Android WebView
+- Upgraded constraint priority to 5 scales (P1–P5) connected to Goal Programming, Rubber Band, Chebyshev, Elastic/IIS, and Ingredient Advisor
+- Added 0–100 deviation-based nutrient target bars with continuous HSL color feedback and 0,00 default in Standard/Advanced modes
+- Protected root database ingredients via (Custom User N) duplication and isolated formulation edits to the active session
+- Added practical plain-language guides for all 4 LP Precision Engine modules

@@ -128,7 +128,10 @@ function PrecisionPracticalGuide({
           <span>{pickLang(language, "Panduan Praktis", "Practical Guide")}</span>
         </span>
         {expanded ? (
-          <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+          <ChevronUp
+            className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]"
+            aria-hidden="true"
+          />
         ) : (
           <ChevronDown
             className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]"

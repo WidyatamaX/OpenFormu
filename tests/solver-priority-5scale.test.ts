@@ -7,7 +7,10 @@ import { buildLpModel } from "../src/solver/buildModel";
 import { solveLpInNode } from "../src/solver/highsNodeRunner";
 import { findMinimalIis } from "../src/solver/iis";
 import { recommendIngredientsForGaps } from "../src/solver/ingredientAdvisor";
-import { computeConstraintRubberBand, resolveNutrientRubberBandProfile } from "../src/solver/rubberBand";
+import {
+  computeConstraintRubberBand,
+  resolveNutrientRubberBandProfile,
+} from "../src/solver/rubberBand";
 import { solveFormulationWithRunner } from "../src/solver/solveFormulation";
 import type { FormulationConfig, Ingredient, Requirement } from "../src/types";
 
@@ -71,7 +74,14 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
       basis: "as_fed",
       constraints: [
         { nutrientId: "cp", min: 15, max: 40, idealTarget: 30, tier: cpTier, enabled: true },
-        { nutrientId: "me_poultry", min: 2500, max: 3250, idealTarget: 3150, tier: meTier, enabled: true },
+        {
+          nutrientId: "me_poultry",
+          min: 2500,
+          max: 3250,
+          idealTarget: 3150,
+          tier: meTier,
+          enabled: true,
+        },
       ],
     });
 
@@ -101,11 +111,11 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
 
     // Mode 1 Angka (targetInputMode: "single"): verifikasi skala bobot deviasi pada buildLpModel
     const singleReqP1 = makeCompetingReq("P1", "P5");
-    const singleModel = buildLpModel(
-      [lowCaCorn, highCpSbm],
-      singleReqP1,
-      { ...baseCfg, optimizationMode: 1, targetInputMode: "single" },
-    );
+    const singleModel = buildLpModel([lowCaCorn, highCpSbm], singleReqP1, {
+      ...baseCfg,
+      optimizationMode: 1,
+      targetInputMode: "single",
+    });
     const cpGoalRowIdx = singleModel.rows.findIndex(
       (r) => r.meta.kind === "goal_deviation" && r.meta.nutrientId === "cp",
     );
@@ -115,10 +125,14 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
     expect(cpGoalRowIdx).toBeGreaterThanOrEqual(0);
     expect(meGoalRowIdx).toBeGreaterThanOrEqual(0);
     const cpGoalVar = singleModel.variables.find(
-      (v) => v.role === "goal_pos" && singleModel.rows[cpGoalRowIdx]!.terms.some((t) => t.varName === v.varName),
+      (v) =>
+        v.role === "goal_pos" &&
+        singleModel.rows[cpGoalRowIdx]!.terms.some((t) => t.varName === v.varName),
     );
     const meGoalVar = singleModel.variables.find(
-      (v) => v.role === "goal_pos" && singleModel.rows[meGoalRowIdx]!.terms.some((t) => t.varName === v.varName),
+      (v) =>
+        v.role === "goal_pos" &&
+        singleModel.rows[meGoalRowIdx]!.terms.some((t) => t.varName === v.varName),
     );
     expect(cpGoalVar).toBeDefined();
     expect(meGoalVar).toBeDefined();
@@ -223,7 +237,14 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
       basis: "as_fed",
       constraints: [
         { nutrientId: "cp", min: 15, max: 40, idealTarget: 30, tier: "P1", enabled: true },
-        { nutrientId: "me_poultry", min: 2500, max: 3250, idealTarget: 3150, tier: "P5", enabled: true },
+        {
+          nutrientId: "me_poultry",
+          min: 2500,
+          max: 3250,
+          idealTarget: 3150,
+          tier: "P5",
+          enabled: true,
+        },
       ],
     };
     const reqChebP1Me: Requirement = {
@@ -231,7 +252,14 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
       id: "req-cheb-p1-me",
       constraints: [
         { nutrientId: "cp", min: 15, max: 40, idealTarget: 30, tier: "P5", enabled: true },
-        { nutrientId: "me_poultry", min: 2500, max: 3250, idealTarget: 3150, tier: "P1", enabled: true },
+        {
+          nutrientId: "me_poultry",
+          min: 2500,
+          max: 3250,
+          idealTarget: 3150,
+          tier: "P1",
+          enabled: true,
+        },
       ],
     };
 
@@ -251,10 +279,12 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
     expect(resCpP1.status).toBe("optimal");
     expect(resMeP1.status).toBe("optimal");
 
-    const cpDevWhenP1 = Math.abs(resCpP1.nutrients.find((n) => n.nutrientId === "cp")!.value - 30) / 30;
+    const cpDevWhenP1 =
+      Math.abs(resCpP1.nutrients.find((n) => n.nutrientId === "cp")!.value - 30) / 30;
     const meDevWhenP5 =
       Math.abs(resCpP1.nutrients.find((n) => n.nutrientId === "me_poultry")!.value - 3150) / 3150;
-    const cpDevWhenP5 = Math.abs(resMeP1.nutrients.find((n) => n.nutrientId === "cp")!.value - 30) / 30;
+    const cpDevWhenP5 =
+      Math.abs(resMeP1.nutrients.find((n) => n.nutrientId === "cp")!.value - 30) / 30;
     const meDevWhenP1 =
       Math.abs(resMeP1.nutrients.find((n) => n.nutrientId === "me_poultry")!.value - 3150) / 3150;
 
@@ -323,7 +353,9 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
       costPerKg: null,
       costPerKgAsFed: null,
       batchTotalCost: null,
-      composition: [{ ingredientId: "ing-corn", fraction: 1, weightKg: 100, costContribution: 5000 }],
+      composition: [
+        { ingredientId: "ing-corn", fraction: 1, weightKg: 100, costContribution: 5000 },
+      ],
       nutrients: [
         { nutrientId: "cp", value: 10, min: 20, status: "below_min" as const },
         { nutrientId: "ca", value: 1.0, min: 2.0, status: "below_min" as const },
@@ -331,11 +363,7 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
     };
 
     const suggestions = recommendIngredientsForGaps(
-      [
-        lowCaCorn,
-        { ...highCpSbm, isActive: false },
-        { ...highCaLime, isActive: false },
-      ],
+      [lowCaCorn, { ...highCpSbm, isActive: false }, { ...highCaLime, isActive: false }],
       reqAdvisor,
       baseCfg,
       syntheticResult,

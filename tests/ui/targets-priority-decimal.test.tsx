@@ -10,7 +10,12 @@ import {
   MOCK_REQUIREMENTS,
   evaluateMockFormulation,
 } from "../../src/data/mock-state";
-import type { ConstraintTier, NutrientConstraint, Requirement, TableViewTier } from "../../src/types";
+import type {
+  ConstraintTier,
+  NutrientConstraint,
+  Requirement,
+  TableViewTier,
+} from "../../src/types";
 
 describe("R2 & R3 UI — 0,00 Default per Tier & 5-Scale Prioritas Batas (P1-P5)", () => {
   function Harness(props: {
@@ -114,7 +119,9 @@ describe("R2 & R3 UI — 0,00 Default per Tier & 5-Scale Prioritas Batas (P1-P5)
     basicView.unmount();
 
     // Standard tier (ID): 5-button quick selector jumps straight to P1 or P5
-    const stdView = render(<Harness initialTier="standard" language="id" onUpdateSpy={onUpdateSpy} />);
+    const stdView = render(
+      <Harness initialTier="standard" language="id" onUpdateSpy={onUpdateSpy} />,
+    );
     await user.click(screen.getByRole("button", { name: /Atur batas Min dan Max Protein Kasar/i }));
 
     const radioGroupId = screen.getByRole("radiogroup", {
@@ -144,11 +151,15 @@ describe("R2 & R3 UI — 0,00 Default per Tier & 5-Scale Prioritas Batas (P1-P5)
 
     // Advanced tier (EN): clean bilingual labels
     render(<Harness initialTier="advanced" language="en" onUpdateSpy={onUpdateSpy} />);
-    await user.click(screen.getByRole("button", { name: /Edit Min and Max bounds for Crude Protein/i }));
+    await user.click(
+      screen.getByRole("button", { name: /Edit Min and Max bounds for Crude Protein/i }),
+    );
     const radioGroupEn = screen.getByRole("radiogroup", {
       name: /Bound Priority Crude Protein/i,
     });
-    expect(within(radioGroupEn).getByRole("radio", { name: /P1 · Mandatory/i })).toBeInTheDocument();
+    expect(
+      within(radioGroupEn).getByRole("radio", { name: /P1 · Mandatory/i }),
+    ).toBeInTheDocument();
     expect(within(radioGroupEn).getByRole("radio", { name: /P2 · High/i })).toBeInTheDocument();
     expect(within(radioGroupEn).getByRole("radio", { name: /P3 · Standard/i })).toBeInTheDocument();
     expect(within(radioGroupEn).getByRole("radio", { name: /P4 · Flexible/i })).toBeInTheDocument();

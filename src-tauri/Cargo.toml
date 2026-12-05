@@ -1,6 +1,6 @@
 [package]
 name = "openformu"
-version = "1.2.0"
+version = "1.2.1"
 description = "OpenFormu — Formulasi Pakan Ternak Presisi"
 authors = ["Reza Widya Utama"]
 license = "MIT"

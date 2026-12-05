@@ -1,0 +1,5 @@
+- Memperbaiki hang/force close saat pertama kali ganti mode UI (Biasa/Enhanced <-> Anti-Slop) di Android WebView
+- Upgrade Prioritas Batas ke 5 skala (P1–P5) yang terhubung penuh ke solver, Rubber Band, Chebyshev, Elastik/IIS, dan Advisor
+- Grafik target nutrisi dinamis 0–100 berbasis deviasi dengan warna HSL kontinu dan tombol 0,00 aktif default di mode Standar/Lanjutan
+- Perlindungan bahan root database via duplikasi (Custom User N) dan isolasi edit sementara khusus sesi di tabel Formulasi
+- Panduan praktis bahasa awam untuk keempat modul Opsi Presisi LP
