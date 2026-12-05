@@ -118,31 +118,26 @@
     <display_length compare="ge">390</display_length>
   </requires>
 
-  <!--
-    Note for Flathub submission: These screenshot URLs reference the existing upstream Fastlane
-    screenshots as interim metadata. Before opening a Flathub PR, replace them with Linux desktop
-    16:9 screenshots (e.g. 1280x720 or 1280x800) pinned to a release tag.
-  -->
   <screenshots>
     <screenshot type="default">
       <caption>Ration formulation controls with livestock standard and optimization mode selection</caption>
       <caption xml:lang="id">Panel kontrol formulasi ransum dengan pilihan standar ternak dan mode optimasi</caption>
-      <image type="source" width="453" height="1024">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png</image>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/v1.2.0/packaging/linux/screenshots/1-workbench.png</image>
     </screenshot>
     <screenshot>
       <caption>Nutrient target bounds and real-time attainment status in As-Fed or Dry Matter basis</caption>
       <caption xml:lang="id">Batas target nutrien dan status pencapaian waktu nyata dalam basis As-Fed atau Bahan Kering</caption>
-      <image type="source" width="453" height="1024">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png</image>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/v1.2.0/packaging/linux/screenshots/2-targets-attainment.png</image>
     </screenshot>
     <screenshot>
       <caption>Optimal ration breakdown showing inclusion percentages, batch weights, and cost</caption>
       <caption xml:lang="id">Hasil komposisi ransum optimal lengkap dengan persentase, bobot batch, dan biaya</caption>
-      <image type="source" width="453" height="1024">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/fastlane/metadata/android/en-US/images/phoneScreenshots/4.png</image>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/v1.2.0/packaging/linux/screenshots/3-ration-batch.png</image>
     </screenshot>
     <screenshot>
       <caption>Nutrient radar chart and ingredient weight versus cost share analytics</caption>
       <caption xml:lang="id">Grafik radar nutrien serta perbandingan porsi berat dan porsi biaya bahan</caption>
-      <image type="source" width="453" height="1024">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png</image>
+      <image type="source" width="1280" height="720">https://raw.githubusercontent.com/WidyatamaX/OpenFormu/v1.2.0/packaging/linux/screenshots/4-charts.png</image>
     </screenshot>
   </screenshots>
 

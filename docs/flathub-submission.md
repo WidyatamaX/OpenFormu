@@ -44,8 +44,8 @@ Distribusi lewat **Flathub** adalah jalur terbaik dan **100% gratis** untuk peng
    git rev-parse v1.2.0^{commit}
    ```
 
-3. **Siapkan Tangkapan Layar Desktop Linux (16:9):**
-   Saat ini `<screenshots>` di [io.github.widyatamax.openformu.metainfo.xml](../packaging/linux/io.github.widyatamax.openformu.metainfo.xml) merujuk ke tangkapan layar `fastlane/` sebagai metadata sementara. Sebelum mengirim PR ke Flathub, ambil tangkapan layar aplikasi OpenFormu versi desktop Linux (rasio 16:9, misalnya `1280x720` atau `1280x800`, tanpa status bar ponsel), simpan di repositori, lalu perbarui URL `<image>` agar mengarah ke tag rilis `v1.2.0` (bukan branch bergerak).
+3. **Tangkapan Layar Desktop 16:9 (`1280x720`) Sudah Tersedia:**
+   Empat tangkapan layar desktop 16:9 (`1-workbench.png`, `2-targets-attainment.png`, `3-ration-batch.png`, `4-charts.png`) sudah disimpan di `packaging/linux/screenshots/` dan URL `<image>` di [io.github.widyatamax.openformu.metainfo.xml](../packaging/linux/io.github.widyatamax.openformu.metainfo.xml) sudah dikunci ke tag rilis `v1.2.0` (bukan branch bergerak).
 
 4. **Hasilkan Manifest Sumber Offline (`generated-sources-npm.json` & `generated-sources-cargo.json`):**
    Server build Flathub **tidak memiliki akses internet** saat menjalankan `build-commands`. Semua dependensi npm dan Cargo harus diekstrak ke file sumber Flatpak memakai [flatpak-builder-tools](https://github.com/flatpak/flatpak-builder-tools):
