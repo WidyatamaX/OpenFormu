@@ -31,7 +31,7 @@ Cocok untuk menandatangani langsung file installer `.exe` (`x64`, `32-bit x86`, 
 ### Langkah Pendaftaran & Aktivasi
 
 1. **Ajukan Proyek di SignPath Foundation:**
-   Buka [signpath.org/open-source](https://signpath.org/open-source) dan isi formulir pengajuan proyek Open Source dengan data:
+   Buka [signpath.org/apply](https://signpath.org/apply) (halaman utama: [signpath.org](https://signpath.org/)) dan isi formulir pengajuan proyek Open Source dengan data:
    - **Repository URL:** `https://github.com/WidyatamaX/OpenFormu`
    - **License:** `MIT`
    - **Code Signing Policy URL:** `https://github.com/WidyatamaX/OpenFormu/blob/main/CODE_SIGNING_POLICY.md`
