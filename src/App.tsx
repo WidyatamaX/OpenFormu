@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ResultSpotlightTarget, ResultSubTab } from "./components/analytics/ResultsPanel";
 import { AddEditIngredientModal } from "./components/database/AddEditIngredientModal";
 import { IngredientLibraryPage } from "./components/database/IngredientLibraryPage";
@@ -24,6 +24,7 @@ import { usePrototypeStore } from "./hooks/use-prototype-store";
 import { usePwaStatus } from "./hooks/use-pwa-status";
 import { FEED_JSON_MIME } from "./storage";
 import { ThemeProvider, useTheme } from "./theme";
+import type { Ingredient } from "./types";
 import { downloadTextFile } from "./utils/download";
 import { isRuminantSpecies } from "./utils/species";
 
@@ -34,6 +35,7 @@ function AppContent() {
   const [saveOpen, setSaveOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [addIngredientOpen, setAddIngredientOpen] = useState(false);
+  const [editingDbIngredient, setEditingDbIngredient] = useState<Ingredient | null>(null);
   const [precisionOpen, setPrecisionOpen] = useState(false);
   const [precisionFocusSection, setPrecisionFocusSection] = useState<PrecisionFocusSection | null>(
     null,
@@ -44,6 +46,19 @@ function AppContent() {
 
   const decimalPlaces = store.preferences.decimalPlaces ?? 0;
   const hasRumenEvaluation = isRuminantSpecies(store.activeRequirement.species);
+
+  const libraryIngredients = useMemo<readonly Ingredient[]>(() => {
+    const activeById = new Map(
+      store.ingredients.map((item) => [item.id, item.isActive] as const),
+    );
+    return store.databaseIngredients.map((dbIng) => {
+      const activeFlag = activeById.get(dbIng.id);
+      if (activeFlag === undefined || activeFlag === dbIng.isActive) {
+        return dbIng;
+      }
+      return { ...dbIng, isActive: activeFlag };
+    });
+  }, [store.databaseIngredients, store.ingredients]);
 
   const handleExportAllBackup = () => {
     const json = store.exportAllBackupJson();
@@ -132,13 +147,16 @@ function AppContent() {
           onClearSpotlight={() => setResultSpotlight(null)}
           onOpenSaveDialog={() => setSaveOpen(true)}
           onOpenExportDialog={() => setExportOpen(true)}
-          onOpenAddIngredient={() => setAddIngredientOpen(true)}
+          onOpenAddIngredient={() => {
+            setEditingDbIngredient(null);
+            setAddIngredientOpen(true);
+          }}
         />
       )}
 
       {store.route === "ingredients" && (
         <IngredientLibraryPage
-          ingredients={store.ingredients}
+          ingredients={libraryIngredients}
           allNutrients={store.allNutrients}
           customNutrients={store.config.customNutrients ?? []}
           language={store.preferences.language}
@@ -151,8 +169,17 @@ function AppContent() {
           onChangeTableViewTier={store.setTableViewTier}
           showNdf={store.config.showNdf === true}
           showBetn={store.config.showBetn === true}
-          onToggleActive={(id, active) => store.updateIngredient(id, { isActive: active })}
-          onOpenAdd={() => setAddIngredientOpen(true)}
+          onToggleActive={store.toggleIngredientActive}
+          onOpenAdd={() => {
+            setEditingDbIngredient(null);
+            setAddIngredientOpen(true);
+          }}
+          onEditIngredient={(ing) => {
+            const dbIng =
+              store.databaseIngredients.find((item) => item.id === ing.id) ?? ing;
+            setEditingDbIngredient(dbIng);
+            setAddIngredientOpen(true);
+          }}
           onImportIngredients={store.importIngredients}
         />
       )}
@@ -248,8 +275,19 @@ function AppContent() {
       <AddEditIngredientModal
         open={addIngredientOpen}
         language={store.preferences.language}
-        onClose={() => setAddIngredientOpen(false)}
-        onSave={store.addIngredient}
+        editingIngredient={editingDbIngredient}
+        existingIngredients={store.databaseIngredients}
+        onClose={() => {
+          setAddIngredientOpen(false);
+          setEditingDbIngredient(null);
+        }}
+        onSave={(savedIngredient) => {
+          if (editingDbIngredient) {
+            store.saveDatabaseIngredientEdit(savedIngredient, editingDbIngredient);
+          } else {
+            store.addIngredient(savedIngredient);
+          }
+        }}
       />
 
       <PrecisionEngineDialog

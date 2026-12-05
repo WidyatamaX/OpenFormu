@@ -1,5 +1,4 @@
-import { useCallback, useId, useRef, type KeyboardEvent, type WheelEvent } from "react";
-import { motion } from "motion/react";
+import { useCallback, useRef, type KeyboardEvent, type WheelEvent } from "react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
 import { AnimatedTextSwap } from "./AnimatedText";
@@ -30,11 +29,9 @@ export function SegmentedTabs<T extends string>({
   fitMobile = false,
   className,
 }: SegmentedTabsProps<T>) {
-  const pillId = useId();
   const listRef = useRef<HTMLDivElement | null>(null);
   const themeCtx = useOptionalThemeContext();
   const isAntiSlop = themeCtx?.uiMode === "anti-slop";
-  const useGpuFlip = !isAntiSlop && (themeCtx?.motionEngine ?? "gpu_flip") === "gpu_flip";
 
   const handleWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
     const el = listRef.current;
@@ -133,25 +130,17 @@ export function SegmentedTabs<T extends string>({
                 : "font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
             )}
           >
-            {active &&
-              (useGpuFlip ? (
-                <motion.span
-                  layoutId={`segmented-pill-${pillId}`}
-                  transition={{ type: "spring", stiffness: 460, damping: 34, mass: 0.75 }}
-                  aria-hidden="true"
-                  className="acrylic-tab-pill pointer-events-none absolute inset-0 rounded-lg"
-                />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "pointer-events-none absolute inset-0",
-                    isAntiSlop
-                      ? "rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]"
-                      : "rounded-lg bg-[var(--bg-surface-elevated)] shadow-[var(--shadow-neu-flat)]",
-                  )}
-                />
-              ))}
+            {active && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-0",
+                  isAntiSlop
+                    ? "rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]"
+                    : "acrylic-tab-pill rounded-lg",
+                )}
+              />
+            )}
 
             <span className="relative z-10 inline-flex min-w-0 items-center justify-center gap-1 whitespace-nowrap">
               {opt.mobileLabel ? (

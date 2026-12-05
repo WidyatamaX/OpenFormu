@@ -235,6 +235,23 @@ describe("Revisi 4 — Cutout Sidebar Flush, Kontras Header Light/Dark, Progress
     expect(caTrack).toHaveAttribute("data-track-tone", "exact");
     expect(pTrack).toHaveAttribute("data-track-pct", "50");
     expect(pTrack).toHaveAttribute("data-track-tone", "over");
+
+    // R4: Sinkronisasi warna kontinu HSL pada bar fill, thumb dot, dan badge skor
+    const caBar = caTrack?.firstElementChild as HTMLElement | null;
+    const caThumb = caTrack?.lastElementChild as HTMLElement | null;
+    const pBar = pTrack?.firstElementChild as HTMLElement | null;
+    const pThumb = pTrack?.lastElementChild as HTMLElement | null;
+    const caBadge = container.querySelector<HTMLElement>('[data-nutrient-score="ca"]');
+    const pBadge = container.querySelector<HTMLElement>('[data-nutrient-score="p"]');
+
+    expect(caBar?.style.backgroundColor).toBeTruthy();
+    expect(caThumb?.style.backgroundColor).toBeTruthy();
+    expect(pBar?.style.backgroundColor).toBeTruthy();
+    expect(pThumb?.style.backgroundColor).toBeTruthy();
+    expect(caBar?.style.backgroundColor).not.toBe(pBar?.style.backgroundColor);
+    expect(caBadge?.textContent).toBe("100%");
+    expect(pBadge?.textContent).toBe("50%");
+    expect(caBadge?.style.borderColor).not.toBe(pBadge?.style.borderColor);
   });
 
   it("Item 4 & Item 5 (App): panel informasi memiliki selectable-panel (sidebar/header tidak) dan subjudul 'Optimalkan nutrisi, tingkatkan produktivitas.' sudah dihapus", () => {

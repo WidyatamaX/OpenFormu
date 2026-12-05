@@ -6,18 +6,32 @@ export interface NutrientProximityMeter {
   readonly isOver: boolean;
 }
 
-function calcProximityAccuracyPct(diffAbs: number, ref: number): number {
-  if (!Number.isFinite(diffAbs) || !Number.isFinite(ref)) return 0;
-  if (ref === 0) return diffAbs <= 1e-4 ? 100 : 0;
-  return Math.max(0, Math.min(100, (1 - diffAbs / Math.abs(ref)) * 100));
+export interface NutrientProximityColors {
+  readonly hue: number;
+  readonly barColor: string;
+  readonly thumbColor: string;
+  readonly badgeTextColor: string;
+  readonly badgeBgColor: string;
+  readonly borderColor: string;
+}
+
+function clampPct(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, value));
+}
+
+function calcDeviationScore(diffAbs: number, denom: number): number {
+  if (!Number.isFinite(diffAbs) || !Number.isFinite(denom)) return 0;
+  const safeDenom = Math.abs(denom) > 1e-6 ? Math.abs(denom) : 1;
+  return clampPct((1 - Math.max(0, diffAbs) / safeDenom) * 100);
 }
 
 /**
- * Menghitung meter kedekatan target nutrien:
- * - Tepat target (atau di dalam rentang min-max): 100% penuh (hijau `exact`),
- *   kecuali bila status solver melaporkan pelanggaran (`below_min` / `above_max`).
- * - Kurang ATAU berlebih (over) dari target: menurunkan bar secara proporsional < 100%
- *   dan membedakan warna `over` (amber) / `alert` (danger) agar tidak tetap hijau penuh saat berlebih.
+ * Menghitung skor kedekatan/optimalitas target nutrien (0-100):
+ * - Selalu mengembalikan strictly `{ pct, tone, isOver }`.
+ * - Menurun proporsional saat menjauh dari target baik kurang (< min) maupun berlebih (> max / > safeCeiling).
+ * - Rentang [min, max]: 100% di sekitar midpoint dan melandai halus hingga 92% di tepi batas, dengan `isOver: false`.
+ * - Batas bawah >= min: 100% dari min hingga +20% buffer proporsional, lalu menurun jika melampaui ambang atas.
  */
 export function computeNutrientProximityMeter(params: {
   readonly actual: number | undefined;
@@ -39,73 +53,124 @@ export function computeNutrientProximityMeter(params: {
       return { pct: 0, tone: "neutral", isOver: false };
     }
     const tol = Math.max(1e-4, Math.abs(singleTarget) * 1e-3);
+    const denom = Math.abs(singleTarget) > 1e-6 ? Math.abs(singleTarget) : 1;
+
     if (isUpperOnly) {
-      if (!isViolated && actual <= singleTarget + tol) {
+      if (status !== "above_max" && actual <= singleTarget + tol) {
         return { pct: 100, tone: "exact", isOver: false };
       }
-      const pct = Math.min(
-        99,
-        calcProximityAccuracyPct(Math.abs(actual - singleTarget), singleTarget),
-      );
-      return { pct, tone: "alert", isOver: status !== "below_min" };
+      const pct = calcDeviationScore(Math.max(0, actual - singleTarget), denom);
+      return { pct, tone: "alert", isOver: true };
     }
 
     const diff = actual - singleTarget;
     if (!isViolated && Math.abs(diff) <= tol) {
       return { pct: 100, tone: "exact", isOver: false };
     }
-    if (status === "below_min") {
-      const pct = Math.min(99, calcProximityAccuracyPct(Math.abs(diff), singleTarget));
+    if (status === "below_min" || diff < -tol) {
+      const pct = calcDeviationScore(Math.max(0, singleTarget - actual), denom);
       return { pct, tone: "alert", isOver: false };
     }
     if (status === "above_max") {
-      const pct = Math.min(99, calcProximityAccuracyPct(Math.abs(diff), singleTarget));
+      const pct = calcDeviationScore(Math.max(0, actual - singleTarget), denom);
       return { pct, tone: "alert", isOver: true };
     }
-    if (diff > tol) {
-      const pct = Math.min(99, calcProximityAccuracyPct(diff, singleTarget));
-      return {
-        pct,
-        tone: "over",
-        isOver: true,
-      };
-    }
-    const pct = Math.min(99, calcProximityAccuracyPct(-diff, singleTarget));
-    return { pct, tone: "alert", isOver: false };
+    const pct = calcDeviationScore(diff, denom);
+    return { pct, tone: "over", isOver: true };
   }
 
   if (min !== undefined && max !== undefined) {
-    if (!isViolated && actual >= min - 1e-4 && actual <= max + 1e-4) {
-      return { pct: 100, tone: "exact", isOver: false };
-    }
-    if (status === "below_min" || actual < min - 1e-4) {
-      const pct = Math.min(99, calcProximityAccuracyPct(Math.max(0, min - actual), min));
+    const tol = 1e-4;
+    if (status === "below_min" || actual < min - tol) {
+      const minDenom = Math.abs(min) > 1e-6 ? Math.abs(min) : Math.max(Math.abs(max - min), 1);
+      const pct = calcDeviationScore(Math.max(0, min - actual), minDenom);
       return { pct, tone: "alert", isOver: false };
     }
-    const pct = Math.min(99, calcProximityAccuracyPct(Math.max(0, actual - max), max));
-    return { pct, tone: "alert", isOver: true };
+    if (status === "above_max" || actual > max + tol) {
+      const maxDenom = Math.abs(max) > 1e-6 ? Math.abs(max) : Math.max(Math.abs(max - min), 1);
+      const pct = calcDeviationScore(Math.max(0, actual - max), maxDenom);
+      return { pct, tone: "alert", isOver: true };
+    }
+    if (max <= min) {
+      return { pct: 100, tone: "exact", isOver: false };
+    }
+    const mid = (min + max) / 2;
+    const halfSpan = (max - min) / 2;
+    const d = Math.min(1, Math.abs(actual - mid) / Math.max(halfSpan, 1e-6));
+    const pct = d <= 0.25 ? 100 : clampPct(100 - ((d - 0.25) / 0.75) * 8);
+    return { pct, tone: "exact", isOver: false };
   }
 
   if (min !== undefined) {
-    const tol = Math.max(1e-4, Math.abs(min) * 1e-3);
-    if (!isViolated && Math.abs(actual - min) <= tol) {
-      return { pct: 100, tone: "exact", isOver: false };
-    }
+    const tol = 1e-4;
+    const denom = Math.abs(min) > 1e-6 ? Math.abs(min) : 1;
+    const safeCeiling = Math.abs(min) > 1e-6 ? min + Math.abs(min) * 0.2 : 1;
+
     if (status === "below_min" || actual < min - tol) {
-      const pct = Math.min(99, calcProximityAccuracyPct(Math.max(0, min - actual), min));
+      const pct = calcDeviationScore(Math.max(0, min - actual), denom);
       return { pct, tone: "alert", isOver: false };
     }
-    const pct = Math.min(99, calcProximityAccuracyPct(Math.max(0, actual - min), min));
-    return { pct, tone: status === "above_max" ? "alert" : "over", isOver: true };
+    if (status === "above_max") {
+      const pct = calcDeviationScore(Math.max(0, actual - safeCeiling), denom);
+      return { pct, tone: "alert", isOver: true };
+    }
+    if (actual <= safeCeiling + tol) {
+      return { pct: 100, tone: "exact", isOver: false };
+    }
+    const pct = calcDeviationScore(actual - safeCeiling, denom);
+    return { pct, tone: "over", isOver: true };
   }
 
   if (max !== undefined) {
-    if (!isViolated && actual <= max + 1e-4) {
+    const tol = 1e-4;
+    if (status !== "above_max" && actual <= max + tol) {
       return { pct: 100, tone: "exact", isOver: false };
     }
-    const pct = Math.min(99, calcProximityAccuracyPct(Math.max(0, actual - max), max));
-    return { pct, tone: "alert", isOver: status !== "below_min" };
+    const maxDenom = Math.abs(max) > 1e-6 ? Math.abs(max) : 1;
+    const pct = calcDeviationScore(Math.max(0, actual - max), maxDenom);
+    return { pct, tone: "alert", isOver: true };
   }
 
   return { pct: 0, tone: "neutral", isOver: false };
+}
+
+/**
+ * Menghitung interpolasi warna HSL kontinu multi-tahap (0 deg merah -> 145 deg hijau optimal)
+ * tersinkronisasi antara progress bar, thumb dot, serta badge/border skor di mode terang & gelap.
+ */
+export function computeNutrientProximityColors(
+  pct: number,
+  options?: {
+    readonly isOver?: boolean | undefined;
+    readonly status?: NutrientResult["status"] | undefined;
+    readonly isDark?: boolean | undefined;
+  },
+): NutrientProximityColors {
+  const s = clampPct(pct);
+  let hue: number;
+  if (s <= 50) {
+    hue = (s / 50) * 28;
+  } else if (s <= 82) {
+    hue = 28 + ((s - 50) / 32) * 32;
+  } else {
+    hue = 60 + ((s - 82) / 18) * 85;
+  }
+
+  const isDark = options?.isDark === true;
+  const sat = isDark ? 76 : 78;
+  const barLight = isDark ? 52 : 42;
+  const thumbLight = isDark ? 58 : 38;
+  const textLight = isDark ? 72 : 30;
+  const bgAlpha = isDark ? 0.16 : 0.14;
+  const borderAlpha = 0.45;
+  const hueStr = Number.isInteger(hue) ? String(hue) : hue.toFixed(1);
+
+  return {
+    hue,
+    barColor: `hsl(${hueStr}, ${sat}%, ${barLight}%)`,
+    thumbColor: `hsl(${hueStr}, ${Math.min(84, sat + 4)}%, ${thumbLight}%)`,
+    badgeTextColor: `hsl(${hueStr}, ${sat}%, ${textLight}%)`,
+    badgeBgColor: `hsla(${hueStr}, ${sat}%, ${barLight}%, ${bgAlpha})`,
+    borderColor: `hsla(${hueStr}, ${sat}%, ${barLight}%, ${borderAlpha})`,
+  };
 }

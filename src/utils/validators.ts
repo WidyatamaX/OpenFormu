@@ -1,3 +1,4 @@
+import { isValidRawConstraintTier, normalizeConstraintTier } from "./priorityTier";
 import type {
   Basis,
   Bounds,
@@ -61,7 +62,6 @@ const VALID_NUTRIENT_TIERS = new Set<NutrientTier>([
   "mineral_electrolyte",
   "anf_physical",
 ]);
-const VALID_CONSTRAINT_TIERS = new Set<ConstraintTier>(["tier0", "tier1", "tier2", "tier3"]);
 const SIGNED_NUTRIENT_IDS = new Set<string>(["dcad", "deb"]);
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -244,6 +244,8 @@ export function validateIngredient(
       if (!cleanKey || FORBIDDEN_KEYS.has(cleanKey)) continue;
       if (v === null) {
         nutrients[cleanKey] = null;
+      } else if (v === undefined) {
+        continue;
       } else {
         const num = parseFiniteNumber(v);
         const allowNegative = SIGNED_NUTRIENT_IDS.has(cleanKey);
@@ -424,11 +426,8 @@ export function validateRequirement(
 
       let tier: ConstraintTier | undefined;
       if (cRaw.tier !== undefined) {
-        if (
-          typeof cRaw.tier === "string" &&
-          VALID_CONSTRAINT_TIERS.has(cRaw.tier as ConstraintTier)
-        ) {
-          tier = cRaw.tier as ConstraintTier;
+        if (isValidRawConstraintTier(cRaw.tier)) {
+          tier = normalizeConstraintTier(cRaw.tier);
         } else {
           errors.push(`${contextLabel}.constraints[${idx}].tier tidak valid.`);
         }
@@ -519,11 +518,8 @@ export function validateRequirement(
         }
         let rTier: ConstraintTier | undefined;
         if (rRaw.tier !== undefined) {
-          if (
-            typeof rRaw.tier === "string" &&
-            VALID_CONSTRAINT_TIERS.has(rRaw.tier as ConstraintTier)
-          ) {
-            rTier = rRaw.tier as ConstraintTier;
+          if (isValidRawConstraintTier(rRaw.tier)) {
+            rTier = normalizeConstraintTier(rRaw.tier);
           } else {
             errors.push(`${contextLabel}.ratios[${idx}].tier tidak valid.`);
           }
@@ -571,11 +567,8 @@ export function validateRequirement(
         );
         let gTier: ConstraintTier | undefined;
         if (gRaw.tier !== undefined) {
-          if (
-            typeof gRaw.tier === "string" &&
-            VALID_CONSTRAINT_TIERS.has(gRaw.tier as ConstraintTier)
-          ) {
-            gTier = gRaw.tier as ConstraintTier;
+          if (isValidRawConstraintTier(gRaw.tier)) {
+            gTier = normalizeConstraintTier(gRaw.tier);
           } else {
             errors.push(`${contextLabel}.ingredientGroups[${idx}].tier tidak valid.`);
           }

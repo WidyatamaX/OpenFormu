@@ -695,15 +695,15 @@ describe("Audit 60 Fixes — IIS (#12, #13, #48), Critical Stepping (#14, #15, #
       iisRange.some((i) => i.kind === "inclusion" && i.targetId === "sbm" && i.bound === "max"),
     ).toBe(true);
 
-    // #13: Elastic mode blames tier0 only, NOT tier3
+    // #13: Elastic mode blames P1 only, NOT P4
     const elasticReq: Requirement = {
       id: "req-iis-elastic",
       name: "IIS Elastic",
       species: "broiler",
       basis: "as_fed",
       constraints: [
-        { nutrientId: "cp", min: 30, tier: "tier0", enabled: true },
-        { nutrientId: "ca", min: 5, tier: "tier3", enabled: true },
+        { nutrientId: "cp", min: 30, tier: "P1", enabled: true },
+        { nutrientId: "ca", min: 5, tier: "P4", enabled: true },
       ],
     };
     const iisElastic = await findMinimalIis(
@@ -740,7 +740,7 @@ describe("Audit 60 Fixes — IIS (#12, #13, #48), Critical Stepping (#14, #15, #
       basis: "as_fed",
       constraints: [{ nutrientId: "cp", min: 30, enabled: true }],
       ingredientGroups: [
-        { id: "grp-prot", name: "Protein", ingredientIds: ["sbm"], max: 40, tier: "tier2" },
+        { id: "grp-prot", name: "Protein", ingredientIds: ["sbm"], max: 40, tier: "P3" },
       ],
     };
     const iisGrp = await findMinimalIis(
@@ -750,7 +750,7 @@ describe("Audit 60 Fixes — IIS (#12, #13, #48), Critical Stepping (#14, #15, #
       solveLpInNode,
     );
     const grpItem = iisGrp.find((i) => i.kind === "group" && i.targetId === "grp-prot");
-    expect(grpItem?.tier).toBe("tier2");
+    expect(grpItem?.tier).toBe("P3");
 
     // #48: manualLock single-side IIS blames MAX only (not MIN) when lock caps needed ingredient too low
     const iisLockMax = await findMinimalIis(
@@ -1000,9 +1000,9 @@ describe("Audit 60 Fixes — IIS (#12, #13, #48), Critical Stepping (#14, #15, #
       name: "Group Elastic",
       species: "broiler",
       basis: "as_fed",
-      constraints: [{ nutrientId: "cp", min: 38, tier: "tier0", enabled: true }],
+      constraints: [{ nutrientId: "cp", min: 38, tier: "P1", enabled: true }],
       ingredientGroups: [
-        { id: "grp-sbm", name: "SBM Cap", ingredientIds: ["sbm"], max: 50, tier: "tier3" },
+        { id: "grp-sbm", name: "SBM Cap", ingredientIds: ["sbm"], max: 50, tier: "P4" },
       ],
     };
     const grpElasticRes = await solveFormulationWithRunner(
@@ -1305,12 +1305,12 @@ describe("Audit 60 Fixes — Parsing, Data Integrity, Advisor, Proximity, Valida
     expect(validated.ok).toBe(true);
     if (validated.ok) {
       expect(validated.data.constraints[0]?.min).toBe(-150);
-      expect(validated.data.constraints[0]?.tier).toBe("tier1");
+      expect(validated.data.constraints[0]?.tier).toBe("P2");
       expect(validated.data.constraints[0]?.useCantelli).toBe(true);
       expect(validated.data.constraints[0]?.sourceType).toBe("literature_range");
       expect(validated.data.constraints[0]?.sourceCitation).toBe("NRC 2001");
-      expect(validated.data.ratios?.[0]?.tier).toBe("tier2");
-      expect(validated.data.ingredientGroups?.[0]?.tier).toBe("tier1");
+      expect(validated.data.ratios?.[0]?.tier).toBe("P3");
+      expect(validated.data.ingredientGroups?.[0]?.tier).toBe("P2");
       expect(validated.data.dynamicCalculation?.dmiKg).toBe(12);
     }
 
@@ -1498,7 +1498,7 @@ describe("Post-Fix Re-Audit Adversarial Regressions (7 Findings + Coverage Harde
     expect(caVal / pVal).toBeCloseTo(2.0, 4);
   });
 
-  it("Re-Audit #3: Elastic IIS isolates shared zero denominator across mixed tier0/tier3 ratios without false positives when denominator > 0", async () => {
+  it("Re-Audit #3: Elastic IIS isolates shared zero denominator across mixed P1/P4 ratios without false positives when denominator > 0", async () => {
     const zp = makeIng({
       id: "zp",
       name: "Zero P Multi",
@@ -1512,8 +1512,8 @@ describe("Post-Fix Re-Audit Adversarial Regressions (7 Findings + Coverage Harde
       basis: "as_fed",
       constraints: [{ nutrientId: "cp", min: 10, enabled: true }],
       ratios: [
-        { id: "r1", numerator: "ca", denominator: "p", min: 1.5, tier: "tier0" },
-        { id: "r2", numerator: "na", denominator: "p", max: 2.0, tier: "tier3" },
+        { id: "r1", numerator: "ca", denominator: "p", min: 1.5, tier: "P1" },
+        { id: "r2", numerator: "na", denominator: "p", max: 2.0, tier: "P4" },
       ],
     };
     const iisZero = await findMinimalIis(

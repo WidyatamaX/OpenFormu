@@ -278,4 +278,48 @@ describe("Task 1 — Validators, .feed.json Transfer, CSV Partial Merge & TSV Pa
       expect(legacy.data.uiMode).toBeUndefined();
     }
   });
+
+  it("R3: memigrasi tier lama (tier0..tier3 -> P1..P4), menjaga P1..P5 kanonik, dan menolak nilai tier tidak valid", () => {
+    const migrated = validateRequirement({
+      id: "req-legacy-tiers",
+      name: "Legacy Tiers",
+      species: "broiler",
+      basis: "as_fed",
+      constraints: [
+        { nutrientId: "cp", min: 20, tier: "tier0", enabled: true },
+        { nutrientId: "me_poultry", min: 2900, tier: "tier1", enabled: true },
+        { nutrientId: "ca", min: 0.9, tier: "tier2", enabled: true },
+        { nutrientId: "p", min: 0.45, tier: "tier3", enabled: true },
+        { nutrientId: "ee", min: 3, tier: "P5", enabled: true },
+      ],
+      ratios: [{ id: "ca-p", numerator: "ca", denominator: "p", min: 1.5, tier: "tier1" }],
+      ingredientGroups: [
+        { id: "g1", name: "Grains", ingredientIds: ["corn-ground"], max: 70, tier: "tier3" },
+      ],
+    });
+
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.data.constraints.map((c) => c.tier)).toEqual([
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+      ]);
+      expect(migrated.data.ratios?.[0]?.tier).toBe("P2");
+      expect(migrated.data.ingredientGroups?.[0]?.tier).toBe("P4");
+    }
+
+    for (const badTier of ["tier9", "P0", "P6", "P99", 123]) {
+      const invalid = validateRequirement({
+        id: "req-bad-tier",
+        name: "Bad Tier",
+        species: "broiler",
+        basis: "as_fed",
+        constraints: [{ nutrientId: "cp", min: 20, tier: badTier, enabled: true }],
+      });
+      expect(invalid.ok).toBe(false);
+    }
+  });
 });

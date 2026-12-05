@@ -112,7 +112,8 @@ export const SettingsPage = memo(function SettingsPage({
   const activePrecisionCount = config
     ? (config.fractionalObjective ? 1 : 0) +
       (config.enableStochasticSlp ? 1 : 0) +
-      ((config.enzymes?.length ?? 0) > 0 ? 1 : 0)
+      ((config.enzymes?.length ?? 0) > 0 ? 1 : 0) +
+      ((config.rubberBandStrength ?? "balanced") !== "off" ? 1 : 0)
     : 0;
 
   const handleSetTier = (tier: TableViewTier) => {
@@ -847,8 +848,8 @@ export const SettingsPage = memo(function SettingsPage({
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                     {pickLang(
                       lang,
-                      "Konfigurasi tingkat lanjut untuk optimasi biaya per energi/nutrien, margin keamanan stokastik, dan matriks multi-enzim.",
-                      "Advanced settings for cost-per-nutrient optimization, stochastic safety margins, and multi-enzyme matrices.",
+                      "Mengatur 4 modul presisi: (1) Keseimbangan Nutrien (Rubber Band), (2) Sasaran Objektif Fraksional (Rasio Biaya/Nutrien), (3) Formulasi Stokastik SLP (Margin Keamanan Variansi), dan (4) Matriks Multi-Enzim Sub-Aditif (Fitase + Xilanase + Protease).",
+                      "Configures 4 precision modules: (1) Nutrient Balance (Rubber Band), (2) Fractional Objective Target (Cost/Nutrient Ratio), (3) Stochastic SLP Formulation (Variance Safety Margin), and (4) Sub-Additive Multi-Enzyme Matrix (Phytase + Xylanase + Protease).",
                     )}
                   </p>
                 </div>

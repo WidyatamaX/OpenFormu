@@ -4,7 +4,7 @@ import { buildLpModel } from "../src/solver/buildModel";
 import { solveLpInNode } from "../src/solver/highsNodeRunner";
 import { findMinimalIis } from "../src/solver/iis";
 import { solveFormulationWithRunner } from "../src/solver/solveFormulation";
-import type { FormulationConfig, Ingredient, Requirement } from "../src/types";
+import type { ConstraintTier, FormulationConfig, Ingredient, Requirement } from "../src/types";
 
 const corn: Ingredient = {
   id: "corn",
@@ -105,7 +105,7 @@ describe("PR-01: Minimal IIS (Chinneck Deletion Filter)", () => {
           name: "Sumber Protein",
           ingredientIds: ["sbm"],
           max: 40, // 40% SBM + 60% Jagung => max CP = 0.4*44 + 0.6*8.5 = 22.7% < 30%
-          tier: "tier2",
+          tier: "P3",
         },
       ],
     };
@@ -115,21 +115,21 @@ describe("PR-01: Minimal IIS (Chinneck Deletion Filter)", () => {
   });
 });
 
-describe("PR-01: Priority Tiers relaksasi elastik", () => {
-  const tierReq = (tier?: "tier0" | "tier1" | "tier2" | "tier3"): Requirement => ({
+describe("PR-01: Priority Tiers P1-P5 relaksasi elastik", () => {
+  const tierReq = (tier?: ConstraintTier): Requirement => ({
     id: "req-tier",
     name: "Tier",
     species: "poultry",
     basis: "as_fed",
     constraints: [
       // CP 50% mustahil dicapai (max 44% dari SBM) -> pemicu relaksasi.
-      { nutrientId: "cp", min: 50, enabled: true, ...(tier ? { tier } : {}) },
+      { nutrientId: "cp", min: 50, enabled: true, ...(tier !== undefined ? { tier } : {}) },
       { nutrientId: "me_poultry", min: 3250, max: 3350, enabled: true },
     ],
   });
 
-  it("Tier-0 tetap kaku: baris tanpa slack dan hasil akhir infeasible", async () => {
-    const model = buildLpModel([corn, sbm], tierReq("tier0"), config, { elastic: true });
+  it("P1 (Mutlak) tetap kaku: baris tanpa slack dan hasil akhir infeasible", async () => {
+    const model = buildLpModel([corn, sbm], tierReq("P1"), config, { elastic: true });
     const cpMinRow = model.rows.find(
       (r) => r.meta.kind === "nutrient_min" && r.meta.nutrientId === "cp",
     );
@@ -141,25 +141,53 @@ describe("PR-01: Priority Tiers relaksasi elastik", () => {
 
     const res = await solveFormulationWithRunner(
       [corn, sbm],
-      tierReq("tier0"),
+      tierReq("P1"),
       { ...config, enableElasticFallback: true },
       solveLpInNode,
     );
     expect(res.status).toBe("infeasible");
   });
 
-  it("Tier-1 lebih ketat daripada Tier-3 pada pelanggaran yang sama", () => {
-    const t1 = buildLpModel([corn, sbm], tierReq("tier1"), config, { elastic: true });
-    const t3 = buildLpModel([corn, sbm], tierReq("tier3"), config, { elastic: true });
-    const coeff = (m: typeof t1) =>
+  it("P2 lebih ketat daripada P3, P4, dan P5 pada pelanggaran yang sama, serta melonggarkan mulai dari P5", async () => {
+    const p2 = buildLpModel([corn, sbm], tierReq("P2"), config, { elastic: true });
+    const p3 = buildLpModel([corn, sbm], tierReq("P3"), config, { elastic: true });
+    const p4 = buildLpModel([corn, sbm], tierReq("P4"), config, { elastic: true });
+    const p5 = buildLpModel([corn, sbm], tierReq("P5"), config, { elastic: true });
+    const coeff = (m: typeof p2) =>
       m.variables.find((v) => v.role === "elastic_neg")?.objectiveCoeff ?? 0;
-    expect(coeff(t1)).toBeGreaterThan(coeff(t3));
+    expect(coeff(p2)).toBeGreaterThan(coeff(p3));
+    expect(coeff(p3)).toBeGreaterThan(coeff(p4));
+    expect(coeff(p4)).toBeGreaterThan(coeff(p5));
+
+    // Dua kendala bersaing: CP >= 30 (P2) vs Ca >= 0.40 (P5). Max Ca SBM 0.29%, Corn 0.02%.
+    // Dengan 100% SBM: CP = 44% (P2 terpenuhi penuh) dan Ca = 0.29% (P5 yang dilonggarkan).
+    const sequentialReq: Requirement = {
+      id: "req-seq-relax",
+      name: "Sequential Relaxation P2 vs P5",
+      species: "poultry",
+      basis: "as_fed",
+      constraints: [
+        { nutrientId: "cp", min: 30, tier: "P2", enabled: true },
+        { nutrientId: "ca", min: 0.4, tier: "P5", enabled: true },
+      ],
+    };
+    const resSeq = await solveFormulationWithRunner(
+      [corn, sbm],
+      sequentialReq,
+      { ...config, enableElasticFallback: true },
+      solveLpInNode,
+    );
+    expect(resSeq.status).toBe("near_feasible");
+    const cpOut = resSeq.nutrients.find((n) => n.nutrientId === "cp")!;
+    const caOut = resSeq.nutrients.find((n) => n.nutrientId === "ca")!;
+    expect(cpOut.value).toBeGreaterThanOrEqual(30 - 1e-4);
+    expect(caOut.value).toBeLessThan(0.4);
   });
 
-  it("Tier lunak dilonggarkan dan melaporkan total penalti relaksasi", async () => {
+  it("Tier lunak P5 dilonggarkan dan melaporkan total penalti relaksasi", async () => {
     const res = await solveFormulationWithRunner(
       [corn, sbm],
-      tierReq("tier3"),
+      tierReq("P5"),
       { ...config, enableElasticFallback: true },
       solveLpInNode,
     );

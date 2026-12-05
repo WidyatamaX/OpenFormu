@@ -1,9 +1,21 @@
 import { useId, useState } from "react";
-import { FEED_CLASSES, feedClassToCategory, getFeedClassLabel } from "../../data/feed-classes";
+import {
+  FEED_CLASSES,
+  feedClassToCategory,
+  getFeedClassLabel,
+  resolveFeedClass,
+} from "../../data/feed-classes";
 import { pickLang } from "../../i18n";
+import { isCustomIngredient } from "../../storage";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Basis, FeedClassCode, Ingredient } from "../../types";
 import { cn } from "../../utils/cn";
+import {
+  BASIC_NUTRIENT_IDS,
+  generateCustomUserCopyName,
+  generateCustomUserCopyNames,
+  type BasicNutrientId,
+} from "../../utils/ingredientCustomCopy";
 import { parseLocaleDecimal } from "../../utils/locale-number";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
@@ -12,52 +24,148 @@ import { ThemedSelect } from "../ui/ThemedSelect";
 
 export interface AddEditIngredientModalProps {
   readonly open: boolean;
-  readonly language?: AppLanguage;
+  readonly language?: AppLanguage | undefined;
+  readonly editingIngredient?: Ingredient | null | undefined;
+  readonly existingIngredients?: readonly Ingredient[] | undefined;
   readonly onClose: () => void;
   readonly onSave: (ingredient: Ingredient) => void;
+}
+
+type BasicNutrientValues = Record<BasicNutrientId, string>;
+
+const BASIC_NUTRIENT_META: Record<
+  BasicNutrientId,
+  { readonly labelId: string; readonly labelEn: string }
+> = {
+  cp: { labelId: "PK (%)", labelEn: "CP (%)" },
+  me_poultry: { labelId: "EM (kcal/kg)", labelEn: "ME (kcal/kg)" },
+  tdn: { labelId: "TDN (%)", labelEn: "TDN (%)" },
+  ee: { labelId: "LK (%)", labelEn: "EE (%)" },
+  cf: { labelId: "SK (%)", labelEn: "CF (%)" },
+  ca: { labelId: "Ca (%)", labelEn: "Ca (%)" },
+  p: { labelId: "P (%)", labelEn: "P (%)" },
+};
+
+function formatEditableNutrient(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "";
+  return String(value);
+}
+
+interface ModalFormState {
+  readonly name: string;
+  readonly feedClass: FeedClassCode;
+  readonly basis: Basis;
+  readonly price: string;
+  readonly dryMatter: string;
+  readonly basicNutrients: BasicNutrientValues;
+  readonly source: string;
+}
+
+function buildInitialFormState(editingIngredient?: Ingredient | null): ModalFormState {
+  if (!editingIngredient) {
+    return {
+      name: "",
+      feedClass: 4,
+      basis: "as_fed",
+      price: "4500",
+      dryMatter: "88",
+      basicNutrients: {
+        cp: "10",
+        me_poultry: "2800",
+        tdn: "",
+        ee: "",
+        cf: "",
+        ca: "0.1",
+        p: "0.3",
+      },
+      source: "Input Lokal Pengguna / Lab",
+    };
+  }
+  return {
+    name: editingIngredient.name,
+    feedClass: resolveFeedClass(editingIngredient),
+    basis: editingIngredient.basis,
+    price: String(editingIngredient.pricePerKg),
+    dryMatter: String(editingIngredient.dryMatter),
+    basicNutrients: {
+      cp: formatEditableNutrient(editingIngredient.nutrients.cp),
+      me_poultry: formatEditableNutrient(editingIngredient.nutrients.me_poultry),
+      tdn: formatEditableNutrient(editingIngredient.nutrients.tdn),
+      ee: formatEditableNutrient(editingIngredient.nutrients.ee),
+      cf: formatEditableNutrient(editingIngredient.nutrients.cf),
+      ca: formatEditableNutrient(editingIngredient.nutrients.ca),
+      p: formatEditableNutrient(editingIngredient.nutrients.p),
+    },
+    source: "custom",
+  };
 }
 
 export function AddEditIngredientModal({
   open,
   language = "id",
+  editingIngredient = null,
+  existingIngredients = [],
   onClose,
   onSave,
 }: AddEditIngredientModalProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
   const fieldId = useId();
-  const [name, setName] = useState("");
-  const [feedClass, setFeedClass] = useState<FeedClassCode>(4);
-  const [basis, setBasis] = useState<Basis>("as_fed");
-  const [price, setPrice] = useState("4500");
-  const [dryMatter, setDryMatter] = useState("88");
-  const [cp, setCp] = useState("10");
-  const [me, setMe] = useState("2800");
-  const [ca, setCa] = useState("0.1");
-  const [p, setP] = useState("0.3");
-  const [source, setSource] = useState("Input Lokal Pengguna / Lab");
-  const [error, setError] = useState<string | null>(null);
-  const [prevOpen, setPrevOpen] = useState(open);
+  const initial = buildInitialFormState(open ? editingIngredient : null);
 
-  if (prevOpen !== open) {
-    setPrevOpen(open);
+  const [name, setName] = useState(initial.name);
+  const [feedClass, setFeedClass] = useState<FeedClassCode>(initial.feedClass);
+  const [basis, setBasis] = useState<Basis>(initial.basis);
+  const [price, setPrice] = useState(initial.price);
+  const [dryMatter, setDryMatter] = useState(initial.dryMatter);
+  const [basicNutrients, setBasicNutrients] = useState<BasicNutrientValues>(initial.basicNutrients);
+  const [source, setSource] = useState(initial.source);
+  const [error, setError] = useState<string | null>(null);
+
+  const syncKey = open ? (editingIngredient ? `edit:${editingIngredient.id}` : "new") : "closed";
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+
+  if (prevSyncKey !== syncKey) {
+    setPrevSyncKey(syncKey);
     if (!open) {
+      setError(null);
+    } else {
+      const next = buildInitialFormState(editingIngredient);
+      setName(next.name);
+      setFeedClass(next.feedClass);
+      setBasis(next.basis);
+      setPrice(next.price);
+      setDryMatter(next.dryMatter);
+      setBasicNutrients(next.basicNutrients);
+      setSource(next.source);
       setError(null);
     }
   }
+
+  const isEditing = editingIngredient !== null;
+  const isEditingCustom = isEditing && isCustomIngredient(editingIngredient);
+  const isDuplicatingRoot = isEditing && !isEditingCustom;
+
+  const previewCopyName = isDuplicatingRoot
+    ? generateCustomUserCopyNames(
+        editingIngredient.name,
+        editingIngredient.nameEn,
+        existingIngredients,
+      ).name
+    : null;
 
   const handleClose = () => {
     setError(null);
     onClose();
   };
 
+  const handleNutrientChange = (id: BasicNutrientId, val: string) => {
+    setBasicNutrients((prev) => ({ ...prev, [id]: val }));
+  };
+
   const handleSubmit = () => {
     const trimmedName = name.trim();
     const parsedPrice = parseLocaleDecimal(price, { treatSingleThousandDot: true });
     const parsedDm = parseLocaleDecimal(dryMatter);
-    const parsedCp = cp.trim() === "" ? null : parseLocaleDecimal(cp);
-    const parsedMe = me.trim() === "" ? null : parseLocaleDecimal(me);
-    const parsedCa = ca.trim() === "" ? null : parseLocaleDecimal(ca);
-    const parsedP = p.trim() === "" ? null : parseLocaleDecimal(p);
 
     if (!trimmedName) {
       setError(pickLang(language, "Nama bahan wajib diisi.", "Ingredient name is required."));
@@ -77,7 +185,38 @@ export function AddEditIngredientModal({
       );
       return;
     }
-    if (!source.trim()) {
+
+    const editedBasicNutrients: Record<BasicNutrientId, number | null> = {
+      cp: null,
+      me_poultry: null,
+      tdn: null,
+      ee: null,
+      cf: null,
+      ca: null,
+      p: null,
+    };
+
+    for (const nutId of BASIC_NUTRIENT_IDS) {
+      const rawVal = basicNutrients[nutId].trim();
+      if (rawVal === "") {
+        editedBasicNutrients[nutId] = null;
+      } else {
+        const parsedVal = parseLocaleDecimal(rawVal);
+        if (parsedVal === null || parsedVal < 0) {
+          setError(
+            pickLang(
+              language,
+              "Nilai nutrien dasar harus angka >= 0 atau dikosongkan.",
+              "Basic nutrient values must be >= 0 or left blank.",
+            ),
+          );
+          return;
+        }
+        editedBasicNutrients[nutId] = parsedVal;
+      }
+    }
+
+    if (!isEditing && !source.trim()) {
       setError(
         pickLang(
           language,
@@ -88,8 +227,103 @@ export function AddEditIngredientModal({
       return;
     }
 
+    if (isDuplicatingRoot && editingIngredient) {
+      const {
+        priceOverride: _removedPriceOverride,
+        nameEn: _removedNameEn,
+        ...baseWithoutOverride
+      } = editingIngredient;
+      void _removedPriceOverride;
+      void _removedNameEn;
+
+      const userRenamed = trimmedName !== editingIngredient.name.trim();
+      let finalName: string;
+      let finalNameEn: string | undefined;
+
+      if (!userRenamed) {
+        const copyNames = generateCustomUserCopyNames(
+          editingIngredient.name,
+          editingIngredient.nameEn,
+          existingIngredients,
+        );
+        finalName = copyNames.name;
+        finalNameEn = copyNames.nameEn;
+      } else {
+        const normalizedExisting = new Set(
+          existingIngredients.flatMap((item) => [
+            item.name.trim().toLowerCase(),
+            ...(item.nameEn ? [item.nameEn.trim().toLowerCase()] : []),
+          ]),
+        );
+        finalName = normalizedExisting.has(trimmedName.toLowerCase())
+          ? generateCustomUserCopyName(trimmedName, existingIngredients)
+          : trimmedName;
+        finalNameEn = undefined;
+      }
+
+      const duplicatedIng: Ingredient = {
+        ...baseWithoutOverride,
+        id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: finalName,
+        ...(finalNameEn ? { nameEn: finalNameEn } : {}),
+        category: feedClassToCategory(feedClass),
+        feedClass,
+        pricePerKg: parsedPrice,
+        dryMatter: parsedDm,
+        basis,
+        nutrients: {
+          ...editingIngredient.nutrients,
+          ...editedBasicNutrients,
+        },
+        isCustom: true,
+        source: "custom",
+      };
+
+      onSave(duplicatedIng);
+      setError(null);
+      onClose();
+      return;
+    }
+
+    if (isEditingCustom && editingIngredient) {
+      const {
+        priceOverride: _removedPriceOverride,
+        nameEn: _removedNameEn,
+        ...baseWithoutOverride
+      } = editingIngredient;
+      void _removedPriceOverride;
+      void _removedNameEn;
+
+      const userRenamed = trimmedName !== editingIngredient.name.trim();
+      const preservedNameEn =
+        !userRenamed && editingIngredient.nameEn ? editingIngredient.nameEn : undefined;
+
+      const updatedCustom: Ingredient = {
+        ...baseWithoutOverride,
+        id: editingIngredient.id,
+        name: trimmedName,
+        ...(preservedNameEn ? { nameEn: preservedNameEn } : {}),
+        category: feedClassToCategory(feedClass),
+        feedClass,
+        pricePerKg: parsedPrice,
+        dryMatter: parsedDm,
+        basis,
+        nutrients: {
+          ...editingIngredient.nutrients,
+          ...editedBasicNutrients,
+        },
+        isCustom: true,
+        source: "custom",
+      };
+
+      onSave(updatedCustom);
+      setError(null);
+      onClose();
+      return;
+    }
+
     const newIng: Ingredient = {
-      id: `custom-${Date.now()}`,
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: trimmedName,
       category: feedClassToCategory(feedClass),
       feedClass,
@@ -98,16 +332,7 @@ export function AddEditIngredientModal({
       basis,
       isActive: true,
       inclusion: { min: 0, max: 100 },
-      nutrients: {
-        cp: parsedCp,
-        me_poultry: parsedMe,
-        ca: parsedCa,
-        p: parsedP,
-        cf: null,
-        ee: null,
-        lys: null,
-        met: null,
-      },
+      nutrients: editedBasicNutrients,
       isCustom: true,
       source: source.trim(),
     };
@@ -118,15 +343,27 @@ export function AddEditIngredientModal({
     onClose();
   };
 
+  const modalTitle = isDuplicatingRoot
+    ? pickLang(language, "Edit & Gandakan Bahan Bawaan", "Edit & Duplicate Built-in Feed")
+    : isEditingCustom
+      ? pickLang(language, "Edit Bahan Custom", "Edit Custom Feed")
+      : pickLang(language, "Tambah Bahan Pakan Baru", "Add New Feed Ingredient");
+
+  const saveLabel = isDuplicatingRoot
+    ? pickLang(language, "Simpan Salinan Custom", "Save Custom Copy")
+    : isEditingCustom
+      ? pickLang(language, "Simpan Perubahan", "Save Changes")
+      : pickLang(language, "Simpan Bahan", "Save Feed");
+
   return (
     <SheetDialog
       open={open}
       onClose={handleClose}
-      title={pickLang(language, "Tambah Bahan Pakan Baru", "Add New Feed Ingredient")}
+      title={modalTitle}
       subtitle={pickLang(
         language,
-        "Kosongkan kolom nutrien bila belum memiliki hasil uji lab (disimpan sebagai N/A, bukan 0).",
-        "Leave nutrient fields blank if lab data is unavailable (saved as N/A, not 0).",
+        "Menampilkan 7 nutrien dasar utama. Kosongkan kolom nutrien bila belum memiliki hasil uji lab (disimpan sebagai N/A).",
+        "Displays the 7 primary basic nutrients. Leave nutrient fields blank if lab data is unavailable (saved as N/A).",
       )}
       footer={
         <div className="flex justify-end gap-2">
@@ -134,12 +371,28 @@ export function AddEditIngredientModal({
             {pickLang(language, "Batal", "Cancel")}
           </Button>
           <Button variant="primary" onClick={handleSubmit}>
-            {pickLang(language, "Simpan Bahan", "Save Feed")}
+            {saveLabel}
           </Button>
         </div>
       }
     >
       <div className="space-y-3 text-xs">
+        {isDuplicatingRoot && previewCopyName && (
+          <div
+            role="status"
+            className={cn(
+              "border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] p-3 font-medium text-[var(--text-primary)]",
+              isAntiSlop ? "rounded-lg" : "rounded-2xl",
+            )}
+          >
+            {pickLang(
+              language,
+              `Data bawaan katalog dilindungi dan tidak akan ditimpa. Menyimpan perubahan akan membuat salinan custom baru: "${previewCopyName}".`,
+              `Built-in catalog data is protected and will not be overwritten. Saving will create a new custom copy: "${previewCopyName}".`,
+            )}
+          </div>
+        )}
+
         {error && (
           <p
             role="alert"
@@ -255,66 +508,26 @@ export function AddEditIngredientModal({
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div>
-            <label
-              htmlFor={`${fieldId}-cp`}
-              className="mb-1 block font-medium text-[var(--text-primary)]"
-            >
-              {pickLang(language, "PK (%)", "CP (%)")}
-            </label>
-            <Input
-              id={`${fieldId}-cp`}
-              numeric
-              value={cp}
-              onChange={(e) => setCp(e.target.value)}
-              placeholder="N/A"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor={`${fieldId}-me`}
-              className="mb-1 block font-medium text-[var(--text-primary)]"
-            >
-              {pickLang(language, "EM (kcal/kg)", "ME (kcal/kg)")}
-            </label>
-            <Input
-              id={`${fieldId}-me`}
-              numeric
-              value={me}
-              onChange={(e) => setMe(e.target.value)}
-              placeholder="N/A"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor={`${fieldId}-ca`}
-              className="mb-1 block font-medium text-[var(--text-primary)]"
-            >
-              Ca (%)
-            </label>
-            <Input
-              id={`${fieldId}-ca`}
-              numeric
-              value={ca}
-              onChange={(e) => setCa(e.target.value)}
-              placeholder="N/A"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor={`${fieldId}-p`}
-              className="mb-1 block font-medium text-[var(--text-primary)]"
-            >
-              P (%)
-            </label>
-            <Input
-              id={`${fieldId}-p`}
-              numeric
-              value={p}
-              onChange={(e) => setP(e.target.value)}
-              placeholder="N/A"
-            />
-          </div>
+          {BASIC_NUTRIENT_IDS.map((nutId) => {
+            const meta = BASIC_NUTRIENT_META[nutId];
+            return (
+              <div key={nutId}>
+                <label
+                  htmlFor={`${fieldId}-${nutId}`}
+                  className="mb-1 block font-medium text-[var(--text-primary)]"
+                >
+                  {language === "id" ? meta.labelId : meta.labelEn}
+                </label>
+                <Input
+                  id={`${fieldId}-${nutId}`}
+                  numeric
+                  value={basicNutrients[nutId]}
+                  onChange={(e) => handleNutrientChange(nutId, e.target.value)}
+                  placeholder="N/A"
+                />
+              </div>
+            );
+          })}
         </div>
 
         <div>
@@ -327,6 +540,7 @@ export function AddEditIngredientModal({
           <Input
             id={`${fieldId}-source`}
             value={source}
+            disabled={isEditing}
             onChange={(e) => setSource(e.target.value)}
           />
         </div>

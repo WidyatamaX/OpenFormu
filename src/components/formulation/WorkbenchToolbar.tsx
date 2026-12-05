@@ -8,7 +8,6 @@ import {
   Download,
   RotateCcw,
 } from "lucide-react";
-import { motion } from "motion/react";
 import { getFormulationStatusLabel, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type {
@@ -223,7 +222,6 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
   const themeCtx = useOptionalThemeContext();
   const isAntiSlop = themeCtx?.uiMode === "anti-slop";
   const uiEnhancer = themeCtx?.uiEnhancer ?? true;
-  const useGpuFlip = !isAntiSlop && (themeCtx?.motionEngine ?? "gpu_flip") === "gpu_flip";
   const [prevActiveReq, setPrevActiveReq] = useState<Requirement>(activeRequirement);
   const [commodity, setCommodity] = useState<CommodityGroup>(() =>
     resolveInitialCommodity(activeRequirement),
@@ -1045,25 +1043,17 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                         : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
                     )}
                   >
-                    {active &&
-                      (useGpuFlip ? (
-                        <motion.span
-                          layoutId="toolbar-basis-pill"
-                          transition={{ type: "spring", stiffness: 460, damping: 34, mass: 0.75 }}
-                          aria-hidden="true"
-                          className="glow-pill-emerald pointer-events-none absolute inset-0 rounded-lg border border-[var(--status-success-border)]"
-                        />
-                      ) : (
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "pointer-events-none absolute inset-0",
-                            isAntiSlop
-                              ? "rounded-md border border-[var(--color-primary)] bg-[var(--bg-surface-elevated)]"
-                              : "rounded-lg bg-[var(--bg-surface-elevated)] shadow-[var(--shadow-neu-flat)]",
-                          )}
-                        />
-                      ))}
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "pointer-events-none absolute inset-0 transition-colors duration-150",
+                          isAntiSlop
+                            ? "rounded-md border border-[var(--color-primary)] bg-[var(--bg-surface-elevated)]"
+                            : "glow-pill-emerald rounded-lg border border-[var(--status-success-border)]",
+                        )}
+                      />
+                    )}
                     <span className="relative z-10">
                       {basis === "as_fed" ? (
                         "As-Fed"
@@ -1132,8 +1122,8 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                 result.basis === "dry_matter"
                   ? pickLang(
                       language,
-                      `Total biaya ${config.batchSizeKg} kg fisik segar (As-Fed)${result.costPerKgAsFed !== null && result.costPerKgAsFed !== undefined ? ` — setara ${formatCurrencyIdr(result.costPerKgAsFed)}/kg As-Fed` : ""}`,
-                      `Total cost for ${config.batchSizeKg} kg physical As-Fed batch${result.costPerKgAsFed !== null && result.costPerKgAsFed !== undefined ? ` — ${formatCurrencyIdr(result.costPerKgAsFed)}/kg As-Fed` : ""}`,
+                      `Total biaya ${config.batchSizeKg} kg fisik segar (As-Fed)${result.costPerKgAsFed !== null && result.costPerKgAsFed !== undefined ? `, setara ${formatCurrencyIdr(result.costPerKgAsFed)}/kg As-Fed` : ""}`,
+                      `Total cost for ${config.batchSizeKg} kg physical As-Fed batch${result.costPerKgAsFed !== null && result.costPerKgAsFed !== undefined ? `, equal to ${formatCurrencyIdr(result.costPerKgAsFed)}/kg As-Fed` : ""}`,
                     )
                   : pickLang(
                       language,

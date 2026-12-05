@@ -29,6 +29,15 @@
   }
 }
 
+/* Unlayered override so uiMode switches never transition hundreds of elements simultaneously */
+html.ui-mode-switching,
+html.ui-mode-switching *,
+html.ui-mode-switching *::before,
+html.ui-mode-switching *::after {
+  transition: none !important;
+  animation-duration: 0s !important;
+}
+
 /* Default Root Fallback (Palette 01: original-default / Light Mode) */
 :root,
 [data-theme="original-default"][data-mode="light"] {

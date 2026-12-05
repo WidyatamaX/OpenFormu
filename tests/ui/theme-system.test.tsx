@@ -29,6 +29,7 @@ import {
   useTheme,
 } from "../../src/theme";
 import type { FormulationResult, ResolvedThemeMode } from "../../src/types";
+import { resetAndroidBridgeCacheForTests } from "../../src/theme/android-theme-bridge";
 import { validateUserPreferences } from "../../src/utils/validators";
 
 interface MockCapacitorWindow extends Window {
@@ -116,7 +117,8 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     document.documentElement.removeAttribute("data-amoled");
     document.documentElement.removeAttribute("data-ui-mode");
     document.documentElement.removeAttribute("data-ui-enhancer");
-    document.documentElement.classList.remove("dark", "theme-transition-ready");
+    document.documentElement.classList.remove("dark", "theme-transition-ready", "ui-mode-switching");
+    resetAndroidBridgeCacheForTests();
     document.head
       .querySelectorAll(
         'meta[name="theme-color"], meta[name="apple-mobile-web-app-status-bar-style"], meta[name="msapplication-navbutton-color"]',
@@ -131,6 +133,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       Reflect.deleteProperty(window, "matchMedia");
     }
     delete (window as MockCapacitorWindow).Capacitor;
+    delete (window as Window & { OpenFormulSystemBars?: unknown }).OpenFormulSystemBars;
     window.localStorage.clear();
     vi.restoreAllMocks();
   });
@@ -550,5 +553,199 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     });
     expect(biasaLight.backgroundColor).toBe("#142B27");
     expect(biasaLight.isDarkBackground).toBe(true);
+  });
+
+  it("R1: peralihan uiMode (enhanced <-> anti-slop) menekan theme-transition-ready selama 2 rAF tanpa getComputedStyle atau panggilan bridge Android berulang", () => {
+    const rafQueue = new Map<number, FrameRequestCallback>();
+    let nextRafId = 1;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id: number) => {
+      rafQueue.delete(id);
+    });
+
+    const flushNextRafFrame = () => {
+      const entries = Array.from(rafQueue.entries());
+      rafQueue.clear();
+      for (const [, cb] of entries) {
+        cb(performance.now());
+      }
+    };
+
+    const getComputedStyleSpy = vi.spyOn(window, "getComputedStyle");
+    const setSystemBars = vi.fn();
+    (
+      window as Window & {
+        OpenFormulSystemBars?: {
+          setSystemBars: (statusHex: string, navHex: string, isDark: boolean) => void;
+          getSystemInsetsCss: () => string;
+        };
+      }
+    ).OpenFormulSystemBars = {
+      setSystemBars,
+      getSystemInsetsCss: () => "{}",
+    };
+
+    function UiModeProbe() {
+      const { uiMode, setUiMode } = useTheme();
+      return (
+        <div>
+          <span data-testid="active-ui-mode">{uiMode}</span>
+          <button type="button" onClick={() => setUiMode("anti-slop")}>
+            To Anti-Slop
+          </button>
+          <button type="button" onClick={() => setUiMode("enhanced")}>
+            To Enhanced
+          </button>
+          <button type="button" onClick={() => setUiMode("biasa")}>
+            To Biasa
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <ThemeProvider defaultPalette="template-04" defaultMode="light" defaultUiMode="enhanced">
+        <UiModeProbe />
+      </ThemeProvider>,
+    );
+
+    const toAntiSlopBtn = screen.getByRole("button", { name: "To Anti-Slop" });
+    const toEnhancedBtn = screen.getByRole("button", { name: "To Enhanced" });
+    const toBiasaBtn = screen.getByRole("button", { name: "To Biasa" });
+
+    act(() => {
+      flushNextRafFrame();
+    });
+    expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(true);
+    expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(false);
+    expect(setSystemBars).toHaveBeenCalledTimes(1);
+
+    setSystemBars.mockClear();
+    getComputedStyleSpy.mockClear();
+
+    act(() => {
+      toAntiSlopBtn.click();
+    });
+
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(false);
+    expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(true);
+    expect(getComputedStyleSpy).not.toHaveBeenCalled();
+    expect(setSystemBars).not.toHaveBeenCalled();
+
+    act(() => {
+      flushNextRafFrame();
+    });
+    expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(true);
+    expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(false);
+
+    act(() => {
+      flushNextRafFrame();
+    });
+    expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(false);
+    expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(true);
+
+    act(() => {
+      toEnhancedBtn.click();
+    });
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("enhanced");
+    expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(true);
+    expect(getComputedStyleSpy).not.toHaveBeenCalled();
+    expect(setSystemBars).not.toHaveBeenCalled();
+
+    act(() => {
+      flushNextRafFrame();
+      flushNextRafFrame();
+    });
+
+    act(() => {
+      toBiasaBtn.click();
+    });
+    expect(setSystemBars).toHaveBeenCalledTimes(1);
+    expect(getComputedStyleSpy).not.toHaveBeenCalled();
+  });
+
+  it("R1 regression: rapid 1-frame double-toggle setUiMode & unmount saat rAF tertunda membersihkan ui-mode-switching dan memulihkan theme-transition-ready", () => {
+    const rafQueue = new Map<number, FrameRequestCallback>();
+    let nextRafId = 1;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id: number) => {
+      rafQueue.delete(id);
+    });
+
+    const flushNextRafFrame = () => {
+      const entries = Array.from(rafQueue.entries());
+      rafQueue.clear();
+      for (const [, cb] of entries) {
+        cb(performance.now());
+      }
+    };
+
+    function RapidToggleProbe() {
+      const { setUiMode } = useTheme();
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() => {
+              setUiMode("anti-slop");
+              setUiMode("enhanced");
+            }}
+          >
+            Double Toggle
+          </button>
+          <button type="button" onClick={() => setUiMode("anti-slop")}>
+            To Anti-Slop
+          </button>
+        </div>
+      );
+    }
+
+    const { unmount } = render(
+      <ThemeProvider defaultPalette="template-04" defaultMode="light" defaultUiMode="enhanced">
+        <RapidToggleProbe />
+      </ThemeProvider>,
+    );
+
+    act(() => {
+      flushNextRafFrame();
+    });
+    expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(true);
+    expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(false);
+
+    // Rapid double-toggle in a single React batch (enhanced -> anti-slop -> enhanced)
+    act(() => {
+      screen.getByRole("button", { name: "Double Toggle" }).click();
+    });
+    expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(true);
+    expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(false);
+
+    act(() => {
+      flushNextRafFrame();
+      flushNextRafFrame();
+    });
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("enhanced");
+    expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(false);
+    expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(true);
+
+    // Unmount while raf1/raf2 are still pending
+    act(() => {
+      screen.getByRole("button", { name: "To Anti-Slop" }).click();
+    });
+    expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(true);
+    expect(rafQueue.size).toBeGreaterThan(0);
+
+    unmount();
+    expect(rafQueue.size).toBe(0);
+    expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(false);
+    expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(true);
   });
 });

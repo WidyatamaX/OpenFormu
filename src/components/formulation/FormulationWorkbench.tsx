@@ -244,6 +244,7 @@ export function FormulationWorkbench({
       onChangeTargetInputMode={store.setTargetInputMode}
       onActivateSuggestedIngredient={handleActivateSuggestedIngredient}
       enableAdvance={store.config.enableAdvanceNutrients}
+      tableViewTier={tableViewTier}
       showNdf={showNdf}
       showBetn={showBetn}
       decimalPlaces={decimalPlaces}
@@ -506,10 +507,12 @@ export function FormulationWorkbench({
                   simpleMode={simpleMode}
                   scrollMaxHeightClass="max-h-[296px]"
                   language={language}
+                  sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
                   onUpdateIngredient={store.updateIngredient}
                   onResetPriceOverride={store.resetPriceOverride}
+                  onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
                   onOpenDetail={handleOpenDetail}
-                  onBatchIngredientsUpdate={store.importIngredients}
+                  onBatchIngredientsUpdate={store.batchUpdateSessionIngredients}
                 />
               )}
             </Card>
@@ -716,10 +719,12 @@ export function FormulationWorkbench({
                   decimalPlaces={decimalPlaces}
                   simpleMode={simpleMode}
                   language={language}
+                  sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
                   onUpdateIngredient={store.updateIngredient}
                   onResetPriceOverride={store.resetPriceOverride}
+                  onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
                   onOpenDetail={handleOpenDetail}
-                  onBatchIngredientsUpdate={store.importIngredients}
+                  onBatchIngredientsUpdate={store.batchUpdateSessionIngredients}
                 />
               </div>
             ) : (
@@ -730,8 +735,10 @@ export function FormulationWorkbench({
                 decimalPlaces={decimalPlaces}
                 simpleMode={simpleMode}
                 language={language}
+                sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
                 onUpdateIngredient={store.updateIngredient}
                 onResetPriceOverride={store.resetPriceOverride}
+                onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
                 onOpenDetail={handleOpenDetail}
               />
             )}
@@ -756,9 +763,13 @@ export function FormulationWorkbench({
         open={editingIngredient !== null}
         stochasticEnabled={store.config.enableStochasticSlp === true}
         decimalPlaces={decimalPlaces}
+        isSessionModified={
+          editingIngredient ? store.sessionModifiedIngredientIds.has(editingIngredient.id) : false
+        }
         onClose={() => setEditingIngredientId(null)}
         onUpdate={store.updateIngredient}
         onResetPrice={store.resetPriceOverride}
+        onResetToDatabase={store.resetIngredientSessionEdit}
         language={language}
       />
     </div>

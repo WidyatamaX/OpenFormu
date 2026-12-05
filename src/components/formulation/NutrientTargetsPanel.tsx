@@ -13,11 +13,16 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { motion } from "motion/react";
 import { resolveFeedClass } from "../../data/feed-classes";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import type { ConstraintPatch } from "../../hooks/use-prototype-store";
-import { getNutrientDisplayName, getNutrientFullName, getTierLabel, pickLang } from "../../i18n";
+import {
+  getNutrientDisplayName,
+  getNutrientFullName,
+  getTierDescription,
+  getTierLabel,
+  pickLang,
+} from "../../i18n";
 import {
   isUpperBoundOnlyNutrient,
   recommendIngredientsForGaps,
@@ -28,7 +33,6 @@ import type {
   AppLanguage,
   Basis,
   ConflictDiagnostic,
-  ConstraintTier,
   FormulationConfig,
   FormulationResult,
   Ingredient,
@@ -36,6 +40,7 @@ import type {
   NutrientResult,
   NutrientUnit,
   Requirement,
+  TableViewTier,
   TargetInputMode,
 } from "../../types";
 import { cn } from "../../utils/cn";
@@ -44,6 +49,7 @@ import {
   parseLocaleDecimal,
   resolveDisplayDigits,
 } from "../../utils/locale-number";
+import { CONSTRAINT_TIERS, normalizeConstraintTier } from "../../utils/priorityTier";
 import { isPoultrySpecies, isRuminantSpecies } from "../../utils/species";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -55,7 +61,10 @@ import { ThemedSelect } from "../ui/ThemedSelect";
 import { NutrientStatusBadge } from "./NutrientStatusBadge";
 import { NumericCellInput } from "./NumericCellInput";
 import { RatioConstraintsSection } from "./RatioConstraintsSection";
-import { computeNutrientProximityMeter } from "./nutrient-proximity";
+import {
+  computeNutrientProximityColors,
+  computeNutrientProximityMeter,
+} from "./nutrient-proximity";
 
 export interface NutrientTargetsPanelProps {
   readonly requirement: Requirement;
@@ -68,6 +77,7 @@ export interface NutrientTargetsPanelProps {
   readonly onChangeTargetInputMode?: (mode: TargetInputMode) => void;
   readonly onActivateSuggestedIngredient?: (ingredientId: string) => void;
   readonly enableAdvance: boolean;
+  readonly tableViewTier?: TableViewTier | undefined;
   readonly showNdf?: boolean;
   readonly showBetn?: boolean;
   readonly decimalPlaces?: 0 | 1 | 2;
@@ -102,7 +112,6 @@ const NUTRIENT_UNITS: readonly NutrientUnit[] = [
 
 const NDF_IDS = new Set(["ndf", "adf"]);
 const BETN_IDS = new Set(["betn"]);
-const TIER_CYCLE: readonly ConstraintTier[] = ["tier0", "tier1", "tier2", "tier3"];
 
 function formatCompactBoundSummary(
   min: number | undefined,
@@ -139,6 +148,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
   onChangeTargetInputMode,
   onActivateSuggestedIngredient,
   enableAdvance,
+  tableViewTier,
   showNdf = false,
   showBetn = false,
   decimalPlaces = 0,
@@ -157,9 +167,12 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
 }: NutrientTargetsPanelProps) {
   const themeCtx = useOptionalThemeContext();
   const isAntiSlop = themeCtx?.uiMode === "anti-slop";
-  const useGpuFlip = !isAntiSlop && (themeCtx?.motionEngine ?? "gpu_flip") === "gpu_flip";
+  const isDark = themeCtx?.resolvedMode === "dark";
+  const resolvedTier: TableViewTier = tableViewTier ?? (enableAdvance ? "advanced" : "basic");
+  const defaultDecimalDetail = resolvedTier !== "basic";
   const [showCustomForm, setShowCustomForm] = useState(false);
-  const [showDecimalDetail, setShowDecimalDetail] = useState(false);
+  const [manualDecimalDetail, setManualDecimalDetail] = useState<boolean | null>(null);
+  const showDecimalDetail = manualDecimalDetail ?? defaultDecimalDetail;
   const [showCalcBreakdown, setShowCalcBreakdown] = useState(false);
   const [customName, setCustomName] = useState("");
   const [customUnit, setCustomUnit] = useState<NutrientUnit>("%");
@@ -287,11 +300,11 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
             </h2>
           </div>
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
-            <Button
+              <Button
               variant={showDecimalDetail ? "primary" : "secondary"}
               size="sm"
               aria-pressed={showDecimalDetail}
-              onClick={() => setShowDecimalDetail((prev) => !prev)}
+              onClick={() => setManualDecimalDetail((prev) => !(prev ?? defaultDecimalDetail))}
               aria-label={pickLang(
                 language,
                 "Tampilkan detail 2 angka di belakang koma pada target nutrien",
@@ -419,25 +432,17 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
                 )}
               >
-                {!singleMode &&
-                  (useGpuFlip ? (
-                    <motion.span
-                      layoutId="target-mode-pill"
-                      transition={{ type: "spring", stiffness: 460, damping: 34, mass: 0.75 }}
-                      aria-hidden="true"
-                      className="glow-pill-emerald pointer-events-none absolute inset-0 rounded-lg border border-[var(--status-success-border)]"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "pointer-events-none absolute inset-0",
-                        isAntiSlop
-                          ? "rounded-md border border-[var(--color-primary)] bg-[var(--bg-surface-elevated)]"
-                          : "rounded-lg bg-[var(--bg-surface-elevated)] shadow-[var(--shadow-neu-flat)]",
-                      )}
-                    />
-                  ))}
+                {!singleMode && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute inset-0 transition-colors duration-150",
+                      isAntiSlop
+                        ? "rounded-md border border-[var(--color-primary)] bg-[var(--bg-surface-elevated)]"
+                        : "glow-pill-emerald rounded-lg border border-[var(--status-success-border)]",
+                    )}
+                  />
+                )}
                 <span className="relative z-10">{pickLang(language, "Rentang", "Range")}</span>
               </button>
               <button
@@ -457,23 +462,17 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
                 )}
               >
-                {singleMode &&
-                  (useGpuFlip ? (
-                    <motion.span
-                      layoutId="target-mode-pill"
-                      transition={{ type: "spring", stiffness: 460, damping: 34, mass: 0.75 }}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-lg bg-[var(--color-primary)] shadow-[0_2px_10px_-2px_var(--glow-primary-soft,rgba(0,0,0,0.18))]"
-                    />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "pointer-events-none absolute inset-0 bg-[var(--color-primary)]",
-                        isAntiSlop ? "rounded-md" : "rounded-lg shadow-[var(--shadow-neu-flat)]",
-                      )}
-                    />
-                  ))}
+                {singleMode && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute inset-0 bg-[var(--color-primary)] transition-colors duration-150",
+                      isAntiSlop
+                        ? "rounded-md"
+                        : "rounded-lg shadow-[0_2px_10px_-2px_var(--glow-primary-soft,rgba(0,0,0,0.18))]",
+                    )}
+                  />
+                )}
                 <span className="relative z-10">{pickLang(language, "1 Angka", "1 Target")}</span>
               </button>
             </div>
@@ -712,7 +711,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
               res?.value ?? singleTarget ?? c?.min ?? c?.max,
             );
             const isAlert = res?.status === "below_min" || res?.status === "above_max";
-            const activeTier = c?.tier ?? "tier2";
+            const activeTier = normalizeConstraintTier(c?.tier);
             const isExpanded = expandedNutrients.has(nut.id) || invalidRange;
             const boundSummary = singleMode
               ? singleTarget !== null
@@ -721,12 +720,6 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                   : formatNumberLocale(singleTarget, digits)
                 : pickLang(language, "Tanpa target", "No target")
               : formatCompactBoundSummary(c?.min, c?.max, digits, language);
-
-            const cycleTier = () => {
-              const idx = TIER_CYCLE.indexOf(activeTier);
-              const nextTier = TIER_CYCLE[(idx + 1) % TIER_CYCLE.length]!;
-              onUpdateConstraint(nut.id, { tier: nextTier });
-            };
 
             const meter = computeNutrientProximityMeter({
               actual: res?.value,
@@ -738,22 +731,14 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
               status: res?.status,
             });
             const trackPct = meter.pct;
-            const trackColorClass =
-              meter.tone === "alert"
-                ? "bg-[var(--status-danger)] text-[var(--status-danger)]"
-                : meter.tone === "over"
-                  ? "bg-[var(--status-warning)] text-[var(--status-warning)]"
-                  : meter.tone === "exact"
-                    ? "bg-[var(--status-success)] text-[var(--status-success)]"
-                    : "bg-[var(--text-muted)]/45 text-[var(--text-muted)]";
-            const thumbColorClass =
-              meter.tone === "alert"
-                ? "bg-[var(--status-danger)]"
-                : meter.tone === "over"
-                  ? "bg-[var(--status-warning)]"
-                  : meter.tone === "exact"
-                    ? "bg-[var(--status-success)]"
-                    : "bg-[var(--text-muted)]";
+            const colors =
+              meter.tone === "neutral"
+                ? null
+                : computeNutrientProximityColors(trackPct, {
+                    isOver: meter.isOver,
+                    status: res?.status,
+                    isDark,
+                  });
             const hintSep = isAntiSlop ? ": " : " - ";
             const meterHint =
               meter.tone === "exact"
@@ -873,34 +858,57 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                             </span>
                           )}
                         </div>
-                        {/* Mini Visual Proximity Progress Bar (100% saat tepat target; menurun saat kurang/over) */}
-                        <div
-                          aria-hidden="true"
-                          data-nutrient-track={nut.id}
-                          data-track-pct={String(Math.round(trackPct))}
-                          data-track-tone={meter.tone}
-                          title={meterHint}
-                          className={cn(
-                            "relative mt-1.5 h-1.5 w-full max-w-[110px] rounded-full",
-                            isAntiSlop ? "bg-[var(--bg-sunken)]" : "bg-[var(--bg-sunken)]/85",
-                          )}
-                        >
+                        {/* Mini Visual Proximity Progress Bar (skor optimalitas 0-100 & warna HSL kontinu) */}
+                        <div className="mt-1.5 flex items-center gap-1.5">
                           <div
+                            aria-hidden="true"
+                            data-nutrient-track={nut.id}
+                            data-track-pct={String(Math.round(trackPct))}
+                            data-track-tone={meter.tone}
+                            title={meterHint}
+                            style={colors ? { borderColor: colors.borderColor } : undefined}
                             className={cn(
-                              "h-full origin-left rounded-full transition-[transform,background-color] duration-220 motion-reduce:transition-none",
-                              !isAntiSlop && "nutrient-bar-glow",
-                              trackColorClass,
+                              "relative h-1.5 w-full max-w-[110px] rounded-full border border-transparent",
+                              isAntiSlop ? "bg-[var(--bg-sunken)]" : "bg-[var(--bg-sunken)]/85",
                             )}
-                            style={{ transform: `scaleX(${trackPct / 100})` }}
-                          />
-                          <span
-                            className={cn(
-                              "absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/80 transition-[left,background-color] duration-220",
-                              !isAntiSlop && "shadow-xs",
-                              thumbColorClass,
-                            )}
-                            style={{ left: `clamp(5px, ${trackPct}%, calc(100% - 5px))` }}
-                          />
+                          >
+                            <div
+                              className={cn(
+                                "h-full origin-left rounded-full transition-[transform,background-color] duration-220 motion-reduce:transition-none",
+                                !isAntiSlop && "nutrient-bar-glow",
+                                !colors && "bg-[var(--text-muted)]/45",
+                              )}
+                              style={{
+                                transform: `scaleX(${Math.max(0, Math.min(1, trackPct / 100))})`,
+                                ...(colors ? { backgroundColor: colors.barColor } : {}),
+                              }}
+                            />
+                            <span
+                              className={cn(
+                                "absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/80 transition-[left,background-color] duration-220",
+                                !isAntiSlop && "shadow-xs",
+                                !colors && "bg-[var(--text-muted)]",
+                              )}
+                              style={{
+                                left: `clamp(5px, ${trackPct}%, calc(100% - 5px))`,
+                                ...(colors ? { backgroundColor: colors.thumbColor } : {}),
+                              }}
+                            />
+                          </div>
+                          {colors && (
+                            <span
+                              aria-hidden="true"
+                              data-nutrient-score={nut.id}
+                              style={{
+                                color: colors.badgeTextColor,
+                                backgroundColor: colors.badgeBgColor,
+                                borderColor: colors.borderColor,
+                              }}
+                              className="shrink-0 rounded border px-1 py-0.2 text-[9px] font-bold tabular-nums leading-none"
+                            >
+                              {Math.round(trackPct)}%
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -1096,30 +1104,61 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                       </div>
                     )}
 
-                    {enableAdvance && enabled && (
-                      <div className="mt-1.5 flex items-center justify-between text-[10px]">
-                        <span className="text-[var(--text-secondary)]">
-                          {pickLang(language, "Prioritas Batas:", "Bound Priority:")}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={cycleTier}
-                          title={pickLang(
-                            language,
-                            `Prioritas toleransi: ${getTierLabel(language, activeTier)} (klik untuk ubah)`,
-                            `Tolerance priority: ${getTierLabel(language, activeTier)} (click to cycle)`,
-                          )}
-                          className={cn(
-                            "min-h-11 cursor-pointer rounded px-2.5 text-[10px] font-bold transition-colors md:min-h-0 md:px-1.5 md:py-0.5",
-                            activeTier === "tier0"
-                              ? "bg-[var(--status-danger-soft)] text-[var(--status-danger)]"
-                              : activeTier === "tier1"
-                                ? "bg-[var(--status-warning-soft)] text-[var(--status-warning)]"
-                                : "bg-[var(--bg-surface)] text-[var(--text-secondary)]",
-                          )}
+                    {(resolvedTier === "standard" || resolvedTier === "advanced") && enabled && (
+                      <div className="mt-2 space-y-1 text-[10px]">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span className="font-medium text-[var(--text-secondary)]">
+                            {pickLang(language, "Prioritas Batas", "Bound Priority")}
+                          </span>
+                          <span
+                            className={cn(
+                              "rounded px-1.5 py-0.5 text-[10px] font-bold",
+                              activeTier === "P1"
+                                ? "bg-[var(--status-danger-soft)] text-[var(--status-danger)]"
+                                : activeTier === "P2"
+                                  ? "bg-[var(--status-warning-soft)] text-[var(--status-warning)]"
+                                  : activeTier === "P3"
+                                    ? "bg-[var(--status-success-soft)] text-[var(--status-success)]"
+                                    : "bg-[var(--bg-surface)] text-[var(--text-secondary)]",
+                            )}
+                          >
+                            {getTierLabel(language, activeTier)}
+                          </span>
+                        </div>
+                        <div
+                          role="radiogroup"
+                          aria-label={`${pickLang(language, "Prioritas Batas", "Bound Priority")} ${fullName}`}
+                          className="grid grid-cols-5 gap-1"
                         >
-                          {getTierLabel(language, activeTier)}
-                        </button>
+                          {CONSTRAINT_TIERS.map((tier) => {
+                            const selected = activeTier === tier;
+                            const tierLabel = getTierLabel(language, tier);
+                            const tierDesc = getTierDescription(language, tier);
+                            return (
+                              <button
+                                key={tier}
+                                type="button"
+                                role="radio"
+                                aria-checked={selected}
+                                aria-label={tierLabel}
+                                title={`${tierLabel}: ${tierDesc}`}
+                                onClick={() => onUpdateConstraint(nut.id, { tier })}
+                                className={cn(
+                                  "min-h-11 sm:min-h-7 cursor-pointer rounded-md border px-1 py-1 text-[10px] font-bold transition-colors",
+                                  selected
+                                    ? tier === "P1"
+                                      ? "border-[var(--status-danger-border)] bg-[var(--status-danger-soft)] text-[var(--status-danger)]"
+                                      : tier === "P2"
+                                        ? "border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] text-[var(--status-warning)]"
+                                        : "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--text-on-primary)]"
+                                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]",
+                                )}
+                              >
+                                {tier}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
 

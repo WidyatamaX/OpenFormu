@@ -1,8 +1,10 @@
 import type {
   Basis,
   ConflictDiagnostic,
+  ConstraintTier,
   Ingredient,
   IngredientCategory,
+  NutrientConstraint,
   OptimizationMode,
 } from "../types";
 
@@ -146,4 +148,10 @@ export interface BuildModelOptions {
 export interface PrecheckResult {
   readonly hasErrors: boolean;
   readonly diagnostics: readonly ConflictDiagnostic[];
+}
+
+export interface GoalTarget {
+  readonly constraint: NutrientConstraint;
+  readonly target: number;
+  readonly tier?: ConstraintTier | undefined;
 }

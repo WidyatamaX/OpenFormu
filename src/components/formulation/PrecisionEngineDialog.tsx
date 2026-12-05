@@ -1,5 +1,15 @@
-import { useEffect, useRef } from "react";
-import { ArrowRight, FlaskConical, Gauge, RotateCcw, Scale, Sliders } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowRight,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  FlaskConical,
+  Gauge,
+  RotateCcw,
+  Scale,
+  Sliders,
+} from "lucide-react";
 import { pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type {
@@ -74,6 +84,104 @@ const ENZYME_PRESETS: ReadonlyArray<{
     matrix: { cp: 0.8, sid_lys: 0.04, lys: 0.04 },
   },
 ];
+
+interface PrecisionGuideParam {
+  readonly name: string;
+  readonly desc: string;
+}
+
+interface PrecisionGuideProps {
+  readonly language: AppLanguage;
+  readonly isAntiSlop: boolean;
+  readonly moduleTitle: string;
+  readonly purpose: string;
+  readonly fieldProblem: string;
+  readonly params: readonly PrecisionGuideParam[];
+}
+
+function PrecisionPracticalGuide({
+  language,
+  isAntiSlop,
+  moduleTitle,
+  purpose,
+  fieldProblem,
+  params,
+}: PrecisionGuideProps) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className="mt-2.5 border-t border-[var(--border-subtle)] pt-2">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-label={`${pickLang(language, "Panduan Praktis", "Practical Guide")}: ${moduleTitle}`}
+        onClick={() => setExpanded((prev) => !prev)}
+        className={cn(
+          "flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold transition-colors md:min-h-7",
+          isAntiSlop
+            ? "border border-[var(--border-subtle)] bg-[var(--bg-sunken)] text-[var(--text-primary)] hover:border-[var(--color-primary)]"
+            : "bg-[var(--bg-sunken)]/70 text-[var(--text-primary)] hover:bg-[var(--bg-sunken)]",
+        )}
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <BookOpen className="h-3.5 w-3.5 text-[var(--color-primary)]" aria-hidden="true" />
+          <span>{pickLang(language, "Panduan Praktis", "Practical Guide")}</span>
+        </span>
+        {expanded ? (
+          <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
+        ) : (
+          <ChevronDown
+            className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]"
+            aria-hidden="true"
+          />
+        )}
+      </button>
+
+      {expanded && (
+        <div
+          className={cn(
+            "mt-2 space-y-2 rounded-xl border p-2.5 text-[11px] leading-relaxed",
+            isAntiSlop
+              ? "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+              : "border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--bg-sunken)]/50",
+          )}
+        >
+          <div>
+            <p className="font-bold text-[var(--text-primary)]">
+              {pickLang(language, "1. Fungsinya", "1. What It Does")}
+            </p>
+            <p className="mt-0.5 text-[var(--text-secondary)]">{purpose}</p>
+          </div>
+
+          <div>
+            <p className="font-bold text-[var(--text-primary)]">
+              {pickLang(
+                language,
+                "2. Masalah Lapangan, Kapan Dipakai & Contoh",
+                "2. Field Problem, When to Enable & Example",
+              )}
+            </p>
+            <p className="mt-0.5 text-[var(--text-secondary)]">{fieldProblem}</p>
+          </div>
+
+          <div>
+            <p className="font-bold text-[var(--text-primary)]">
+              {pickLang(language, "3. Arti Setiap Pengaturan", "3. Parameter Guide")}
+            </p>
+            <ul className="mt-1 space-y-1 text-[var(--text-secondary)]">
+              {params.map((item) => (
+                <li key={item.name} className="leading-snug">
+                  <span className="font-semibold text-[var(--text-primary)]">{item.name}: </span>
+                  <span>{item.desc}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function PrecisionEngineDialog({
   open,
@@ -177,8 +285,8 @@ export function PrecisionEngineDialog({
       )}
       subtitle={pickLang(
         language,
-        "Opsi lanjutan untuk optimasi biaya per nutrien, margin keamanan variasi bahan, dan matriks multi-enzim.",
-        "Advanced options for cost-per-nutrient optimization, stochastic safety margins, and multi-enzyme matrices.",
+        "4 modul presisi lanjutan: Keseimbangan Nutrien (Rubber Band), Sasaran Objektif Fraksional, Formulasi Stokastik SLP, dan Matriks Multi-Enzim Sub-Aditif.",
+        "4 advanced precision modules: Nutrient Balance (Rubber Band), Fractional Objective Target, Stochastic SLP Formulation, and Sub-Additive Multi-Enzyme Matrix.",
       )}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -303,6 +411,59 @@ export function PrecisionEngineDialog({
               {rubberBandBypassReason}
             </p>
           )}
+          <PrecisionPracticalGuide
+            language={language}
+            isAntiSlop={isAntiSlop}
+            moduleTitle={pickLang(
+              language,
+              "Keseimbangan Nutrien (Rubber Band)",
+              "Nutrient Balance Pull (Rubber Band)",
+            )}
+            purpose={pickLang(
+              language,
+              "Menarik perlahan hasil nutrien supaya tidak terlalu jauh melampaui batas Min atau anjlok terlalu rendah di bawah batas Max, tanpa mengubah batas wajib ataupun mencemari harga riil pakan.",
+              "Gently pulls achieved nutrients away from extreme overshoots above Min or drops far below Max, without altering hard bounds or inflating reported feed cost.",
+            )}
+            fieldProblem={pickLang(
+              language,
+              "Masalah di pabrik/kandang: pada LP harga termurah murni, saat harga bahan protein turun, PK broiler starter bisa melonjak menjadi 25-26% padahal target Min 21%, atau Serat Kasar (SK) turun ke 1,5% di bawah batas Maks 5% sehingga kotoran basah dan pencernaan terganggu. Aktifkan 'Seimbang' untuk racikan harian; matikan hanya jika Anda memang mencari harga paling murah absolut tanpa memedulikan kelebihan nutrien.",
+              "Field problem: in pure least-cost LP, cheap protein meals can push starter CP to 25-26% against a 21% Min, or let Crude Fiber drop to 1.5% under a 5% Max causing wet litter. Keep 'Balanced' active for daily rations; choose 'Off' only when testing raw minimum-cost bounds.",
+            )}
+            params={[
+              {
+                name: pickLang(language, "Seimbang (Bawaan)", "Balanced (Default)"),
+                desc: pickLang(
+                  language,
+                  "Tarikan elastis standar yang menjaga profil gizi tetap wajar dan proporsional terhadap harga bahan.",
+                  "Standard price-calibrated elastic pull keeping nutrient profiles balanced and realistic.",
+                ),
+              },
+              {
+                name: pickLang(language, "Halus", "Gentle"),
+                desc: pickLang(
+                  language,
+                  "Tarikan lebih ringan sehingga solver lebih leluasa menekan biaya bahan saat margin harga ketat.",
+                  "Lighter pull giving extra priority to feed cost savings while still curbing extreme drift.",
+                ),
+              },
+              {
+                name: pickLang(language, "Mati (Off)", "Off"),
+                desc: pickLang(
+                  language,
+                  "Mematikan tarikan lunak sepenuhnya (biaya termurah murni).",
+                  "Disables soft deviation penalties completely (pure least-cost).",
+                ),
+              },
+              {
+                name: pickLang(language, "Jeda Otomatis", "Auto-Pause"),
+                desc: pickLang(
+                  language,
+                  "Dijeda otomatis saat Mode Target 1 Angka, Sasaran Objektif Fraksional, atau Mode 5 (Minimax) aktif karena ketiganya sudah mengendalikan kedekatan target secara langsung.",
+                  "Automatically pauses when Single-Target mode, Fractional Objective, or Mode 5 (Minimax) is active because those modes already control target proximity directly.",
+                ),
+              },
+            ]}
+          />
         </div>
 
         {/* PR-03: Fractional LP Objective */}
@@ -383,6 +544,51 @@ export function PrecisionEngineDialog({
                 label: `${pickLang(language, "Biaya /", "Cost /")} ${language === "id" ? nut.name : (nut.nameEn ?? nut.name)} (${nut.unit})`,
                 group: pickLang(language, "Biaya per Unit Nutrien", "Cost per Nutrient Unit"),
               })),
+            ]}
+          />
+          <PrecisionPracticalGuide
+            language={language}
+            isAntiSlop={isAntiSlop}
+            moduleTitle={pickLang(
+              language,
+              "Sasaran Objektif Fraksional (Biaya / Nutrien)",
+              "Fractional Objective (Cost / Nutrient)",
+            )}
+            purpose={pickLang(
+              language,
+              "Mengubah tujuan solver dari sekadar mencari harga termurah per kg pakan menjadi mencari biaya termurah per unit energi atau asam amino yang benar-benar dimanfaatkan ternak.",
+              "Shifts solver focus from lowest cost per kg of feed to lowest cost per unit of energy or amino acid delivered to the animal.",
+            )}
+            fieldProblem={pickLang(
+              language,
+              "Masalah lapangan: pakan Rp 6.200/kg dengan EM 2.900 kkal/kg berarti Rp 2,14 per kkal, sedangkan pakan Rp 6.500/kg dengan EM 3.150 kkal/kg hanya Rp 2,06 per kkal (lebih efisien untuk FCR dan biaya daging/telur). Aktifkan saat harga minyak, jagung, atau asam amino sintetis berfluktuasi dan Anda ingin memaksimalkan efisiensi biaya per unit nutrisi.",
+              "Field problem: a Rp 6,200/kg diet at 2,900 kcal/kg ME costs Rp 2.14 per kcal, whereas a Rp 6,500/kg diet at 3,150 kcal/kg costs only Rp 2.06 per kcal (better FCR and cost per kg gain). Enable when energy or amino acid density drives farm profitability.",
+            )}
+            params={[
+              {
+                name: pickLang(
+                  language,
+                  "Least-Cost Standar (Biaya / kg pakan)",
+                  "Standard Least-Cost (Cost / kg feed)",
+                ),
+                desc: pickLang(
+                  language,
+                  "Mode normal yang meminimalkan total harga campuran per kilogram pakan.",
+                  "Default mode minimizing total feed price per kilogram of mix.",
+                ),
+              },
+              {
+                name: pickLang(
+                  language,
+                  "Biaya / Unit Energi atau Asam Amino",
+                  "Cost / Energy or Amino Acid Unit",
+                ),
+                desc: pickLang(
+                  language,
+                  "Meminimalkan rasio Rp per satuan nutrien terpilih (mis. Biaya / EM Unggas atau Biaya / SID Lys) agar setiap rupiah menghasilkan kepadatan nutrisi tertinggi dalam batas Min/Max.",
+                  "Minimizes cost per unit of the chosen nutrient (such as Cost / Poultry ME or Cost / SID Lys) while respecting all Min/Max bounds.",
+                ),
+              },
             ]}
           />
         </div>
@@ -489,6 +695,67 @@ export function PrecisionEngineDialog({
               )}
             </p>
           )}
+          <PrecisionPracticalGuide
+            language={language}
+            isAntiSlop={isAntiSlop}
+            moduleTitle={pickLang(
+              language,
+              "Formulasi Stokastik & Margin Keamanan",
+              "Stochastic Formulation & Safety Margins",
+            )}
+            purpose={pickLang(
+              language,
+              "Menambahkan cadangan keamanan otomatis terhadap target nutrien berdasarkan variasi alami hasil lab bahan baku agar pakan jadi tetap memenuhi standar di lapangan.",
+              "Adds an automatic statistical safety margin around nutrient targets based on raw material lab variability so mixed feed still meets specs in practice.",
+            )}
+            fieldProblem={pickLang(
+              language,
+              "Masalah lapangan: kadar PK jagung atau bungkil kedelai antar kiriman bisa naik-turun (mis. rata-rata PK jagung 8,5% dengan simpangan baku σ = 0,6%). Rumus biasa yang pas di garis 21,0% berisiko meleset di 50% batch saat bahan kiriman sedang di bawah rata-rata. Aktifkan saat variabilitas bahan tinggi atau untuk pakan komersial/bibit yang menuntut konsistensi tinggi.",
+              "Field problem: corn or SBM protein shifts between shipments (e.g., corn CP mean 8.5% with std dev σ = 0.6%). Deterministic formulas sitting right on 21.0% risk falling short on half the batches. Enable when ingredient variability is high or strict spec compliance is required.",
+            )}
+            params={[
+              {
+                name: pickLang(
+                  language,
+                  "σ (Simpangan Baku) di Detail Bahan",
+                  "σ (Std Dev) in Ingredient Detail",
+                ),
+                desc: pickLang(
+                  language,
+                  "Diisi per bahan di jendela Detail Bahan untuk mencatat seberapa besar fluktuasi kadar nutrien bahan tersebut.",
+                  "Entered per ingredient in Ingredient Detail to record how much its nutrient content fluctuates across batches.",
+                ),
+              },
+              {
+                name: pickLang(
+                  language,
+                  "p (90% / 95% / 99%) + Cantelli di Target Nutrien",
+                  "p (90% / 95% / 99%) + Cantelli in Nutrient Targets",
+                ),
+                desc: pickLang(
+                  language,
+                  "Tingkat keyakinan batch memenuhi batas target (mis. 95% berarti aman di 19 dari 20 adukan). Centang Cantelli untuk margin lebih konservatif bila sebaran data lab tidak simetris.",
+                  "Confidence probability that a batch satisfies the bound (95% targets compliance in 19 of 20 mixes). Enable Cantelli for distribution-free conservative margins on skewed data.",
+                ),
+              },
+              {
+                name: pickLang(language, "Maks Iterasi SLP", "Max SLP Iterations"),
+                desc: pickLang(
+                  language,
+                  "Batas jumlah putaran penyesuaian margin (1-40, default 12) hingga rumus stabil.",
+                  "Maximum sequential linear adjustment passes (1-40, default 12) until margins stabilize.",
+                ),
+              },
+              {
+                name: pickLang(language, "Redaman α (0,1-1,0)", "Damping α (0.1-1.0)"),
+                desc: pickLang(
+                  language,
+                  "Mengatur seberapa halus perubahan antar-iterasi (default 0,50). Nilai lebih kecil membuat konvergensi lebih tenang dan mencegah komposisi melompat bolak-balik.",
+                  "Controls step smoothing between iterations (default 0.50). Smaller values keep updates steady and prevent composition oscillation.",
+                ),
+              },
+            ]}
+          />
         </div>
 
         {/* PR-05: Multi-Enzyme Matrix */}
@@ -630,6 +897,63 @@ export function PrecisionEngineDialog({
               </Button>
             </div>
           )}
+          <PrecisionPracticalGuide
+            language={language}
+            isAntiSlop={isAntiSlop}
+            moduleTitle={pickLang(
+              language,
+              "Matriks Multi-Enzim Sub-Aditif",
+              "Sub-Additive Multi-Enzyme Matrix",
+            )}
+            purpose={pickLang(
+              language,
+              "Menghitung kontribusi pelepasan nutrien tambahan dari enzim pakan (Fitase, Xilanase, Protease) secara realistis dengan memperhitungkan panas proses dan batas plafon gabungan.",
+              "Credits extra nutrient release from feed enzymes (Phytase, Xylanase, Protease) while realistically discounting for processing heat loss and overlapping action.",
+            )}
+            fieldProblem={pickLang(
+              language,
+              "Masalah lapangan: memakai Fitase + Xilanase + Protease sekaligus pada pakan pelet dapat menghemat DCP, minyak, dan asam amino, tetapi suhu peleting 80-90°C menurunkan aktivitas enzim dan manfaat 3 enzim tidak boleh dijumlahkan mentah 100% tanpa batas substrat. Aktifkan modul ini saat memakai enzim komersial dalam ransum.",
+              "Field problem: combining Phytase + Xylanase + Protease in pelleted feed saves DCP, oil, and amino acids, yet 80-90°C pelleting reduces enzyme activity and multi-enzyme uplifts are not purely additive. Enable when commercial enzymes are included in the ration.",
+            )}
+            params={[
+              {
+                name: pickLang(
+                  language,
+                  "Fitase, Xilanase, Protease",
+                  "Phytase, Xylanase, Protease",
+                ),
+                desc: pickLang(
+                  language,
+                  "Pilih enzim yang dipakai: Fitase melepas fosfor fitat dan Ca, Xilanase melepas energi (EM/TDN), Protease meningkatkan ketersediaan PK dan asam amino.",
+                  "Toggle active enzymes: Phytase releases phytate P and Ca, Xylanase releases energy (ME/TDN), and Protease boosts CP and amino acid digestibility.",
+                ),
+              },
+              {
+                name: pickLang(
+                  language,
+                  "Retensi Termal (Mash / Pellet / Extruder)",
+                  "Thermal Retention (Mash / Pellet / Extruder)",
+                ),
+                desc: pickLang(
+                  language,
+                  "Persentase daya tahan enzim setelah terkena panas mesin (100% Mash tanpa panas, 85% Pellet 80°C, 70% Pellet 90°C, 50% Extruder suhu tinggi).",
+                  "Percentage of enzyme activity surviving heat processing (100% unheated Mash, 85% Pellet 80°C, 70% Pellet 90°C, 50% high-heat Extruder).",
+                ),
+              },
+              {
+                name: pickLang(
+                  language,
+                  "Plafon Sub-Aditif Gabungan (ψ)",
+                  "Combined Sub-Additive Cap (ψ)",
+                ),
+                desc: pickLang(
+                  language,
+                  "Batas pengaman (mis. 0,85 atau 0,70) agar kredit nutrisi gabungan beberapa enzim tidak dihitung ganda melebihi batas biologis bahan.",
+                  "Safety cap (such as 0.85 or 0.70) preventing overlapping enzymes from double-counting nutrient release beyond realistic biological limits.",
+                ),
+              },
+            ]}
+          />
         </div>
       </div>
     </SheetDialog>

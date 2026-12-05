@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Languages, Menu, Moon, Palette, RefreshCw, Sun } from "lucide-react";
-import { MotionConfig, motion } from "motion/react";
+import { MotionConfig } from "motion/react";
 import appLogo from "../../assets/logo-squircle.png";
 import type { AppRoute } from "../../hooks/use-prototype-store";
 import { pickLang } from "../../i18n";
@@ -30,33 +30,6 @@ export interface AppShellProps {
   readonly children: ReactNode;
 }
 
-const SHELL_STAGGER_VARIANTS = {
-  hidden: {},
-  visible: {
-    transition: {
-      delayChildren: 0.08,
-      staggerChildren: 0.03,
-    },
-  },
-} as const;
-
-const HEADER_ITEM_VARIANTS = {
-  hidden: { opacity: 0, y: 6 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const },
-  },
-} as const;
-
-const MAIN_ITEM_VARIANTS = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const },
-  },
-} as const;
-
 function resolveDefaultSidebarExpanded(): boolean {
   if (typeof import.meta !== "undefined" && import.meta.env?.MODE === "test") {
     return false;
@@ -81,12 +54,16 @@ export function AppShell({
     "closed",
   );
   const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(resolveDefaultSidebarExpanded);
+  const [prefersReduced] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false,
+  );
   const themeCtx = useOptionalThemeContext();
   const uiMode = themeCtx?.uiMode ?? (themeCtx?.uiEnhancer === false ? "biasa" : "enhanced");
   const isEnhanced = uiMode === "enhanced";
   const isAntiSlop = uiMode === "anti-slop";
-  const reducedMotionMode =
-    isAntiSlop || themeCtx?.motionEngine === "css_native" ? "always" : ("user" as const);
+  const reducedMotionMode = prefersReduced ? "always" : ("user" as const);
 
   return (
     <MotionConfig reducedMotion={reducedMotionMode}>
@@ -94,12 +71,7 @@ export function AppShell({
         <a href="#main-content" className="skip-link">
           {pickLang(language, "Lompati ke konten utama", "Skip to main content")}
         </a>
-        <motion.div
-          initial={isAntiSlop ? false : { clipPath: "circle(0% at 32px 32px)" }}
-          animate={{ clipPath: "circle(150% at 32px 32px)" }}
-          transition={isAntiSlop ? { duration: 0 } : { duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-          className="shell-frame flex h-full w-full min-w-0 overflow-hidden overscroll-none"
-        >
+        <div className="shell-frame flex h-full w-full min-w-0 overflow-hidden overscroll-none">
           <DesktopSidebar
             route={route}
             onNavigate={onNavigate}
@@ -109,14 +81,8 @@ export function AppShell({
             isOnline={isOnline}
           />
 
-          <motion.div
-            {...(isAntiSlop ? {} : { variants: SHELL_STAGGER_VARIANTS })}
-            initial={isAntiSlop ? false : "hidden"}
-            animate="visible"
-            className="workspace-canvas relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden overscroll-none"
-          >
-            <motion.header
-              {...(isAntiSlop ? {} : { variants: HEADER_ITEM_VARIANTS })}
+          <div className="workspace-canvas relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden overscroll-none">
+            <header
               className={cn(
                 "safe-area-header landscape-compact-header relative z-20 flex min-h-[50px] shrink-0 items-center justify-between gap-3 lg:min-h-[54px]",
                 isEnhanced
@@ -320,12 +286,11 @@ export function AppShell({
                   </button>
                 </div>
               </div>
-            </motion.header>
+            </header>
 
-            <motion.main
+            <main
               id="main-content"
               tabIndex={-1}
-              {...(isAntiSlop ? {} : { variants: MAIN_ITEM_VARIANTS })}
               className={cn(
                 "safe-area-main-x min-h-0 min-w-0 flex-1 overflow-x-hidden overscroll-contain focus:outline-none",
                 route === "formulation"
@@ -334,9 +299,9 @@ export function AppShell({
               )}
             >
               {children}
-            </motion.main>
-          </motion.div>
-        </motion.div>
+            </main>
+          </div>
+        </div>
 
         <MobileBottomNav
           route={route}

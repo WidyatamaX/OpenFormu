@@ -60,10 +60,14 @@ function upsertMetaTag(name: string, content: string, media?: string): void {
     if (media) meta.media = media;
     document.head.appendChild(meta);
   }
-  meta.content = content;
+  if (meta.content !== content) {
+    meta.content = content;
+  }
 }
 
-export function resolveActiveThemeColors(options: PwaThemeSyncOptions = {}): {
+export function resolveActiveThemeColors(
+  options: PwaThemeSyncOptions & { readonly preferComputed?: boolean | undefined } = {},
+): {
   readonly paletteId: ThemePaletteId;
   readonly mode: ResolvedThemeMode;
   readonly canvasHex: string;
@@ -81,22 +85,28 @@ export function resolveActiveThemeColors(options: PwaThemeSyncOptions = {}): {
   const amoled = options.amoledPureBlack ?? rootEl?.getAttribute("data-amoled") === "true";
 
   const fallback = PALETTE_FALLBACK_HEX[paletteId][mode];
-  let computedStyle: CSSStyleDeclaration | null = null;
-  if (typeof window !== "undefined" && typeof document !== "undefined") {
+  let canvasHex = fallback.canvas;
+  let surfaceHex = fallback.surface;
+  let primaryHex = fallback.primary;
+
+  if (
+    options.preferComputed === true &&
+    typeof window !== "undefined" &&
+    typeof document !== "undefined"
+  ) {
     try {
-      computedStyle = window.getComputedStyle(document.documentElement);
+      const computedStyle = window.getComputedStyle(document.documentElement);
+      canvasHex = computedStyle.getPropertyValue("--bg-canvas").trim() || canvasHex;
+      surfaceHex = computedStyle.getPropertyValue("--bg-surface").trim() || surfaceHex;
+      primaryHex = computedStyle.getPropertyValue("--color-primary").trim() || primaryHex;
     } catch {
-      computedStyle = null;
+      // Fall back to static palette table
     }
   }
-  const readVar = (name: string): string => computedStyle?.getPropertyValue(name).trim() ?? "";
-
-  let canvasHex = readVar("--bg-canvas") || fallback.canvas;
-  const surfaceHex = readVar("--bg-surface") || fallback.surface;
-  const primaryHex = readVar("--color-primary") || fallback.primary;
 
   if (mode === "dark" && amoled) {
     canvasHex = "#000000";
+    surfaceHex = "#09090b";
   }
 
   return { paletteId, mode, canvasHex, surfaceHex, primaryHex };

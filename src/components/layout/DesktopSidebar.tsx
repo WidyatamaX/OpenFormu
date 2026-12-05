@@ -9,7 +9,6 @@ import {
   Settings,
   Wheat,
 } from "lucide-react";
-import { motion } from "motion/react";
 import appLogo from "../../assets/logo-squircle.png";
 import type { AppRoute } from "../../hooks/use-prototype-store";
 import { useOptionalThemeContext } from "../../theme";
@@ -93,7 +92,6 @@ export const DesktopSidebar = memo(function DesktopSidebar({
   const isEnhanced = uiMode === "enhanced";
   const isAntiSlop = uiMode === "anti-slop";
   const isBiasa = !isEnhanced && !isAntiSlop;
-  const useGpuFlip = !isAntiSlop && (themeCtx?.motionEngine ?? "gpu_flip") === "gpu_flip";
 
   return (
     <aside
@@ -246,9 +244,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
 
                   {active &&
                     (isEnhanced ? (
-                      <motion.span
-                        {...(useGpuFlip ? { layoutId: "active-nav-glowing-pill" } : {})}
-                        transition={{ type: "spring", stiffness: 440, damping: 34, mass: 0.8 }}
+                      <span
                         className={cn(
                           "glowing-nav-pill pointer-events-none absolute inset-0",
                           isPrimaryHub ? "rounded-2xl" : "rounded-xl",
@@ -261,12 +257,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
                         className="pointer-events-none absolute top-1.5 bottom-1.5 left-0 w-1 rounded-r-sm bg-[var(--color-primary)]"
                       />
                     ) : (
-                      <motion.span
-                        {...(useGpuFlip ? { layoutId: "active-nav-cutout" } : {})}
-                        transition={{ type: "spring", stiffness: 420, damping: 32, mass: 0.8 }}
-                        className="nav-liquid-cutout"
-                        aria-hidden="true"
-                      />
+                      <span className="nav-liquid-cutout" aria-hidden="true" />
                     ))}
 
                   <span

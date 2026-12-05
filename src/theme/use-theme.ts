@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   MotionEngineMode,
   RenderingEngineMode,
@@ -330,7 +338,78 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     return modeSetting;
   }, [modeSetting, systemPrefersDark]);
 
+  const prevUiModeRef = useRef<UiMode>(uiMode);
+  const currentUiModeRef = useRef<UiMode>(uiMode);
+  const raf1Ref = useRef<number | null>(null);
+  const raf2Ref = useRef<number | null>(null);
+  const lastSyncedPwaKeyRef = useRef<string | null>(null);
+  const lastSyncedBarKeyRef = useRef<string | null>(null);
+
+  const cancelTransitionRafs = useCallback(() => {
+    if (typeof window === "undefined" || typeof window.cancelAnimationFrame !== "function") {
+      raf1Ref.current = null;
+      raf2Ref.current = null;
+      return;
+    }
+    if (raf1Ref.current !== null) {
+      window.cancelAnimationFrame(raf1Ref.current);
+      raf1Ref.current = null;
+    }
+    if (raf2Ref.current !== null) {
+      window.cancelAnimationFrame(raf2Ref.current);
+      raf2Ref.current = null;
+    }
+  }, []);
+
+  const scheduleUiModeTransitionRestore = useCallback(() => {
+    cancelTransitionRafs();
+    if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+      if (typeof document !== "undefined") {
+        document.documentElement.classList.remove("ui-mode-switching");
+        document.documentElement.classList.add("theme-transition-ready");
+      }
+      return;
+    }
+    raf1Ref.current = window.requestAnimationFrame(() => {
+      raf1Ref.current = null;
+      raf2Ref.current = window.requestAnimationFrame(() => {
+        raf2Ref.current = null;
+        if (typeof document !== "undefined") {
+          document.documentElement.classList.remove("ui-mode-switching");
+          document.documentElement.classList.add("theme-transition-ready");
+        }
+      });
+    });
+  }, [cancelTransitionRafs]);
+
   useEffect(() => {
+    return () => {
+      cancelTransitionRafs();
+      if (typeof document !== "undefined") {
+        const root = document.documentElement;
+        if (root.classList.contains("ui-mode-switching")) {
+          root.classList.remove("ui-mode-switching");
+          root.classList.add("theme-transition-ready");
+        }
+      }
+    };
+  }, [cancelTransitionRafs]);
+
+  useEffect(() => {
+    currentUiModeRef.current = uiMode;
+    const hasDocument = typeof document !== "undefined";
+    const root = hasDocument ? document.documentElement : null;
+    const didUiModeChange = uiMode !== prevUiModeRef.current;
+
+    if (didUiModeChange) {
+      cancelTransitionRafs();
+      if (root) {
+        root.classList.remove("theme-transition-ready");
+        root.classList.add("ui-mode-switching");
+      }
+      prevUiModeRef.current = uiMode;
+    }
+
     applyThemeToDocument(
       paletteId,
       resolvedMode,
@@ -342,35 +421,53 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
       glowIntensityPct,
     );
 
-    const raf =
-      typeof window !== "undefined" && typeof window.requestAnimationFrame === "function"
-        ? window.requestAnimationFrame(() => {
-            document.documentElement.classList.add("theme-transition-ready");
-          })
-        : null;
+    const isSwitchingUiMode =
+      didUiModeChange || Boolean(root?.classList.contains("ui-mode-switching"));
 
-    const synced = syncPwa
-      ? syncPwaThemeMeta({ paletteId, mode: resolvedMode, amoledPureBlack })
-      : null;
-    if (syncAndroid) {
+    if (isSwitchingUiMode) {
+      scheduleUiModeTransitionRestore();
+    } else if (
+      root &&
+      !root.classList.contains("theme-transition-ready") &&
+      typeof window !== "undefined" &&
+      typeof window.requestAnimationFrame === "function"
+    ) {
+      cancelTransitionRafs();
+      raf1Ref.current = window.requestAnimationFrame(() => {
+        raf1Ref.current = null;
+        if (typeof document !== "undefined") {
+          document.documentElement.classList.add("theme-transition-ready");
+        }
+      });
+    }
+
+    const pwaKey = `${paletteId}|${resolvedMode}|${amoledPureBlack}`;
+    let syncedCanvasHex: string | undefined;
+    if (syncPwa && lastSyncedPwaKeyRef.current !== pwaKey) {
+      const synced = syncPwaThemeMeta({ paletteId, mode: resolvedMode, amoledPureBlack });
+      syncedCanvasHex = synced.canvasHex;
+      lastSyncedPwaKeyRef.current = pwaKey;
+    } else if (!syncPwa) {
+      lastSyncedPwaKeyRef.current = null;
+    }
+
+    const barKey = `${paletteId}|${resolvedMode}|${amoledPureBlack}|${uiMode === "biasa" && resolvedMode === "light" ? "biasa-light" : "canvas"}`;
+    if (syncAndroid && lastSyncedBarKeyRef.current !== barKey) {
+      lastSyncedBarKeyRef.current = barKey;
       void syncAndroidSystemBars({
         paletteId,
         mode: resolvedMode,
         amoledPureBlack,
         uiMode,
         uiEnhancer,
-        ...(synced ? { resolvedCanvasHex: synced.canvasHex } : {}),
+        ...(syncedCanvasHex !== undefined ? { resolvedCanvasHex: syncedCanvasHex } : {}),
       });
+    } else if (!syncAndroid) {
+      lastSyncedBarKeyRef.current = null;
     }
 
     return () => {
-      if (
-        raf !== null &&
-        typeof window !== "undefined" &&
-        typeof window.cancelAnimationFrame === "function"
-      ) {
-        window.cancelAnimationFrame(raf);
-      }
+      cancelTransitionRafs();
     };
   }, [
     paletteId,
@@ -384,6 +481,8 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     glowIntensityPct,
     syncPwa,
     syncAndroid,
+    cancelTransitionRafs,
+    scheduleUiModeTransitionRestore,
   ]);
 
   const setPaletteId = useCallback(
@@ -410,11 +509,23 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     [storageKeyAmoled],
   );
 
-  const setUiMode = useCallback((mode: UiMode) => {
-    setUiModeState(mode);
-    writeStoredValue(THEME_STORAGE_KEYS.uiMode, mode);
-    writeStoredValue(THEME_STORAGE_KEYS.uiEnhancer, mode === "enhanced" ? "true" : "false");
-  }, []);
+  const setUiMode = useCallback(
+    (mode: UiMode) => {
+      if (mode !== currentUiModeRef.current) {
+        currentUiModeRef.current = mode;
+        if (typeof document !== "undefined") {
+          const root = document.documentElement;
+          root.classList.remove("theme-transition-ready");
+          root.classList.add("ui-mode-switching");
+        }
+        scheduleUiModeTransitionRestore();
+      }
+      setUiModeState(mode);
+      writeStoredValue(THEME_STORAGE_KEYS.uiMode, mode);
+      writeStoredValue(THEME_STORAGE_KEYS.uiEnhancer, mode === "enhanced" ? "true" : "false");
+    },
+    [scheduleUiModeTransitionRestore],
+  );
 
   const setUiEnhancer = useCallback(
     (enabled: boolean) => {

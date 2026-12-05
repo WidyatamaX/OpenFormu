@@ -13,6 +13,7 @@ import {
   clearAllUserData as clearAllUserDataDb,
   estimateSnapshotBytes,
   hydrateOrSeedDatabase,
+  isCustomIngredient,
   parseFeedJson,
   resetAllSampleData as resetAllSampleDataDb,
   saveActiveSessionToDb,
@@ -25,6 +26,7 @@ import {
 import type {
   AppLanguage,
   Basis,
+  Bounds,
   ConstraintTier,
   FormulationConfig,
   FormulationResult,
@@ -81,39 +83,324 @@ const POULTRY_STARTER_IDS = new Set([
   "premix-vitmin",
 ]);
 
-function mergeRecipeIngredientsNonDestructive(
-  catalog: readonly Ingredient[],
-  recipeIngredients: readonly Ingredient[],
-): readonly Ingredient[] {
-  const byRecipeId = new Map(recipeIngredients.map((item) => [item.id, item]));
-  const merged = catalog.map((catItem) => {
-    const match = byRecipeId.get(catItem.id);
-    if (!match) {
-      return { ...catItem, isActive: false };
-    }
-    return {
-      ...catItem,
-      ...match,
-      isActive: match.isActive ?? true,
-    };
-  });
+type SessionIngredientOverride = {
+  readonly [K in keyof Ingredient]?: Ingredient[K] | undefined;
+};
 
-  const existingIds = new Set(catalog.map((c) => c.id));
-  for (const rItem of recipeIngredients) {
-    if (!existingIds.has(rItem.id)) {
-      merged.push({
-        ...rItem,
-        isActive: rItem.isActive ?? true,
-      });
+const SESSION_VALUE_OVERRIDE_KEYS = [
+  "pricePerKg",
+  "priceOverride",
+  "dryMatter",
+  "inclusion",
+  "nutrients",
+  "stdDev",
+  "phytateP",
+  "zeroInclusionRule",
+] as const;
+
+function applySessionOverride(
+  base: Ingredient,
+  override: SessionIngredientOverride | undefined,
+): Ingredient {
+  if (!override) return base;
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, val] of Object.entries(override)) {
+    if (key === "inclusion") {
+      if (val !== undefined) {
+        merged.inclusion = { ...(base.inclusion ?? {}), ...(val as Bounds) };
+      }
+      continue;
+    }
+    if (key === "nutrients") {
+      if (val !== undefined) {
+        merged.nutrients = {
+          ...base.nutrients,
+          ...(val as Readonly<Record<string, number | null>>),
+        };
+      }
+      continue;
+    }
+    if (key === "stdDev") {
+      if (val === undefined) {
+        delete merged.stdDev;
+      } else {
+        merged.stdDev = val;
+      }
+      continue;
+    }
+    if ((key === "priceOverride" || key === "phytateP") && val === undefined) {
+      delete merged[key];
+      continue;
+    }
+    if (val !== undefined) {
+      merged[key] = val;
     }
   }
-  return merged;
+  return merged as unknown as Ingredient;
+}
+
+function mergeSessionOverridePatch(
+  base: Ingredient | undefined,
+  prevOverride: SessionIngredientOverride | undefined,
+  patch: SessionIngredientOverride,
+): SessionIngredientOverride | undefined {
+  const next: Record<string, unknown> = { ...(prevOverride ?? {}) };
+
+  for (const [key, val] of Object.entries(patch)) {
+    if (key === "inclusion") {
+      if (val !== undefined) {
+        const prevInc = prevOverride?.inclusion ?? base?.inclusion;
+        next.inclusion = { ...(prevInc ?? {}), ...(val as Bounds) };
+      }
+      continue;
+    }
+    if (key === "nutrients") {
+      if (val !== undefined) {
+        const prevNut = prevOverride?.nutrients ?? {};
+        next.nutrients = {
+          ...prevNut,
+          ...(val as Readonly<Record<string, number | null>>),
+        };
+      }
+      continue;
+    }
+    if (key === "stdDev") {
+      next.stdDev = val;
+      continue;
+    }
+    if (key === "priceOverride" || key === "phytateP") {
+      if (val === undefined) {
+        if (base && key in base && base[key] !== undefined) {
+          next[key] = undefined;
+        } else {
+          delete next[key];
+        }
+      } else {
+        next[key] = val;
+      }
+      continue;
+    }
+    if (val !== undefined) {
+      next[key] = val;
+    }
+  }
+
+  if ("id" in patch && !("phytateP" in patch)) {
+    if (base && "phytateP" in base && base.phytateP !== undefined) {
+      next.phytateP = undefined;
+    } else {
+      delete next.phytateP;
+    }
+  }
+
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
+function stripSessionValueOverrides(
+  override: SessionIngredientOverride | undefined,
+): SessionIngredientOverride | undefined {
+  if (!override) return undefined;
+  if (override.isActive !== undefined) {
+    return { isActive: override.isActive };
+  }
+  return undefined;
+}
+
+function isIngredientSessionValueModified(base: Ingredient, effective: Ingredient): boolean {
+  if (base === effective) return false;
+  if (effective.pricePerKg !== base.pricePerKg) return true;
+  if (("priceOverride" in effective) !== ("priceOverride" in base)) return true;
+  if (effective.priceOverride !== base.priceOverride) return true;
+  if (effective.dryMatter !== base.dryMatter) return true;
+  if (effective.phytateP !== base.phytateP) return true;
+
+  if ((effective.inclusion?.min ?? 0) !== (base.inclusion?.min ?? 0)) return true;
+  if ((effective.inclusion?.max ?? 100) !== (base.inclusion?.max ?? 100)) return true;
+
+  if (
+    Boolean(effective.zeroInclusionRule?.enforceNonZero) !==
+      Boolean(base.zeroInclusionRule?.enforceNonZero) ||
+    (effective.zeroInclusionRule?.minIfSelected ?? undefined) !==
+      (base.zeroInclusionRule?.minIfSelected ?? undefined)
+  ) {
+    return true;
+  }
+
+  const nutrientKeys = new Set([
+    ...Object.keys(base.nutrients),
+    ...Object.keys(effective.nutrients),
+  ]);
+  for (const key of nutrientKeys) {
+    if ((effective.nutrients[key] ?? null) !== (base.nutrients[key] ?? null)) {
+      return true;
+    }
+  }
+
+  const baseStd = base.stdDev ?? {};
+  const effStd = effective.stdDev ?? {};
+  const stdKeys = new Set([...Object.keys(baseStd), ...Object.keys(effStd)]);
+  for (const key of stdKeys) {
+    if ((effStd[key] ?? undefined) !== (baseStd[key] ?? undefined)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function diffIngredientAgainstBase(
+  base: Ingredient,
+  nextIng: Ingredient,
+): SessionIngredientOverride | undefined {
+  const diff: Record<string, unknown> = {};
+
+  if (nextIng.isActive !== base.isActive && nextIng.isActive !== undefined) {
+    diff.isActive = nextIng.isActive;
+  }
+  if (nextIng.pricePerKg !== base.pricePerKg) {
+    diff.pricePerKg = nextIng.pricePerKg;
+  }
+  if ("priceOverride" in nextIng || "priceOverride" in base) {
+    if (nextIng.priceOverride !== base.priceOverride) {
+      diff.priceOverride = nextIng.priceOverride;
+    }
+  }
+  if (nextIng.dryMatter !== base.dryMatter) {
+    diff.dryMatter = nextIng.dryMatter;
+  }
+  if (nextIng.phytateP !== base.phytateP) {
+    diff.phytateP = nextIng.phytateP;
+  }
+  if (
+    (nextIng.inclusion?.min ?? 0) !== (base.inclusion?.min ?? 0) ||
+    (nextIng.inclusion?.max ?? 100) !== (base.inclusion?.max ?? 100)
+  ) {
+    diff.inclusion = {
+      min: nextIng.inclusion?.min ?? 0,
+      max: nextIng.inclusion?.max ?? 100,
+    };
+  }
+  if (
+    Boolean(nextIng.zeroInclusionRule?.enforceNonZero) !==
+      Boolean(base.zeroInclusionRule?.enforceNonZero) ||
+    (nextIng.zeroInclusionRule?.minIfSelected ?? undefined) !==
+      (base.zeroInclusionRule?.minIfSelected ?? undefined)
+  ) {
+    diff.zeroInclusionRule = nextIng.zeroInclusionRule;
+  }
+
+  const changedNutrients: Record<string, number | null> = {};
+  const nutKeys = new Set([...Object.keys(base.nutrients), ...Object.keys(nextIng.nutrients)]);
+  for (const key of nutKeys) {
+    const nextVal = nextIng.nutrients[key] ?? null;
+    const baseVal = base.nutrients[key] ?? null;
+    if (nextVal !== baseVal) {
+      changedNutrients[key] = nextVal;
+    }
+  }
+  if (Object.keys(changedNutrients).length > 0) {
+    diff.nutrients = changedNutrients;
+  }
+
+  const baseStd = base.stdDev ?? {};
+  const nextStd = nextIng.stdDev ?? {};
+  const stdKeys = new Set([...Object.keys(baseStd), ...Object.keys(nextStd)]);
+  let stdChanged = false;
+  for (const key of stdKeys) {
+    if ((nextStd[key] ?? undefined) !== (baseStd[key] ?? undefined)) {
+      stdChanged = true;
+      break;
+    }
+  }
+  if (stdChanged) {
+    diff.stdDev = nextIng.stdDev;
+  }
+
+  return Object.keys(diff).length > 0 ? diff : undefined;
+}
+
+function buildStarterIsActiveOverrides(
+  catalog: readonly Ingredient[],
+  target: Requirement,
+  mode: "preset" | "dynamic",
+): Readonly<Record<string, SessionIngredientOverride>> {
+  const next: Record<string, SessionIngredientOverride> = {};
+  if (mode === "preset") {
+    if (
+      target.id.startsWith("kearl") ||
+      target.id.startsWith("nrc88-") ||
+      target.id.startsWith("sni-3148") ||
+      target.id.startsWith("sni-8819")
+    ) {
+      for (const ing of catalog) {
+        const desired = KEARL_HARTADI_STARTER_IDS.has(ing.id);
+        if ((ing.isActive !== false) !== desired) {
+          next[ing.id] = { isActive: desired };
+        }
+      }
+    } else if (target.species.startsWith("cattle")) {
+      const napier = catalog.find((ing) => ing.id === "napier-grass");
+      if (napier && napier.isActive === false) {
+        next["napier-grass"] = { isActive: true };
+      }
+    } else if (
+      target.species === "broiler" ||
+      target.species === "layer" ||
+      target.species === "buras" ||
+      target.species === "duck"
+    ) {
+      const hasPoultryEnergy = catalog.some(
+        (i) => i.isActive !== false && (i.nutrients.me_poultry ?? 0) > 0,
+      );
+      if (!hasPoultryEnergy) {
+        for (const ing of catalog) {
+          const desired = POULTRY_STARTER_IDS.has(ing.id);
+          if ((ing.isActive !== false) !== desired) {
+            next[ing.id] = { isActive: desired };
+          }
+        }
+      }
+    }
+    return next;
+  }
+
+  if (isRuminantSpecies(target.species)) {
+    const hasRuminantForage = catalog.some(
+      (i) =>
+        i.isActive !== false &&
+        (i.category === "forage" || (i.nutrients.tdn ?? 0) > 0) &&
+        i.basis === "dry_matter",
+    );
+    if (!hasRuminantForage) {
+      for (const ing of catalog) {
+        const desired = KEARL_HARTADI_STARTER_IDS.has(ing.id);
+        if ((ing.isActive !== false) !== desired) {
+          next[ing.id] = { isActive: desired };
+        }
+      }
+    }
+  } else if (isPoultrySpecies(target.species)) {
+    const hasPoultryEnergy = catalog.some(
+      (i) => i.isActive !== false && (i.nutrients.me_poultry ?? 0) > 0,
+    );
+    if (!hasPoultryEnergy) {
+      for (const ing of catalog) {
+        const desired = POULTRY_STARTER_IDS.has(ing.id);
+        if ((ing.isActive !== false) !== desired) {
+          next[ing.id] = { isActive: desired };
+        }
+      }
+    }
+  }
+  return next;
 }
 
 export interface PrototypeStore {
   readonly route: AppRoute;
   readonly setRoute: (route: AppRoute) => void;
   readonly ingredients: readonly Ingredient[];
+  readonly databaseIngredients: readonly Ingredient[];
+  readonly sessionModifiedIngredientIds: ReadonlySet<string>;
   readonly requirements: readonly Requirement[];
   readonly allNutrients: readonly Nutrient[];
   readonly activeRequirement: Requirement;
@@ -132,6 +419,14 @@ export interface PrototypeStore {
   readonly selectPreset: (requirementId: string) => void;
   readonly applyDynamicRequirement: (requirement: Requirement) => void;
   readonly updateIngredient: (id: string, patch: Partial<Ingredient>) => void;
+  readonly batchUpdateSessionIngredients: (nextIngredients: readonly Ingredient[]) => void;
+  readonly resetIngredientSessionEdit: (id: string) => void;
+  readonly resetAllSessionIngredientEdits: () => void;
+  readonly toggleIngredientActive: (id: string, active: boolean) => void;
+  readonly saveDatabaseIngredientEdit: (
+    ingredient: Ingredient,
+    originalIngredient?: Ingredient | null,
+  ) => void;
   readonly importIngredients: (nextIngredients: readonly Ingredient[]) => void;
   readonly addIngredient: (ingredient: Ingredient) => void;
   readonly resetPriceOverride: (id: string) => void;
@@ -187,7 +482,14 @@ export interface PrototypeStore {
 
 export function usePrototypeStore(): PrototypeStore {
   const [route, setRoute] = useState<AppRoute>("formulation");
-  const [ingredients, setIngredients] = useState<readonly Ingredient[]>(MOCK_INGREDIENTS);
+  const [databaseIngredients, setDatabaseIngredients] =
+    useState<readonly Ingredient[]>(MOCK_INGREDIENTS);
+  const [sessionIngredientOverrides, setSessionIngredientOverrides] = useState<
+    Readonly<Record<string, SessionIngredientOverride>>
+  >({});
+  const [sessionExtraIngredients, setSessionExtraIngredients] = useState<readonly Ingredient[]>(
+    [],
+  );
   const [requirements, setRequirements] = useState<readonly Requirement[]>(MOCK_REQUIREMENTS);
   const [activeReqId, setActiveReqId] = useState<string>(MOCK_REQUIREMENTS[0]!.id);
   const [activeRequirementOverride, setActiveRequirementOverride] = useState<Requirement | null>(
@@ -211,12 +513,45 @@ export function usePrototypeStore(): PrototypeStore {
   } | null>(null);
   const latestCompositionRef = useRef<FormulationResult["composition"]>([]);
 
+  const ingredients = useMemo<readonly Ingredient[]>(() => {
+    const mergedBase = databaseIngredients.map((base) =>
+      applySessionOverride(base, sessionIngredientOverrides[base.id]),
+    );
+    if (sessionExtraIngredients.length === 0) return mergedBase;
+    const extras = sessionExtraIngredients.map((extra) =>
+      applySessionOverride(extra, sessionIngredientOverrides[extra.id]),
+    );
+    return [...mergedBase, ...extras];
+  }, [databaseIngredients, sessionIngredientOverrides, sessionExtraIngredients]);
+
+  const sessionModifiedIngredientIds = useMemo<ReadonlySet<string>>(() => {
+    const modified = new Set<string>();
+    if (Object.keys(sessionIngredientOverrides).length === 0) return modified;
+    const dbById = new Map(databaseIngredients.map((item) => [item.id, item]));
+    for (const [id, override] of Object.entries(sessionIngredientOverrides)) {
+      const hasAnyValueKey = SESSION_VALUE_OVERRIDE_KEYS.some((k) => k in override);
+      if (!hasAnyValueKey) continue;
+      const base = dbById.get(id);
+      if (!base) {
+        modified.add(id);
+        continue;
+      }
+      const effective = applySessionOverride(base, override);
+      if (isIngredientSessionValueModified(base, effective)) {
+        modified.add(id);
+      }
+    }
+    return modified;
+  }, [databaseIngredients, sessionIngredientOverrides]);
+
   // Hidrasi asinkron awal dari IndexedDB (graceful fallback bila IDB tidak tersedia)
   useEffect(() => {
     let active = true;
     void hydrateOrSeedDatabase().then((snapshot) => {
       if (!active) return;
-      setIngredients(snapshot.ingredients);
+      setDatabaseIngredients(snapshot.ingredients);
+      setSessionIngredientOverrides({});
+      setSessionExtraIngredients([]);
       setRequirements(snapshot.requirements);
       setRecipes(snapshot.savedRecipes);
       setActiveReqId(snapshot.activeSession.activeRequirementId);
@@ -232,14 +567,14 @@ export function usePrototypeStore(): PrototypeStore {
     };
   }, []);
 
-  // Persistensi ter-debounce ke IndexedDB hanya sesudah hidrasi awal selesai
+  // Persistensi katalog permanen ke IndexedDB hanya sesudah hidrasi awal selesai (terisolasi dari edit sesi formulasi)
   useEffect(() => {
     if (!isHydrated || storageMode !== "indexeddb") return;
     const timer = setTimeout(() => {
-      void saveIngredientsToDb(ingredients);
+      void saveIngredientsToDb(databaseIngredients);
     }, 200);
     return () => clearTimeout(timer);
-  }, [isHydrated, storageMode, ingredients]);
+  }, [isHydrated, storageMode, databaseIngredients]);
 
   useEffect(() => {
     if (!isHydrated || storageMode !== "indexeddb") return;
@@ -290,17 +625,17 @@ export function usePrototypeStore(): PrototypeStore {
   const storageStats = useMemo<StorageStats>(
     () => ({
       storageMode,
-      ingredientCount: ingredients.length,
+      ingredientCount: databaseIngredients.length,
       requirementCount: requirements.length,
       recipeCount: recipes.length,
       estimatedBytes: estimateSnapshotBytes({
-        ingredients,
+        ingredients: databaseIngredients,
         requirements,
         savedRecipes: recipes,
         preferences,
       }),
     }),
-    [storageMode, ingredients, requirements, recipes, preferences],
+    [storageMode, databaseIngredients, requirements, recipes, preferences],
   );
 
   const selectPreset = useCallback(
@@ -316,87 +651,140 @@ export function usePrototypeStore(): PrototypeStore {
         manualLocks: {},
       }));
       setSessionDirty(false);
+      setSessionExtraIngredients([]);
+      setSessionIngredientOverrides(
+        buildStarterIsActiveOverrides(databaseIngredients, target, "preset"),
+      );
+    },
+    [requirements, databaseIngredients],
+  );
 
-      if (
-        target.id.startsWith("kearl") ||
-        target.id.startsWith("nrc88-") ||
-        target.id.startsWith("sni-3148") ||
-        target.id.startsWith("sni-8819")
-      ) {
-        setIngredients((prev) =>
-          prev.map((ing) => ({
-            ...ing,
-            isActive: KEARL_HARTADI_STARTER_IDS.has(ing.id),
-          })),
-        );
-      } else if (target.species.startsWith("cattle")) {
-        setIngredients((prev) =>
-          prev.map((ing) => (ing.id === "napier-grass" ? { ...ing, isActive: true } : ing)),
-        );
-      } else if (
-        target.species === "broiler" ||
-        target.species === "layer" ||
-        target.species === "buras" ||
-        target.species === "duck"
-      ) {
-        setIngredients((prev) => {
-          const hasPoultryEnergy = prev.some(
-            (i) => i.isActive !== false && (i.nutrients.me_poultry ?? 0) > 0,
-          );
-          if (hasPoultryEnergy) return prev;
-          return prev.map((ing) => ({
-            ...ing,
-            isActive: POULTRY_STARTER_IDS.has(ing.id),
-          }));
+  const applyDynamicRequirement = useCallback(
+    (requirement: Requirement) => {
+      basisConversionRef.current = null;
+      setActiveRequirementOverride(requirement);
+      setActiveReqId(requirement.id);
+      setConfig((prev) => ({
+        ...prev,
+        activeBasis: requirement.basis,
+        manualLocks: {},
+      }));
+      setSessionDirty(true);
+      setSessionExtraIngredients([]);
+      setSessionIngredientOverrides(
+        buildStarterIsActiveOverrides(databaseIngredients, requirement, "dynamic"),
+      );
+    },
+    [databaseIngredients],
+  );
+
+  const updateIngredient = useCallback(
+    (id: string, patch: Partial<Ingredient>) => {
+      setSessionDirty(true);
+      const base =
+        databaseIngredients.find((item) => item.id === id) ??
+        sessionExtraIngredients.find((item) => item.id === id);
+      setSessionIngredientOverrides((prev) => {
+        const merged = mergeSessionOverridePatch(base, prev[id], patch);
+        if (!merged) {
+          if (!(id in prev)) return prev;
+          const copy = { ...prev };
+          delete copy[id];
+          return copy;
+        }
+        return { ...prev, [id]: merged };
+      });
+      if (patch.isActive === false) {
+        setConfig((prev) => {
+          if (!prev.manualLocks || !(id in prev.manualLocks)) return prev;
+          const nextLocks = { ...prev.manualLocks };
+          delete nextLocks[id];
+          return { ...prev, manualLocks: nextLocks };
         });
       }
     },
-    [requirements],
+    [databaseIngredients, sessionExtraIngredients],
   );
 
-  const applyDynamicRequirement = useCallback((requirement: Requirement) => {
-    basisConversionRef.current = null;
-    setActiveRequirementOverride(requirement);
-    setActiveReqId(requirement.id);
-    setConfig((prev) => ({
-      ...prev,
-      activeBasis: requirement.basis,
-      manualLocks: {},
-    }));
-    setSessionDirty(true);
+  const batchUpdateSessionIngredients = useCallback(
+    (nextIngredients: readonly Ingredient[]) => {
+      setSessionDirty(true);
+      const dbById = new Map(databaseIngredients.map((item) => [item.id, item]));
+      const extraById = new Map(sessionExtraIngredients.map((item) => [item.id, item]));
+      setSessionIngredientOverrides((prev) => {
+        const nextOverrides: Record<string, SessionIngredientOverride> = { ...prev };
+        for (const nextIng of nextIngredients) {
+          const base = dbById.get(nextIng.id) ?? extraById.get(nextIng.id);
+          if (!base) continue;
+          const diff = diffIngredientAgainstBase(base, nextIng);
+          if (diff) {
+            nextOverrides[nextIng.id] = diff;
+          } else {
+            delete nextOverrides[nextIng.id];
+          }
+        }
+        return nextOverrides;
+      });
+      const activeIds = new Set(
+        nextIngredients.filter((ing) => ing.isActive !== false).map((ing) => ing.id),
+      );
+      setConfig((prev) => {
+        if (!prev.manualLocks) return prev;
+        const entries = Object.entries(prev.manualLocks);
+        const filtered = entries.filter(([k]) => activeIds.has(k));
+        if (filtered.length === entries.length) return prev;
+        return { ...prev, manualLocks: Object.fromEntries(filtered) };
+      });
+    },
+    [databaseIngredients, sessionExtraIngredients],
+  );
 
-    if (isRuminantSpecies(requirement.species)) {
-      setIngredients((prev) => {
-        const hasRuminantForage = prev.some(
-          (i) =>
-            i.isActive !== false &&
-            (i.category === "forage" || (i.nutrients.tdn ?? 0) > 0) &&
-            i.basis === "dry_matter",
-        );
-        if (hasRuminantForage) return prev;
-        return prev.map((ing) => ({
-          ...ing,
-          isActive: KEARL_HARTADI_STARTER_IDS.has(ing.id),
-        }));
-      });
-    } else if (isPoultrySpecies(requirement.species)) {
-      setIngredients((prev) => {
-        const hasPoultryEnergy = prev.some(
-          (i) => i.isActive !== false && (i.nutrients.me_poultry ?? 0) > 0,
-        );
-        if (hasPoultryEnergy) return prev;
-        return prev.map((ing) => ({
-          ...ing,
-          isActive: POULTRY_STARTER_IDS.has(ing.id),
-        }));
-      });
-    }
+  const resetIngredientSessionEdit = useCallback((id: string) => {
+    setSessionIngredientOverrides((prev) => {
+      const existing = prev[id];
+      if (!existing) return prev;
+      const stripped = stripSessionValueOverrides(existing);
+      const next = { ...prev };
+      if (stripped) {
+        next[id] = stripped;
+      } else {
+        delete next[id];
+      }
+      return next;
+    });
   }, []);
 
-  const updateIngredient = useCallback((id: string, patch: Partial<Ingredient>) => {
-    setSessionDirty(true);
-    setIngredients((prev) => prev.map((ing) => (ing.id === id ? { ...ing, ...patch } : ing)));
-    if (patch.isActive === false) {
+  const resetAllSessionIngredientEdits = useCallback(() => {
+    setSessionIngredientOverrides((prev) => {
+      const next: Record<string, SessionIngredientOverride> = {};
+      for (const [id, existing] of Object.entries(prev)) {
+        const stripped = stripSessionValueOverrides(existing);
+        if (stripped) {
+          next[id] = stripped;
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleIngredientActive = useCallback((id: string, active: boolean) => {
+    setDatabaseIngredients((prev) =>
+      prev.map((ing) => (ing.id === id ? { ...ing, isActive: active } : ing)),
+    );
+    setSessionIngredientOverrides((prev) => {
+      const existing = prev[id];
+      if (!existing || existing.isActive === undefined) return prev;
+      const { isActive: _removed, ...rest } = existing;
+      void _removed;
+      const next = { ...prev };
+      if (Object.keys(rest).length > 0) {
+        next[id] = rest;
+      } else {
+        delete next[id];
+      }
+      return next;
+    });
+    if (!active) {
       setConfig((prev) => {
         if (!prev.manualLocks || !(id in prev.manualLocks)) return prev;
         const nextLocks = { ...prev.manualLocks };
@@ -406,9 +794,44 @@ export function usePrototypeStore(): PrototypeStore {
     }
   }, []);
 
+  const saveDatabaseIngredientEdit = useCallback(
+    (ingredient: Ingredient, originalIngredient?: Ingredient | null) => {
+      const isExistingCustom =
+        (originalIngredient !== undefined &&
+          originalIngredient !== null &&
+          isCustomIngredient(originalIngredient)) ||
+        databaseIngredients.some(
+          (item) => item.id === ingredient.id && isCustomIngredient(item),
+        );
+
+      if (isExistingCustom) {
+        setDatabaseIngredients((prev) =>
+          prev.map((item) => (item.id === ingredient.id ? ingredient : item)),
+        );
+        setSessionIngredientOverrides((prev) => {
+          const existing = prev[ingredient.id];
+          if (!existing) return prev;
+          const stripped = stripSessionValueOverrides(existing);
+          const next = { ...prev };
+          if (stripped) {
+            next[ingredient.id] = stripped;
+          } else {
+            delete next[ingredient.id];
+          }
+          return next;
+        });
+      } else {
+        setDatabaseIngredients((prev) => [ingredient, ...prev]);
+      }
+    },
+    [databaseIngredients],
+  );
+
   const importIngredients = useCallback((nextIngredients: readonly Ingredient[]) => {
     setSessionDirty(true);
-    setIngredients(nextIngredients);
+    setDatabaseIngredients(nextIngredients);
+    setSessionIngredientOverrides({});
+    setSessionExtraIngredients([]);
     const activeIds = new Set(
       nextIngredients.filter((ing) => ing.isActive !== false).map((ing) => ing.id),
     );
@@ -423,20 +846,38 @@ export function usePrototypeStore(): PrototypeStore {
 
   const addIngredient = useCallback((ingredient: Ingredient) => {
     setSessionDirty(true);
-    setIngredients((prev) => [ingredient, ...prev]);
+    setDatabaseIngredients((prev) => [ingredient, ...prev]);
   }, []);
 
-  const resetPriceOverride = useCallback((id: string) => {
-    setSessionDirty(true);
-    setIngredients((prev) =>
-      prev.map((ing) => {
-        if (ing.id !== id) return ing;
-        const { priceOverride: _removed, ...rest } = ing;
-        void _removed;
-        return rest;
-      }),
-    );
-  }, []);
+  const resetPriceOverride = useCallback(
+    (id: string) => {
+      setSessionDirty(true);
+      const base =
+        databaseIngredients.find((item) => item.id === id) ??
+        sessionExtraIngredients.find((item) => item.id === id);
+      setSessionIngredientOverrides((prev) => {
+        const existing = prev[id];
+        const hasBaseOverride = base !== undefined && "priceOverride" in base;
+        if (!existing && !hasBaseOverride) return prev;
+
+        const nextOverride: Record<string, unknown> = { ...(existing ?? {}) };
+        if (hasBaseOverride) {
+          nextOverride.priceOverride = undefined;
+        } else {
+          delete nextOverride.priceOverride;
+        }
+
+        const next = { ...prev };
+        if (Object.keys(nextOverride).length > 0) {
+          next[id] = nextOverride;
+        } else {
+          delete next[id];
+        }
+        return next;
+      });
+    },
+    [databaseIngredients, sessionExtraIngredients],
+  );
 
   const updateConstraint = useCallback(
     (nutrientId: string, patch: ConstraintPatch) => {
@@ -498,6 +939,8 @@ export function usePrototypeStore(): PrototypeStore {
     setRequirements((prev) => [requirement, ...prev]);
     setActiveReqId(requirement.id);
     setConfig((prev) => ({ ...prev, activeBasis: requirement.basis }));
+    setSessionIngredientOverrides({});
+    setSessionExtraIngredients([]);
     setSessionDirty(false);
   }, []);
 
@@ -966,7 +1409,7 @@ export function usePrototypeStore(): PrototypeStore {
     [ingredients, activeRequirement, config, result],
   );
 
-  // 1A Non-destructive load: auto-backup sesi bila kotor, merge bahan ke katalog, & isolasi override requirement
+  // 1A Non-destructive load: auto-backup sesi bila kotor, terapkan override sesi non-destruktif tanpa mutasi databaseIngredients
   const loadRecipe = useCallback(
     (recipeId: string) => {
       const found = recipes.find((r) => r.id === recipeId);
@@ -990,9 +1433,36 @@ export function usePrototypeStore(): PrototypeStore {
       }
 
       basisConversionRef.current = null;
-      setIngredients((prevCatalog) =>
-        mergeRecipeIngredientsNonDestructive(prevCatalog, found.ingredients),
-      );
+      const byRecipeId = new Map(found.ingredients.map((item) => [item.id, item]));
+      const nextOverrides: Record<string, SessionIngredientOverride> = {};
+      for (const catItem of databaseIngredients) {
+        const match = byRecipeId.get(catItem.id);
+        if (!match) {
+          if (catItem.isActive !== false) {
+            nextOverrides[catItem.id] = { isActive: false };
+          }
+          continue;
+        }
+        const desiredMatch: Ingredient = {
+          ...catItem,
+          ...match,
+          isActive: match.isActive ?? true,
+        };
+        const diff = diffIngredientAgainstBase(catItem, desiredMatch);
+        if (diff) {
+          nextOverrides[catItem.id] = diff;
+        }
+      }
+      const existingIds = new Set(databaseIngredients.map((c) => c.id));
+      const extras: Ingredient[] = found.ingredients
+        .filter((rItem) => !existingIds.has(rItem.id))
+        .map((rItem) => ({
+          ...rItem,
+          isActive: rItem.isActive ?? true,
+        }));
+
+      setSessionIngredientOverrides(nextOverrides);
+      setSessionExtraIngredients(extras);
       setActiveRequirementOverride(found.requirement);
       if (requirements.some((r) => r.id === found.requirement.id)) {
         setActiveReqId(found.requirement.id);
@@ -1001,7 +1471,16 @@ export function usePrototypeStore(): PrototypeStore {
       setSessionDirty(false);
       setRoute("formulation");
     },
-    [recipes, sessionDirty, ingredients, activeRequirement, config, result, requirements],
+    [
+      recipes,
+      sessionDirty,
+      ingredients,
+      databaseIngredients,
+      activeRequirement,
+      config,
+      result,
+      requirements,
+    ],
   );
 
   const importFeedJson = useCallback(
@@ -1106,7 +1585,9 @@ export function usePrototypeStore(): PrototypeStore {
     hasExplicitSimpleModeRef.current = false;
     basisConversionRef.current = null;
     const snapshot = await resetAllSampleDataDb();
-    setIngredients(snapshot.ingredients);
+    setDatabaseIngredients(snapshot.ingredients);
+    setSessionIngredientOverrides({});
+    setSessionExtraIngredients([]);
     setRequirements(snapshot.requirements);
     setRecipes(snapshot.savedRecipes);
     setActiveReqId(snapshot.activeSession.activeRequirementId);
@@ -1121,7 +1602,9 @@ export function usePrototypeStore(): PrototypeStore {
   const resetAllMock = useCallback(() => {
     hasExplicitSimpleModeRef.current = false;
     basisConversionRef.current = null;
-    setIngredients(MOCK_INGREDIENTS);
+    setDatabaseIngredients(MOCK_INGREDIENTS);
+    setSessionIngredientOverrides({});
+    setSessionExtraIngredients([]);
     setRequirements(MOCK_REQUIREMENTS);
     setActiveReqId(MOCK_REQUIREMENTS[0]!.id);
     setActiveRequirementOverride(null);
@@ -1137,7 +1620,9 @@ export function usePrototypeStore(): PrototypeStore {
     hasExplicitSimpleModeRef.current = false;
     basisConversionRef.current = null;
     const snapshot = await clearAllUserDataDb();
-    setIngredients(snapshot.ingredients);
+    setDatabaseIngredients(snapshot.ingredients);
+    setSessionIngredientOverrides({});
+    setSessionExtraIngredients([]);
     setRequirements(snapshot.requirements);
     setRecipes(snapshot.savedRecipes);
     setActiveReqId(snapshot.activeSession.activeRequirementId);
@@ -1153,6 +1638,8 @@ export function usePrototypeStore(): PrototypeStore {
     route,
     setRoute,
     ingredients,
+    databaseIngredients,
+    sessionModifiedIngredientIds,
     requirements,
     allNutrients,
     activeRequirement,
@@ -1171,6 +1658,11 @@ export function usePrototypeStore(): PrototypeStore {
     selectPreset,
     applyDynamicRequirement,
     updateIngredient,
+    batchUpdateSessionIngredients,
+    resetIngredientSessionEdit,
+    resetAllSessionIngredientEdits,
+    toggleIngredientActive,
+    saveDatabaseIngredientEdit,
     importIngredients,
     addIngredient,
     resetPriceOverride,

@@ -69,7 +69,8 @@ export interface Ingredient {
   readonly source: string;
 }
 
-export type ConstraintTier = "tier0" | "tier1" | "tier2" | "tier3";
+export type ConstraintTier = "P1" | "P2" | "P3" | "P4" | "P5";
+export type LegacyConstraintTier = "tier0" | "tier1" | "tier2" | "tier3";
 
 export interface NutrientConstraint extends Bounds {
   readonly nutrientId: NutrientId;
@@ -78,8 +79,7 @@ export interface NutrientConstraint extends Bounds {
   /** Titik tengah target ideal untuk Mode 5 (Presisi Tinggi). */
   readonly idealTarget?: number;
   /**
-   * Prioritas relaksasi saat model infeasible.
-   * tier0 = kaku (tidak boleh dilonggarkan, tanpa variabel slack); tier1/2/3 = elastis dengan penalti menurun.
+   * Skala prioritas kendala (P1 = Mutlak/keras tanpa slack; P2–P5 = elastis & bobot menurun, default P3).
    */
   readonly tier?: ConstraintTier;
   /** PR-04: standar deviasi kebutuhan ternak (sigma_bi) untuk stochastic RHS. */
@@ -99,7 +99,7 @@ export interface RatioConstraint extends Bounds {
   readonly label?: string;
   readonly numerator: NutrientId;
   readonly denominator: NutrientId;
-  /** PR-01: tier relaksasi rasio. */
+  /** PR-01: tier relaksasi rasio (default P2). */
   readonly tier?: ConstraintTier;
 }
 
@@ -107,7 +107,7 @@ export interface IngredientGroupConstraint extends Bounds {
   readonly id: string;
   readonly name: string;
   readonly ingredientIds: readonly string[];
-  /** PR-01: tier relaksasi grup (default tier3). */
+  /** PR-01: tier relaksasi grup (default P4). */
   readonly tier?: ConstraintTier;
 }
 

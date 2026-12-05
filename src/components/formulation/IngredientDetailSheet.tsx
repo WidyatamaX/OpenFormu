@@ -24,9 +24,11 @@ export interface IngredientDetailSheetProps {
   readonly open: boolean;
   readonly stochasticEnabled?: boolean;
   readonly decimalPlaces?: 0 | 1 | 2;
+  readonly isSessionModified?: boolean | undefined;
   readonly onClose: () => void;
   readonly onUpdate: (id: string, patch: Partial<Ingredient>) => void;
   readonly onResetPrice: (id: string) => void;
+  readonly onResetToDatabase?: ((id: string) => void) | undefined;
   readonly language: AppLanguage;
 }
 
@@ -38,9 +40,11 @@ export function IngredientDetailSheet({
   open,
   stochasticEnabled = false,
   decimalPlaces = 0,
+  isSessionModified = false,
   onClose,
   onUpdate,
   onResetPrice,
+  onResetToDatabase,
   language,
 }: IngredientDetailSheetProps) {
   const [tab, setTab] = useState<DetailTab>("basic");
@@ -175,7 +179,19 @@ export function IngredientDetailSheet({
       title={ingName}
       subtitle={`${pickLang(language, "Basis data", "Data basis")}: ${ingredient.basis === "as_fed" ? "As-Fed" : pickLang(language, "Bahan Kering (BK)", "Dry Matter (DM)")} · ${ingredient.source}`}
       footer={
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            {isSessionModified && onResetToDatabase && (
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => onResetToDatabase(ingredient.id)}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{pickLang(language, "Reset ke DB", "Reset to DB")}</span>
+              </Button>
+            )}
+          </div>
           <Button variant="primary" size="md" onClick={onClose}>
             {pickLang(language, "Selesai", "Done")}
           </Button>
@@ -183,6 +199,26 @@ export function IngredientDetailSheet({
       }
     >
       <div className="selectable-panel space-y-4">
+        {isSessionModified && (
+          <div
+            role="status"
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-2 border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]",
+              isAntiSlop ? "rounded-lg" : "rounded-2xl",
+            )}
+          >
+            <div className="flex items-center gap-2">
+              <Badge tone="amber">{pickLang(language, "Sesi", "Session")}</Badge>
+              <span>
+                {pickLang(
+                  language,
+                  "Bahan ini dimodifikasi sementara untuk sesi formulasi aktif (Database tidak berubah).",
+                  "Temporarily modified for this active session (Database remains unchanged).",
+                )}
+              </span>
+            </div>
+          </div>
+        )}
         <SegmentedTabs
           ariaLabel={pickLang(
             language,

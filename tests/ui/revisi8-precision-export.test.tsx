@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -7,8 +7,11 @@ import {
   estimateDailyConsumption,
 } from "../../src/components/analytics/BatchMixerCalculator";
 import { NumericCellInput } from "../../src/components/formulation/NumericCellInput";
+import { PrecisionEngineDialog } from "../../src/components/formulation/PrecisionEngineDialog";
+import { SettingsPage } from "../../src/components/settings/SettingsPage";
 import {
   DEFAULT_CONFIG,
+  DEFAULT_PREFERENCES,
   HARTADI_FEEDS,
   KEARL_REQUIREMENTS,
   MOCK_INGREDIENTS,
@@ -17,6 +20,7 @@ import {
   NRC_1994_POULTRY_REQUIREMENTS,
   evaluateMockFormulation,
 } from "../../src/data/mock-state";
+import { ThemeProvider } from "../../src/theme";
 import {
   generateFormulationXlsx,
   generateIngredientDatabaseXlsx,
@@ -189,5 +193,107 @@ describe("Revisi 8 — Input Numerik Bebas-Kosong, Presisi 0.00x, Konsumsi Haria
     const tokens = input.className.split(/\s+/);
     expect(tokens).toContain("w-20");
     expect(tokens).not.toContain("w-full");
+  });
+
+  it("R7: SettingsPage & PrecisionEngineDialog menampilkan 4 modul konsisten + Panduan Praktis bilingual tanpa em-dash", async () => {
+    const user = userEvent.setup();
+
+    // 1. SettingsPage (ID & EN): activePrecisionCount menghitung Rubber Band default (1 aktif) & menampilkan 4 modul
+    const settingsId = render(
+      <ThemeProvider>
+        <SettingsPage
+          preferences={DEFAULT_PREFERENCES}
+          config={{ ...DEFAULT_CONFIG, rubberBandStrength: "balanced" }}
+          onUpdate={vi.fn()}
+          onOpenPrecisionDialog={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    await user.click(screen.getByRole("tab", { name: /Pengaturan Lanjutan/i }));
+    expect(screen.getByText("1 aktif")).toBeInTheDocument();
+    expect(screen.getByText(/Mengatur 4 modul presisi/i)).toBeInTheDocument();
+    expect(screen.getByText(/Keseimbangan Nutrien \(Rubber Band\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sasaran Objektif Fraksional/i)).toBeInTheDocument();
+    expect(screen.getByText(/Formulasi Stokastik SLP/i)).toBeInTheDocument();
+    expect(screen.getByText(/Matriks Multi-Enzim Sub-Aditif/i)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("\u2014");
+    settingsId.unmount();
+
+    const settingsEn = render(
+      <ThemeProvider>
+        <SettingsPage
+          preferences={{ ...DEFAULT_PREFERENCES, language: "en" }}
+          config={{ ...DEFAULT_CONFIG, rubberBandStrength: "balanced" }}
+          onUpdate={vi.fn()}
+          onOpenPrecisionDialog={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    await user.click(screen.getByRole("tab", { name: /Advanced Settings/i }));
+    expect(screen.getByText("1 active")).toBeInTheDocument();
+    expect(screen.getByText(/Configures 4 precision modules/i)).toBeInTheDocument();
+    expect(screen.getByText(/Nutrient Balance \(Rubber Band\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Fractional Objective Target/i)).toBeInTheDocument();
+    expect(screen.getByText(/Stochastic SLP Formulation/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sub-Additive Multi-Enzyme Matrix/i)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("\u2014");
+    settingsEn.unmount();
+
+    // 2. PrecisionEngineDialog (ID): semua 4 modul + expand semua Panduan Praktis
+    const dialogId = render(
+      <ThemeProvider>
+        <PrecisionEngineDialog
+          open
+          onClose={vi.fn()}
+          config={{ ...DEFAULT_CONFIG, rubberBandStrength: "balanced" }}
+          allNutrients={MOCK_NUTRIENTS}
+          language="id"
+          onUpdatePrecision={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    const dialogElId = screen.getByRole("dialog");
+    expect(within(dialogElId).getByText(/4 modul presisi lanjutan/i)).toBeInTheDocument();
+    const guideBtnsId = within(dialogElId).getAllByRole("button", { name: /Panduan Praktis:/i });
+    expect(guideBtnsId).toHaveLength(4);
+    for (const btn of guideBtnsId) {
+      expect(btn).toHaveAttribute("aria-expanded", "false");
+      await user.click(btn);
+      expect(btn).toHaveAttribute("aria-expanded", "true");
+    }
+    expect(within(dialogElId).getAllByText(/1\. Fungsinya/i)).toHaveLength(4);
+    expect(
+      within(dialogElId).getAllByText(/2\. Masalah Lapangan, Kapan Dipakai & Contoh/i),
+    ).toHaveLength(4);
+    expect(within(dialogElId).getByText(/Jeda Otomatis:/i)).toBeInTheDocument();
+    expect(within(dialogElId).getByText(/Biaya \/ Unit Energi atau Asam Amino:/i)).toBeInTheDocument();
+    expect(within(dialogElId).getByText(/Redaman α \(0,1-1,0\):/i)).toBeInTheDocument();
+    expect(within(dialogElId).getByText(/Plafon Sub-Aditif Gabungan \(ψ\):/i)).toBeInTheDocument();
+    expect(dialogElId.textContent).not.toContain("\u2014");
+    dialogId.unmount();
+
+    // 3. PrecisionEngineDialog (EN): bilingual Practical Guide
+    render(
+      <ThemeProvider>
+        <PrecisionEngineDialog
+          open
+          onClose={vi.fn()}
+          config={{ ...DEFAULT_CONFIG, rubberBandStrength: "balanced" }}
+          allNutrients={MOCK_NUTRIENTS}
+          language="en"
+          onUpdatePrecision={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    const dialogElEn = screen.getByRole("dialog");
+    const guideBtnsEn = within(dialogElEn).getAllByRole("button", { name: /Practical Guide:/i });
+    expect(guideBtnsEn).toHaveLength(4);
+    for (const btn of guideBtnsEn) {
+      await user.click(btn);
+      expect(btn).toHaveAttribute("aria-expanded", "true");
+    }
+    expect(within(dialogElEn).getAllByText(/1\. What It Does/i)).toHaveLength(4);
+    expect(within(dialogElEn).getByText(/Thermal Retention \(Mash \/ Pellet \/ Extruder\):/i)).toBeInTheDocument();
+    expect(dialogElEn.textContent).not.toContain("\u2014");
   });
 });

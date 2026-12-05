@@ -1,5 +1,5 @@
 import { AlertCircle, AlertTriangle } from "lucide-react";
-import { formatIisBound, pickLang, translateConflict } from "../../i18n";
+import { formatIisBound, getTierLabel, pickLang, translateConflict } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, ConflictDiagnostic, FormulationStatus, IisItem } from "../../types";
 import { cn } from "../../utils/cn";
@@ -82,7 +82,7 @@ export function ConflictDiagnosticsBanner({
                       {iis
                         .map(
                           (it) =>
-                            `${it.kind}:${it.targetId} ${formatIisBound(language, it.bound)}${it.tier ? ` [${it.tier}]` : ""}`,
+                            `${it.kind}:${it.targetId} ${formatIisBound(language, it.bound)}${it.tier ? ` [${getTierLabel(language, it.tier)}]` : ""}`,
                         )
                         .join(" · ")}
                     </span>

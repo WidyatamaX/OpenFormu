@@ -12,7 +12,7 @@ import type {
   Requirement,
 } from "../types";
 import { computeAsFedFractions } from "../utils/basis";
-import { isDerivedNutrient, resolveNutrientValue } from "../utils/equations";
+import { isDerivedNutrient } from "../utils/equations";
 import { CRUDE_FIBER_MAX_OVER_TOLERANCE, RATIO_DENOMINATOR_FLOOR } from "./buildModel";
 import type { LpSolveOutput } from "./highsTypes";
 import {
@@ -20,12 +20,14 @@ import {
   BETN_NUTRIENT_IDS,
   DIGESTIBLE_NUTRIENT_IDS,
   NDF_NUTRIENT_IDS,
+  normalizeConstraintTier,
   resolveActiveConstraints,
   resolveEffectiveConstraintBounds,
   resolveEffectiveInclusion,
   resolveEffectivePricePerKg,
   resolveIngredientStdDev,
   resolveRequirementVariance,
+  resolveSafeNutrientValue,
 } from "./modelHelpers";
 import { computeIngredientEnzymeUplift } from "./enzymes";
 import { evaluateRumenBiology } from "./rumenEvaluator";
@@ -347,8 +349,8 @@ export function parseHighsResult(
   const nutrientValues = new Map<string, number>();
   let cfHardCeilingViolated = false;
   const cfHardCeilingMessages: string[] = [];
-  let hardTier0Violated = false;
-  const hardTier0Messages: string[] = [];
+  let hardP1Violated = false;
+  const hardP1Messages: string[] = [];
 
   for (const nutId of evalNutrientIdSet) {
     let val = 0;
@@ -361,7 +363,7 @@ export function parseHighsResult(
         config.enzymes,
         config.enzymeSubAdditiveCap,
       );
-      val += frac * ((resolveNutrientValue(ing, nutId) ?? 0) + uplift);
+      val += frac * (resolveSafeNutrientValue(ing, nutId) + uplift);
     }
     if (!Number.isFinite(val)) {
       const msg = `Verifikasi pasca-solve gagal: nilai terhitung nutrien "${nutId}" tidak berhingga (${String(val)}).`;
@@ -432,10 +434,10 @@ export function parseHighsResult(
         deviation = val - effectiveMargin - min;
         anyConstraintViolated = true;
         rowViolations.push(`${nutId} kurang (${val.toFixed(2)} < ${min})`);
-        if (constraint.tier === "tier0") {
-          hardTier0Violated = true;
-          hardTier0Messages.push(
-            `Kendala keras tier0 "${nutId}" tidak terpenuhi (${(val - effectiveMargin).toFixed(4)} < min ${min}).`,
+        if (normalizeConstraintTier(constraint.tier) === "P1") {
+          hardP1Violated = true;
+          hardP1Messages.push(
+            `Kendala keras P1 "${nutId}" tidak terpenuhi (${(val - effectiveMargin).toFixed(4)} < min ${min}).`,
           );
         }
         violatedDetails.push({
@@ -449,10 +451,10 @@ export function parseHighsResult(
         deviation = val + effectiveMargin - max;
         anyConstraintViolated = true;
         rowViolations.push(`${nutId} berlebih (${val.toFixed(2)} > ${max})`);
-        if (constraint.tier === "tier0") {
-          hardTier0Violated = true;
-          hardTier0Messages.push(
-            `Kendala keras tier0 "${nutId}" melampaui batas (${(val + effectiveMargin).toFixed(4)} > max ${max}).`,
+        if (normalizeConstraintTier(constraint.tier) === "P1") {
+          hardP1Violated = true;
+          hardP1Messages.push(
+            `Kendala keras P1 "${nutId}" melampaui batas (${(val + effectiveMargin).toFixed(4)} > max ${max}).`,
           );
         }
         if (nutId === "cf") {
@@ -578,8 +580,8 @@ export function parseHighsResult(
     );
   }
 
-  if (hardTier0Violated) {
-    const msg = hardTier0Messages.join(" ");
+  if (hardP1Violated) {
+    const msg = hardP1Messages.join(" ");
     return buildInfeasibleResult(
       config,
       [

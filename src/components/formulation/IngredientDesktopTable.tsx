@@ -10,7 +10,6 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { ChevronDown, Columns3, GripVertical, RotateCcw, Sliders, X } from "lucide-react";
-import { motion } from "motion/react";
 import { resolveFeedClass } from "../../data/feed-classes";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
@@ -59,6 +58,8 @@ export interface IngredientDesktopTableProps {
   readonly onResetPriceOverride: (id: string) => void;
   readonly onOpenDetail: (ingredient: Ingredient) => void;
   readonly onBatchIngredientsUpdate?: (nextAllIngredients: readonly Ingredient[]) => void;
+  readonly sessionModifiedIngredientIds?: ReadonlySet<string> | undefined;
+  readonly onResetIngredientSessionEdit?: ((id: string) => void) | undefined;
 }
 
 const BASIC_NUTRIENT_IDS = new Set(["cp", "me_poultry", "tdn", "ee", "cf", "ca", "p"]);
@@ -103,9 +104,11 @@ interface IngredientTableRowProps {
   readonly decimalPlaces: 0 | 1 | 2;
   readonly simpleMode: boolean;
   readonly isAntiSlop: boolean;
+  readonly isSessionModified: boolean;
   readonly language: AppLanguage;
   readonly onUpdateIngredient: (id: string, patch: Partial<Ingredient>) => void;
   readonly onResetPriceOverride: (id: string) => void;
+  readonly onResetIngredientSessionEdit?: ((id: string) => void) | undefined;
   readonly onOpenDetail: (ingredient: Ingredient) => void;
   readonly onCellPaste: (
     rowIdx: number,
@@ -125,9 +128,11 @@ const IngredientTableRow = memo(function IngredientTableRow({
   decimalPlaces,
   simpleMode,
   isAntiSlop,
+  isSessionModified,
   language,
   onUpdateIngredient,
   onResetPriceOverride,
+  onResetIngredientSessionEdit,
   onOpenDetail,
   onCellPaste,
 }: IngredientTableRowProps) {
@@ -192,6 +197,19 @@ const IngredientTableRow = memo(function IngredientTableRow({
             >
               {displayName}
             </span>
+            {isSessionModified && (
+              <Badge
+                tone="amber"
+                className="shrink-0"
+                title={pickLang(
+                  language,
+                  "Nilai bahan dimodifikasi sementara untuk sesi ini (data Database tetap aman)",
+                  "Feed values temporarily modified for this session (Database remains intact)",
+                )}
+              >
+                {pickLang(language, "Sesi", "Session")}
+              </Badge>
+            )}
           </div>
           {!compactName && (
             <Badge tone={ing.basis === "as_fed" ? "neutral" : "emerald"}>
@@ -395,20 +413,47 @@ const IngredientTableRow = memo(function IngredientTableRow({
         );
       })}
 
-      <td className="w-12 min-w-12 px-2 py-1 text-center">
-        <button
-          type="button"
-          onClick={() => onOpenDetail(ing)}
-          aria-label={`Edit detail ${ing.name}`}
-          className={cn(
-            "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] md:h-7 md:w-7 md:min-h-0 md:min-w-0",
-            isAntiSlop
-              ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)]"
-              : "neu-pill-btn",
+      <td className="px-2 py-1 text-center whitespace-nowrap">
+        <div className="inline-flex items-center justify-center gap-1">
+          {isSessionModified && onResetIngredientSessionEdit && (
+            <button
+              type="button"
+              onClick={() => onResetIngredientSessionEdit(ing.id)}
+              title={pickLang(
+                language,
+                "Reset semua perubahan sesi ke data Database",
+                "Reset all session edits to Database",
+              )}
+              aria-label={pickLang(
+                language,
+                `Reset ke DB ${displayName}`,
+                `Reset to DB ${displayName}`,
+              )}
+              className={cn(
+                "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-[10px] font-semibold text-[var(--status-warning)] md:min-h-7 md:min-w-0 md:px-1.5",
+                isAntiSlop
+                  ? "border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] hover:border-[var(--color-primary)]"
+                  : "neu-pill-btn",
+              )}
+            >
+              <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{pickLang(language, "Reset ke DB", "Reset to DB")}</span>
+            </button>
           )}
-        >
-          <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            onClick={() => onOpenDetail(ing)}
+            aria-label={`Edit detail ${ing.name}`}
+            className={cn(
+              "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] md:h-7 md:w-7 md:min-h-0 md:min-w-0",
+              isAntiSlop
+                ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)]"
+                : "neu-pill-btn",
+            )}
+          >
+            <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </td>
     </tr>
   );
@@ -446,10 +491,11 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
   onResetPriceOverride,
   onOpenDetail,
   onBatchIngredientsUpdate,
+  sessionModifiedIngredientIds,
+  onResetIngredientSessionEdit,
 }: IngredientDesktopTableProps) {
   const themeCtx = useOptionalThemeContext();
   const isAntiSlop = themeCtx?.uiMode === "anti-slop";
-  const useGpuFlip = !isAntiSlop && (themeCtx?.motionEngine ?? "gpu_flip") === "gpu_flip";
   const [pasteNotice, setPasteNotice] = useState<{
     readonly text: string;
     readonly warnings: readonly string[];
@@ -826,32 +872,23 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
                   )}
                 >
-                  {active &&
-                    (useGpuFlip ? (
-                      <motion.span
-                        layoutId="table-tier-pill"
-                        transition={{ type: "spring", stiffness: 460, damping: 34, mass: 0.75 }}
-                        aria-hidden="true"
-                        className={cn(
-                          "pointer-events-none absolute inset-0 rounded-lg",
-                          t.id === "advanced"
-                            ? "bg-[var(--color-primary)] shadow-[0_2px_10px_-2px_var(--glow-primary-soft,rgba(0,0,0,0.18))]"
-                            : "glow-pill-emerald border border-[var(--status-success-border)]",
-                        )}
-                      />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "pointer-events-none absolute inset-0 rounded-lg",
-                          t.id === "advanced"
-                            ? "bg-[var(--color-primary)]"
-                            : isAntiSlop
-                              ? "border border-[var(--color-primary)] bg-[var(--bg-surface-elevated)]"
-                              : "bg-[var(--bg-surface-elevated)] shadow-[var(--shadow-neu-flat)]",
-                        )}
-                      />
-                    ))}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "pointer-events-none absolute inset-0 rounded-lg transition-colors duration-150",
+                        t.id === "advanced"
+                          ? cn(
+                              "bg-[var(--color-primary)]",
+                              !isAntiSlop &&
+                                "shadow-[0_2px_10px_-2px_var(--glow-primary-soft,rgba(0,0,0,0.18))]",
+                            )
+                          : isAntiSlop
+                            ? "border border-[var(--color-primary)] bg-[var(--bg-surface-elevated)]"
+                            : "glow-pill-emerald border border-[var(--status-success-border)] bg-[var(--bg-surface-elevated)]",
+                      )}
+                    />
+                  )}
                   <span className="relative z-10">{t.label}</span>
                 </button>
               );
@@ -1224,9 +1261,11 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                 decimalPlaces={decimalPlaces}
                 simpleMode={simpleMode}
                 isAntiSlop={isAntiSlop}
+                isSessionModified={sessionModifiedIngredientIds?.has(ing.id) ?? false}
                 language={language}
                 onUpdateIngredient={onUpdateIngredient}
                 onResetPriceOverride={onResetPriceOverride}
+                onResetIngredientSessionEdit={onResetIngredientSessionEdit}
                 onOpenDetail={onOpenDetail}
                 onCellPaste={handleCellPaste}
               />

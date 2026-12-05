@@ -25,8 +25,10 @@ export interface IngredientMobileCardsProps {
   readonly decimalPlaces?: 0 | 1 | 2;
   readonly simpleMode?: boolean;
   readonly language: AppLanguage;
+  readonly sessionModifiedIngredientIds?: ReadonlySet<string> | undefined;
   readonly onUpdateIngredient: (id: string, patch: Partial<Ingredient>) => void;
   readonly onResetPriceOverride: (id: string) => void;
+  readonly onResetIngredientSessionEdit?: ((id: string) => void) | undefined;
   readonly onOpenDetail: (ingredient: Ingredient) => void;
 }
 
@@ -43,8 +45,10 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
   decimalPlaces = 0,
   simpleMode = true,
   language,
+  sessionModifiedIngredientIds,
   onUpdateIngredient,
   onResetPriceOverride,
+  onResetIngredientSessionEdit,
   onOpenDetail,
 }: IngredientMobileCardsProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
@@ -83,6 +87,7 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
         const max = ing.inclusion?.max ?? 100;
         const invalidBounds = min > max;
         const hasOverride = ing.priceOverride !== undefined;
+        const isSessionModified = sessionModifiedIngredientIds?.has(ing.id) ?? false;
         const feedClass = resolveFeedClass(ing);
         const ingName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
 
@@ -147,7 +152,7 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
         return (
           <Card
             key={ing.id}
-            highlight={invalidBounds ? "coral" : hasOverride ? "amber" : "none"}
+            highlight={invalidBounds ? "coral" : isSessionModified || hasOverride ? "amber" : "none"}
             className={cn("p-3.5", !isActive && "opacity-60")}
           >
             {/* Baris 1A: Checkbox + Ikon Kelas Kontekstual + Judul Nama Bahan Penuh (max 2 baris) */}
@@ -179,21 +184,56 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
                 {hasOverride && (
                   <Badge tone="amber">{pickLang(language, "Harga Custom", "Custom Price")}</Badge>
                 )}
+                {isSessionModified && (
+                  <Badge
+                    tone="amber"
+                    title={pickLang(
+                      language,
+                      "Nilai bahan dimodifikasi sementara untuk sesi ini",
+                      "Feed values temporarily modified for this session",
+                    )}
+                  >
+                    {pickLang(language, "Sesi", "Session")}
+                  </Badge>
+                )}
               </div>
 
-              <Button
-                variant={isAntiSlop ? "secondary" : "ghost"}
-                size="sm"
-                onClick={() => onOpenDetail(ing)}
-                aria-label={`Edit nutrien ${ing.name}`}
-                className={cn(
-                  "min-h-11 shrink-0 rounded-lg px-2.5 text-xs md:min-h-8",
-                  !isAntiSlop && "neu-pill-btn",
+              <div className="flex shrink-0 items-center gap-1.5">
+                {isSessionModified && onResetIngredientSessionEdit && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onResetIngredientSessionEdit(ing.id)}
+                    aria-label={pickLang(
+                      language,
+                      `Reset ke DB ${ingName}`,
+                      `Reset to DB ${ingName}`,
+                    )}
+                    className={cn(
+                      "min-h-11 rounded-lg px-2 text-xs text-[var(--status-warning)] md:min-h-8",
+                      isAntiSlop
+                        ? "border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)]"
+                        : "neu-pill-btn",
+                    )}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{pickLang(language, "Reset ke DB", "Reset to DB")}</span>
+                  </Button>
                 )}
-              >
-                <span>{pickLang(language, "Nutrien", "Nutrients")}</span>
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
+                <Button
+                  variant={isAntiSlop ? "secondary" : "ghost"}
+                  size="sm"
+                  onClick={() => onOpenDetail(ing)}
+                  aria-label={`Edit nutrien ${ing.name}`}
+                  className={cn(
+                    "min-h-11 shrink-0 rounded-lg px-2.5 text-xs md:min-h-8",
+                    !isAntiSlop && "neu-pill-btn",
+                  )}
+                >
+                  <span>{pickLang(language, "Nutrien", "Nutrients")}</span>
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </div>
             </div>
 
             {/* Baris 2: Input Harga/kg, Min %, dan Max % selalu aktif & simetris */}

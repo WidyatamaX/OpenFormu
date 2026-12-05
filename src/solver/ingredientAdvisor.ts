@@ -15,7 +15,9 @@ import { isDerivedNutrient, resolveNutrientValue } from "../utils/equations";
 import { isPoultrySpecies, isRuminantSpecies } from "../utils/species";
 import { computeIngredientEnzymeUplift } from "./enzymes";
 import {
+  getPriorityGoalWeight,
   isUpperBoundOnlyNutrient,
+  normalizeConstraintTier,
   resolveActiveConstraints,
   resolveEffectiveConstraintBounds,
   resolveEffectiveInclusion,
@@ -43,6 +45,8 @@ export interface NutrientGapInfo {
   readonly isRubberBandGap?: boolean;
   /** Bobot domain nutrien dari profil Rubber Band (mis. mineral 1.45, energi 1.25, serat ruminansia 1.15). */
   readonly domainWeight?: number;
+  /** Bobot prioritas kendala (P1=2.25 .. P5=0.30) dari ConstraintTier. */
+  readonly priorityWeight?: number;
 }
 
 export interface IngredientSuggestion {
@@ -294,6 +298,7 @@ export function detectNutrientGaps(
             targetValue: eff.min,
             relativeGap: 1,
             isViolation: true,
+            priorityWeight: getPriorityGoalWeight(normalizeConstraintTier(c.tier)),
           });
         }
       }
@@ -307,6 +312,7 @@ export function detectNutrientGaps(
         c.nutrientId,
         config,
       );
+      const priorityWeight = getPriorityGoalWeight(normalizeConstraintTier(c.tier));
 
       if (eff.min !== undefined && maxAchievable + 1e-4 < eff.min) {
         const scale = Math.max(Math.abs(eff.min), 1e-3);
@@ -317,6 +323,7 @@ export function detectNutrientGaps(
           targetValue: eff.min,
           relativeGap: (eff.min - maxAchievable) / scale,
           isViolation: true,
+          priorityWeight,
         });
       } else if (eff.max !== undefined && minAchievable - 1e-4 > eff.max) {
         const scale = Math.max(Math.abs(eff.max), 1e-3);
@@ -327,6 +334,7 @@ export function detectNutrientGaps(
           targetValue: eff.max,
           relativeGap: (minAchievable - eff.max) / scale,
           isViolation: true,
+          priorityWeight,
         });
       }
     }
@@ -387,6 +395,7 @@ export function detectNutrientGaps(
               Math.abs(eff.min - avgVal) / Math.max(Math.abs(eff.min), 1e-3),
             ),
             isViolation: true,
+            priorityWeight: getPriorityGoalWeight(normalizeConstraintTier(c.tier)),
           });
         } else if (chosenSide === "max" && eff.max !== undefined) {
           gaps.push({
@@ -399,6 +408,7 @@ export function detectNutrientGaps(
               Math.abs(avgVal - eff.max) / Math.max(Math.abs(eff.max), 1e-3),
             ),
             isViolation: true,
+            priorityWeight: getPriorityGoalWeight(normalizeConstraintTier(c.tier)),
           });
         }
       }
@@ -428,6 +438,8 @@ export function detectNutrientGaps(
       config.rubberBandOverrides?.[c.nutrientId],
     );
 
+    const priorityWeight = getPriorityGoalWeight(normalizeConstraintTier(c.tier));
+
     if (res.status === "below_min" && res.min !== undefined) {
       const scale = Math.max(Math.abs(res.min), 1e-3);
       gaps.push({
@@ -438,6 +450,7 @@ export function detectNutrientGaps(
         relativeGap: Math.max(0, (res.min - res.value) / scale),
         isViolation: true,
         domainWeight: Math.max(1, profile.overWeightMultiplier),
+        priorityWeight,
       });
       continue;
     }
@@ -452,6 +465,7 @@ export function detectNutrientGaps(
         relativeGap: Math.max(0, (res.value - res.max) / scale),
         isViolation: true,
         domainWeight: Math.max(1, profile.overWeightMultiplier),
+        priorityWeight,
       });
       continue;
     }
@@ -496,6 +510,7 @@ export function detectNutrientGaps(
           isViolation: false,
           isRubberBandGap: true,
           domainWeight: profile.overWeightMultiplier * effectiveStrengthMult,
+          priorityWeight,
         });
         continue;
       }
@@ -515,6 +530,7 @@ export function detectNutrientGaps(
           isViolation: false,
           isRubberBandGap: true,
           domainWeight: profile.underWeightMultiplier * effectiveStrengthMult,
+          priorityWeight,
         });
       }
     }
@@ -676,7 +692,8 @@ export function recommendIngredientsForGaps(
 
       const scale = Math.max(Math.abs(gap.targetValue), 1e-3);
       const domainW = Math.max(0.35, gap.domainWeight ?? 1.0);
-      const priorityW = (gap.isViolation ? 2.4 : 1.15) * domainW;
+      const tierW = gap.priorityWeight ?? 1.0;
+      const priorityW = (gap.isViolation ? 2.4 : 1.15) * domainW * tierW;
 
       if (gap.direction === "increase") {
         // Kandidat harus lebih kaya dari kondisi saat ini & mampu menarik rata-rata naik
@@ -753,6 +770,7 @@ export function recommendIngredientsForGaps(
       if (candVal === null || !Number.isFinite(candVal)) continue;
 
       const matchedDir = matchedDirByNutrient.get(nutId);
+      const guardTierW = getPriorityGoalWeight(normalizeConstraintTier(guard.constraint.tier));
 
       // 1. Efek samping kelebihan (melewati hard max atau soft_max Rubber Band)
       if (matchedDir !== "increase") {
@@ -773,16 +791,17 @@ export function recommendIngredientsForGaps(
 
           if (nutId === "cf" && hardMax !== undefined) {
             if (candVal > hardMax * 2.2) {
-              sidePenalty += Math.min(1.0, 0.55 + Math.max(0, relOver - 1.2) * 0.25);
+              sidePenalty += Math.min(1.0, 0.55 + Math.max(0, relOver - 1.2) * 0.25) * guardTierW;
             }
           } else if (isAnfOrHardOnly && hardMax !== undefined && relOver > 0.5) {
-            sidePenalty += Math.min(1.2, relOver * 0.4);
+            sidePenalty += Math.min(1.2, relOver * 0.4) * guardTierW;
           } else if (softMax === undefined && hardMax !== undefined && relOver > 0.5) {
             // Kendala hard-max tanpa soft_max (mis. DCAD negatif close-up dairy <= -50 mEq/kg)
             const currentNearOrOver =
               guard.currentValue !== undefined && guard.currentValue >= hardMax - 0.1 * refScale;
             const urgency = currentNearOrOver ? 0.45 : 0.25;
-            sidePenalty += Math.min(1.2, relOver * urgency) * guard.profile.overWeightMultiplier;
+            sidePenalty +=
+              Math.min(1.2, relOver * urgency) * guard.profile.overWeightMultiplier * guardTierW;
           } else if (rubberBandActiveForAdvisor && softMax !== undefined && relOver > 0.35) {
             // Penalti lebih kuat bila kondisi ransum saat ini sudah dekat atau melewati soft_max
             const currentNearOrOver =
@@ -791,7 +810,8 @@ export function recommendIngredientsForGaps(
             sidePenalty +=
               Math.min(1.2, (relOver - 0.35) * urgency) *
               guard.profile.overWeightMultiplier *
-              rubberBandMult;
+              rubberBandMult *
+              guardTierW;
           }
         }
       }
@@ -809,7 +829,10 @@ export function recommendIngredientsForGaps(
         if (currentNearOrUnder && candVal < softMin * 0.7) {
           const relUnder = (softMin - candVal) / guard.rb.under.referenceValue;
           sidePenalty +=
-            Math.min(0.9, relUnder * 0.45) * guard.profile.underWeightMultiplier * rubberBandMult;
+            Math.min(0.9, relUnder * 0.45) *
+            guard.profile.underWeightMultiplier *
+            rubberBandMult *
+            guardTierW;
         }
       }
     }

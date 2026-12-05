@@ -4,6 +4,7 @@ import {
   MOCK_INGREDIENTS,
   MOCK_NUTRIENTS,
   MOCK_REQUIREMENTS,
+  evaluateMockFormulation,
 } from "../src/data/mock-state";
 import {
   buildLpModel,
@@ -310,18 +311,18 @@ describe("Mode Pendekatan 1 Angka (Single-Target Precision) & Saran Bahan Indone
     expect(suggestions[0]!.availabilityTier).toBe("high");
   });
 
-  it("Mode 1 Angka mempromosikan batas maksimal SK (cf) minimal ke tier1 walau preset menandainya tier2", () => {
-    const reqWithTier2Cf: Requirement = {
+  it("Mode 1 Angka mempromosikan batas maksimal SK (cf) minimal ke P2 walau preset menandainya P3", () => {
+    const reqWithP3Cf: Requirement = {
       ...MOCK_REQUIREMENTS[0]!,
       constraints: [
-        { nutrientId: "cp", min: 21, tier: "tier2", enabled: true },
-        { nutrientId: "cf", max: 5, tier: "tier2", enabled: true },
+        { nutrientId: "cp", min: 21, tier: "P3", enabled: true },
+        { nutrientId: "cf", max: 5, tier: "P3", enabled: true },
       ],
       ratios: [],
     };
     const model = buildLpModel(
       MOCK_INGREDIENTS,
-      reqWithTier2Cf,
+      reqWithP3Cf,
       { ...DEFAULT_CONFIG, targetInputMode: "single", enableElasticFallback: true },
       { elastic: true },
     );
@@ -336,7 +337,68 @@ describe("Mode Pendekatan 1 Angka (Single-Target Precision) & Saran Bahan Indone
 
     expect(cfSlack).toBeDefined();
     expect(cpSlack).toBeDefined();
-    // Penalti tier1 (1e8 / 5) jauh lebih tinggi dibanding tier2 (1e6 / 21)
-    expect(cfSlack!.objectiveCoeff).toBeGreaterThan(cpSlack!.objectiveCoeff * 50);
+    // Penalti P2 (1e8 / 5) jauh lebih tinggi dibanding P3 (1e7 / 21)
+    expect(cfSlack!.objectiveCoeff).toBeGreaterThan(cpSlack!.objectiveCoeff * 5);
+  });
+
+  it("Ingredient Advisor memberi bobot prioritas lebih tinggi untuk celah P1 dibanding celah P5 yang setara", () => {
+    const baseCorn = {
+      ...MOCK_INGREDIENTS.find((i) => i.id === "corn-ground")!,
+      id: "base-corn",
+      name: "Jagung Kuning Uji",
+      isActive: true,
+      nutrients: { cp: 8, ca: 0.02, p: 0.25, me_poultry: 3300 },
+    };
+    const proteinFixer = {
+      ...MOCK_INGREDIENTS.find((i) => i.id === "sbm-44")!,
+      id: "sbm-44",
+      name: "Bungkil Kedelai (SBM)",
+      isActive: false,
+      nutrients: { cp: 46, ca: 0.02, p: 0.25, me_poultry: 2400 },
+    };
+    const calciumFixer = {
+      ...MOCK_INGREDIENTS.find((i) => i.id === "limestone")!,
+      id: "limestone",
+      name: "Tepung Kapur (CaCO3)",
+      isActive: false,
+      nutrients: { cp: 0, ca: 38, p: 0, me_poultry: 0 },
+    };
+
+    const reqPriority: Requirement = {
+      id: "req-advisor-prio",
+      name: "Prioritas Advisor",
+      species: "broiler",
+      basis: "as_fed",
+      constraints: [
+        { nutrientId: "cp", min: 20, tier: "P1", enabled: true },
+        { nutrientId: "ca", min: 2.0, tier: "P5", enabled: true },
+      ],
+    };
+    const res = evaluateMockFormulation([baseCorn, proteinFixer, calciumFixer], reqPriority, DEFAULT_CONFIG);
+    // Paksa hasil seolah kedua nutrien punya gap persentase identik (50% shortfall)
+    const equalGapRes = {
+      ...res,
+      status: "infeasible" as const,
+      nutrients: [
+        { nutrientId: "cp", value: 10, min: 20, status: "below_min" as const },
+        { nutrientId: "ca", value: 1.0, min: 2.0, status: "below_min" as const },
+      ],
+    };
+
+    const suggestions = recommendIngredientsForGaps(
+      [baseCorn, proteinFixer, calciumFixer],
+      reqPriority,
+      DEFAULT_CONFIG,
+      equalGapRes,
+      MOCK_NUTRIENTS,
+      { maxSuggestions: 5 },
+    );
+
+    const sbmSugg = suggestions.find((s) => s.ingredient.id === "sbm-44");
+    const limeSugg = suggestions.find((s) => s.ingredient.id === "limestone");
+    expect(sbmSugg).toBeDefined();
+    expect(limeSugg).toBeDefined();
+    expect(sbmSugg!.score).toBeGreaterThan(limeSugg!.score);
+    expect(suggestions[0]!.ingredient.id).toBe("sbm-44");
   });
 });

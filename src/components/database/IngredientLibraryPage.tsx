@@ -13,13 +13,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
   Sparkles,
   X,
 } from "lucide-react";
-import { motion } from "motion/react";
 import { FEED_CLASSES, getFeedClassLabel, resolveFeedClass } from "../../data/feed-classes";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
@@ -59,6 +59,7 @@ export interface IngredientLibraryPageProps {
   readonly showBetn?: boolean | undefined;
   readonly onToggleActive: (id: string, active: boolean) => void;
   readonly onOpenAdd: () => void;
+  readonly onEditIngredient?: ((ingredient: Ingredient) => void) | undefined;
   readonly onImportIngredients?: (nextIngredients: readonly Ingredient[]) => void;
 }
 
@@ -95,11 +96,11 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
   showBetn = false,
   onToggleActive,
   onOpenAdd,
+  onEditIngredient,
   onImportIngredients,
 }: IngredientLibraryPageProps) {
   const themeCtx = useOptionalThemeContext();
   const isAntiSlop = themeCtx?.uiMode === "anti-slop";
-  const useGpuFlip = !isAntiSlop && (themeCtx?.motionEngine ?? "gpu_flip") === "gpu_flip";
   const [query, setQuery] = useState("");
   const [classFilter, setClassFilter] = useState<"all" | "custom" | FeedClassCode>("all");
   const [syncingDb, setSyncingDb] = useState(false);
@@ -788,38 +789,26 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                         : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
                     )}
                   >
-                    {active &&
-                      (useGpuFlip ? (
-                        <motion.span
-                          layoutId="db-table-tier-pill"
-                          transition={{ type: "spring", stiffness: 460, damping: 34, mass: 0.75 }}
-                          aria-hidden="true"
-                          className={cn(
-                            "pointer-events-none absolute inset-0 rounded-lg",
-                            t.id === "advanced"
-                              ? "bg-[var(--color-primary)] shadow-[0_2px_10px_-2px_var(--glow-primary-soft,rgba(0,0,0,0.18))]"
-                              : "glow-pill-emerald border border-[var(--status-success-border)]",
-                          )}
-                        />
-                      ) : (
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "pointer-events-none absolute inset-0 rounded-lg",
-                            t.id === "advanced"
-                              ? cn(
-                                  "bg-[var(--color-primary)]",
-                                  !isAntiSlop && "shadow-[var(--shadow-neu-flat)]",
-                                )
-                              : cn(
-                                  "bg-[var(--bg-surface-elevated)]",
-                                  isAntiSlop
-                                    ? "border border-[var(--border-strong)]"
-                                    : "shadow-[var(--shadow-neu-flat)]",
-                                ),
-                          )}
-                        />
-                      ))}
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "pointer-events-none absolute inset-0 rounded-lg transition-colors duration-150",
+                          t.id === "advanced"
+                            ? cn(
+                                "bg-[var(--color-primary)]",
+                                !isAntiSlop &&
+                                  "shadow-[0_2px_10px_-2px_var(--glow-primary-soft,rgba(0,0,0,0.18))]",
+                              )
+                            : cn(
+                                "bg-[var(--bg-surface-elevated)]",
+                                isAntiSlop
+                                  ? "border border-[var(--border-strong)]"
+                                  : "glow-pill-emerald border border-[var(--status-success-border)]",
+                              ),
+                        )}
+                      />
+                    )}
                     <span className="relative z-10">{t.label}</span>
                   </button>
                 );
@@ -1211,6 +1200,9 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                               />
                             </div>
                           </th>
+                          <th className="border-r border-b border-[var(--border-subtle)] px-2 py-2 text-center whitespace-nowrap">
+                            {pickLang(language, "Edit", "Edit")}
+                          </th>
                           {coreCols.basis && (
                             <th className="border-b border-[var(--border-subtle)] px-2 py-2 text-center">
                               Basis
@@ -1347,6 +1339,38 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                                     </div>
                                   </div>
                                 </div>
+                              </td>
+                              <td className="border-r border-[var(--border-subtle)] px-2 py-1.5 text-center">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEditIngredient?.(ing);
+                                  }}
+                                  aria-label={`Edit ${displayName}`}
+                                  title={
+                                    isCustom
+                                      ? pickLang(
+                                          language,
+                                          "Edit bahan custom ini",
+                                          "Edit this custom feed",
+                                        )
+                                      : pickLang(
+                                          language,
+                                          "Edit & buat salinan custom (katalog bawaan tetap terlindungi)",
+                                          "Edit & create custom copy (built-in catalog stays protected)",
+                                        )
+                                  }
+                                  className={cn(
+                                    "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)] md:min-h-7 md:min-w-0",
+                                    isAntiSlop
+                                      ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)]"
+                                      : "neu-pill-btn",
+                                  )}
+                                >
+                                  <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <span>{pickLang(language, "Edit", "Edit")}</span>
+                                </button>
                               </td>
                               {coreCols.basis && (
                                 <td className="px-2 py-1.5 text-center">

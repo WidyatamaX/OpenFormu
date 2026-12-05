@@ -7,7 +7,21 @@ import type {
   Requirement,
 } from "../types";
 import { convertPriceToModelBasis, normalizeIngredientToBasis } from "../utils/basis";
-import { isDerivedNutrient } from "../utils/equations";
+import { isDerivedNutrient, resolveNutrientValue } from "../utils/equations";
+
+export {
+  getPriorityElasticPenalty,
+  getPriorityGoalWeight,
+  normalizeConstraintTier,
+} from "../utils/priorityTier";
+
+/** Mengembalikan nilai nutrien bahan (null/undefined -> 0; NaN/Infinity diteruskan agar toLpString/verifikasi mendeteksi data korup). */
+export function resolveSafeNutrientValue(
+  ingredient: Pick<Ingredient, "nutrients">,
+  nutrientId: string,
+): number {
+  return resolveNutrientValue(ingredient, nutrientId) ?? 0;
+}
 
 export const BASIC_NUTRIENT_IDS: ReadonlySet<string> = new Set([
   "cp",

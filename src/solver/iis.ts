@@ -1,7 +1,7 @@
-import type { FormulationConfig, IisItem, Ingredient, Requirement } from "../types";
+import type { ConstraintTier, FormulationConfig, IisItem, Ingredient, Requirement } from "../types";
 import { buildLpModel } from "./buildModel";
 import type { LpRunner } from "./highsTypes";
-import { resolveEffectiveConstraintBounds } from "./modelHelpers";
+import { normalizeConstraintTier, resolveEffectiveConstraintBounds } from "./modelHelpers";
 import { parseHighsResult } from "./parseResult";
 import { toLpString } from "./toLpString";
 import type { GroupLimitRule, LpModel, LpRow } from "./types";
@@ -423,7 +423,7 @@ export async function findMinimalIis(
     ) {
       continue;
     }
-    // Pada mode elastik, hanya baris tak terelaksasi (tier0) atau berplafon keras (mis. SK +15%)
+    // Pada mode elastik, hanya baris tak terelaksasi (P1) atau berplafon keras (mis. SK +15%)
     // yang secara matematis dapat memicu infeasibility.
     if (elastic) {
       const slackNegVar = row.slackNegVar
@@ -453,7 +453,7 @@ export async function findMinimalIis(
   }
 
   // Hanya lewati baris lantai penyebut jika SEMUA rasio aktif yang berbagi penyebut tersebut
-  // sudah memiliki seluruh batas aktifnya di `seen`. Bila ada rasio lain (mis. tier3 elastik)
+  // sudah memiliki seluruh batas aktifnya di `seen`. Bila ada rasio lain (mis. P2-P5 elastik)
   // yang masih memicu baris keras ratio_den, antrekan ratio_den agar IIS tidak kembali [].
   for (const denRow of deferredRatioDenFloors) {
     if (denRow.meta.kind !== "ratio_denominator_floor") continue;
@@ -482,9 +482,54 @@ export async function findMinimalIis(
     candidates.push(incCand);
   }
 
+  const resolveCandidateTier = (cand: IisCandidate): ConstraintTier | undefined => {
+    if (cand.id.startsWith("ratio_den:")) {
+      return "P1";
+    }
+    if (cand.item.kind === "nutrient") {
+      const c = requirement.constraints.find((item) => item.nutrientId === cand.item.targetId);
+      return c ? normalizeConstraintTier(c.tier) : undefined;
+    }
+    if (cand.item.kind === "ratio") {
+      const r = requirement.ratios?.find(
+        (item) => `${item.numerator}:${item.denominator}` === cand.item.targetId,
+      );
+      return r ? normalizeConstraintTier(r.tier ?? "P2") : undefined;
+    }
+    if (cand.item.kind === "group") {
+      if (cand.item.targetId.startsWith("cat:")) return "P4";
+      const g = requirement.ingredientGroups?.find((item) => item.id === cand.item.targetId);
+      return g ? normalizeConstraintTier(g.tier ?? "P4") : undefined;
+    }
+    return undefined;
+  };
+
+  // Uji/relaksasi dari prioritas terendah ke tertinggi (P5 -> P4 -> P3 -> P2 -> inklusi -> P1 -> ratio_den)
+  // agar konflik P1 tidak tertimpa atau tersamarkan oleh kendala lunak yang lebih rendah.
+  const tierDeletionRank = (cand: IisCandidate): number => {
+    if (cand.id.startsWith("ratio_den:")) return 6;
+    if (cand.item.kind === "inclusion") return 4;
+    const tier = resolveCandidateTier(cand) ?? "P3";
+    switch (tier) {
+      case "P5":
+        return 0;
+      case "P4":
+        return 1;
+      case "P3":
+        return 2;
+      case "P2":
+        return 3;
+      case "P1":
+        return 5;
+    }
+  };
+  const orderedCandidates = [...candidates].sort(
+    (a, b) => tierDeletionRank(a) - tierDeletionRank(b),
+  );
+
   let workState = initialState;
   const iis: IisItem[] = [];
-  for (const cand of candidates) {
+  for (const cand of orderedCandidates) {
     if (cand.id.startsWith("ratio_den:")) {
       const denId = cand.id.slice("ratio_den:".length);
       const ratioAlreadyInIis = iis.some(
@@ -500,17 +545,7 @@ export async function findMinimalIis(
     if (stillBad) {
       workState = testState;
     } else {
-      const tier = cand.id.startsWith("ratio_den:")
-        ? ("tier0" as const)
-        : cand.item.kind === "nutrient"
-          ? requirement.constraints.find((c) => c.nutrientId === cand.item.targetId)?.tier
-          : cand.item.kind === "ratio"
-            ? requirement.ratios?.find(
-                (r) => `${r.numerator}:${r.denominator}` === cand.item.targetId,
-              )?.tier
-            : cand.item.kind === "group"
-              ? requirement.ingredientGroups?.find((g) => g.id === cand.item.targetId)?.tier
-              : undefined;
+      const tier = resolveCandidateTier(cand);
       iis.push(tier ? { ...cand.item, tier } : cand.item);
     }
   }

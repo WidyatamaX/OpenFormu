@@ -281,7 +281,7 @@ export function enrichRequirementWithLiteratureRanges(req: Requirement): Require
       max: spec.ee.max,
       idealTarget: spec.ee.idealTarget,
       enabled: true,
-      tier: "tier2",
+      tier: "P3",
       sourceType: "literature_range",
       sourceCitation: spec.ee.citation,
     });
@@ -295,7 +295,7 @@ export function enrichRequirementWithLiteratureRanges(req: Requirement): Require
         max: 14.0,
         idealTarget: 10.0,
         enabled: true,
-        tier: "tier2",
+        tier: "P3",
         sourceType: "literature_range",
         sourceCitation:
           "SNI 3148:2017 & SNI 8819:2019 - batas serat kasar konsentrat ruminansia <= 14%",
@@ -307,7 +307,7 @@ export function enrichRequirementWithLiteratureRanges(req: Requirement): Require
         max: spec.cf.max,
         idealTarget: spec.cf.idealTarget,
         enabled: true,
-        tier: "tier2",
+        tier: "P3",
         sourceType: "literature_range",
         sourceCitation: spec.cf.citation,
       });

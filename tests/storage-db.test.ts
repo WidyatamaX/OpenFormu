@@ -291,4 +291,127 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
     expect(napier?.priceOverride).toBe(650);
     expect(typeof napier?.nutrients.betn).toBe("number");
   });
+
+  it("R6 Store Separation: edit sesi formulasi (updateIngredient, TSV batch) tidak mengubah databaseIngredients/IndexedDB dan reset bersih saat selectPreset/reset", async () => {
+    await clearAllUserData(OPEN_FORMUL_DB_NAME);
+
+    const { result } = renderHook(() => usePrototypeStore());
+    await waitFor(() => {
+      expect(result.current.isHydrated).toBe(true);
+    });
+
+    const originalCorn = result.current.databaseIngredients.find((i) => i.id === "corn-ground")!;
+    const originalPrice = originalCorn.pricePerKg;
+    const originalCp = originalCorn.nutrients.cp;
+
+    // 1. Edit sesi via updateIngredient (harga, BK, nutrien, inklusi) -> databaseIngredients & IndexedDB tidak berubah
+    act(() => {
+      result.current.updateIngredient("corn-ground", {
+        priceOverride: 6999,
+        dryMatter: 91.5,
+        nutrients: { ...originalCorn.nutrients, cp: 11.2 },
+        inclusion: { min: 15, max: 65 },
+      });
+    });
+
+    expect(result.current.sessionModifiedIngredientIds.has("corn-ground")).toBe(true);
+    const sessionCorn = result.current.ingredients.find((i) => i.id === "corn-ground")!;
+    expect(sessionCorn.priceOverride).toBe(6999);
+    expect(sessionCorn.dryMatter).toBe(91.5);
+    expect(sessionCorn.nutrients.cp).toBe(11.2);
+    expect(sessionCorn.inclusion).toEqual({ min: 15, max: 65 });
+
+    const dbCornAfterEdit = result.current.databaseIngredients.find((i) => i.id === "corn-ground")!;
+    expect(dbCornAfterEdit.priceOverride).toBeUndefined();
+    expect(dbCornAfterEdit.dryMatter).toBe(originalCorn.dryMatter);
+    expect(dbCornAfterEdit.nutrients.cp).toBe(originalCp);
+
+    const persistedAfterSessionEdit = await hydrateOrSeedDatabase(OPEN_FORMUL_DB_NAME);
+    const idbCorn = persistedAfterSessionEdit.ingredients.find((i) => i.id === "corn-ground")!;
+    expect(idbCorn.priceOverride).toBeUndefined();
+    expect(idbCorn.pricePerKg).toBe(originalPrice);
+    expect(idbCorn.nutrients.cp).toBe(originalCp);
+
+    // 2. toggleIngredientActive tidak menandai bahan sebagai session-value-modified
+    act(() => {
+      result.current.toggleIngredientActive("sbm-44", false);
+    });
+    expect(result.current.sessionModifiedIngredientIds.has("sbm-44")).toBe(false);
+    act(() => {
+      result.current.toggleIngredientActive("sbm-44", true);
+    });
+
+    // 3. batchUpdateSessionIngredients (TSV paste formulasi) masuk ke override sesi, bukan databaseIngredients
+    const batchTarget = result.current.ingredients.map((ing) =>
+      ing.id === "sbm-44" ? { ...ing, pricePerKg: 12345 } : ing,
+    );
+    act(() => {
+      result.current.batchUpdateSessionIngredients(batchTarget);
+    });
+    expect(result.current.sessionModifiedIngredientIds.has("sbm-44")).toBe(true);
+    expect(result.current.ingredients.find((i) => i.id === "sbm-44")?.pricePerKg).toBe(12345);
+    expect(result.current.databaseIngredients.find((i) => i.id === "sbm-44")?.pricePerKg).not.toBe(
+      12345,
+    );
+
+    // 4. resetIngredientSessionEdit mengembalikan 1 bahan ke databaseIngredients
+    act(() => {
+      result.current.resetIngredientSessionEdit("corn-ground");
+    });
+    expect(result.current.sessionModifiedIngredientIds.has("corn-ground")).toBe(false);
+    expect(result.current.ingredients.find((i) => i.id === "corn-ground")?.nutrients.cp).toBe(
+      originalCp,
+    );
+    expect(result.current.sessionModifiedIngredientIds.has("sbm-44")).toBe(true);
+
+    // 5. selectPreset (sesi baru) membersihkan seluruh temporary overrides tanpa bocor
+    const nextPresetId = result.current.requirements[1]!.id;
+    act(() => {
+      result.current.selectPreset(nextPresetId);
+    });
+    expect(result.current.sessionModifiedIngredientIds.size).toBe(0);
+    expect(result.current.ingredients.find((i) => i.id === "sbm-44")?.pricePerKg).toBe(
+      result.current.databaseIngredients.find((i) => i.id === "sbm-44")?.pricePerKg,
+    );
+
+    // 5b. resetAllSessionIngredientEdits membersihkan semua edit sesi aktif sekaligus
+    act(() => {
+      result.current.updateIngredient("corn-ground", { dryMatter: 92 });
+      result.current.updateIngredient("sbm-44", { priceOverride: 11900 });
+    });
+    expect(result.current.sessionModifiedIngredientIds.size).toBe(2);
+    act(() => {
+      result.current.resetAllSessionIngredientEdits();
+    });
+    expect(result.current.sessionModifiedIngredientIds.size).toBe(0);
+
+    // 6. saveDatabaseIngredientEdit: duplikasi root -> (Custom User 1) persisten di DB & edit custom di tempat
+    const customCopy = {
+      ...originalCorn,
+      id: "custom-corn-r6",
+      name: `${originalCorn.name} (Custom User 1)`,
+      pricePerKg: 6200,
+      isCustom: true,
+      source: "custom",
+    };
+    act(() => {
+      result.current.saveDatabaseIngredientEdit(customCopy, originalCorn);
+    });
+    expect(result.current.databaseIngredients.some((i) => i.id === "custom-corn-r6")).toBe(true);
+    expect(
+      result.current.databaseIngredients.find((i) => i.id === "corn-ground")?.pricePerKg,
+    ).toBe(originalPrice);
+
+    await waitFor(async () => {
+      const persistedAfterDbEdit = await hydrateOrSeedDatabase(OPEN_FORMUL_DB_NAME);
+      expect(persistedAfterDbEdit.ingredients.some((i) => i.id === "custom-corn-r6")).toBe(true);
+    });
+
+    act(() => {
+      result.current.saveDatabaseIngredientEdit({ ...customCopy, pricePerKg: 6450 });
+    });
+    expect(
+      result.current.databaseIngredients.find((i) => i.id === "custom-corn-r6")?.pricePerKg,
+    ).toBe(6450);
+  });
 });

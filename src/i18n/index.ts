@@ -5,9 +5,11 @@ import type {
   FormulationStatus,
   IisItem,
   IngredientCategory,
+  LegacyConstraintTier,
   Nutrient,
   NutrientStatus,
 } from "../types";
+import { normalizeConstraintTier } from "../utils/priorityTier";
 
 /** Memilih string terjemahan sesuai bahasa aktif (`id` atau `en`). */
 export function pickLang(language: AppLanguage, idText: string, enText: string): string {
@@ -135,19 +137,59 @@ export function getNutrientStatusLabel(language: AppLanguage, status: NutrientSt
   }
 }
 
-export function getTierLabel(language: AppLanguage, tier: ConstraintTier | undefined): string {
-  switch (tier) {
-    case "tier0":
-      return language === "id" ? "T0 Kaku (Hard)" : "T0 Hard";
-    case "tier1":
-      return language === "id" ? "T1 Kritis" : "T1 Critical";
-    case "tier2":
-      return language === "id" ? "T2 Standar" : "T2 Standard";
-    case "tier3":
-      return language === "id" ? "T3 Lunak" : "T3 Soft";
-    default:
-      return language === "id" ? "T2 Default" : "T2 Default";
-  }
+const TIER_LABELS: Readonly<Record<ConstraintTier, { readonly id: string; readonly en: string }>> = {
+  P1: { id: "P1 · Mutlak", en: "P1 · Mandatory" },
+  P2: { id: "P2 · Tinggi", en: "P2 · High" },
+  P3: { id: "P3 · Standar", en: "P3 · Standard" },
+  P4: { id: "P4 · Fleksibel", en: "P4 · Flexible" },
+  P5: { id: "P5 · Minimal", en: "P5 · Minimal" },
+};
+
+const TIER_DESCRIPTIONS: Readonly<
+  Record<ConstraintTier, { readonly id: string; readonly en: string }>
+> = {
+  P1: {
+    id: "Batas wajib dipenuhi (tidak dilonggarkan pada mode batas fleksibel) dan prioritas target paling tinggi.",
+    en: "Mandatory bound (never relaxed in flexible mode) with the highest target priority.",
+  },
+  P2: {
+    id: "Prioritas tinggi; dipertahankan sangat ketat dan menjadi pilihan terakhir saat relaksasi.",
+    en: "High priority; tightly preserved and among the last bounds to relax.",
+  },
+  P3: {
+    id: "Prioritas standar seimbang antara ketepatan nutrisi dan efisiensi biaya ransum.",
+    en: "Standard balanced priority between nutritional accuracy and ration cost.",
+  },
+  P4: {
+    id: "Prioritas fleksibel; memberi ruang lebih longgar saat harga atau ketersediaan bahan ketat.",
+    en: "Flexible priority; allows wider tolerance when feed costs or supply are tight.",
+  },
+  P5: {
+    id: "Prioritas minimal; paling mudah dilonggarkan terlebih dahulu demi menjaga kelayakan formula.",
+    en: "Minimal priority; relaxed first when needed to keep the formula feasible.",
+  },
+};
+
+export function getTierShortLabel(
+  tier: ConstraintTier | LegacyConstraintTier | (string & {}) | undefined,
+): ConstraintTier {
+  return normalizeConstraintTier(tier);
+}
+
+export function getTierLabel(
+  language: AppLanguage,
+  tier: ConstraintTier | LegacyConstraintTier | (string & {}) | undefined,
+): string {
+  const canonical = normalizeConstraintTier(tier);
+  return language === "id" ? TIER_LABELS[canonical].id : TIER_LABELS[canonical].en;
+}
+
+export function getTierDescription(
+  language: AppLanguage,
+  tier: ConstraintTier | LegacyConstraintTier | (string & {}) | undefined,
+): string {
+  const canonical = normalizeConstraintTier(tier);
+  return language === "id" ? TIER_DESCRIPTIONS[canonical].id : TIER_DESCRIPTIONS[canonical].en;
 }
 
 export function formatIisBound(language: AppLanguage, bound: IisItem["bound"]): string {

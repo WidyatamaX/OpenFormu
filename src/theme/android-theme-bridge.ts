@@ -143,6 +143,21 @@ export function resolveSystemBarAppearance(bgHex: string): {
   };
 }
 
+interface SyncedAndroidBarCache {
+  readonly signature: string;
+  readonly nativeBridge: OpenFormulSystemBarsBridge | undefined;
+  readonly statusBarPlugin: CapacitorStatusBarPlugin | undefined;
+  readonly navBarPlugin: CapacitorNavBarPlugin | undefined;
+  readonly appliedToCapacitor: boolean;
+}
+
+let lastSyncedAndroidBarCache: SyncedAndroidBarCache | null = null;
+
+/** Resets module-level Android bar deduplication cache (for isolated unit tests). */
+export function resetAndroidBridgeCacheForTests(): void {
+  lastSyncedAndroidBarCache = null;
+}
+
 /**
  * Applies the active theme background color & icon polarity to Android StatusBar & NavigationBar.
  * Safe to call in Web/PWA environments (degrades gracefully when Capacitor is absent).
@@ -169,8 +184,10 @@ export async function syncAndroidSystemBars(
   if (typeof document !== "undefined") {
     const root = document.documentElement;
     if (mode === "dark" && options.amoledPureBlack) {
-      root.setAttribute("data-amoled", "true");
-    } else {
+      if (root.getAttribute("data-amoled") !== "true") {
+        root.setAttribute("data-amoled", "true");
+      }
+    } else if (root.hasAttribute("data-amoled")) {
       root.removeAttribute("data-amoled");
     }
   }
@@ -182,20 +199,40 @@ export async function syncAndroidSystemBars(
   const statusBgColor = isBiasaMode && mode === "light" ? primaryHex : navBgColor;
   const { iconStyle, isDarkBackground, luminance } = resolveSystemBarAppearance(statusBgColor);
   const navAppearance = resolveSystemBarAppearance(navBgColor);
-  let appliedToCapacitor = false;
 
   const win = typeof window !== "undefined" ? (window as CapacitorWindow) : undefined;
   const capacitorObj = win?.Capacitor;
+  const nativeBridge = win?.OpenFormulSystemBars;
+  const statusBarPlugin = capacitorObj?.Plugins?.StatusBar;
+  const navBarPlugin = capacitorObj?.Plugins?.NavigationBar ?? capacitorObj?.Plugins?.EdgeToEdge;
+
+  const signature = `${statusBgColor}|${navBgColor}|${isDarkBackground ? "dark" : "light"}|${Boolean(nativeBridge)}|${Boolean(statusBarPlugin)}|${Boolean(navBarPlugin)}`;
+  if (
+    lastSyncedAndroidBarCache !== null &&
+    lastSyncedAndroidBarCache.signature === signature &&
+    lastSyncedAndroidBarCache.nativeBridge === nativeBridge &&
+    lastSyncedAndroidBarCache.statusBarPlugin === statusBarPlugin &&
+    lastSyncedAndroidBarCache.navBarPlugin === navBarPlugin &&
+    typeof options.overlayWebView !== "boolean"
+  ) {
+    return {
+      backgroundColor: statusBgColor,
+      iconStyle,
+      isDarkBackground,
+      luminance,
+      appliedToCapacitor: lastSyncedAndroidBarCache.appliedToCapacitor,
+    };
+  }
+
+  let appliedToCapacitor = false;
 
   try {
-    const nativeBridge = win?.OpenFormulSystemBars;
     if (nativeBridge?.setSystemBars) {
       nativeBridge.setSystemBars(statusBgColor, navBgColor, isDarkBackground);
       applyAndroidSystemInsets();
       appliedToCapacitor = true;
     }
 
-    const statusBarPlugin = capacitorObj?.Plugins?.StatusBar;
     if (statusBarPlugin) {
       if (typeof options.overlayWebView === "boolean" && statusBarPlugin.setOverlaysWebView) {
         await statusBarPlugin.setOverlaysWebView({ overlay: options.overlayWebView });
@@ -209,7 +246,6 @@ export async function syncAndroidSystemBars(
       appliedToCapacitor = true;
     }
 
-    const navBarPlugin = capacitorObj?.Plugins?.NavigationBar ?? capacitorObj?.Plugins?.EdgeToEdge;
     if (navBarPlugin) {
       if (navBarPlugin.setNavigationBarColor) {
         await navBarPlugin.setNavigationBarColor({
@@ -224,6 +260,14 @@ export async function syncAndroidSystemBars(
       }
       appliedToCapacitor = true;
     }
+
+    lastSyncedAndroidBarCache = {
+      signature,
+      nativeBridge,
+      statusBarPlugin,
+      navBarPlugin,
+      appliedToCapacitor,
+    };
   } catch {
     // Swallow native bridge errors when running in browser preview / non-Capacitor WebView
   }

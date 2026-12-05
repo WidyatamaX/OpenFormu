@@ -339,6 +339,8 @@ export interface ComputeConstraintRubberBandInput {
   readonly goalTarget?: number;
   /** Faktor redaman tambahan saat Goal Programming (`useGoals`) aktif di Mode 2–4 (default 1.0). */
   readonly goalModeDamping?: number;
+  /** Pengali prioritas ternormalisasi (P1–P5) untuk skala kekuatan tarikan rubber band (default 1.0). */
+  readonly priorityMultiplier?: number | undefined;
   readonly profile: NutrientRubberBandProfile;
   /** Skala harga bahan pakan tertimbang kapasitas (pada basis model aktif). */
   readonly priceAnchor: number;
@@ -373,7 +375,14 @@ export function computeConstraintRubberBand(
     input.goalModeDamping > 0
       ? input.goalModeDamping
       : 1.0;
-  const baseMonetaryScale = input.priceAnchor * input.costObjFactor * strengthMult * goalDamping;
+  const prioMult =
+    input.priorityMultiplier !== undefined &&
+    Number.isFinite(input.priorityMultiplier) &&
+    input.priorityMultiplier > 0
+      ? input.priorityMultiplier
+      : 1.0;
+  const baseMonetaryScale =
+    input.priceAnchor * input.costObjFactor * strengthMult * goalDamping * prioMult;
   let over: RubberBandSideSpec | undefined;
   let under: RubberBandSideSpec | undefined;
 

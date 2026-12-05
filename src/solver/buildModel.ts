@@ -3,21 +3,25 @@ import type {
   FormulationConfig,
   Ingredient,
   IngredientCategory,
+  LegacyConstraintTier,
   Requirement,
 } from "../types";
-import { resolveNutrientValue } from "../utils/equations";
 import { computeIngredientEnzymeUplift } from "./enzymes";
 import {
   computeScaleFactor,
   getModeWeights,
+  getPriorityElasticPenalty,
+  getPriorityGoalWeight,
   isUpperBoundOnlyNutrient,
   normalizeActiveIngredients,
+  normalizeConstraintTier,
   resolveActiveConstraints,
   resolveEffectiveConstraintBounds,
   resolveEffectiveInclusion,
   resolveIngredientStdDev,
   resolveNutrientGoalTarget,
   resolveRequirementVariance,
+  resolveSafeNutrientValue,
   resolveSingleTargetValue,
 } from "./modelHelpers";
 import { computeKappa, linearizeChanceConstraint } from "./stochastic";
@@ -26,8 +30,9 @@ import {
   DEFAULT_RUBBER_BAND_STRENGTH,
   resolveNutrientRubberBandProfile,
   RUBBER_BAND_GOAL_MODE_DAMPING,
+  type ComputeConstraintRubberBandInput,
 } from "./rubberBand";
-import type { BuildModelOptions, LpModel, LpRow, LpTerm, LpVariable } from "./types";
+import type { BuildModelOptions, GoalTarget, LpModel, LpRow, LpTerm, LpVariable } from "./types";
 
 const EPS = 1e-9;
 /** Lantai penyebut Charnes-Cooper (F-09+): Σ e_j x_j >= ε agar 0/0 tertutup. */
@@ -47,26 +52,18 @@ interface ElasticRowOverrides {
 
 /** Nilai nutrien bahan (0 bila N/A), termasuk turunan dEB/DCAD dari Na/K/Cl/S. */
 function ingValue(ing: Ingredient, nutrientId: string): number {
-  return resolveNutrientValue(ing, nutrientId) ?? 0;
+  return resolveSafeNutrientValue(ing, nutrientId);
 }
 
 function filterNonZeroTerms(terms: readonly LpTerm[]): readonly LpTerm[] {
   return terms.filter((t) => !Number.isFinite(t.coeff) || Math.abs(t.coeff) > EPS);
 }
 
-function tierPenalty(tier: ConstraintTier | undefined, baseM: number): number {
-  switch (tier) {
-    case "tier1":
-      return Math.max(1e8, baseM * 25);
-    case "tier2":
-      return Math.max(1e6, baseM);
-    case "tier3":
-      return Math.max(1e4, baseM / 10);
-    case "tier0":
-      return baseM; // unused (not relaxable)
-    default:
-      return Math.max(1e6, baseM);
-  }
+function tierPenalty(
+  tier: ConstraintTier | LegacyConstraintTier | undefined,
+  baseM: number,
+): number {
+  return getPriorityElasticPenalty(baseM, tier) ?? baseM * 100;
 }
 
 export function buildLpModel(
@@ -147,19 +144,17 @@ export function buildLpModel(
 
   const singleTargetMode = config.targetInputMode === "single";
   const activeConstraints = resolveActiveConstraints(requirement, config);
-  const goalTargets = activeConstraints
-    .map((c) => ({
-      constraint: c,
-      target: singleTargetMode ? resolveSingleTargetValue(c) : resolveNutrientGoalTarget(c),
-    }))
-    .filter(
-      (
-        entry,
-      ): entry is {
-        readonly constraint: (typeof activeConstraints)[number];
-        readonly target: number;
-      } => entry.target !== null,
-    );
+  const goalTargets: readonly GoalTarget[] = activeConstraints
+    .map((c): GoalTarget | null => {
+      const target = singleTargetMode ? resolveSingleTargetValue(c) : resolveNutrientGoalTarget(c);
+      if (target === null) return null;
+      return {
+        constraint: c,
+        target,
+        tier: normalizeConstraintTier(c.tier),
+      };
+    })
+    .filter((entry): entry is GoalTarget => entry !== null);
 
   const rawWeights = getModeWeights(config.optimizationMode);
   const { wCost, wDev } = singleTargetMode
@@ -231,12 +226,14 @@ export function buildLpModel(
     rhs: number,
     meta: LpRow["meta"],
     scaleForElastic: number,
-    tier: ConstraintTier | undefined,
+    tier: ConstraintTier | LegacyConstraintTier | undefined,
     forceHard = false,
     elasticOverrides?: ElasticRowOverrides,
   ) => {
     const cleaned = [...filterNonZeroTerms(baseTerms)];
-    const relaxable = elasticMode && !forceHard && tier !== "tier0" && meta.kind !== "sum_to_one";
+    const canonicalTier = normalizeConstraintTier(tier);
+    const relaxable =
+      elasticMode && !forceHard && canonicalTier !== "P1" && meta.kind !== "sum_to_one";
 
     if (!relaxable) {
       rows.push({
@@ -249,7 +246,7 @@ export function buildLpModel(
       return;
     }
 
-    const penaltyBase = tierPenalty(tier, elasticPenaltyM);
+    const penaltyBase = tierPenalty(canonicalTier, elasticPenaltyM);
     const penalty = penaltyBase / computeScaleFactor(scaleForElastic);
     let slackNegVar: string | undefined;
     let slackPosVar: string | undefined;
@@ -296,7 +293,7 @@ export function buildLpModel(
     1,
     { kind: "sum_to_one" },
     1,
-    "tier0",
+    "P1",
     true,
   );
 
@@ -334,7 +331,9 @@ export function buildLpModel(
     const eff = resolveEffectiveConstraintBounds(c, singleTargetMode);
     const isCf = c.nutrientId === "cf";
     const isUpperOnly = singleTargetMode && isUpperBoundOnlyNutrient(c.nutrientId, c);
-    const effectiveTier = isUpperOnly || isCf ? (c.tier === "tier0" ? "tier0" : "tier1") : c.tier;
+    const baseTier = normalizeConstraintTier(c.tier);
+    const effectiveTier: ConstraintTier =
+      isUpperOnly || isCf ? (baseTier === "P1" ? "P1" : "P2") : baseTier;
 
     if (eff.min !== undefined && eff.max !== undefined && Math.abs(eff.min - eff.max) <= EPS) {
       pushConstraintRow(
@@ -365,7 +364,7 @@ export function buildLpModel(
         eff.min + rhsDelta,
         { kind: "nutrient_min", nutrientId: c.nutrientId, boundValue: eff.min },
         eff.min,
-        isCf && c.tier !== "tier0" ? "tier3" : effectiveTier,
+        isCf && baseTier !== "P1" ? "P4" : effectiveTier,
         false,
         isCf ? { negPenaltyScale: 0.35 } : undefined,
       );
@@ -392,7 +391,7 @@ export function buildLpModel(
   }
 
   // 3. Linearisasi rasio nutrien (Ca:P -> Σ (a_num - R * a_den) x_j >=|<= 0)
-  // Tambah baris keras penyebut Σ a_den x_j >= 1e-6 (tier0) agar 0/0 dan pembalikan ketidaksamaan pada penyebut negatif dicegah.
+  // Tambah baris keras penyebut Σ a_den x_j >= 1e-6 (P1) agar 0/0 dan pembalikan ketidaksamaan pada penyebut negatif dicegah.
   const emittedRatioDenFloors = new Set<string>();
   for (const ratio of requirement.ratios ?? []) {
     if (
@@ -416,7 +415,7 @@ export function buildLpModel(
           floor: RATIO_DENOMINATOR_FLOOR,
         },
         1,
-        "tier0",
+        "P1",
         true,
       );
     }
@@ -443,7 +442,7 @@ export function buildLpModel(
           targetRatio: minRatio,
         },
         Math.max(minRatio, 1),
-        ratio.tier ?? "tier1",
+        normalizeConstraintTier(ratio.tier ?? "P2"),
       );
     }
 
@@ -469,7 +468,7 @@ export function buildLpModel(
           targetRatio: maxRatio,
         },
         Math.max(maxRatio, 1),
-        ratio.tier ?? "tier1",
+        normalizeConstraintTier(ratio.tier ?? "P2"),
       );
     }
   }
@@ -499,7 +498,7 @@ export function buildLpModel(
           groupName: grp.name,
         },
         1,
-        grp.tier ?? "tier3",
+        normalizeConstraintTier(grp.tier ?? "P4"),
       );
     }
     if (grp.max !== undefined && hasMembers) {
@@ -516,7 +515,7 @@ export function buildLpModel(
           groupName: grp.name,
         },
         1,
-        grp.tier ?? "tier3",
+        normalizeConstraintTier(grp.tier ?? "P4"),
       );
     }
   }
@@ -540,7 +539,7 @@ export function buildLpModel(
         grp.minPct / 100,
         { kind: "group_min", category, boundPct: grp.minPct, groupId: `cat:${category}` },
         1,
-        "tier3",
+        "P4",
       );
     }
     if (grp.maxPct !== undefined && hasMembers) {
@@ -551,7 +550,7 @@ export function buildLpModel(
         grp.maxPct / 100,
         { kind: "group_max", category, boundPct: grp.maxPct, groupId: `cat:${category}` },
         1,
-        "tier3",
+        "P4",
       );
     }
   }
@@ -559,10 +558,19 @@ export function buildLpModel(
   // 5a. Goal programming (Mode 2-4 & Mode Pendekatan 1 Angka): Σ a_kj x_j - dp_k + dn_k = target_k
   if (useGoals) {
     const perGoalWeight = wDev / goalTargets.length;
+    const goalPriorityWeights = goalTargets.map((gt) =>
+      getPriorityGoalWeight(normalizeConstraintTier(gt.tier ?? gt.constraint.tier)),
+    );
+    const meanWeight =
+      goalPriorityWeights.reduce((sum, w) => sum + w, 0) / Math.max(goalPriorityWeights.length, 1);
+
     goalTargets.forEach(({ constraint, target }, gIdx) => {
       const dpVar = `dp${gIdx}`;
       const dnVar = `dn${gIdx}`;
       const goalScale = computeScaleFactor(target);
+      const pWeight = goalPriorityWeights[gIdx] ?? 1.0;
+      const priorityFactor = (pWeight / meanWeight) * Math.sqrt(meanWeight);
+      const effGoalWeight = perGoalWeight * priorityFactor;
       const isCf = constraint.nutrientId === "cf";
       const isMaxOnlyAnf =
         MAX_ONLY_ANF_NUTRIENTS.has(constraint.nutrientId) && constraint.min === undefined;
@@ -572,17 +580,17 @@ export function buildLpModel(
       // namun kelebihan di atas max ditolak keras dan diberi penalti sangat besar.
       // Untuk ANF max-only (tannin, liquid_fat, ash): jangan pernah menghukum nilai rendah (negCoeff = 0).
       const posCoeff = isCf
-        ? (perGoalWeight * 3.0) / goalScale
+        ? (effGoalWeight * 3.0) / goalScale
         : isMaxOnlyAnf || isUpperOnly
-          ? (perGoalWeight * 2) / goalScale
-          : perGoalWeight / goalScale;
+          ? (effGoalWeight * 2) / goalScale
+          : effGoalWeight / goalScale;
       const negCoeff = isMaxOnlyAnf
         ? 0
         : isCf
-          ? (perGoalWeight * 0.35) / goalScale
+          ? (effGoalWeight * 0.35) / goalScale
           : isUpperOnly
-            ? (perGoalWeight * 0.55) / goalScale
-            : perGoalWeight / goalScale;
+            ? (effGoalWeight * 0.55) / goalScale
+            : effGoalWeight / goalScale;
 
       variables.push(
         {
@@ -633,15 +641,27 @@ export function buildLpModel(
       upper: null,
     });
 
-    goalTargets.forEach(({ constraint, target }, gIdx) => {
+    goalTargets.forEach((gt, gIdx) => {
+      const { constraint, target } = gt;
       const dpVar = `dp${gIdx}`;
       const dnVar = `dn${gIdx}`;
       const goalScale = computeScaleFactor(target);
-      const isMaxOnly = constraint.min === undefined && constraint.max !== undefined;
+      const pWeight = getPriorityGoalWeight(normalizeConstraintTier(gt.tier ?? constraint.tier));
+      const weightedScale = goalScale / pWeight;
+      const tieBreaker = (1e-7 * pWeight) / Math.max(goalScale, 1e-9);
+      const isMaxOnly =
+        (singleTargetMode && isUpperBoundOnlyNutrient(constraint.nutrientId, constraint)) ||
+        (constraint.min === undefined && constraint.max !== undefined);
 
       variables.push(
-        { varName: dpVar, role: "goal_pos", objectiveCoeff: 0, lower: 0, upper: null },
-        { varName: dnVar, role: "goal_neg", objectiveCoeff: 0, lower: 0, upper: null },
+        { varName: dpVar, role: "goal_pos", objectiveCoeff: tieBreaker, lower: 0, upper: null },
+        {
+          varName: dnVar,
+          role: "goal_neg",
+          objectiveCoeff: isMaxOnly ? 0 : tieBreaker,
+          lower: 0,
+          upper: null,
+        },
       );
 
       const nutTerms = filterNonZeroTerms(
@@ -659,23 +679,23 @@ export function buildLpModel(
         meta: { kind: "goal_deviation", nutrientId: constraint.nutrientId, target },
       });
 
-      // Untuk batas max-only (min === undefined): satu sisi dp - s*D <= 0 agar nilai rendah (mis. tannin=0 / SK rendah) tidak dihukum.
-      // Untuk rentang/min: dua sisi dp + dn - s*D <= 0.
+      // Untuk batas max-only (min === undefined): satu sisi dp - weightedScale*D <= 0 agar nilai rendah (mis. tannin=0 / SK rendah) tidak dihukum.
+      // Untuk rentang/min: dua sisi dp + dn - weightedScale*D <= 0.
       rows.push({
         name: nextRowName("cheb"),
         terms: isMaxOnly
           ? [
               { varName: dpVar, coeff: 1 },
-              { varName: dVar, coeff: -goalScale },
+              { varName: dVar, coeff: -weightedScale },
             ]
           : [
               { varName: dpVar, coeff: 1 },
               { varName: dnVar, coeff: 1 },
-              { varName: dVar, coeff: -goalScale },
+              { varName: dVar, coeff: -weightedScale },
             ],
         sense: "<=",
         rhs: 0,
-        meta: { kind: "chebyshev", nutrientId: constraint.nutrientId, scale: goalScale },
+        meta: { kind: "chebyshev", nutrientId: constraint.nutrientId, scale: weightedScale },
       });
     });
   }
@@ -699,6 +719,15 @@ export function buildLpModel(
     );
     const rbAnchorX = options.stochastic?.rubberBandAnchorX ?? xPrev;
     let rbCounter = 0;
+
+    interface RbCandidate {
+      readonly nutrientId: string;
+      readonly nutTerms: readonly LpTerm[];
+      readonly baseInput: ComputeConstraintRubberBandInput;
+      readonly baseRb: ReturnType<typeof computeConstraintRubberBand>;
+      readonly pWeight: number;
+    }
+    const rbCandidates: RbCandidate[] = [];
 
     for (const c of activeConstraints) {
       const eff = resolveEffectiveConstraintBounds(c, singleTargetMode);
@@ -733,7 +762,7 @@ export function buildLpModel(
       );
       const goalTarget = goalTargetByNutrient.get(c.nutrientId);
 
-      const rb = computeConstraintRubberBand({
+      const baseInput: ComputeConstraintRubberBandInput = {
         constraint: c,
         ...(eff.min !== undefined ? { effMin: eff.min } : {}),
         ...(eff.max !== undefined ? { effMax: eff.max } : {}),
@@ -744,7 +773,31 @@ export function buildLpModel(
         priceAnchor,
         costObjFactor,
         strength: rubberBandStrength,
+      };
+      const baseRb = computeConstraintRubberBand(baseInput);
+      if (!baseRb.over && !baseRb.under) continue;
+
+      rbCandidates.push({
+        nutrientId: c.nutrientId,
+        nutTerms,
+        baseInput,
+        baseRb,
+        pWeight: getPriorityGoalWeight(normalizeConstraintTier(c.tier)),
       });
+    }
+
+    const meanRbWeight =
+      rbCandidates.length > 0
+        ? rbCandidates.reduce((sum, entry) => sum + entry.pWeight, 0) / rbCandidates.length
+        : 1;
+
+    for (const entry of rbCandidates) {
+      const priorityMultiplier = (entry.pWeight / meanRbWeight) * Math.sqrt(meanRbWeight);
+      const rb =
+        Math.abs(priorityMultiplier - 1) <= 1e-12
+          ? entry.baseRb
+          : computeConstraintRubberBand({ ...entry.baseInput, priorityMultiplier });
+      const { nutTerms, nutrientId } = entry;
 
       if (rb.over) {
         const idx = rbCounter++;
@@ -773,7 +826,7 @@ export function buildLpModel(
           rhs: rb.over.threshold,
           meta: {
             kind: "rubber_band_over",
-            nutrientId: c.nutrientId,
+            nutrientId,
             softMax: rb.over.threshold,
             referenceValue: rb.over.referenceValue,
           },
@@ -808,7 +861,7 @@ export function buildLpModel(
           rhs: rb.under.threshold,
           meta: {
             kind: "rubber_band_under",
-            nutrientId: c.nutrientId,
+            nutrientId,
             softMin: rb.under.threshold,
             referenceValue: rb.under.referenceValue,
           },
