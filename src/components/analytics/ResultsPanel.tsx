@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, CheckCircle2, Target } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, Target } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import {
   getFormulationStatusLabel,
@@ -24,6 +24,7 @@ import type {
 } from "../../types";
 import { cn } from "../../utils/cn";
 import { isDerivedNutrient } from "../../utils/equations";
+import { buildFeedSafetyNotes } from "../../utils/feed-safety-notes";
 import {
   formatCurrencyIdr,
   formatCurrencyIdrAdaptive,
@@ -125,6 +126,16 @@ export const ResultsPanel = memo(function ResultsPanel({
 
   const isPoultry = isPoultrySpecies(requirement?.species);
   const isRuminant = isRuminantSpecies(requirement?.species);
+  const safetyNotes = useMemo(
+    () =>
+      buildFeedSafetyNotes({
+        species: requirement?.species,
+        composition: result.composition,
+        ingredients,
+        language,
+      }),
+    [requirement?.species, result.composition, ingredients, language],
+  );
   const showNdf = config.showNdf === true;
   const showBetn = config.showBetn === true;
   const enableAdvance = config.enableAdvanceNutrients;
@@ -645,32 +656,66 @@ export const ResultsPanel = memo(function ResultsPanel({
                   </div>
                 )}
 
-                {/* Catatan ringkas variasi lapangan & kadar air */}
-                <p
-                  role="note"
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sunken)]/70 px-3 py-2 text-[10.5px] leading-relaxed text-[var(--text-secondary)]"
-                >
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {pickLang(language, "Catatan lapangan: ", "Field note: ")}
-                  </span>
-                  {pickLang(
-                    language,
-                    "Hasil komposisi ini adalah estimasi berbasis data tabel bahan. Nutrisi aktual di lapangan dapat sedikit berbeda (+/- 0,5%) bergantung varietas, umur panen, dan asal bahan - faktor paling berpengaruh adalah ",
-                    "These figures are table-based estimates. Actual field nutrition may vary slightly (+/- 0.5%) depending on crop variety, harvest stage, and origin - the biggest factor is ",
-                  )}
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {pickLang(
-                      language,
-                      "kadar air (Bahan Kering)",
-                      "moisture content (Dry Matter)",
+                {/* Peringatan aktif bahan asal hewan pada ransum ruminansia */}
+                {safetyNotes.ruminantActiveAlert && (
+                  <div
+                    role="alert"
+                    aria-label={safetyNotes.ruminantActiveAlert.title}
+                    className={cn(
+                      "flex items-start gap-2 rounded-lg border border-[var(--status-danger-border)] px-3 py-2.5 text-[11px] leading-relaxed text-[var(--text-primary)]",
+                      isAntiSlop
+                        ? "bg-[var(--status-danger-soft)]"
+                        : "bg-[var(--status-danger-soft)]/85",
                     )}
-                  </span>
-                  {pickLang(
-                    language,
-                    " yang sering tidak diukur langsung saat pencampuran.",
-                    " which is often unmeasured during direct farm mixing.",
+                  >
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-danger)]"
+                      aria-hidden="true"
+                    />
+                    <div className="space-y-0.5">
+                      <p className="font-bold text-[var(--status-danger)]">
+                        {safetyNotes.ruminantActiveAlert.title}
+                      </p>
+                      <p className="text-[var(--text-primary)]">
+                        {safetyNotes.ruminantActiveAlert.body}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Catatan lapangan, zat antinutrisi & keamanan pakan */}
+                <div
+                  role="note"
+                  className={cn(
+                    "space-y-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-2.5 text-[10.5px] leading-relaxed text-[var(--text-secondary)]",
+                    isAntiSlop ? "bg-[var(--bg-sunken)]" : "bg-[var(--bg-sunken)]/70",
                   )}
-                </p>
+                >
+                  <p>
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {safetyNotes.estimation.label}:{" "}
+                    </span>
+                    {safetyNotes.estimation.leadText}
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {safetyNotes.estimation.moistureHighlight}
+                    </span>
+                    {safetyNotes.estimation.tailText}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {safetyNotes.antinutrient.label}:{" "}
+                    </span>
+                    {safetyNotes.antinutrient.text}
+                  </p>
+                  {safetyNotes.ruminantAnimalProteinNote && (
+                    <p className="border-t border-[var(--border-subtle)] pt-1.5">
+                      <span className="font-semibold text-[var(--status-warning)]">
+                        {safetyNotes.ruminantAnimalProteinNote.label}:{" "}
+                      </span>
+                      {safetyNotes.ruminantAnimalProteinNote.text}
+                    </p>
+                  )}
+                </div>
 
                 {result.rumenEvaluation && (
                   <div

@@ -1,7 +1,8 @@
 import { FEED_CLASSES, resolveFeedClass } from "../data/feed-classes";
 import { MOCK_NUTRIENTS } from "../data/mock-state";
-import type { FormulationResult, Ingredient, Nutrient, Requirement } from "../types";
+import type { AppLanguage, FormulationResult, Ingredient, Nutrient, Requirement } from "../types";
 import { convertNutrientValue, convertPriceToModelBasis } from "../utils/basis";
+import { buildFeedSafetyNotes } from "../utils/feed-safety-notes";
 import { resolveDisplayDigits, resolveIdrFractionDigits } from "../utils/locale-number";
 import {
   computeRationDryMatterPct,
@@ -15,6 +16,7 @@ export interface FormulationExportInput {
   readonly requirement: Requirement;
   readonly result: FormulationResult;
   readonly decimalPlaces?: 0 | 1 | 2 | undefined;
+  readonly language?: AppLanguage | undefined;
 }
 
 export interface IngredientDatabaseXlsxInput {
@@ -262,6 +264,26 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
         Math.round(oc.reducedCost),
       ]);
     }
+  }
+
+  const safetyNotes = buildFeedSafetyNotes({
+    species: requirement.species,
+    composition: result.composition,
+    ingredients: input.ingredients,
+    language: input.language,
+  });
+  lines.push([]);
+  lines.push([safetyNotes.sectionTitle]);
+  if (safetyNotes.ruminantActiveAlert) {
+    lines.push([safetyNotes.ruminantActiveAlert.title, safetyNotes.ruminantActiveAlert.body]);
+  }
+  lines.push([safetyNotes.estimation.label, safetyNotes.estimation.fullText]);
+  lines.push([safetyNotes.antinutrient.label, safetyNotes.antinutrient.text]);
+  if (safetyNotes.ruminantAnimalProteinNote) {
+    lines.push([
+      safetyNotes.ruminantAnimalProteinNote.label,
+      safetyNotes.ruminantAnimalProteinNote.text,
+    ]);
   }
 
   return "\uFEFF" + lines.map((row) => row.map(escapeCsvCell).join(",")).join("\r\n");
@@ -683,6 +705,29 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
     ]);
   });
 
+  const safetyNotes = buildFeedSafetyNotes({
+    species: requirement.species,
+    composition: result.composition,
+    ingredients: input.ingredients,
+    language: input.language,
+  });
+  const sheet1HeaderRows = new Set<number>([0, 7]);
+  sheet1Rows.push([]);
+  sheet1HeaderRows.add(sheet1Rows.length);
+  sheet1Rows.push([safetyNotes.sectionTitle]);
+  if (safetyNotes.ruminantActiveAlert) {
+    sheet1HeaderRows.add(sheet1Rows.length);
+    sheet1Rows.push([safetyNotes.ruminantActiveAlert.title, safetyNotes.ruminantActiveAlert.body]);
+  }
+  sheet1Rows.push([safetyNotes.estimation.label, safetyNotes.estimation.fullText]);
+  sheet1Rows.push([safetyNotes.antinutrient.label, safetyNotes.antinutrient.text]);
+  if (safetyNotes.ruminantAnimalProteinNote) {
+    sheet1Rows.push([
+      safetyNotes.ruminantAnimalProteinNote.label,
+      safetyNotes.ruminantAnimalProteinNote.text,
+    ]);
+  }
+
   // Sheet 2: Profil Nutrien Lengkap (2 Versi Presisi 0.00x & Tampilan)
   const constraintMap = new Map(requirement.constraints.map((c) => [c.nutrientId, c]));
   const sheet2Rows: CellValue[][] = [
@@ -859,7 +904,7 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
   });
 
   return encodeWorkbookXlsx([
-    { name: "Komposisi & Timbang", rows: sheet1Rows, headerRowIndices: new Set([0, 7]) },
+    { name: "Komposisi & Timbang", rows: sheet1Rows, headerRowIndices: sheet1HeaderRows },
     { name: "Profil Nutrien", rows: sheet2Rows, headerRowIndices: new Set([0, 1]) },
     { name: "Shadow Price", rows: sheet3Rows, headerRowIndices: new Set([0, 1, 2]) },
     { name: "Matriks Nutrien Bahan", rows: sheet4Rows, headerRowIndices: new Set([0, 1]) },

@@ -3,7 +3,15 @@ import {
   estimateDailyConsumption,
 } from "../components/analytics/BatchMixerCalculator";
 import { FEED_CLASSES, resolveFeedClass } from "../data/feed-classes";
-import type { FormulationResult, Ingredient, Nutrient, Recipe, Requirement } from "../types";
+import type {
+  AppLanguage,
+  FormulationResult,
+  Ingredient,
+  Nutrient,
+  Recipe,
+  Requirement,
+} from "../types";
+import { buildFeedSafetyNotes } from "../utils/feed-safety-notes";
 import { resolveDisplayDigits, resolveIdrFractionDigits } from "../utils/locale-number";
 import { assertExportableResult } from "./exportCsvXlsx";
 import {
@@ -26,6 +34,7 @@ export interface PdfExportInput {
   readonly result: FormulationResult;
   readonly decimalPlaces?: 0 | 1 | 2 | undefined;
   readonly themeStyle?: PdfThemeStyle | undefined;
+  readonly language?: AppLanguage | undefined;
 }
 
 export interface IngredientDatabasePdfInput {
@@ -116,6 +125,55 @@ function estimateTextWidth(text: string, fontSize: number, bold = false): number
   return units * fontSize * (bold ? 1.04 : 1);
 }
 
+/** Membungkus teks panjang berdasarkan estimasi lebar Helvetica agar tidak melewati margin PDF. */
+function wrapPdfText(
+  text: string,
+  maxWidthPt: number,
+  fontSize: number,
+  bold = false,
+): string[] {
+  const clean = toWinAnsiAscii(text).trim();
+  if (!clean) return [];
+  const words = clean.split(/\s+/);
+  const lines: string[] = [];
+  let current = "";
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (estimateTextWidth(candidate, fontSize, bold) <= maxWidthPt) {
+      current = candidate;
+      continue;
+    }
+    if (current) {
+      lines.push(current);
+    }
+    if (estimateTextWidth(word, fontSize, bold) <= maxWidthPt) {
+      current = word;
+    } else {
+      // Pecah token sangat panjang tanpa spasi agar tidak pernah menembus batas kanan
+      let chunk = "";
+      for (let i = 0; i < word.length; i += 1) {
+        const next = chunk + word[i]!;
+        if (chunk && estimateTextWidth(next, fontSize, bold) > maxWidthPt) {
+          lines.push(chunk);
+          chunk = word[i]!;
+        } else {
+          chunk = next;
+        }
+      }
+      current = chunk;
+    }
+  }
+  if (current) {
+    lines.push(current);
+  }
+  return lines;
+}
+
+function computeNoteBoxHeight(lineCount: number): number {
+  return Math.ceil(24 + Math.max(1, lineCount) * 9.5);
+}
+
 interface PdfColumnCell {
   readonly text: string;
   readonly x: number;
@@ -195,6 +253,7 @@ type PdfRowOp =
       readonly kind: "note_box";
       readonly title: string;
       readonly lines: readonly string[];
+      readonly tone?: "default" | "danger";
       readonly height: number;
     }
   | {
@@ -644,23 +703,29 @@ function renderStructuredPageStream(
     } else if (op.kind === "note_box") {
       const boxY = y - op.height + 4;
       const boxH = op.height - 4;
+      const isDanger = op.tone === "danger";
+      const bgFill = isDanger ? "0.996 0.945 0.945" : theme.noteBg;
+      const accentFill = isDanger ? "0.780 0.160 0.160" : theme.noteBorder;
+      const borderStroke = isDanger ? "0.910 0.720 0.720" : theme.rowBorder;
+      const titleRgb = isDanger ? "0.600 0.100 0.100" : theme.noteTitle;
+      const bodyRgb = isDanger ? "0.24 0.12 0.12" : "0.30 0.36 0.44";
       out.push(
-        `${theme.noteBg} rg ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re f`,
+        `${bgFill} rg ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re f`,
       );
-      out.push(`${theme.noteBorder} rg ${MARGIN_L} ${boxY.toFixed(1)} 2.5 ${boxH.toFixed(1)} re f`);
+      out.push(`${accentFill} rg ${MARGIN_L} ${boxY.toFixed(1)} 2.5 ${boxH.toFixed(1)} re f`);
       out.push(
-        `${theme.rowBorder} RG 0.4 w ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re S`,
+        `${borderStroke} RG 0.4 w ${MARGIN_L} ${boxY.toFixed(1)} ${CONTENT_W.toFixed(1)} ${boxH.toFixed(1)} re S`,
       );
       out.push(
-        `${theme.noteTitle} rg BT /F2 7.6 Tf ${(MARGIN_L + 9).toFixed(1)} ${(boxY + boxH - 11).toFixed(1)} Td (${escapePdfString(
+        `${titleRgb} rg BT /F2 7.6 Tf ${(MARGIN_L + 9).toFixed(1)} ${(boxY + boxH - 11).toFixed(1)} Td (${escapePdfString(
           op.title,
         )}) Tj ET`,
       );
       op.lines.forEach((line, lIdx) => {
         const lineY = boxY + boxH - 21 - lIdx * 9.5;
         out.push(
-          `0.30 0.36 0.44 rg BT /F1 6.7 Tf ${(MARGIN_L + 9).toFixed(1)} ${lineY.toFixed(1)} Td (${escapePdfString(
-            truncateText(line, 138),
+          `${bodyRgb} rg BT /F1 6.7 Tf ${(MARGIN_L + 9).toFixed(1)} ${lineY.toFixed(1)} Td (${escapePdfString(
+            line,
           )}) Tj ET`,
         );
       });
@@ -929,6 +994,7 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     result,
     decimalPlaces = 0,
     themeStyle = "executive_slate",
+    language = "id",
   } = input;
   const ingMap = new Map(ingredients.map((i) => [i.id, i]));
   const nutMap = new Map(nutrientsCatalog.map((n) => [n.id, n]));
@@ -1438,15 +1504,52 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     }
   }
 
+  const safetyNotes = buildFeedSafetyNotes({
+    species: requirement.species,
+    composition: result.composition,
+    ingredients,
+    language,
+  });
+  const noteMaxWidthPt = CONTENT_W - 22;
+
   ops.push({ kind: "spacer", height: 8 });
+  if (safetyNotes.ruminantActiveAlert) {
+    const alertLines = wrapPdfText(safetyNotes.ruminantActiveAlert.body, noteMaxWidthPt, 6.7);
+    ops.push({
+      kind: "note_box",
+      tone: "danger",
+      title: safetyNotes.ruminantActiveAlert.title,
+      lines: alertLines,
+      height: computeNoteBoxHeight(alertLines.length),
+    });
+    ops.push({ kind: "spacer", height: 6 });
+  }
+
+  const safetyNoteLines: string[] = [
+    ...wrapPdfText(
+      `1. ${safetyNotes.estimation.label}: ${safetyNotes.estimation.fullText}`,
+      noteMaxWidthPt,
+      6.7,
+    ),
+    ...wrapPdfText(
+      `2. ${safetyNotes.antinutrient.label}: ${safetyNotes.antinutrient.text}`,
+      noteMaxWidthPt,
+      6.7,
+    ),
+    ...(safetyNotes.ruminantAnimalProteinNote
+      ? wrapPdfText(
+          `3. ${safetyNotes.ruminantAnimalProteinNote.label}: ${safetyNotes.ruminantAnimalProteinNote.text}`,
+          noteMaxWidthPt,
+          6.7,
+        )
+      : []),
+  ];
+
   ops.push({
     kind: "note_box",
-    title: "CATATAN LAPANGAN - VARIASI BAHAN & KADAR AIR",
-    lines: [
-      "Estimasi berbasis data tabel; nutrisi aktual di lapangan dapat bergeser (+/- 0,5%) sesuai varietas & asal bahan.",
-      "Faktor paling berpengaruh adalah KADAR AIR (Bahan Kering) pada bahan segar/hijauan yang sering tidak diukur langsung.",
-    ],
-    height: 44,
+    title: safetyNotes.pdfNoteBoxTitle,
+    lines: safetyNoteLines,
+    height: computeNoteBoxHeight(safetyNoteLines.length),
   });
   ops.push({ kind: "spacer", height: 8 });
   ops.push({
