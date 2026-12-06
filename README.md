@@ -39,7 +39,7 @@ See the full version log in [CHANGELOG.md](CHANGELOG.md) and the chronological p
   - **160+** livestock nutrient standards: SNI poultry & ruminant standards, NRC (1994) poultry, Kearl (1982) cattle/sheep/goat/buffalo, and NRC (1988) dairy, supplemented with cited physiological `EE` (crude fat) and `CF` (crude fiber) ranges (`NASEM 2021`, `NASEM 2016`, `NRC 2007`, `SNI`, `Leeson & Summers`).
   - Dynamic **Beef Cattle (Kearl 1982)** and **Dairy Cattle (Kearl 1982 / NRC 1988)** piecewise bilinear calculators (`src/utils/cattle-requirements.ts`).
 - **Optimization, Sensitivity & Precision Modules:**
-  - **Minimal IIS & Priority Scales (`PR-01`):** Chinneck Deletion Filter isolates conflicting nutrient, ratio (`Ca:P` with denominator floor $\ge 10^{-5}$), ingredient-group, and inclusion constraints across 5 priority scales (`P1`–`P5`, including elastic and stochastic SLP modes), with `Toleransi Target` ($\ell_1$ relaxation) guarded by a global **`+2.5%` maximum-bound ceiling** (`0%` strict bounds in No-Tolerance mode).
+  - **Minimal IIS & Priority Scales (`PR-01`):** Chinneck Deletion Filter isolates conflicting nutrient, ratio (`Ca:P` with denominator floor $\ge 10^{-5}$), ingredient-group, and inclusion constraints across 5 priority scales (`P1`–`P5`, including elastic and stochastic SLP modes), with `Toleransi Target` ($\ell_1$ relaxation) guarded by a global **`+2.5%` maximum-bound ceiling** (`0%` strilct bounds in No-Tolerance mode).
   - **Economic Sensitivity & Price Ladder (`PR-02`):** Pure Least-Cost `shadowPrice` (including directional duals), `opportunityCosts`, `boundDuals`, basis-coherent `priceRange`, and parametric Buy/No-Buy price stepping.
   - **Fractional Objective & `dEB/DCAD` (`PR-03`):** Dinkelbach parametric iteration minimizing `Cost / Nutrient` alongside dietary electrolyte balance calculation.
   - **Stochastic SLP (`PR-04`):** Munford iterative linearization accounting for ingredient & requirement variance ($\sigma$) using Gaussian quantiles or Cantelli bounds.
@@ -48,9 +48,6 @@ See the full version log in [CHANGELOG.md](CHANGELOG.md) and the chronological p
   - Custom feeds stay protected inside their assigned IFN feed class (`isCustom: true`) across catalog merges.
   - Optional one-click **Update Database** fetches `public/catalog/manifest.json` and `public/catalog/feeds-catalog.json` from GitHub Pages/Raw without deleting custom feeds or local price overrides.
   - Maintainers can add official feeds directly in `catalog-source/additions.csv` (`.github/workflows/sync-catalog.yml` validates and publishes automatically).
-- **Multi-Theme Adaptive UI & Reporting:**
-  - 5 curated palettes × Light / Dark / AMOLED Dark across **3 UI Modes** (`Biasa`, `Enhanced` default, and WCAG AA `Anti-Slop`), plus bilingual **`ID / EN`** support.
-  - Multi-cell TSV paste, CSV partial-merge, 4-sheet OOXML `.xlsx` formulation workbooks + 2-sheet database export, print-ready PDF 1.4 (`Executive Slate`, `Swiss Minimalist`, `Botanical Atelier` templates with field moisture disclaimer), portable `.feed.json`, and custom nutrients.
 
 ---
 
