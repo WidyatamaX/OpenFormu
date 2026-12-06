@@ -1417,3 +1417,304 @@ export function validateFeedJson(raw: unknown): ValidationResult<Recipe> {
 
   return { ok: true, data: recipe };
 }
+
+export interface SessionIngredientOverride {
+  readonly isActive?: boolean;
+  readonly pricePerKg?: number;
+  /** `null` berarti eksplisit menghapus `priceOverride` katalog dasar pada sesi ini. */
+  readonly priceOverride?: number | null;
+  readonly dryMatter?: number;
+  readonly inclusion?: Bounds;
+  readonly nutrients?: Readonly<Record<string, number | null>>;
+  /** `null` berarti eksplisit menghapus `stdDev` katalog dasar pada sesi ini. */
+  readonly stdDev?: Readonly<Record<string, number>> | null;
+  /** `null` berarti eksplisit menghapus `phytateP` katalog dasar pada sesi ini. */
+  readonly phytateP?: number | null;
+  /** `null` berarti eksplisit menghapus `zeroInclusionRule` katalog dasar pada sesi ini. */
+  readonly zeroInclusionRule?: ZeroInclusionRule | null;
+}
+
+export interface SessionBasisConversionSnapshot {
+  readonly baseReq: Requirement;
+  readonly refDmPct: number;
+  /** `null` berarti sebelumnya tidak ada override inclusion sesi (kembali ke bawaan DB). */
+  readonly prevInclusionById?: Readonly<Record<string, Bounds | null>>;
+}
+
+function sanitizeSessionIngredientOverrideEntry(
+  raw: unknown,
+  contextLabel: string,
+  warnings: string[],
+): SessionIngredientOverride | null {
+  if (!isPlainObject(raw)) {
+    warnings.push(`${contextLabel} rusak dan dilewati.`);
+    return null;
+  }
+
+  let isActive: boolean | undefined;
+  if (raw.isActive !== undefined) {
+    if (typeof raw.isActive === "boolean") {
+      isActive = raw.isActive;
+    } else {
+      warnings.push(`${contextLabel}.isActive tidak valid dan dilewati.`);
+    }
+  }
+
+  let pricePerKg: number | undefined;
+  if (raw.pricePerKg !== undefined) {
+    const parsed = parseFiniteNumber(raw.pricePerKg);
+    if (parsed !== null && parsed >= 0) {
+      pricePerKg = parsed;
+    } else {
+      warnings.push(`${contextLabel}.pricePerKg tidak valid dan dilewati.`);
+    }
+  }
+
+  let hasPriceOverride = false;
+  let priceOverride: number | null = null;
+  if (Object.prototype.hasOwnProperty.call(raw, "priceOverride")) {
+    if (raw.priceOverride === null || raw.priceOverride === undefined) {
+      hasPriceOverride = true;
+      priceOverride = null;
+    } else {
+      const parsed = parseFiniteNumber(raw.priceOverride);
+      if (parsed !== null && parsed >= 0) {
+        hasPriceOverride = true;
+        priceOverride = parsed;
+      } else {
+        warnings.push(`${contextLabel}.priceOverride tidak valid dan dilewati.`);
+      }
+    }
+  }
+
+  let dryMatter: number | undefined;
+  if (raw.dryMatter !== undefined) {
+    const parsed = parseFiniteNumber(raw.dryMatter);
+    if (parsed !== null && parsed > 0 && parsed <= 100) {
+      dryMatter = parsed;
+    } else {
+      warnings.push(`${contextLabel}.dryMatter tidak valid dan dilewati.`);
+    }
+  }
+
+  let inclusion: Bounds | undefined;
+  if (raw.inclusion !== undefined) {
+    const incErrors: string[] = [];
+    const parsedInc = parseOptionalBounds(raw.inclusion, `${contextLabel}.inclusion`, incErrors);
+    if (incErrors.length > 0) {
+      warnings.push(incErrors[0]!);
+    } else if (parsedInc && (parsedInc.min !== undefined || parsedInc.max !== undefined)) {
+      inclusion = parsedInc;
+    }
+  }
+
+  let nutrients: Record<string, number | null> | undefined;
+  if (raw.nutrients !== undefined) {
+    if (!isPlainObject(raw.nutrients)) {
+      warnings.push(`${contextLabel}.nutrients tidak valid dan dilewati.`);
+    } else {
+      const parsedNutrients: Record<string, number | null> = {};
+      for (const [k, v] of Object.entries(raw.nutrients)) {
+        const cleanKey = sanitizeText(k, { maxLength: 60 });
+        if (!cleanKey || FORBIDDEN_KEYS.has(cleanKey)) continue;
+        if (v === null) {
+          parsedNutrients[cleanKey] = null;
+        } else if (v === undefined) {
+          continue;
+        } else {
+          const num = parseFiniteNumber(v);
+          const allowNegative = isSignedNutrientId(cleanKey);
+          if (num === null || (!allowNegative && num < 0)) {
+            warnings.push(`${contextLabel}.nutrients['${cleanKey}'] tidak valid dan dilewati.`);
+          } else {
+            parsedNutrients[cleanKey] = num;
+          }
+        }
+      }
+      if (Object.keys(parsedNutrients).length > 0) {
+        nutrients = parsedNutrients;
+      }
+    }
+  }
+
+  let hasStdDev = false;
+  let stdDev: Record<string, number> | null = null;
+  if (Object.prototype.hasOwnProperty.call(raw, "stdDev")) {
+    if (raw.stdDev === null || raw.stdDev === undefined) {
+      hasStdDev = true;
+      stdDev = null;
+    } else if (!isPlainObject(raw.stdDev)) {
+      warnings.push(`${contextLabel}.stdDev tidak valid dan dilewati.`);
+    } else {
+      const entries = Object.entries(raw.stdDev);
+      const parsedStd: Record<string, number> = {};
+      let invalidCount = 0;
+      for (const [k, v] of entries) {
+        const cleanKey = sanitizeText(k, { maxLength: 60 });
+        if (!cleanKey || FORBIDDEN_KEYS.has(cleanKey)) {
+          invalidCount += 1;
+          continue;
+        }
+        const num = parseFiniteNumber(v);
+        if (num === null || num < 0) {
+          invalidCount += 1;
+          warnings.push(`${contextLabel}.stdDev['${cleanKey}'] tidak valid dan dilewati.`);
+        } else {
+          parsedStd[cleanKey] = num;
+        }
+      }
+      if (Object.keys(parsedStd).length > 0 || (entries.length === 0 && invalidCount === 0)) {
+        hasStdDev = true;
+        stdDev = parsedStd;
+      }
+    }
+  }
+
+  let hasPhytateP = false;
+  let phytateP: number | null = null;
+  if (Object.prototype.hasOwnProperty.call(raw, "phytateP")) {
+    if (raw.phytateP === null || raw.phytateP === undefined) {
+      hasPhytateP = true;
+      phytateP = null;
+    } else {
+      const parsed = parseFiniteNumber(raw.phytateP);
+      if (parsed !== null && parsed >= 0 && parsed <= 100) {
+        hasPhytateP = true;
+        phytateP = parsed;
+      } else {
+        warnings.push(`${contextLabel}.phytateP tidak valid dan dilewati.`);
+      }
+    }
+  }
+
+  let hasZeroInclusionRule = false;
+  let zeroInclusionRule: ZeroInclusionRule | null = null;
+  if (Object.prototype.hasOwnProperty.call(raw, "zeroInclusionRule")) {
+    if (raw.zeroInclusionRule === null || raw.zeroInclusionRule === undefined) {
+      hasZeroInclusionRule = true;
+      zeroInclusionRule = null;
+    } else {
+      const ruleErrors: string[] = [];
+      const parsedRule = parseZeroInclusion(
+        raw.zeroInclusionRule,
+        `${contextLabel}.zeroInclusionRule`,
+        ruleErrors,
+      );
+      if (ruleErrors.length > 0) {
+        warnings.push(ruleErrors[0]!);
+      } else if (parsedRule) {
+        hasZeroInclusionRule = true;
+        zeroInclusionRule = parsedRule;
+      }
+    }
+  }
+
+  const sanitized: SessionIngredientOverride = {
+    ...(isActive !== undefined ? { isActive } : {}),
+    ...(pricePerKg !== undefined ? { pricePerKg } : {}),
+    ...(hasPriceOverride ? { priceOverride } : {}),
+    ...(dryMatter !== undefined ? { dryMatter } : {}),
+    ...(inclusion !== undefined ? { inclusion } : {}),
+    ...(nutrients !== undefined ? { nutrients } : {}),
+    ...(hasStdDev ? { stdDev } : {}),
+    ...(hasPhytateP ? { phytateP } : {}),
+    ...(hasZeroInclusionRule ? { zeroInclusionRule } : {}),
+  };
+
+  return Object.keys(sanitized).length > 0 ? sanitized : null;
+}
+
+export function validateSessionIngredientOverrides(
+  raw: unknown,
+):
+  | {
+      readonly ok: true;
+      readonly data: Readonly<Record<string, SessionIngredientOverride>>;
+      readonly warnings: readonly string[];
+    }
+  | { readonly ok: false; readonly warnings: readonly string[] } {
+  if (!isPlainObject(raw)) {
+    return {
+      ok: false,
+      warnings: ["Override bahan sesi tersimpan rusak dan diabaikan."],
+    };
+  }
+
+  const warnings: string[] = [];
+  const overrides: Record<string, SessionIngredientOverride> = {};
+  const entries = Object.entries(raw);
+  const maxEntries = Math.min(entries.length, 2000);
+
+  for (let i = 0; i < maxEntries; i += 1) {
+    const [rawId, rawEntry] = entries[i]!;
+    const cleanId = sanitizeText(rawId, { maxLength: 100 });
+    if (!cleanId || FORBIDDEN_KEYS.has(cleanId)) {
+      warnings.push("ID override bahan sesi tidak valid dan dilewati.");
+      continue;
+    }
+    const sanitized = sanitizeSessionIngredientOverrideEntry(
+      rawEntry,
+      `Override Sesi (${cleanId})`,
+      warnings,
+    );
+    if (sanitized !== null) {
+      overrides[cleanId] = sanitized;
+    }
+  }
+
+  return { ok: true, data: overrides, warnings };
+}
+
+export function validateSessionBasisConversionSnapshot(
+  raw: unknown,
+): ValidationResult<SessionBasisConversionSnapshot> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, errors: ["Snapshot konversi basis sesi harus berupa objek."] };
+  }
+
+  const reqCheck = validateRequirement(raw.baseReq, "Target Dasar Konversi Basis");
+  if (!reqCheck.ok) {
+    return { ok: false, errors: reqCheck.errors };
+  }
+
+  const refDmPct = parseFiniteNumber(raw.refDmPct);
+  if (refDmPct === null || refDmPct <= 0 || refDmPct > 100) {
+    return { ok: false, errors: ["refDmPct konversi basis harus > 0 dan <= 100."] };
+  }
+
+  let prevInclusionById: Record<string, Bounds | null> | undefined;
+  if (raw.prevInclusionById !== undefined) {
+    if (!isPlainObject(raw.prevInclusionById)) {
+      return { ok: false, errors: ["prevInclusionById harus berupa objek."] };
+    }
+    prevInclusionById = {};
+    for (const [rawId, rawBounds] of Object.entries(raw.prevInclusionById)) {
+      const cleanId = sanitizeText(rawId, { maxLength: 100 });
+      if (!cleanId || FORBIDDEN_KEYS.has(cleanId)) continue;
+      if (rawBounds === null || rawBounds === undefined) {
+        prevInclusionById[cleanId] = null;
+      } else {
+        const boundErrors: string[] = [];
+        const parsed = parseOptionalBounds(
+          rawBounds,
+          `prevInclusionById['${cleanId}']`,
+          boundErrors,
+        );
+        if (boundErrors.length === 0 && parsed) {
+          prevInclusionById[cleanId] = parsed;
+        }
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      baseReq: reqCheck.data,
+      refDmPct,
+      ...(prevInclusionById !== undefined && Object.keys(prevInclusionById).length > 0
+        ? { prevInclusionById }
+        : {}),
+    },
+  };
+}

@@ -71,6 +71,128 @@ function resolveInitialCommodity(req: Requirement): CommodityGroup {
   return "other";
 }
 
+function clampNumeric(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function parseRegexNumber(text: string, pattern: RegExp): number | undefined {
+  const match = pattern.exec(text);
+  if (!match?.[1]) return undefined;
+  const parsed = Number.parseFloat(match[1].replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+interface ParsedDynamicBeefInputs {
+  readonly state: BeefPhysiologicalState;
+  readonly bw?: number;
+  readonly adg?: number;
+}
+
+function parseDynamicBeefInputs(req: Requirement): ParsedDynamicBeefInputs | null {
+  if (req.id !== "dynamic-beef") return null;
+
+  const phaseText = req.phase ?? req.dynamicCalculation?.inputsSummaryId ?? "";
+  const enText = req.dynamicCalculation?.inputsSummaryEn ?? "";
+  const nameText = `${req.name} ${req.nameEn ?? ""}`;
+  const combined = `${phaseText} ${enText} ${nameText} ${req.source ?? ""}`;
+
+  let state: BeefPhysiologicalState = "growth";
+  if (/dara\s+bunting|gestation[_\s]heifer/i.test(combined)) {
+    state = "gestation_heifer";
+  } else if (/induk\s+(?:sapi\s+)?bunting|gestation[_\s]cow/i.test(combined)) {
+    state = "gestation_cow";
+  } else if (/kerja\s+berat|work[_\s]heavy/i.test(combined)) {
+    state = "work_heavy";
+  } else if (/kerja\s+sedang|work[_\s]moderate/i.test(combined)) {
+    state = "work_moderate";
+  }
+
+  const rawBw =
+    parseRegexNumber(phaseText, /\b(?:BB|BW)\s*(\d+(?:[.,]\d+)?)\s*kg/i) ??
+    parseRegexNumber(enText, /\b(?:BB|BW)\s*(\d+(?:[.,]\d+)?)\s*kg/i) ??
+    parseRegexNumber(nameText, /(?:Sapi Potong|Beef Cattle)\s+(\d+(?:[.,]\d+)?)\s*kg/i) ??
+    parseRegexNumber(combined, /\b(?:BB|BW)\s*(\d+(?:[.,]\d+)?)\s*kg/i);
+
+  const rawAdg =
+    state === "growth"
+      ? (parseRegexNumber(phaseText, /\b(?:PBBH|ADG)\s*(\d+(?:[.,]\d+)?)\s*kg/i) ??
+        parseRegexNumber(enText, /\b(?:PBBH|ADG)\s*(\d+(?:[.,]\d+)?)\s*kg/i) ??
+        parseRegexNumber(nameText, /\b(?:PBBH|ADG)\s*(\d+(?:[.,]\d+)?)\s*kg/i))
+      : undefined;
+
+  return {
+    state,
+    ...(rawBw !== undefined && rawBw > 0 ? { bw: clampNumeric(rawBw, 80, 900) } : {}),
+    ...(rawAdg !== undefined && rawAdg >= 0 ? { adg: clampNumeric(rawAdg, 0, 1.5) } : {}),
+  };
+}
+
+interface ParsedDynamicDairyInputs {
+  readonly bw?: number;
+  readonly milk?: number;
+  readonly fat?: number;
+  readonly standard?: DairyStandard;
+  readonly isDryPregnant: boolean;
+}
+
+function parseDynamicDairyInputs(req: Requirement): ParsedDynamicDairyInputs | null {
+  if (req.id !== "dynamic-dairy") return null;
+
+  const phaseText = req.phase ?? req.dynamicCalculation?.inputsSummaryId ?? "";
+  const enText = req.dynamicCalculation?.inputsSummaryEn ?? "";
+  const nameText = `${req.name} ${req.nameEn ?? ""}`;
+  const primaryStdCandidates = [
+    req.dynamicCalculation?.standardName ?? "",
+    nameText,
+    req.source?.split(";")[0] ?? "",
+  ];
+
+  const isDryPregnant = /kering\s+bunting|dry\s+pregnant/i.test(
+    `${phaseText} ${enText} ${nameText} ${req.dynamicCalculation?.standardName ?? ""}`,
+  );
+
+  const rawBw =
+    parseRegexNumber(phaseText, /\b(?:BB|BW)\s*(\d+(?:[.,]\d+)?)\s*kg/i) ??
+    parseRegexNumber(enText, /\b(?:BB|BW)\s*(\d+(?:[.,]\d+)?)\s*kg/i) ??
+    parseRegexNumber(
+      nameText,
+      /(?:Sapi Perah(?:\s+Kering Bunting)?|Dairy Cow|Dry Pregnant Cow)\s+(\d+(?:[.,]\d+)?)\s*kg/i,
+    );
+
+  const rawMilk = !isDryPregnant
+    ? (parseRegexNumber(phaseText, /\bLaktasi\s+(\d+(?:[.,]\d+)?)\s*kg/i) ??
+      parseRegexNumber(enText, /\bLactation\s+(\d+(?:[.,]\d+)?)\s*kg/i) ??
+      parseRegexNumber(nameText, /·\s*(\d+(?:[.,]\d+)?)\s*kg\s*\(/i))
+    : undefined;
+
+  const rawFat = !isDryPregnant
+    ? (parseRegexNumber(phaseText, /\bLemak\s+(\d+(?:[.,]\d+)?)\s*%/i) ??
+      parseRegexNumber(enText, /\bFat\s+(\d+(?:[.,]\d+)?)\s*%/i) ??
+      parseRegexNumber(nameText, /(\d+(?:[.,]\d+)?)\s*%\s*(?:Lemak|Fat)/i))
+    : undefined;
+
+  let standard: DairyStandard | undefined;
+  for (const candidate of primaryStdCandidates) {
+    if (!candidate) continue;
+    if (/nrc\s*\(?1988\)?|nrc\s*88/i.test(candidate)) {
+      standard = "nrc_1988";
+      break;
+    }
+    if (/kearl\s*\(?1982\)?|kearl\s*82/i.test(candidate)) {
+      standard = "kearl_1982";
+      break;
+    }
+  }
+
+  return {
+    isDryPregnant,
+    ...(rawBw !== undefined && rawBw > 0 ? { bw: clampNumeric(rawBw, 200, 900) } : {}),
+    ...(rawMilk !== undefined && rawMilk >= 0 ? { milk: clampNumeric(rawMilk, 0, 65) } : {}),
+    ...(rawFat !== undefined && rawFat > 0 ? { fat: clampNumeric(rawFat, 2.5, 6.0) } : {}),
+    ...(standard !== undefined ? { standard } : {}),
+  };
+}
+
 function groupOtherRequirements(requirements: readonly Requirement[]): OtherRequirementGroups {
   const poultryOther: Requirement[] = [];
   const goatSheep: Requirement[] = [];
@@ -226,22 +348,53 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
   const [commodity, setCommodity] = useState<CommodityGroup>(() =>
     resolveInitialCommodity(activeRequirement),
   );
+
+  // Sapi Potong dynamic state (sinkron dengan activeRequirement hasil hidrasi/resep tanpa memicu apply ulang)
+  const [beefState, setBeefState] = useState<BeefPhysiologicalState>(
+    () => parseDynamicBeefInputs(activeRequirement)?.state ?? "growth",
+  );
+  const [beefBw, setBeefBw] = useState<number>(
+    () => parseDynamicBeefInputs(activeRequirement)?.bw ?? 300,
+  );
+  const [beefAdg, setBeefAdg] = useState<number>(
+    () => parseDynamicBeefInputs(activeRequirement)?.adg ?? 0.8,
+  );
+
+  // Sapi Perah dynamic state (sinkron dengan activeRequirement hasil hidrasi/resep tanpa memicu apply ulang)
+  const [dairyBw, setDairyBw] = useState<number>(
+    () => parseDynamicDairyInputs(activeRequirement)?.bw ?? 450,
+  );
+  const [dairyMilk, setDairyMilk] = useState<number>(
+    () => parseDynamicDairyInputs(activeRequirement)?.milk ?? 15,
+  );
+  const [dairyFat, setDairyFat] = useState<number>(
+    () => parseDynamicDairyInputs(activeRequirement)?.fat ?? 3.8,
+  );
+  const [dairyStandard, setDairyStandard] = useState<DairyStandard>(
+    () => parseDynamicDairyInputs(activeRequirement)?.standard ?? "kearl_1982",
+  );
+  const [dairyDry, setDairyDry] = useState<boolean>(
+    () => parseDynamicDairyInputs(activeRequirement)?.isDryPregnant ?? false,
+  );
+
   if (activeRequirement !== prevActiveReq) {
     setPrevActiveReq(activeRequirement);
     setCommodity(resolveInitialCommodity(activeRequirement));
+    const parsedBeef = parseDynamicBeefInputs(activeRequirement);
+    if (parsedBeef) {
+      setBeefState(parsedBeef.state);
+      if (parsedBeef.bw !== undefined) setBeefBw(parsedBeef.bw);
+      if (parsedBeef.adg !== undefined) setBeefAdg(parsedBeef.adg);
+    }
+    const parsedDairy = parseDynamicDairyInputs(activeRequirement);
+    if (parsedDairy) {
+      if (parsedDairy.bw !== undefined) setDairyBw(parsedDairy.bw);
+      if (parsedDairy.milk !== undefined) setDairyMilk(parsedDairy.milk);
+      if (parsedDairy.fat !== undefined) setDairyFat(parsedDairy.fat);
+      if (parsedDairy.standard !== undefined) setDairyStandard(parsedDairy.standard);
+      setDairyDry(parsedDairy.isDryPregnant);
+    }
   }
-
-  // Sapi Potong dynamic state
-  const [beefState, setBeefState] = useState<BeefPhysiologicalState>("growth");
-  const [beefBw, setBeefBw] = useState<number>(300);
-  const [beefAdg, setBeefAdg] = useState<number>(0.8);
-
-  // Sapi Perah dynamic state
-  const [dairyBw, setDairyBw] = useState<number>(450);
-  const [dairyMilk, setDairyMilk] = useState<number>(15);
-  const [dairyFat, setDairyFat] = useState<number>(3.8);
-  const [dairyStandard, setDairyStandard] = useState<DairyStandard>("kearl_1982");
-  const [dairyDry, setDairyDry] = useState<boolean>(false);
 
   const broilerReqs = useMemo(
     () => requirements.filter((r) => r.species === "broiler"),
@@ -431,6 +584,17 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
     onApplyDynamicRequirement(computed.requirement);
   };
 
+  const displayedBatchTotalCost =
+    result.batchTotalCost !== null &&
+    result.batchTotalCost !== undefined &&
+    (result.batchSizeKg === undefined || result.batchSizeKg === config.batchSizeKg)
+      ? result.batchTotalCost
+      : result.costPerKgAsFed !== null && result.costPerKgAsFed !== undefined
+        ? result.costPerKgAsFed * config.batchSizeKg
+        : result.costPerKg !== null
+          ? result.costPerKg * config.batchSizeKg
+          : null;
+
   const statusBadge =
     result.status === "optimal" ? (
       <Badge tone="emerald">{getFormulationStatusLabel(language, "optimal")}</Badge>
@@ -508,7 +672,11 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
               size="sm"
               onClick={onResetMock}
               aria-label={pickLang(language, "Reset data prototipe", "Reset sample data")}
-              title={pickLang(language, "Reset ke data awal", "Reset to initial data")}
+              title={pickLang(
+                language,
+                "Reset sesi & data ke awal",
+                "Reset session & data to initial defaults",
+              )}
               className={cn(
                 "min-h-11 w-11 px-0 lg:min-h-8 lg:w-8",
                 !isAntiSlop && "acrylic-control-capsule rounded-xl",
@@ -1141,8 +1309,8 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                 </span>
               </span>
               <span className="text-[11px] font-bold tabular-nums text-[var(--status-success)] sm:text-xs lg:text-sm">
-                {result.batchTotalCost !== null && result.batchTotalCost !== undefined
-                  ? formatCurrencyIdr(result.batchTotalCost)
+                {displayedBatchTotalCost !== null
+                  ? formatCurrencyIdr(displayedBatchTotalCost)
                   : isAntiSlop
                     ? "-"
                     : "-"}

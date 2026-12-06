@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Calculator } from "lucide-react";
+import { Calculator, RefreshCw } from "lucide-react";
 import { getFormulationStatusLabel, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, FormulationStatus } from "../../types";
@@ -13,7 +13,9 @@ export interface MobileStickyActionBarProps {
   readonly costPerKg: number | null;
   readonly activeStep: "ingredients" | "targets" | "results";
   readonly language?: AppLanguage;
+  readonly isSolving?: boolean;
   readonly onShowResults: () => void;
+  readonly onRecalculate?: () => void;
 }
 
 /** Bar aksi lengket di mobile tepat di atas Bottom Navigation Bar (safe-area aware). */
@@ -22,9 +24,26 @@ export const MobileStickyActionBar = memo(function MobileStickyActionBar({
   costPerKg,
   activeStep,
   language = "id",
+  isSolving = false,
   onShowResults,
+  onRecalculate,
 }: MobileStickyActionBarProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isResultsStep = activeStep === "results";
+  const isRecalculating = isResultsStep && isSolving;
+
+  const handlePrimaryAction = () => {
+    if (isResultsStep) {
+      if (onRecalculate) {
+        onRecalculate();
+      } else {
+        onShowResults();
+      }
+      return;
+    }
+    onShowResults();
+  };
+
   const statusBadge =
     status === "optimal" ? (
       <Badge tone="emerald">Optimal</Badge>
@@ -58,14 +77,25 @@ export const MobileStickyActionBar = memo(function MobileStickyActionBar({
       <Button
         variant="primary"
         size="md"
-        onClick={onShowResults}
+        disabled={isRecalculating}
+        aria-busy={isRecalculating || undefined}
+        onClick={handlePrimaryAction}
         className="landscape-sticky-cta min-h-11 shrink-0 md:min-h-9"
       >
-        <Calculator className="h-4 w-4" />
+        {isResultsStep ? (
+          <RefreshCw
+            className={cn("h-4 w-4", isRecalculating && "animate-spin motion-reduce:animate-none")}
+            aria-hidden="true"
+          />
+        ) : (
+          <Calculator className="h-4 w-4" aria-hidden="true" />
+        )}
         <span>
-          {activeStep === "results"
-            ? pickLang(language, "Hitung Ulang", "Recalculate")
-            : pickLang(language, "Lihat Hasil", "View Results")}
+          {isRecalculating
+            ? pickLang(language, "Menghitung…", "Calculating…")
+            : isResultsStep
+              ? pickLang(language, "Hitung Ulang", "Recalculate")
+              : pickLang(language, "Lihat Hasil", "View Results")}
         </span>
       </Button>
     </div>

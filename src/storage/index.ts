@@ -36,6 +36,8 @@ export {
   saveRequirementsToDb,
   type ActiveSessionRecord,
   type HydratedDatabaseState,
+  type SessionBasisConversionSnapshot,
+  type SessionIngredientOverride,
   type StorageStats,
 } from "./db";
 export {

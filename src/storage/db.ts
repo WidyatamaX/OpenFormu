@@ -12,8 +12,14 @@ import {
   validateFormulationConfig,
   validateIngredient,
   validateRequirement,
+  validateSessionBasisConversionSnapshot,
+  validateSessionIngredientOverrides,
   validateUserPreferences,
+  type SessionBasisConversionSnapshot,
+  type SessionIngredientOverride,
 } from "../utils/validators";
+
+export type { SessionBasisConversionSnapshot, SessionIngredientOverride };
 
 export const OPEN_FORMU_DB_NAME = "openformu-db";
 export const OPEN_FORMU_DB_VERSION = 1;
@@ -23,6 +29,9 @@ export interface ActiveSessionRecord {
   readonly activeRequirementId: string;
   readonly activeRequirementOverride?: Requirement;
   readonly config: FormulationConfig;
+  readonly sessionIngredientOverrides?: Readonly<Record<string, SessionIngredientOverride>>;
+  readonly sessionExtraIngredients?: readonly Ingredient[];
+  readonly basisConversionSnapshot?: SessionBasisConversionSnapshot;
   readonly updatedAt: string;
 }
 
@@ -80,6 +89,8 @@ export function createDefaultSession(): ActiveSessionRecord {
     id: "current",
     activeRequirementId: MOCK_REQUIREMENTS[0]!.id,
     config: DEFAULT_CONFIG,
+    sessionIngredientOverrides: {},
+    sessionExtraIngredients: [],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -209,6 +220,58 @@ function parseSessionRecord(
     }
   }
 
+  let sessionIngredientOverrides: Readonly<Record<string, SessionIngredientOverride>> | undefined;
+  if (
+    Object.prototype.hasOwnProperty.call(obj, "sessionIngredientOverrides") &&
+    obj.sessionIngredientOverrides !== undefined
+  ) {
+    const ovCheck = validateSessionIngredientOverrides(obj.sessionIngredientOverrides);
+    warnings.push(...ovCheck.warnings);
+    if (ovCheck.ok) {
+      sessionIngredientOverrides = ovCheck.data;
+    }
+  }
+
+  let sessionExtraIngredients: readonly Ingredient[] | undefined;
+  if (
+    Object.prototype.hasOwnProperty.call(obj, "sessionExtraIngredients") &&
+    obj.sessionExtraIngredients !== undefined
+  ) {
+    if (!Array.isArray(obj.sessionExtraIngredients)) {
+      warnings.push("Daftar bahan tambahan sesi rusak dan diabaikan.");
+    } else {
+      const validExtras: Ingredient[] = [];
+      const seenIds = new Set<string>();
+      for (const row of obj.sessionExtraIngredients) {
+        const ingCheck = validateIngredient(row, "Bahan Tambahan Sesi");
+        if (ingCheck.ok) {
+          if (!seenIds.has(ingCheck.data.id)) {
+            seenIds.add(ingCheck.data.id);
+            validExtras.push(ingCheck.data);
+          }
+        } else {
+          warnings.push(
+            `Bahan tambahan sesi korup dilewati (${ingCheck.errors[0] ?? "tidak valid"}).`,
+          );
+        }
+      }
+      sessionExtraIngredients = validExtras;
+    }
+  }
+
+  let basisConversionSnapshot: SessionBasisConversionSnapshot | undefined;
+  if (
+    Object.prototype.hasOwnProperty.call(obj, "basisConversionSnapshot") &&
+    obj.basisConversionSnapshot !== undefined
+  ) {
+    const basisCheck = validateSessionBasisConversionSnapshot(obj.basisConversionSnapshot);
+    if (basisCheck.ok) {
+      basisConversionSnapshot = basisCheck.data;
+    } else {
+      warnings.push("Snapshot konversi basis sesi rusak dan diabaikan.");
+    }
+  }
+
   const updatedAt =
     typeof obj.updatedAt === "string" && obj.updatedAt.trim()
       ? obj.updatedAt
@@ -220,6 +283,9 @@ function parseSessionRecord(
     config,
     updatedAt,
     ...(overrideReq ? { activeRequirementOverride: overrideReq } : {}),
+    ...(sessionIngredientOverrides !== undefined ? { sessionIngredientOverrides } : {}),
+    ...(sessionExtraIngredients !== undefined ? { sessionExtraIngredients } : {}),
+    ...(basisConversionSnapshot !== undefined ? { basisConversionSnapshot } : {}),
   };
 }
 

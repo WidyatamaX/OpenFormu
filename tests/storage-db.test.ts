@@ -516,4 +516,181 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
       caIdeal,
     );
   });
+
+  it("menyimpan & memulihkan sessionIngredientOverrides (termasuk sentinel null penghapusan), sessionExtraIngredients, & basisConversionSnapshot serta tahan data korup", async () => {
+    const dbName = makeUniqueDbName("openformu-session-overrides");
+    const seeded = await hydrateOrSeedDatabase(dbName);
+
+    const extraFeed: Ingredient = {
+      ...MOCK_INGREDIENTS[0]!,
+      id: "session-extra-silase-1",
+      name: "Silase Jagung Sesi",
+      category: "forage",
+      pricePerKg: 1400,
+      dryMatter: 32,
+      basis: "dry_matter",
+      isActive: true,
+      nutrients: { cp: 8.4, tdn: 66, ee: 3.1, cf: 23.5, ca: 0.25, p: 0.22 },
+      source: "Resep Impor",
+    };
+
+    await saveActiveSessionToDb(
+      {
+        id: "current",
+        activeRequirementId: "beef-fattening",
+        activeRequirementOverride: seeded.requirements.find((r) => r.id === "beef-fattening")!,
+        config: { ...seeded.activeSession.config, activeBasis: "dry_matter" },
+        sessionIngredientOverrides: {
+          "corn-ground": {
+            isActive: false,
+            pricePerKg: 5900,
+            priceOverride: null,
+            dryMatter: 90.5,
+            inclusion: { min: 5, max: 55 },
+            nutrients: { cp: 9.4, trp: null, dcad: -45 },
+            phytateP: null,
+            stdDev: null,
+            zeroInclusionRule: { enforceNonZero: true, minIfSelected: 2 },
+          },
+          "sbm-44": {
+            isActive: true,
+            priceOverride: 8750,
+            phytateP: 0.35,
+            stdDev: { cp: 1.2 },
+            zeroInclusionRule: null,
+          },
+          "hartadi-rumput-gajah": {
+            isActive: true,
+            stdDev: {},
+          },
+        },
+        sessionExtraIngredients: [extraFeed],
+        basisConversionSnapshot: {
+          baseReq: seeded.requirements[0]!,
+          refDmPct: 88.5,
+          prevInclusionById: {
+            "napier-grass": { min: 30, max: 70 },
+            "corn-ground": null,
+          },
+        },
+        updatedAt: "2026-12-06T12:00:00.000Z",
+      },
+      dbName,
+    );
+
+    const hydrated = await hydrateOrSeedDatabase(dbName);
+    expect(hydrated.warnings).toEqual([]);
+    const ov = hydrated.activeSession.sessionIngredientOverrides;
+    expect(ov).toBeDefined();
+    expect(ov?.["corn-ground"]).toEqual({
+      isActive: false,
+      pricePerKg: 5900,
+      priceOverride: null,
+      dryMatter: 90.5,
+      inclusion: { min: 5, max: 55 },
+      nutrients: { cp: 9.4, trp: null, dcad: -45 },
+      phytateP: null,
+      stdDev: null,
+      zeroInclusionRule: { enforceNonZero: true, minIfSelected: 2 },
+    });
+    expect(ov?.["sbm-44"]).toEqual({
+      isActive: true,
+      priceOverride: 8750,
+      phytateP: 0.35,
+      stdDev: { cp: 1.2 },
+      zeroInclusionRule: null,
+    });
+    expect(ov?.["hartadi-rumput-gajah"]).toEqual({
+      isActive: true,
+      stdDev: {},
+    });
+    expect(hydrated.activeSession.sessionExtraIngredients).toHaveLength(1);
+    expect(hydrated.activeSession.sessionExtraIngredients?.[0]?.id).toBe("session-extra-silase-1");
+    expect(hydrated.activeSession.basisConversionSnapshot?.refDmPct).toBe(88.5);
+    expect(
+      hydrated.activeSession.basisConversionSnapshot?.prevInclusionById?.["corn-ground"],
+    ).toBeNull();
+
+    // Uji ketahanan terhadap field override korup (NaN, Infinity, DM negatif, min > max, tipe salah)
+    const rawDb = await openDB(dbName, 1);
+    await rawDb.put(
+      "active_session",
+      {
+        id: "current",
+        activeRequirementId: "broiler-starter",
+        config: seeded.activeSession.config,
+        sessionIngredientOverrides: {
+          "corn-ground": {
+            isActive: false,
+            dryMatter: -12,
+            pricePerKg: Number.POSITIVE_INFINITY,
+            priceOverride: Number.NaN,
+            inclusion: { min: 70, max: 20 },
+            nutrients: { cp: -4, lys: Number.NaN, ee: 4.2, dcad: -30 },
+            phytateP: 150,
+            stdDev: { cp: -1, met: 0.2 },
+          },
+          "bad-entry": "bukan-objek",
+          constructor: { isActive: true },
+        },
+        sessionExtraIngredients: [
+          extraFeed,
+          { id: "corrupt-extra", name: "", dryMatter: 0, pricePerKg: -100 },
+        ],
+        basisConversionSnapshot: { baseReq: null, refDmPct: -5 },
+        updatedAt: "2026-12-06T12:05:00.000Z",
+      },
+      "current",
+    );
+    rawDb.close();
+
+    const sanitized = await hydrateOrSeedDatabase(dbName);
+    expect(sanitized.warnings.length).toBeGreaterThan(0);
+    const cornSanitized = sanitized.activeSession.sessionIngredientOverrides?.["corn-ground"];
+    expect(cornSanitized).toEqual({
+      isActive: false,
+      nutrients: { ee: 4.2, dcad: -30 },
+      stdDev: { met: 0.2 },
+    });
+    expect(sanitized.activeSession.sessionIngredientOverrides?.["bad-entry"]).toBeUndefined();
+    expect(
+      Object.prototype.hasOwnProperty.call(
+        sanitized.activeSession.sessionIngredientOverrides ?? {},
+        "constructor",
+      ),
+    ).toBe(false);
+    expect(sanitized.activeSession.sessionExtraIngredients).toHaveLength(1);
+    expect(sanitized.activeSession.basisConversionSnapshot).toBeUndefined();
+
+    // Uji pembedaan record legacy (tanpa properti sessionIngredientOverrides) vs record modern kosong ({})
+    const rawDbLegacy = await openDB(dbName, 1);
+    await rawDbLegacy.put(
+      "active_session",
+      {
+        id: "current",
+        activeRequirementId: "broiler-starter",
+        config: seeded.activeSession.config,
+        updatedAt: "2026-12-06T12:10:00.000Z",
+      },
+      "current",
+    );
+    rawDbLegacy.close();
+
+    const legacyHydrated = await hydrateOrSeedDatabase(dbName);
+    expect(legacyHydrated.activeSession.sessionIngredientOverrides).toBeUndefined();
+
+    await saveActiveSessionToDb(
+      {
+        id: "current",
+        activeRequirementId: "broiler-starter",
+        config: seeded.activeSession.config,
+        sessionIngredientOverrides: {},
+        sessionExtraIngredients: [],
+        updatedAt: "2026-12-06T12:11:00.000Z",
+      },
+      dbName,
+    );
+    const emptyModernHydrated = await hydrateOrSeedDatabase(dbName);
+    expect(emptyModernHydrated.activeSession.sessionIngredientOverrides).toEqual({});
+  });
 });

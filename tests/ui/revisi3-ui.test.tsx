@@ -281,6 +281,7 @@ describe("Revisi 3 — Sidebar 1.5x, Hero Glass, Capaian Nutrien Hasil, Database
       config: DEFAULT_CONFIG,
       result: evalRes,
       isSolving: true,
+      recalculate: vi.fn(),
       isHydrated: true,
       storageMode: "memory",
       storageStats: {

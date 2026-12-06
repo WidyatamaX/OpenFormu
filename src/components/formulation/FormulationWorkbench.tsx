@@ -755,7 +755,9 @@ export function FormulationWorkbench({
         costPerKg={store.result.costPerKg}
         activeStep={activeMobileStep}
         language={language}
+        isSolving={store.isSolving}
         onShowResults={() => handleMobileStepChange("results")}
+        onRecalculate={store.recalculate}
       />
 
       <IngredientDetailSheet

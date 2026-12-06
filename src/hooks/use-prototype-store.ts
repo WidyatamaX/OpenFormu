@@ -26,6 +26,8 @@ import {
   savePreferencesToDb,
   saveRecipesToDb,
   saveRequirementsToDb,
+  type SessionBasisConversionSnapshot,
+  type SessionIngredientOverride,
   type StorageStats,
 } from "../storage";
 import type {
@@ -102,10 +104,6 @@ const POULTRY_STARTER_IDS = new Set([
   "premix-vitmin",
 ]);
 
-type SessionIngredientOverride = {
-  readonly [K in keyof Ingredient]?: Ingredient[K] | undefined;
-};
-
 const SESSION_VALUE_OVERRIDE_KEYS = [
   "pricePerKg",
   "priceOverride",
@@ -139,16 +137,17 @@ function applySessionOverride(
       }
       continue;
     }
-    if (key === "stdDev") {
-      if (val === undefined) {
-        delete merged.stdDev;
+    if (
+      key === "stdDev" ||
+      key === "priceOverride" ||
+      key === "phytateP" ||
+      key === "zeroInclusionRule"
+    ) {
+      if (val === null || val === undefined) {
+        delete merged[key];
       } else {
-        merged.stdDev = val;
+        merged[key] = val;
       }
-      continue;
-    }
-    if ((key === "priceOverride" || key === "phytateP") && val === undefined) {
-      delete merged[key];
       continue;
     }
     if (val !== undefined) {
@@ -161,54 +160,82 @@ function applySessionOverride(
 function mergeSessionOverridePatch(
   base: Ingredient | undefined,
   prevOverride: SessionIngredientOverride | undefined,
-  patch: SessionIngredientOverride,
+  patch: Partial<Ingredient>,
 ): SessionIngredientOverride | undefined {
+  if ("id" in patch && base) {
+    return diffIngredientAgainstBase(base, patch as Ingredient);
+  }
+
   const next: Record<string, unknown> = { ...(prevOverride ?? {}) };
 
-  for (const [key, val] of Object.entries(patch)) {
-    if (key === "inclusion") {
-      if (val !== undefined) {
-        const prevInc = prevOverride?.inclusion ?? base?.inclusion;
-        next.inclusion = { ...(prevInc ?? {}), ...(val as Bounds) };
-      }
-      continue;
-    }
-    if (key === "nutrients") {
-      if (val !== undefined) {
-        const prevNut = prevOverride?.nutrients ?? {};
-        next.nutrients = {
-          ...prevNut,
-          ...(val as Readonly<Record<string, number | null>>),
-        };
-      }
-      continue;
-    }
-    if (key === "stdDev") {
-      next.stdDev = val;
-      continue;
-    }
-    if (key === "priceOverride" || key === "phytateP") {
-      if (val === undefined) {
-        if (base && key in base && base[key] !== undefined) {
-          next[key] = undefined;
-        } else {
-          delete next[key];
-        }
+  if (patch.isActive !== undefined) {
+    next.isActive = patch.isActive;
+  }
+  if (patch.pricePerKg !== undefined) {
+    next.pricePerKg = patch.pricePerKg;
+  }
+  if (patch.dryMatter !== undefined) {
+    next.dryMatter = patch.dryMatter;
+  }
+  if (patch.inclusion !== undefined) {
+    const prevInc = prevOverride?.inclusion ?? base?.inclusion;
+    next.inclusion = { ...(prevInc ?? {}), ...patch.inclusion };
+  }
+  if (patch.nutrients !== undefined) {
+    const prevNut = prevOverride?.nutrients ?? {};
+    next.nutrients = {
+      ...prevNut,
+      ...patch.nutrients,
+    };
+  }
+
+  if (Object.prototype.hasOwnProperty.call(patch, "priceOverride")) {
+    if (patch.priceOverride === undefined) {
+      if (base && base.priceOverride !== undefined) {
+        next.priceOverride = null;
       } else {
-        next[key] = val;
+        delete next.priceOverride;
       }
-      continue;
-    }
-    if (val !== undefined) {
-      next[key] = val;
+    } else {
+      next.priceOverride = patch.priceOverride;
     }
   }
 
-  if ("id" in patch && !("phytateP" in patch)) {
-    if (base && "phytateP" in base && base.phytateP !== undefined) {
-      next.phytateP = undefined;
+  if (Object.prototype.hasOwnProperty.call(patch, "phytateP")) {
+    if (patch.phytateP === undefined) {
+      if (base && base.phytateP !== undefined) {
+        next.phytateP = null;
+      } else {
+        delete next.phytateP;
+      }
     } else {
-      delete next.phytateP;
+      next.phytateP = patch.phytateP;
+    }
+  } else if ("id" in patch) {
+    delete next.phytateP;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(patch, "stdDev")) {
+    if (patch.stdDev === undefined) {
+      if (base && base.stdDev !== undefined) {
+        next.stdDev = null;
+      } else {
+        delete next.stdDev;
+      }
+    } else {
+      next.stdDev = patch.stdDev;
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(patch, "zeroInclusionRule")) {
+    if (patch.zeroInclusionRule === undefined) {
+      if (base && base.zeroInclusionRule !== undefined) {
+        next.zeroInclusionRule = null;
+      } else {
+        delete next.zeroInclusionRule;
+      }
+    } else {
+      next.zeroInclusionRule = patch.zeroInclusionRule;
     }
   }
 
@@ -273,22 +300,22 @@ function diffIngredientAgainstBase(
 ): SessionIngredientOverride | undefined {
   const diff: Record<string, unknown> = {};
 
-  if (nextIng.isActive !== base.isActive && nextIng.isActive !== undefined) {
-    diff.isActive = nextIng.isActive;
+  if ((nextIng.isActive ?? true) !== (base.isActive ?? true)) {
+    diff.isActive = nextIng.isActive ?? true;
   }
   if (nextIng.pricePerKg !== base.pricePerKg) {
     diff.pricePerKg = nextIng.pricePerKg;
   }
   if ("priceOverride" in nextIng || "priceOverride" in base) {
     if (nextIng.priceOverride !== base.priceOverride) {
-      diff.priceOverride = nextIng.priceOverride;
+      diff.priceOverride = nextIng.priceOverride ?? null;
     }
   }
   if (nextIng.dryMatter !== base.dryMatter) {
     diff.dryMatter = nextIng.dryMatter;
   }
   if (nextIng.phytateP !== base.phytateP) {
-    diff.phytateP = nextIng.phytateP;
+    diff.phytateP = nextIng.phytateP ?? null;
   }
   if (
     (nextIng.inclusion?.min ?? 0) !== (base.inclusion?.min ?? 0) ||
@@ -305,7 +332,7 @@ function diffIngredientAgainstBase(
     (nextIng.zeroInclusionRule?.minIfSelected ?? undefined) !==
       (base.zeroInclusionRule?.minIfSelected ?? undefined)
   ) {
-    diff.zeroInclusionRule = nextIng.zeroInclusionRule;
+    diff.zeroInclusionRule = nextIng.zeroInclusionRule ?? null;
   }
 
   const changedNutrients: Record<string, number | null> = {};
@@ -332,10 +359,53 @@ function diffIngredientAgainstBase(
     }
   }
   if (stdChanged) {
-    diff.stdDev = nextIng.stdDev;
+    diff.stdDev = nextIng.stdDev ?? null;
   }
 
   return Object.keys(diff).length > 0 ? diff : undefined;
+}
+
+function hasSuitableRuminantDmPool(pool: readonly Ingredient[]): boolean {
+  return pool.some(
+    (i) =>
+      i.isActive !== false &&
+      (i.category === "forage" || (i.nutrients.tdn ?? 0) > 0) &&
+      i.basis === "dry_matter",
+  );
+}
+
+function hasSuitablePoultryPool(pool: readonly Ingredient[]): boolean {
+  return pool.some((i) => i.isActive !== false && (i.nutrients.me_poultry ?? 0) > 0);
+}
+
+function needsLegacyActivePoolSelfHeal(
+  pool: readonly Ingredient[],
+  target: Requirement,
+): boolean {
+  if (target.id.startsWith("sni-3148") || target.id.startsWith("sni-8819")) {
+    const hasForage = pool.some((i) => i.isActive !== false && i.category === "forage");
+    const hasDmConcentrate = pool.some(
+      (i) =>
+        i.isActive !== false &&
+        RUMINANT_CONCENTRATE_STARTER_IDS.has(i.id) &&
+        i.basis === "dry_matter",
+    );
+    return hasForage || !hasDmConcentrate;
+  }
+  if (
+    target.id.startsWith("kearl") ||
+    target.id.startsWith("nrc88-") ||
+    (target.id.startsWith("dynamic-") && isRuminantSpecies(target.species))
+  ) {
+    return !hasSuitableRuminantDmPool(pool);
+  }
+  if (target.species.startsWith("cattle")) {
+    return !pool.some((i) => i.isActive !== false && i.category === "forage");
+  }
+  if (isPoultrySpecies(target.species)) {
+    return !hasSuitablePoultryPool(pool);
+  }
+  return false;
 }
 
 function buildStarterIsActiveOverrides(
@@ -425,6 +495,7 @@ export interface PrototypeStore {
   readonly result: ReturnType<typeof evaluateMockFormulation>;
   readonly verifiedSuggestions?: readonly IngredientSuggestion[] | null;
   readonly isSolving: boolean;
+  readonly recalculate: () => void;
   readonly isHydrated: boolean;
   readonly storageMode: "indexeddb" | "memory";
   readonly storageStats: StorageStats;
@@ -522,11 +593,13 @@ export function usePrototypeStore(): PrototypeStore {
   const [storageWarnings, setStorageWarnings] = useState<readonly string[]>([]);
   const [sessionDirty, setSessionDirty] = useState(false);
   const hasExplicitSimpleModeRef = useRef(false);
-  const basisConversionRef = useRef<{
-    readonly baseReq: Requirement;
-    readonly refDmPct: number;
-    readonly prevInclusionById?: Readonly<Record<string, Bounds | undefined>>;
-  } | null>(null);
+  const [basisConversionSnapshot, setBasisConversionSnapshot] =
+    useState<SessionBasisConversionSnapshot | null>(null);
+  const basisConversionRef = useRef<SessionBasisConversionSnapshot | null>(null);
+  const updateBasisConversion = useCallback((next: SessionBasisConversionSnapshot | null) => {
+    basisConversionRef.current = next;
+    setBasisConversionSnapshot(next);
+  }, []);
   const latestCompositionRef = useRef<{
     readonly composition: FormulationResult["composition"];
     readonly basis: Basis;
@@ -542,9 +615,10 @@ export function usePrototypeStore(): PrototypeStore {
       applySessionOverride(base, sessionIngredientOverrides[base.id]),
     );
     if (sessionExtraIngredients.length === 0) return mergedBase;
-    const extras = sessionExtraIngredients.map((extra) =>
-      applySessionOverride(extra, sessionIngredientOverrides[extra.id]),
-    );
+    const dbIds = new Set(databaseIngredients.map((item) => item.id));
+    const extras = sessionExtraIngredients
+      .filter((extra) => !dbIds.has(extra.id))
+      .map((extra) => applySessionOverride(extra, sessionIngredientOverrides[extra.id]));
     return [...mergedBase, ...extras];
   }, [databaseIngredients, sessionIngredientOverrides, sessionExtraIngredients]);
 
@@ -573,9 +647,36 @@ export function usePrototypeStore(): PrototypeStore {
     let active = true;
     void hydrateOrSeedDatabase().then((snapshot) => {
       if (!active) return;
+      const hydratedActiveReq =
+        snapshot.activeSession.activeRequirementOverride ??
+        snapshot.requirements.find((r) => r.id === snapshot.activeSession.activeRequirementId) ??
+        snapshot.requirements[0]!;
+
+      let restoredOverrides: Readonly<Record<string, SessionIngredientOverride>>;
+      if (snapshot.activeSession.sessionIngredientOverrides !== undefined) {
+        restoredOverrides = snapshot.activeSession.sessionIngredientOverrides;
+      } else if (needsLegacyActivePoolSelfHeal(snapshot.ingredients, hydratedActiveReq)) {
+        // Migrasi mandiri sesi v1.2.1/v1.3.0 yang belum menyimpan sessionIngredientOverrides
+        restoredOverrides = buildStarterIsActiveOverrides(
+          snapshot.ingredients,
+          hydratedActiveReq,
+          hydratedActiveReq.id.startsWith("dynamic-") ? "dynamic" : "preset",
+        );
+      } else {
+        restoredOverrides = {};
+      }
+
+      const restoredBasisSnapshot =
+        snapshot.activeSession.basisConversionSnapshot &&
+        snapshot.activeSession.basisConversionSnapshot.baseReq.basis !== hydratedActiveReq.basis
+          ? snapshot.activeSession.basisConversionSnapshot
+          : null;
+
+      basisConversionRef.current = restoredBasisSnapshot;
+      setBasisConversionSnapshot(restoredBasisSnapshot);
       setDatabaseIngredients(snapshot.ingredients);
-      setSessionIngredientOverrides({});
-      setSessionExtraIngredients([]);
+      setSessionIngredientOverrides(restoredOverrides);
+      setSessionExtraIngredients(snapshot.activeSession.sessionExtraIngredients ?? []);
       setRequirements(snapshot.requirements);
       setRecipes(snapshot.savedRecipes);
       setActiveReqId(snapshot.activeSession.activeRequirementId);
@@ -623,12 +724,24 @@ export function usePrototypeStore(): PrototypeStore {
         id: "current",
         activeRequirementId: activeReqId,
         config,
+        sessionIngredientOverrides,
+        sessionExtraIngredients,
         updatedAt: new Date().toISOString(),
         ...(activeRequirementOverride ? { activeRequirementOverride } : {}),
+        ...(basisConversionSnapshot ? { basisConversionSnapshot } : {}),
       });
     }, 200);
     return () => clearTimeout(timer);
-  }, [isHydrated, storageMode, activeReqId, activeRequirementOverride, config]);
+  }, [
+    isHydrated,
+    storageMode,
+    activeReqId,
+    activeRequirementOverride,
+    config,
+    sessionIngredientOverrides,
+    sessionExtraIngredients,
+    basisConversionSnapshot,
+  ]);
 
   useEffect(() => {
     if (!isHydrated || storageMode !== "indexeddb") return;
@@ -666,7 +779,7 @@ export function usePrototypeStore(): PrototypeStore {
     (requirementId: string) => {
       const target = requirements.find((r) => r.id === requirementId);
       if (!target) return;
-      basisConversionRef.current = null;
+      updateBasisConversion(null);
       latestCompositionRef.current = {
         composition: [],
         basis: target.basis,
@@ -698,18 +811,59 @@ export function usePrototypeStore(): PrototypeStore {
       setSessionExtraIngredients([]);
       setSessionIngredientOverrides(nextOverrides);
     },
-    [requirements, databaseIngredients],
+    [requirements, databaseIngredients, updateBasisConversion],
   );
 
   const applyDynamicRequirement = useCallback(
     (requirement: Requirement) => {
       const isSameDynamicPreset = activeRequirement.id === requirement.id;
-      basisConversionRef.current = null;
+      updateBasisConversion(null);
       setActiveRequirementOverride(requirement);
       setActiveReqId(requirement.id);
       setSessionDirty(true);
 
       if (isSameDynamicPreset) {
+        const hasSuitableActivePool = isRuminantSpecies(requirement.species)
+          ? hasSuitableRuminantDmPool(ingredients)
+          : isPoultrySpecies(requirement.species)
+            ? hasSuitablePoultryPool(ingredients)
+            : true;
+
+        if (!hasSuitableActivePool) {
+          latestCompositionRef.current = {
+            composition: [],
+            basis: requirement.basis,
+            requirementId: requirement.id,
+          };
+          const recoveredOverrides = buildStarterIsActiveOverrides(
+            databaseIngredients,
+            requirement,
+            "dynamic",
+          );
+          const nextActivePool = databaseIngredients
+            .map((base) => applySessionOverride(base, recoveredOverrides[base.id]))
+            .filter((ing) => ing.isActive !== false);
+          setConfig((prev) => {
+            let keepFractional = true;
+            if (prev.fractionalObjective) {
+              const fracId = prev.fractionalObjective.nutrientId;
+              keepFractional = nextActivePool.some(
+                (ing) => (resolveNutrientValue(ing, fracId) ?? 0) > 1e-9,
+              );
+            }
+            const { fractionalObjective: _droppedFrac, ...restPrev } = prev;
+            void _droppedFrac;
+            return {
+              ...(keepFractional ? prev : restPrev),
+              activeBasis: requirement.basis,
+              manualLocks: {},
+            };
+          });
+          setSessionExtraIngredients([]);
+          setSessionIngredientOverrides(recoveredOverrides);
+          return;
+        }
+
         setConfig((prev) => ({
           ...prev,
           activeBasis: requirement.basis,
@@ -750,7 +904,7 @@ export function usePrototypeStore(): PrototypeStore {
       setSessionExtraIngredients([]);
       setSessionIngredientOverrides(nextOverrides);
     },
-    [activeRequirement.id, databaseIngredients],
+    [activeRequirement.id, databaseIngredients, ingredients, updateBasisConversion],
   );
 
   const updateIngredient = useCallback(
@@ -760,7 +914,7 @@ export function usePrototypeStore(): PrototypeStore {
         patch.dryMatter !== undefined ||
         patch.isActive !== undefined
       ) {
-        basisConversionRef.current = null;
+        updateBasisConversion(null);
       }
       setSessionDirty(true);
       const base =
@@ -785,11 +939,12 @@ export function usePrototypeStore(): PrototypeStore {
         });
       }
     },
-    [databaseIngredients, sessionExtraIngredients],
+    [databaseIngredients, sessionExtraIngredients, updateBasisConversion],
   );
 
   const batchUpdateSessionIngredients = useCallback(
     (nextIngredients: readonly Ingredient[]) => {
+      updateBasisConversion(null);
       setSessionDirty(true);
       const dbById = new Map(databaseIngredients.map((item) => [item.id, item]));
       const extraById = new Map(sessionExtraIngredients.map((item) => [item.id, item]));
@@ -818,7 +973,7 @@ export function usePrototypeStore(): PrototypeStore {
         return { ...prev, manualLocks: Object.fromEntries(filtered) };
       });
     },
-    [databaseIngredients, sessionExtraIngredients],
+    [databaseIngredients, sessionExtraIngredients, updateBasisConversion],
   );
 
   const resetIngredientSessionEdit = useCallback((id: string) => {
@@ -907,22 +1062,26 @@ export function usePrototypeStore(): PrototypeStore {
     [databaseIngredients],
   );
 
-  const importIngredients = useCallback((nextIngredients: readonly Ingredient[]) => {
-    setSessionDirty(true);
-    setDatabaseIngredients(nextIngredients);
-    setSessionIngredientOverrides({});
-    setSessionExtraIngredients([]);
-    const activeIds = new Set(
-      nextIngredients.filter((ing) => ing.isActive !== false).map((ing) => ing.id),
-    );
-    setConfig((prev) => {
-      if (!prev.manualLocks) return prev;
-      const entries = Object.entries(prev.manualLocks);
-      const filtered = entries.filter(([k]) => activeIds.has(k));
-      if (filtered.length === entries.length) return prev;
-      return { ...prev, manualLocks: Object.fromEntries(filtered) };
-    });
-  }, []);
+  const importIngredients = useCallback(
+    (nextIngredients: readonly Ingredient[]) => {
+      updateBasisConversion(null);
+      setSessionDirty(true);
+      setDatabaseIngredients(nextIngredients);
+      setSessionIngredientOverrides({});
+      setSessionExtraIngredients([]);
+      const activeIds = new Set(
+        nextIngredients.filter((ing) => ing.isActive !== false).map((ing) => ing.id),
+      );
+      setConfig((prev) => {
+        if (!prev.manualLocks) return prev;
+        const entries = Object.entries(prev.manualLocks);
+        const filtered = entries.filter(([k]) => activeIds.has(k));
+        if (filtered.length === entries.length) return prev;
+        return { ...prev, manualLocks: Object.fromEntries(filtered) };
+      });
+    },
+    [updateBasisConversion],
+  );
 
   const addIngredient = useCallback((ingredient: Ingredient) => {
     setSessionDirty(true);
@@ -937,12 +1096,12 @@ export function usePrototypeStore(): PrototypeStore {
         sessionExtraIngredients.find((item) => item.id === id);
       setSessionIngredientOverrides((prev) => {
         const existing = prev[id];
-        const hasBaseOverride = base !== undefined && "priceOverride" in base;
+        const hasBaseOverride = base !== undefined && base.priceOverride !== undefined;
         if (!existing && !hasBaseOverride) return prev;
 
         const nextOverride: Record<string, unknown> = { ...(existing ?? {}) };
         if (hasBaseOverride) {
-          nextOverride.priceOverride = undefined;
+          nextOverride.priceOverride = null;
         } else {
           delete nextOverride.priceOverride;
         }
@@ -961,7 +1120,7 @@ export function usePrototypeStore(): PrototypeStore {
 
   const updateConstraint = useCallback(
     (nutrientId: string, patch: ConstraintPatch) => {
-      basisConversionRef.current = null;
+      updateBasisConversion(null);
       setSessionDirty(true);
       const mergeConstraint = (existing?: NutrientConstraint): NutrientConstraint => {
         const nextMin = patch.min === null ? undefined : (patch.min ?? existing?.min);
@@ -1010,19 +1169,43 @@ export function usePrototypeStore(): PrototypeStore {
         prev.map((req) => (req.id === activeRequirement.id ? applyToRequirement(req) : req)),
       );
     },
-    [activeRequirement.id, activeRequirementOverride],
+    [activeRequirement.id, activeRequirementOverride, updateBasisConversion],
   );
 
-  const addRequirement = useCallback((requirement: Requirement) => {
-    basisConversionRef.current = null;
-    setActiveRequirementOverride(null);
-    setRequirements((prev) => [requirement, ...prev]);
-    setActiveReqId(requirement.id);
-    setConfig((prev) => ({ ...prev, activeBasis: requirement.basis }));
-    setSessionIngredientOverrides({});
-    setSessionExtraIngredients([]);
-    setSessionDirty(false);
-  }, []);
+  const addRequirement = useCallback(
+    (requirement: Requirement) => {
+      updateBasisConversion(null);
+      latestCompositionRef.current = {
+        composition: [],
+        basis: requirement.basis,
+        requirementId: requirement.id,
+      };
+      const nextActivePool = databaseIngredients.filter((ing) => ing.isActive !== false);
+      setActiveRequirementOverride(null);
+      setRequirements((prev) => [requirement, ...prev]);
+      setActiveReqId(requirement.id);
+      setConfig((prev) => {
+        let keepFractional = true;
+        if (prev.fractionalObjective) {
+          const fracId = prev.fractionalObjective.nutrientId;
+          keepFractional = nextActivePool.some(
+            (ing) => (resolveNutrientValue(ing, fracId) ?? 0) > 1e-9,
+          );
+        }
+        const { fractionalObjective: _droppedFrac, ...restPrev } = prev;
+        void _droppedFrac;
+        return {
+          ...(keepFractional ? prev : restPrev),
+          activeBasis: requirement.basis,
+          manualLocks: {},
+        };
+      });
+      setSessionIngredientOverrides({});
+      setSessionExtraIngredients([]);
+      setSessionDirty(false);
+    },
+    [databaseIngredients, updateBasisConversion],
+  );
 
   const allNutrients = useMemo<readonly Nutrient[]>(
     () => [...MOCK_NUTRIENTS, ...(config.customNutrients ?? [])],
@@ -1085,7 +1268,7 @@ export function usePrototypeStore(): PrototypeStore {
         ...(input.max !== undefined ? { max: input.max } : {}),
       };
 
-      basisConversionRef.current = null;
+      updateBasisConversion(null);
       setSessionDirty(true);
       setConfig((prev) => ({
         ...prev,
@@ -1105,12 +1288,18 @@ export function usePrototypeStore(): PrototypeStore {
       }
       return { ok: true };
     },
-    [activeRequirement.id, activeRequirementOverride, config.activeBasis, config.customNutrients],
+    [
+      activeRequirement.id,
+      activeRequirementOverride,
+      config.activeBasis,
+      config.customNutrients,
+      updateBasisConversion,
+    ],
   );
 
   const removeCustomNutrient = useCallback(
     (nutrientId: string) => {
-      basisConversionRef.current = null;
+      updateBasisConversion(null);
       setSessionDirty(true);
       setConfig((prev) => ({
         ...prev,
@@ -1128,7 +1317,7 @@ export function usePrototypeStore(): PrototypeStore {
         );
       }
     },
-    [activeRequirement.id, activeRequirementOverride],
+    [activeRequirement.id, activeRequirementOverride, updateBasisConversion],
   );
 
   const updateCustomNutrientBasis = useCallback((nutrientId: string, defaultBasis: Basis) => {
@@ -1144,23 +1333,28 @@ export function usePrototypeStore(): PrototypeStore {
   const setActiveBasis = useCallback(
     (basis: Basis) => {
       setSessionDirty(true);
-      setConfig((prev) => ({ ...prev, activeBasis: basis }));
       if (activeRequirement.basis === basis) {
+        setConfig((prev) => ({ ...prev, activeBasis: basis }));
         return;
       }
+      setConfig((prev) => ({ ...prev, activeBasis: basis, manualLocks: {} }));
 
       const cached = basisConversionRef.current;
       if (cached && cached.baseReq.basis === basis) {
-        basisConversionRef.current = null;
+        updateBasisConversion(null);
         const baseFromList = requirements.find((r) => r.id === activeReqId);
-        setActiveRequirementOverride(cached.baseReq === baseFromList ? null : cached.baseReq);
+        const isSamePreset =
+          baseFromList !== undefined &&
+          (cached.baseReq === baseFromList ||
+            JSON.stringify(cached.baseReq) === JSON.stringify(baseFromList));
+        setActiveRequirementOverride(isSamePreset ? null : cached.baseReq);
         if (cached.prevInclusionById && Object.keys(cached.prevInclusionById).length > 0) {
           const prevIncMap = cached.prevInclusionById;
           setSessionIngredientOverrides((prev) => {
             const next: Record<string, SessionIngredientOverride> = { ...prev };
             for (const [id, restoredInc] of Object.entries(prevIncMap)) {
               const existing = next[id];
-              if (restoredInc !== undefined) {
+              if (restoredInc !== null && restoredInc !== undefined) {
                 next[id] = { ...(existing ?? {}), inclusion: restoredInc };
               } else if (existing) {
                 const { inclusion: _removed, ...rest } = existing;
@@ -1238,10 +1432,10 @@ export function usePrototypeStore(): PrototypeStore {
       }
       const hasWideDmSpread = activeIngs.length > 0 && maxActiveDm - minActiveDm > 15;
 
-      let prevInclusionById: Record<string, Bounds | undefined> | undefined;
+      let prevInclusionById: Record<string, Bounds | null> | undefined;
       if (hasWideDmSpread) {
         const scaledEntries: Array<{ readonly id: string; min: number; max: number }> = [];
-        const savedPrev: Record<string, Bounds | undefined> = {};
+        const savedPrev: Record<string, Bounds | null> = {};
         let sumScaledMin = 0;
 
         for (const ing of activeIngs) {
@@ -1253,7 +1447,7 @@ export function usePrototypeStore(): PrototypeStore {
           const nextMax = rawMax < 100 ? Math.min(100, Number((rawMax * factor).toFixed(2))) : 100;
           const nextMin = rawMin > 0 ? Math.min(nextMax, Number((rawMin * factor).toFixed(2))) : 0;
           scaledEntries.push({ id: ing.id, min: nextMin, max: nextMax });
-          savedPrev[ing.id] = sessionIngredientOverrides[ing.id]?.inclusion;
+          savedPrev[ing.id] = sessionIngredientOverrides[ing.id]?.inclusion ?? null;
           sumScaledMin += nextMin;
         }
 
@@ -1279,14 +1473,21 @@ export function usePrototypeStore(): PrototypeStore {
         }
       }
 
-      basisConversionRef.current = {
+      updateBasisConversion({
         baseReq: activeRequirement,
         refDmPct: clampedDm,
         ...(prevInclusionById ? { prevInclusionById } : {}),
-      };
+      });
       setActiveRequirementOverride(convertRequirementToBasis(activeRequirement, basis, clampedDm));
     },
-    [activeRequirement, activeReqId, ingredients, requirements, sessionIngredientOverrides],
+    [
+      activeRequirement,
+      activeReqId,
+      ingredients,
+      requirements,
+      sessionIngredientOverrides,
+      updateBasisConversion,
+    ],
   );
 
   const setOptimizationMode = useCallback((optimizationMode: OptimizationMode) => {
@@ -1534,9 +1735,11 @@ export function usePrototypeStore(): PrototypeStore {
   const [liveResult, setLiveResult] = useState<FormulationResult>(() =>
     evaluateMockFormulation(MOCK_INGREDIENTS, MOCK_REQUIREMENTS[0]!, DEFAULT_CONFIG),
   );
+  const [solveNonce, setSolveNonce] = useState(0);
+  const immediateSolveRef = useRef(false);
   const solveInputsToken = useMemo(
-    () => ({ ingredients, activeRequirement, config, demoScenario, allNutrients }),
-    [ingredients, activeRequirement, config, demoScenario, allNutrients],
+    () => ({ ingredients, activeRequirement, config, demoScenario, allNutrients, solveNonce }),
+    [ingredients, activeRequirement, config, demoScenario, allNutrients, solveNonce],
   );
   const [verifiedSuggestionsState, setVerifiedSuggestionsState] = useState<{
     readonly token: object;
@@ -1546,11 +1749,18 @@ export function usePrototypeStore(): PrototypeStore {
   const solveTicketRef = useRef(0);
   const isFirstSolveRef = useRef(true);
 
+  const recalculate = useCallback(() => {
+    if (demoScenario !== "auto") return;
+    immediateSolveRef.current = true;
+    setSolveNonce((n) => n + 1);
+  }, [demoScenario]);
+
   useEffect(() => {
     prewarmSolver();
   }, []);
 
   useEffect(() => {
+    if (!isHydrated) return;
     if (demoScenario !== "auto") {
       solveTicketRef.current += 1;
       return;
@@ -1560,8 +1770,9 @@ export function usePrototypeStore(): PrototypeStore {
     let cancelled = false;
     const abortController = new AbortController();
 
-    const delayMs = isFirstSolveRef.current ? 0 : 120;
+    const delayMs = isFirstSolveRef.current || immediateSolveRef.current ? 0 : 120;
     isFirstSolveRef.current = false;
+    immediateSolveRef.current = false;
 
     const timer = setTimeout(() => {
       if (cancelled || solveTicketRef.current !== ticket) return;
@@ -1618,7 +1829,7 @@ export function usePrototypeStore(): PrototypeStore {
       abortController.abort();
       clearTimeout(timer);
     };
-  }, [ingredients, activeRequirement, config, demoScenario, allNutrients, solveInputsToken]);
+  }, [isHydrated, ingredients, activeRequirement, config, demoScenario, allNutrients, solveInputsToken]);
 
   const verifiedSuggestions =
     demoScenario === "auto" && verifiedSuggestionsState?.token === solveInputsToken
@@ -1680,7 +1891,12 @@ export function usePrototypeStore(): PrototypeStore {
         setRecipes((prev) => [backupRecipe, ...prev]);
       }
 
-      basisConversionRef.current = null;
+      updateBasisConversion(null);
+      latestCompositionRef.current = {
+        composition: [],
+        basis: found.requirement.basis,
+        requirementId: found.requirement.id,
+      };
       const byRecipeId = new Map(found.ingredients.map((item) => [item.id, item]));
       const nextOverrides: Record<string, SessionIngredientOverride> = {};
       for (const catItem of databaseIngredients) {
@@ -1715,7 +1931,7 @@ export function usePrototypeStore(): PrototypeStore {
       if (requirements.some((r) => r.id === found.requirement.id)) {
         setActiveReqId(found.requirement.id);
       }
-      setConfig(found.config ?? DEFAULT_CONFIG);
+      setConfig(found.config ?? { ...DEFAULT_CONFIG, activeBasis: found.requirement.basis });
       setSessionDirty(false);
       setRoute("formulation");
     },
@@ -1728,6 +1944,7 @@ export function usePrototypeStore(): PrototypeStore {
       config,
       result,
       requirements,
+      updateBasisConversion,
     ],
   );
 
@@ -1784,7 +2001,10 @@ export function usePrototypeStore(): PrototypeStore {
         activeSession: {
           activeRequirementId: activeReqId,
           config,
+          sessionIngredientOverrides,
+          sessionExtraIngredients,
           ...(activeRequirementOverride ? { activeRequirementOverride } : {}),
+          ...(basisConversionSnapshot ? { basisConversionSnapshot } : {}),
         },
       },
       null,
@@ -1798,6 +2018,9 @@ export function usePrototypeStore(): PrototypeStore {
     activeReqId,
     config,
     activeRequirementOverride,
+    sessionIngredientOverrides,
+    sessionExtraIngredients,
+    basisConversionSnapshot,
   ]);
 
   const setLanguage = useCallback((language: AppLanguage) => {
@@ -1831,7 +2054,7 @@ export function usePrototypeStore(): PrototypeStore {
 
   const resetAllSampleData = useCallback(async () => {
     hasExplicitSimpleModeRef.current = false;
-    basisConversionRef.current = null;
+    updateBasisConversion(null);
     const snapshot = await resetAllSampleDataDb();
     setDatabaseIngredients(snapshot.ingredients);
     setSessionIngredientOverrides({});
@@ -1845,11 +2068,11 @@ export function usePrototypeStore(): PrototypeStore {
     setStorageMode(snapshot.storageMode);
     setDemoScenario("auto");
     setSessionDirty(false);
-  }, []);
+  }, [updateBasisConversion]);
 
   const resetAllMock = useCallback(() => {
     hasExplicitSimpleModeRef.current = false;
-    basisConversionRef.current = null;
+    updateBasisConversion(null);
     setDatabaseIngredients(MOCK_INGREDIENTS);
     setSessionIngredientOverrides({});
     setSessionExtraIngredients([]);
@@ -1862,11 +2085,11 @@ export function usePrototypeStore(): PrototypeStore {
     void resetAllSampleDataDb().then((snapshot) => {
       setStorageMode(snapshot.storageMode);
     });
-  }, []);
+  }, [updateBasisConversion]);
 
   const clearAllUserData = useCallback(async () => {
     hasExplicitSimpleModeRef.current = false;
-    basisConversionRef.current = null;
+    updateBasisConversion(null);
     const snapshot = await clearAllUserDataDb();
     setDatabaseIngredients(snapshot.ingredients);
     setSessionIngredientOverrides({});
@@ -1880,7 +2103,7 @@ export function usePrototypeStore(): PrototypeStore {
     setStorageMode(snapshot.storageMode);
     setDemoScenario("auto");
     setSessionDirty(false);
-  }, []);
+  }, [updateBasisConversion]);
 
   return {
     route,
@@ -1896,6 +2119,7 @@ export function usePrototypeStore(): PrototypeStore {
     result,
     verifiedSuggestions: demoScenario === "auto" ? verifiedSuggestions : null,
     isSolving,
+    recalculate,
     isHydrated,
     storageMode,
     storageStats,
