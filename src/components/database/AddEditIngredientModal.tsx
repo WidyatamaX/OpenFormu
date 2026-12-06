@@ -9,6 +9,7 @@ import { pickLang } from "../../i18n";
 import { isCustomIngredient } from "../../storage";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Basis, FeedClassCode, Ingredient } from "../../types";
+import { normalizeIngredientToBasis } from "../../utils/basis";
 import { cn } from "../../utils/cn";
 import {
   BASIC_NUTRIENT_IDS,
@@ -229,12 +230,22 @@ export function AddEditIngredientModal({
       return;
     }
 
-    if (isDuplicatingRoot && editingIngredient) {
+    const normalizedEditingBase =
+      editingIngredient && basis !== editingIngredient.basis
+        ? normalizeIngredientToBasis(
+            editingIngredient.basis === "dry_matter"
+              ? { ...editingIngredient, dryMatter: parsedDm }
+              : editingIngredient,
+            basis,
+          )
+        : editingIngredient;
+
+    if (isDuplicatingRoot && editingIngredient && normalizedEditingBase) {
       const {
         priceOverride: _removedPriceOverride,
         nameEn: _removedNameEn,
         ...baseWithoutOverride
-      } = editingIngredient;
+      } = normalizedEditingBase;
       void _removedPriceOverride;
       void _removedNameEn;
 
@@ -274,7 +285,7 @@ export function AddEditIngredientModal({
         dryMatter: parsedDm,
         basis,
         nutrients: {
-          ...editingIngredient.nutrients,
+          ...normalizedEditingBase.nutrients,
           ...editedBasicNutrients,
         },
         isCustom: true,
@@ -287,12 +298,12 @@ export function AddEditIngredientModal({
       return;
     }
 
-    if (isEditingCustom && editingIngredient) {
+    if (isEditingCustom && editingIngredient && normalizedEditingBase) {
       const {
         priceOverride: _removedPriceOverride,
         nameEn: _removedNameEn,
         ...baseWithoutOverride
-      } = editingIngredient;
+      } = normalizedEditingBase;
       void _removedPriceOverride;
       void _removedNameEn;
 
@@ -311,7 +322,7 @@ export function AddEditIngredientModal({
         dryMatter: parsedDm,
         basis,
         nutrients: {
-          ...editingIngredient.nutrients,
+          ...normalizedEditingBase.nutrients,
           ...editedBasicNutrients,
         },
         isCustom: true,

@@ -569,15 +569,29 @@ export function parseHighsResult(
       });
       continue;
     }
+    const actualRatio = numVal / denVal;
+    const ratioTargetId = `${ratio.numerator}:${ratio.denominator}`;
     if (ratio.min !== undefined && numVal < ratio.min * denVal - VERIFY_TOL) {
       anyConstraintViolated = true;
       anyOutsideToleranceViolated = true;
-      rowViolations.push(`Rasio ${ratio.numerator}:${ratio.denominator} di bawah ${ratio.min}`);
+      rowViolations.push(`Rasio ${ratioTargetId} di bawah ${ratio.min}`);
+      violatedDetails.push({
+        code: "NUTRIENT_UNREACHABLE",
+        severity: "warning",
+        targetId: ratioTargetId,
+        message: `Rasio ${ratioTargetId} (${actualRatio.toFixed(2)}:1) berada di bawah batas minimum ${ratio.min}:1.`,
+      });
     }
     if (ratio.max !== undefined && numVal > ratio.max * denVal + VERIFY_TOL) {
       anyConstraintViolated = true;
       anyOutsideToleranceViolated = true;
-      rowViolations.push(`Rasio ${ratio.numerator}:${ratio.denominator} melampaui ${ratio.max}`);
+      rowViolations.push(`Rasio ${ratioTargetId} melampaui ${ratio.max}`);
+      violatedDetails.push({
+        code: "NUTRIENT_UNREACHABLE",
+        severity: "warning",
+        targetId: ratioTargetId,
+        message: `Rasio ${ratioTargetId} (${actualRatio.toFixed(2)}:1) melampaui batas maksimum ${ratio.max}:1.`,
+      });
     }
   }
 
@@ -690,7 +704,7 @@ export function parseHighsResult(
     const effectivePriceAf =
       model.basis === "dry_matter"
         ? modelPricePerKg * (rawIng.dryMatter / 100)
-        : resolveEffectivePricePerKg(rawIng);
+        : modelPricePerKg;
     const asFedFrac = asFedMap.get(ingId) ?? frac;
     const weightKg = asFedFrac * config.batchSizeKg;
     costPerKgAsFed += asFedFrac * effectivePriceAf;

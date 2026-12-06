@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { memo, useMemo, useState } from "react";
-import { EyeOff, Scale, Utensils } from "lucide-react";
+import { AlertTriangle, EyeOff, Scale, Utensils } from "lucide-react";
 import { getCategoryLabel, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Basis, CompositionItem, Ingredient, Requirement } from "../../types";
@@ -19,10 +19,27 @@ export interface DailyConsumptionEstimate {
   readonly bodyWeightKg: number | null;
   readonly dmiPctBw: number | null;
   readonly asFedPctBw: number | null;
+  readonly isConcentrateOnly?: boolean;
+  readonly totalDmiKgPerHead?: number;
+  readonly concentrateSharePct?: number;
   readonly sourceNoteId: string;
   readonly sourceNoteEn: string;
   readonly feedingAdviceId: string;
   readonly feedingAdviceEn: string;
+  readonly warningNoteId?: string;
+  readonly warningNoteEn?: string;
+}
+
+/** Proporsi BK aman default untuk pakan konsentrat murni (~40% total BK harian; 60% sisanya dari hijauan). */
+const CONCENTRATE_DM_SHARE = 0.4;
+
+export function isConcentrateOnlyRequirement(requirement: Requirement | undefined): boolean {
+  if (!requirement) return false;
+  if (isPoultrySpecies(requirement.species)) return false;
+  const id = requirement.id.toLowerCase();
+  if (id.startsWith("sni-3148") || id.startsWith("sni-8819")) return true;
+  const text = `${requirement.name ?? ""} ${requirement.nameEn ?? ""} ${requirement.phase ?? ""} ${requirement.source ?? ""}`;
+  return /konsentrat|concentrate|ksp\d/i.test(text);
 }
 
 export function computeRationDryMatterPct(
@@ -130,29 +147,56 @@ export function estimateDailyConsumption(
     sourceNoteEn = "Beef cattle DM intake estimate (~2.4% BW, Kearl 1982)";
   }
 
-  const asFedKgPerHead = dmiKgPerHead / (safeDmPct / 100);
-  const dmiPctBw = bodyWeightKg && bodyWeightKg > 0 ? (dmiKgPerHead / bodyWeightKg) * 100 : null;
+  const totalDmiKgPerHead = dmiKgPerHead;
+  const isConcentrateOnly = isConcentrateOnlyRequirement(requirement);
+  const effectiveDmiKg = isConcentrateOnly
+    ? totalDmiKgPerHead * CONCENTRATE_DM_SHARE
+    : totalDmiKgPerHead;
+  const concentrateSharePct = isConcentrateOnly ? CONCENTRATE_DM_SHARE * 100 : undefined;
+
+  if (isConcentrateOnly) {
+    sourceNoteId = "Wajib +55-65% hijauan (~40% BK)";
+    sourceNoteEn = "Pair +55-65% forage (~40% DM)";
+  }
+
+  const asFedKgPerHead = effectiveDmiKg / (safeDmPct / 100);
+  const dmiPctBw = bodyWeightKg && bodyWeightKg > 0 ? (effectiveDmiKg / bodyWeightKg) * 100 : null;
   const asFedPctBw =
     bodyWeightKg && bodyWeightKg > 0 ? (asFedKgPerHead / bodyWeightKg) * 100 : null;
 
+  const warningNoteId = isConcentrateOnly
+    ? "PERINGATAN KONSENTRAT: Ini adalah pakan konsentrat (bukan ransum lengkap/TMR). Batasi pemberian ~35-45% dari total BK harian dan WAJIB didampingi hijauan/serat (~55-65% BK, mis. rumput/silase) untuk mencegah asidosis rumen & kembung (bloat)."
+    : undefined;
+  const warningNoteEn = isConcentrateOnly
+    ? "CONCENTRATE WARNING: This is a concentrate ration (not a complete TMR). Limit feeding to ~35-45% of total daily DM intake and MUST be paired with forage (~55-65% DM, e.g. grass/silage) to prevent ruminal acidosis & bloat."
+    : undefined;
+
   const feedingAdviceId = isPoultry
-    ? `Saran: berikan pakan segar ${formatNumberLocale(asFedKgPerHead * 1000, 1)} g/ekor/hari (setara ${formatNumberLocale(dmiKgPerHead * 1000, 1)} g BK) terbagi pagi & sore dengan air minum bersih ad libitum.`
-    : `Saran: berikan ${formatNumberLocale(asFedKgPerHead, 2)} kg pakan segar (As-Fed)/ekor/hari untuk memenuhi ${formatNumberLocale(dmiKgPerHead, 2)} kg BK/hari (BK ransum ${formatNumberLocale(safeDmPct, 1)}%), dibagi 2-3 kali pemberian.`;
+    ? `Saran: berikan pakan segar ${formatNumberLocale(asFedKgPerHead * 1000, 1)} g/ekor/hari (setara ${formatNumberLocale(effectiveDmiKg * 1000, 1)} g BK) terbagi pagi & sore dengan air minum bersih ad libitum.`
+    : isConcentrateOnly
+      ? `Peringatan Konsentrat: berikan maksimal ${formatNumberLocale(asFedKgPerHead, 2)} kg konsentrat segar (As-Fed)/ekor/hari (setara ${formatNumberLocale(effectiveDmiKg, 2)} kg BK, ~40% dari total estimasi ${formatNumberLocale(totalDmiKgPerHead, 2)} kg BK/hari, BK konsentrat ${formatNumberLocale(safeDmPct, 1)}%), dibagi 2-3 kali. WAJIB didampingi hijauan/serat (~55-65% BK) untuk mencegah asidosis rumen dan kembung (bloat).`
+      : `Saran: berikan ${formatNumberLocale(asFedKgPerHead, 2)} kg pakan segar (As-Fed)/ekor/hari untuk memenuhi ${formatNumberLocale(effectiveDmiKg, 2)} kg BK/hari (BK ransum ${formatNumberLocale(safeDmPct, 1)}%), dibagi 2-3 kali pemberian.`;
   const feedingAdviceEn = isPoultry
-    ? `Recommendation: feed ${formatNumberLocale(asFedKgPerHead * 1000, 1)} g fresh feed/bird/day (${formatNumberLocale(dmiKgPerHead * 1000, 1)} g DM) split morning & afternoon with ad libitum water.`
-    : `Recommendation: feed ${formatNumberLocale(asFedKgPerHead, 2)} kg fresh As-Fed/head/day to supply ${formatNumberLocale(dmiKgPerHead, 2)} kg DM/day (ration DM ${formatNumberLocale(safeDmPct, 1)}%), split into 2-3 meals.`;
+    ? `Recommendation: feed ${formatNumberLocale(asFedKgPerHead * 1000, 1)} g fresh feed/bird/day (${formatNumberLocale(effectiveDmiKg * 1000, 1)} g DM) split morning & afternoon with ad libitum water.`
+    : isConcentrateOnly
+      ? `Concentrate Warning: feed at most ${formatNumberLocale(asFedKgPerHead, 2)} kg fresh concentrate (As-Fed)/head/day (${formatNumberLocale(effectiveDmiKg, 2)} kg DM, ~40% of estimated ${formatNumberLocale(totalDmiKgPerHead, 2)} kg total DM/day, concentrate DM ${formatNumberLocale(safeDmPct, 1)}%), split into 2-3 meals. MUST be paired with forage (~55-65% DM) to prevent ruminal acidosis and bloat.`
+      : `Recommendation: feed ${formatNumberLocale(asFedKgPerHead, 2)} kg fresh As-Fed/head/day to supply ${formatNumberLocale(effectiveDmiKg, 2)} kg DM/day (ration DM ${formatNumberLocale(safeDmPct, 1)}%), split into 2-3 meals.`;
 
   return {
-    dmiKgPerHead,
+    dmiKgPerHead: effectiveDmiKg,
     asFedKgPerHead,
     rationDmPct: safeDmPct,
     bodyWeightKg,
     dmiPctBw,
     asFedPctBw,
+    ...(isConcentrateOnly ? { isConcentrateOnly: true, totalDmiKgPerHead } : {}),
+    ...(concentrateSharePct !== undefined ? { concentrateSharePct } : {}),
     sourceNoteId,
     sourceNoteEn,
     feedingAdviceId,
     feedingAdviceEn,
+    ...(warningNoteId !== undefined ? { warningNoteId } : {}),
+    ...(warningNoteEn !== undefined ? { warningNoteEn } : {}),
   };
 }
 
@@ -205,7 +249,7 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
   );
 
   const effectiveDmiKg = defaultIntake.dmiKgPerHead;
-  const effectiveAsFedKg = effectiveDmiKg / (rationDmPct / 100);
+  const effectiveAsFedKg = defaultIntake.asFedKgPerHead;
 
   return (
     <div className="space-y-3">
@@ -307,28 +351,46 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sunken)] p-2">
               <span className="block text-[10px] font-semibold text-[var(--text-secondary)]">
-                {pickLang(language, "Konsumsi BK / Hari", "Daily DM Intake (DMI)")}
+                {defaultIntake.isConcentrateOnly
+                  ? pickLang(
+                      language,
+                      "Batas Konsentrat BK / Hari (~40% Total BK)",
+                      "Safe Concentrate DM / Day (~40% Total DM)",
+                    )
+                  : pickLang(language, "Konsumsi BK / Hari", "Daily DM Intake (DMI)")}
               </span>
               <span className="mt-0.5 block text-sm font-bold tabular-nums text-[var(--status-success)]">
                 {formatNumberLocale(effectiveDmiKg, 2)} kg/hr
               </span>
               <span className="block text-[10px] tabular-nums text-[var(--text-muted)]">
-                {defaultIntake.dmiPctBw !== null
-                  ? `${pickLang(language, "Relatif:", "Relative:")} ${formatNumberLocale(
-                      (effectiveDmiKg / (defaultIntake.bodyWeightKg ?? 1)) * 100,
-                      2,
-                    )}% BB (${defaultIntake.bodyWeightKg} kg)`
-                  : `${formatNumberLocale(effectiveDmiKg * 1000, 2)} g BK/ekor/hr`}
+                {defaultIntake.isConcentrateOnly && defaultIntake.totalDmiKgPerHead !== undefined
+                  ? pickLang(
+                      language,
+                      `Dari total estimasi ${formatNumberLocale(defaultIntake.totalDmiKgPerHead, 2)} kg BK/hr (sisa ~60% hijauan)`,
+                      `Out of ~${formatNumberLocale(defaultIntake.totalDmiKgPerHead, 2)} kg total DM/day (~60% forage required)`,
+                    )
+                  : defaultIntake.dmiPctBw !== null
+                    ? `${pickLang(language, "Relatif:", "Relative:")} ${formatNumberLocale(
+                        (effectiveDmiKg / (defaultIntake.bodyWeightKg ?? 1)) * 100,
+                        2,
+                      )}% BB (${defaultIntake.bodyWeightKg} kg)`
+                    : `${formatNumberLocale(effectiveDmiKg * 1000, 2)} g BK/ekor/hr`}
               </span>
             </div>
 
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sunken)] p-2">
               <span className="block text-[10px] font-semibold text-[var(--text-secondary)]">
-                {pickLang(
-                  language,
-                  "Konsumsi Segar (As-Fed) / Hari",
-                  "Daily Fresh (As-Fed) Intake",
-                )}
+                {defaultIntake.isConcentrateOnly
+                  ? pickLang(
+                      language,
+                      "Batas Konsentrat Segar (As-Fed) / Hari",
+                      "Safe Fresh Concentrate (As-Fed) / Day",
+                    )
+                  : pickLang(
+                      language,
+                      "Konsumsi Segar (As-Fed) / Hari",
+                      "Daily Fresh (As-Fed) Intake",
+                    )}
               </span>
               <span className="mt-0.5 block text-sm font-bold tabular-nums text-[var(--text-primary)]">
                 {formatNumberLocale(effectiveAsFedKg, 2)} kg/hr
@@ -343,6 +405,23 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
               </span>
             </div>
           </div>
+
+          {defaultIntake.isConcentrateOnly &&
+            defaultIntake.warningNoteId &&
+            defaultIntake.warningNoteEn && (
+              <div
+                role="note"
+                className="flex items-start gap-2 rounded-lg border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--text-primary)]"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]"
+                  aria-hidden="true"
+                />
+                <span>
+                  {pickLang(language, defaultIntake.warningNoteId, defaultIntake.warningNoteEn)}
+                </span>
+              </div>
+            )}
         </section>
       )}
 
@@ -416,17 +495,25 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
                     {pickLang(language, "Bahan Pakan", "Feed Ingredient")}
                   </th>
                   <th className="px-2 py-2 text-right">
-                    {pickLang(language, "Porsi %", "Share %")}
+                    {activeBasis === "dry_matter"
+                      ? pickLang(language, "Porsi BK %", "DM Share %")
+                      : pickLang(language, "Porsi %", "Share %")}
                   </th>
                   {activeBasis === "dry_matter" && (
                     <th className="px-2 py-2 text-right">As-Fed %</th>
                   )}
                   <th className="px-2 py-2 text-right">
-                    {pickLang(
-                      language,
-                      `Takaran (${batchSizeKg} kg)`,
-                      `Weight (${batchSizeKg} kg)`,
-                    )}
+                    {activeBasis === "dry_matter"
+                      ? pickLang(
+                          language,
+                          `Takaran Segar (${batchSizeKg} kg)`,
+                          `Fresh Weight (${batchSizeKg} kg)`,
+                        )
+                      : pickLang(
+                          language,
+                          `Takaran (${batchSizeKg} kg)`,
+                          `Weight (${batchSizeKg} kg)`,
+                        )}
                   </th>
                   <th className="px-2 py-2 text-right">
                     {pickLang(language, "Konsumsi/hr (kg)", "Daily Intake (kg)")}
@@ -530,7 +617,9 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
                       </span>
                     </div>
                     <span className="shrink-0 text-xs font-bold tabular-nums text-[var(--status-success)]">
-                      {formatNumberLocale(pct, 2)}% · {formatNumberLocale(weightKg, 2)} kg
+                      {activeBasis === "dry_matter"
+                        ? `${formatNumberLocale(pct, 2)}% ${pickLang(language, "BK", "DM")} · ${formatNumberLocale(weightKg, 2)} kg ${pickLang(language, "Segar", "Fresh")}`
+                        : `${formatNumberLocale(pct, 2)}% · ${formatNumberLocale(weightKg, 2)} kg`}
                     </span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] tabular-nums text-[var(--text-secondary)]">

@@ -274,6 +274,37 @@ export const ResultsPanel = memo(function ResultsPanel({
   const isBlockingFailure = result.status === "infeasible" || result.status === "error";
   const activeManualLockCount = Object.keys(config.manualLocks ?? {}).length;
 
+  const displayedBatchTotalCost = useMemo(() => {
+    const unitAsFedCost =
+      result.costPerKgAsFed ?? (result.basis === "as_fed" ? result.costPerKg : null);
+    if (
+      result.batchSizeKg !== undefined &&
+      result.batchSizeKg > 0 &&
+      result.batchSizeKg !== config.batchSizeKg
+    ) {
+      if (unitAsFedCost !== null && unitAsFedCost !== undefined && Number.isFinite(unitAsFedCost)) {
+        return unitAsFedCost * config.batchSizeKg;
+      }
+      if (result.batchTotalCost !== null && result.batchTotalCost !== undefined) {
+        return (result.batchTotalCost / result.batchSizeKg) * config.batchSizeKg;
+      }
+    }
+    if (result.batchTotalCost !== null && result.batchTotalCost !== undefined) {
+      return result.batchTotalCost;
+    }
+    if (unitAsFedCost !== null && unitAsFedCost !== undefined && Number.isFinite(unitAsFedCost)) {
+      return unitAsFedCost * config.batchSizeKg;
+    }
+    return null;
+  }, [
+    result.batchTotalCost,
+    result.batchSizeKg,
+    result.costPerKgAsFed,
+    result.costPerKg,
+    result.basis,
+    config.batchSizeKg,
+  ]);
+
   return (
     <Card
       interactive={false}
@@ -325,8 +356,8 @@ export const ResultsPanel = memo(function ResultsPanel({
                 {pickLang(language, "Biaya", "Cost")} / {config.batchSizeKg} kg
               </span>
               <span className="text-base font-bold tracking-tight tabular-nums text-[var(--status-success)]">
-                {result.batchTotalCost !== null && result.batchTotalCost !== undefined
-                  ? formatCurrencyIdr(result.batchTotalCost)
+                {displayedBatchTotalCost !== null
+                  ? formatCurrencyIdr(displayedBatchTotalCost)
                   : emptyDash}
               </span>
               {result.basis === "dry_matter" &&
@@ -771,7 +802,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                 nutrients={result.nutrients}
                 allNutrients={nutrientsCatalog}
                 ingredients={ingredients}
-                batchTotalCost={result.batchTotalCost ?? null}
+                batchTotalCost={displayedBatchTotalCost}
                 decimalPlaces={decimalPlaces}
                 simpleMode={simpleMode}
                 language={language}

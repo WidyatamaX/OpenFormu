@@ -75,6 +75,7 @@ const ENZYME_PRESETS: ReadonlyArray<{
     labelId: "Xilanase (ME Unggas +80 kcal/kg)",
     labelEn: "Xylanase (Poultry ME +80 kcal/kg)",
     matrix: { me_poultry: 80, tdn: 1.5 },
+    substrateNutrientId: "ndf",
   },
   {
     id: "preset-protease",
@@ -82,6 +83,7 @@ const ENZYME_PRESETS: ReadonlyArray<{
     labelId: "Protease (PK +0,80% · SID Lys +0,04%)",
     labelEn: "Protease (CP +0.80% · SID Lys +0.04%)",
     matrix: { cp: 0.8, sid_lys: 0.04, lys: 0.04 },
+    substrateNutrientId: "cp",
   },
 ];
 
@@ -259,6 +261,7 @@ export function PrecisionEngineDialog({
           {
             id: preset.id,
             type: preset.type,
+            basis: config.activeBasis,
             matrix: preset.matrix,
             thermalRetention: 0.85,
             inclusionFraction: 1,
