@@ -5,6 +5,26 @@ For the chronological product roadmap and PRD milestone log from project incepti
 
 ---
 
+## [1.3.1] - 2026-12-06
+
+**Summary:** Critical session-persistence, recalculation, and livestock-safety patch release. Persists active formulation ingredient overrides, extra ingredients, and `BK ↔ As-Fed` basis-conversion anchors in IndexedDB (with automatic self-healing for legacy v1.2.1/v1.3.0 sessions), wires the mobile _"Hitung Ulang"_ button to immediate solver execution, syncs dynamic cattle toolbar controls on reload, adds concentrate-only feeding safety caps (~40% DMI + companion-forage acidosis warning), fixes basis-switch hidden-nutrient inflation in the ingredient modal, enforces hard `0%` ceilings on ANF/toxin/physical and `P1` max bounds, raises default `limestone` max to `12%` for out-of-the-box Layer optimality, and upgrades farmer safety notes (removing `(+/- 0,5%)` and adding antinutrient & ruminant animal-protein warnings across UI and PDF/CSV/XLSX exports).
+
+### Fixed — Session Persistence, Reload Parity & Mobile Recalculate
+
+- **Persistent Formulation Session Overrides & Legacy Self-Heal:** Stores and validates `sessionIngredientOverrides`, `sessionExtraIngredients`, and `basisConversionSnapshot` in `active_session` IndexedDB (preserving explicit cleared-field sentinels while keeping `databaseIngredients` isolated), preventing ruminant/custom sessions from reverting to default poultry feeds after closing and reopening the app. Automatically self-heals legacy v1.2.1/v1.3.0 sessions missing `sessionIngredientOverrides`, gates solver execution on `isHydrated`, and prevents `BK ↔ As-Fed` round-trip target drift.
+- **Working Mobile _"Hitung Ulang"_ (Recalculate) Button:** Adds `store.recalculate()` (immediate `0 ms` re-solve with stale-ticket invalidation) wired to `MobileStickyActionBar` with busy/disabled feedback while solving.
+- **Dynamic Cattle Toolbar Sync & Batch Cost Alignment:** Passively syncs dynamic Beef (all 5 physiological states) and Dairy (`Kearl 1982`, `NRC 1988`, dry pregnant) toolbar inputs from `activeRequirement` on reload, clarifies the Reset (`↺`) tooltip, and synchronizes displayed batch total cost immediately when `batchSizeKg` changes.
+
+### Added & Hardened — Livestock Nutrition & Farmer Safety
+
+- **Safe Concentrate Feeding Advice (Acidosis Prevention):** Caps daily feeding advice for pure ruminant concentrate profiles (`sni-3148*`, `sni-8819*`, KSP) to `40%` of total DMI with an explicit companion-forage (`55–65%` BK) warning in `BatchMixerCalculator`, PDF, CSV, and XLSX exports, plus clearer `Porsi BK %` vs `Takaran Segar (kg)` labels.
+- **Hard `0%` Ceiling on ANF/Toxin & `P1` Max Bounds:** Locks ANF/toxin/physical ceilings (`tannin`, `liquid_fat`, `ash`, `moisture`, custom `aflatoxin`/`mycotoxin`/`mimosin`/`hcn`) and `P1` maximum bounds to `0%` over-allowance even when _Toleransi Target_ is enabled, while preserving `+2.5%` tolerance for non-ANF `P2–P5` bounds.
+- **Basis-Edit Conversion, Elastic `Ca:P` Conflicts, Enzyme Substrates & Layer Calcium:** Converts hidden advance nutrients/`stdDev`/`phytateP` via `normalizeIngredientToBasis` when changing `basis` in `AddEditIngredientModal`, reports elastic `Ca:P` ratio violations in `result.conflicts`, binds xylanase (`ndf`) and protease (`cp`) presets to substrates and `activeBasis`, and raises default `limestone.inclusion.max` from `3%` to `12%` so Layer Production presets solve `optimal` out of the box.
+- **Upgraded Farmer Safety Notes (UI + PDF + CSV/XLSX):** Removes the fixed `(+/- 0,5%)` margin from field-variation disclaimers and adds bilingual antinutrient reminders plus ruminant animal-protein prohibition notes (with automatic high-visibility alerts when any of 29 animal-origin feeds is used in a ruminant ration).
+- **Verification:** Expanded automated test coverage to **50 test files / 373 passing tests**.
+
+---
+
 ## [1.3.0] - 2026-12-06
 
 **Summary:** Major precision, formulation reliability, and data-integrity release unifying global `+2.5%` maximum-bound tolerance (strict `0%` in No-Tolerance mode) and `±2.5%` target attainment across solver, UI, and exports; upgrading Ingredient Advisor to two-stage live HiGHS verification; resolving SNI ruminant concentrate and basis-flip infeasibilities; calibrating dynamic cattle equations, rumen diagnostics, and price stepping; repairing 30+ catalog nutrition records; hardening numeric/CSV/TSV parsers; and adding non-destructive IndexedDB migration for returning users.

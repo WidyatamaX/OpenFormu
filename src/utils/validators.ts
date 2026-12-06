@@ -1624,9 +1624,7 @@ function sanitizeSessionIngredientOverrideEntry(
   return Object.keys(sanitized).length > 0 ? sanitized : null;
 }
 
-export function validateSessionIngredientOverrides(
-  raw: unknown,
-):
+export function validateSessionIngredientOverrides(raw: unknown):
   | {
       readonly ok: true;
       readonly data: Readonly<Record<string, SessionIngredientOverride>>;

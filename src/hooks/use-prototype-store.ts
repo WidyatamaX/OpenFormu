@@ -378,10 +378,7 @@ function hasSuitablePoultryPool(pool: readonly Ingredient[]): boolean {
   return pool.some((i) => i.isActive !== false && (i.nutrients.me_poultry ?? 0) > 0);
 }
 
-function needsLegacyActivePoolSelfHeal(
-  pool: readonly Ingredient[],
-  target: Requirement,
-): boolean {
+function needsLegacyActivePoolSelfHeal(pool: readonly Ingredient[], target: Requirement): boolean {
   if (target.id.startsWith("sni-3148") || target.id.startsWith("sni-8819")) {
     const hasForage = pool.some((i) => i.isActive !== false && i.category === "forage");
     const hasDmConcentrate = pool.some(
@@ -1829,7 +1826,15 @@ export function usePrototypeStore(): PrototypeStore {
       abortController.abort();
       clearTimeout(timer);
     };
-  }, [isHydrated, ingredients, activeRequirement, config, demoScenario, allNutrients, solveInputsToken]);
+  }, [
+    isHydrated,
+    ingredients,
+    activeRequirement,
+    config,
+    demoScenario,
+    allNutrients,
+    solveInputsToken,
+  ]);
 
   const verifiedSuggestions =
     demoScenario === "auto" && verifiedSuggestionsState?.token === solveInputsToken

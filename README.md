@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/WidyatamaX/OpenFormu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/WidyatamaX/OpenFormu/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
   <a href="https://github.com/WidyatamaX/OpenFormu/releases"><img src="https://img.shields.io/github/v/release/WidyatamaX/OpenFormu?include_prereleases&style=flat-square" alt="Releases"></a>
-  <img src="https://img.shields.io/badge/version-1.3.0-0F766E?style=flat-square" alt="Version 1.3.0">
+  <img src="https://img.shields.io/badge/version-1.3.1-0F766E?style=flat-square" alt="Version 1.3.1">
   <img src="https://img.shields.io/badge/solver-HiGHS%20WASM-10B981?style=flat-square" alt="HiGHS WASM">
   <img src="https://img.shields.io/badge/offline-PWA%20%2B%20IndexedDB-0F766E?style=flat-square" alt="Offline-First">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3B82F6?style=flat-square" alt="MIT License"></a>
@@ -19,15 +19,13 @@
 
 ---
 
-## What's New in `v1.3.0`
+## What's New in `v1.3.1`
 
-See the full version log in [CHANGELOG.md](CHANGELOG.md) and the chronological product & PRD milestone history in [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Highlights of **v1.3.0**:
+See the full version log in [CHANGELOG.md](CHANGELOG.md) and the chronological product & PRD milestone history in [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Highlights of **v1.3.1**:
 
-- **Global `+2.5%` Max Tolerance & Unified `±2.5%` Attainment Status:** Applies `+2.5%` max-bound tolerance consistently across all upper-bounded nutrients (`0%` strict bounds in No-Tolerance mode) and unifies `±2.5%` target attainment, relative `%` deltas, and status-matched progress bars across solver, UI, and exports.
-- **Two-Stage Live-Verified Ingredient Advisor:** Guarantees recommended feeds enter at `> 0%` inclusion under real Anti-Nol bounds with strict non-regression guards, sub-5 ms sync ranking, `AbortSignal` cancellation, family deduplication, and ruminant animal-meal exclusions.
-- **Zero Infeasible Built-In Presets (`166/166`) & Stable Basis Flips:** Adds forage-free concentrate starter pools for all 9 SNI ruminant concentrate presets (`sni-3148*`, `sni-8819*`), proportional inclusion-bound scaling on `BK ↔ As-Fed` flips, and What-If manual lock deadlock recovery.
-- **Calibrated Nutrition Equations, Rumen & Price Stepping:** Aligns NRC Dry Pregnant intake, dynamic/Kearl `Ca:P` ideal targets, monotonic cattle extrapolation, rumen MCP/SARA/monogastric checks, and honest Shadow Price / Critical Stepping ranges across elastic and Single-Target modes.
-- **Clean Catalog Data, Safe Parsers & Automatic User Migration:** Repairs 30+ Hartadi Table 12 & animal-meal entries synced to `feeds-catalog.json`, fixes single-separator thousand parsing and CSV parenthesized unit conversions, and adds non-destructive IndexedDB migration for returning users (**45 test suites / 341 passing tests**).
+- **Persistent Session Ingredients, Reload Parity & Mobile _"Hitung Ulang"_:** Persists active workbench ingredient overrides, extra ingredients, and `BK ↔ As-Fed` conversion anchors in IndexedDB (with legacy v1.2.1/v1.3.0 auto-healing), syncs dynamic Beef/Dairy toolbar inputs on reopen, and wires the mobile _"Hitung Ulang"_ button to immediate solver recalculation.
+- **Hard `0%` ANF/Toxin & `P1` Max Ceilings + Layer Calcium Optimality:** Locks ANF/toxin/physical ceilings (`tannin`, `liquid_fat`, `ash`, `moisture`, `aflatoxin`, `mycotoxin`, `mimosin`, `hcn`) and `P1` max bounds to strict `0%` over-allowance even under _Toleransi Target_, while raising default `limestone` max (`3% → 12%`) so Layer Production presets solve `optimal` out of the box.
+- **Livestock Safety Hardening Across UI & Exports:** Caps pure ruminant concentrate daily feeding advice (`sni-3148*`, `sni-8819*`) to `40%` DMI with an explicit companion-forage acidosis warning, prevents 4.5× hidden-nutrient inflation when switching ingredient `basis` in the edit modal, surfaces elastic `Ca:P` ratio violations in `result.conflicts`, binds enzyme presets to substrates, removes `(+/- 0,5%)` from disclaimers, and adds bilingual antinutrient + ruminant animal-protein warnings (with active animal-feed detection) across UI, PDF, CSV, and XLSX (**50 test suites / 373 passing tests**).
 
 ---
 

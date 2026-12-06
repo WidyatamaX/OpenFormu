@@ -144,6 +144,24 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.3.1" date="2026-12-06">
+      <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.3.1</url>
+      <description>
+        <p>
+          Stability and livestock-safety patch release fixing formulation session reload persistence,
+          mobile Recalculate execution, dynamic cattle toolbar synchronization, ruminant concentrate
+          feeding advice, basis-switch edit conversion, hard 0% ANF/P1 max ceilings, default Layer
+          limestone bounds, and bilingual antinutrient and ruminant animal-protein safety warnings.
+        </p>
+        <ul>
+          <li>Persisted active session ingredient overrides, extra ingredients, and DM-to-As-Fed basis anchors in IndexedDB with automatic self-healing for legacy v1.2.1/v1.3.0 sessions</li>
+          <li>Wired the mobile Recalculate ("Hitung Ulang") button to immediate solver execution and synced dynamic Beef/Dairy toolbar inputs on app reopen</li>
+          <li>Capped pure ruminant concentrate daily feeding advice to 40% DMI with explicit companion-forage acidosis warnings across UI, PDF, CSV, and XLSX exports</li>
+          <li>Enforced hard 0% over-allowance on ANF/toxin/physical ceilings and P1 max bounds, raised default limestone max to 12% for Layer Production optimality, fixed basis-switch hidden-nutrient conversion, and surfaced elastic Ca:P ratio conflicts</li>
+          <li>Removed fixed (+/- 0.5%) field disclaimer margins and added bilingual antinutrient and ruminant animal-protein warnings with automatic active animal-feed detection</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.3.0" date="2026-12-06">
       <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.3.0</url>
       <description>

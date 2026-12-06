@@ -272,10 +272,7 @@ describe("Bug 2 & Bug 3 UI Regression — Mobile Hitung Ulang & WorkbenchToolbar
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "NRC 88" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    expect(screen.getByRole("button", { name: "NRC 88" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("checkbox")).not.toBeChecked();
 
     // 2. Muat resep Sapi Perah NRC 1988 dengan susu desimal (28.5 L) & konversi As-Fed
@@ -346,7 +343,11 @@ describe("Bug 2 & Bug 3 UI Regression — Mobile Hitung Ulang & WorkbenchToolbar
 
   it("Bug 3 Beef Sync: WorkbenchToolbar menyinkronkan semua 5 status fisiologis Sapi Potong beserta BB & PBBH tanpa memanggil onApplyDynamicRequirement", () => {
     const onApplyDynamicRequirement = vi.fn();
-    const evalRes = evaluateMockFormulation(MOCK_INGREDIENTS, MOCK_REQUIREMENTS[0]!, DEFAULT_CONFIG);
+    const evalRes = evaluateMockFormulation(
+      MOCK_INGREDIENTS,
+      MOCK_REQUIREMENTS[0]!,
+      DEFAULT_CONFIG,
+    );
 
     const cases: ReadonlyArray<{
       readonly state: BeefPhysiologicalState;

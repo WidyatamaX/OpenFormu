@@ -204,7 +204,13 @@ describe("Policy 1: Hard 0% Over-Allowance for ANF/Toxin/Physical Max Ceilings &
 
   it("locks ash, moisture, and custom mycotoxin/aflatoxin/mimosin/hcn ceilings to hard 0%", async () => {
     const customToxins: readonly Nutrient[] = [
-      { id: "custom_aflatoxin", name: "Aflatoksin B1", unit: "mg/kg", tier: "anf_physical", isCustom: true },
+      {
+        id: "custom_aflatoxin",
+        name: "Aflatoksin B1",
+        unit: "mg/kg",
+        tier: "anf_physical",
+        isCustom: true,
+      },
       { id: "custom_mycotoxin", name: "Mikotoksin Total", unit: "mg/kg", isCustom: true },
       { id: "custom_mimosin", name: "Mimosine", unit: "%", isCustom: true },
       { id: "custom_hcn", name: "Asam Sianida (HCN)", unit: "mg/kg", isCustom: true },
@@ -259,9 +265,9 @@ describe("Policy 1: Hard 0% Over-Allowance for ANF/Toxin/Physical Max Ceilings &
       solveLpInNode,
     );
     expect(res.status).toBe("infeasible");
-    expect(
-      res.iis?.some((i) => i.kind === "nutrient" && i.targetId === "custom_aflatoxin"),
-    ).toBe(true);
+    expect(res.iis?.some((i) => i.kind === "nutrient" && i.targetId === "custom_aflatoxin")).toBe(
+      true,
+    );
   });
 
   it("locks P1 max constraints to hard 0% while preserving +2.5% elastic tolerance for non-ANF P2/P3 constraints", async () => {

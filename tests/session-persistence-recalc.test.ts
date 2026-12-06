@@ -82,8 +82,11 @@ describe("Bug 1 & Bug 2 Store Regression — Session Persistence, Legacy Self-He
       const currentPollard = first.result.current.ingredients.find(
         (i) => i.id === "hartadi-pollard",
       )!;
-      const { phytateP: _removedPhytate, stdDev: _removedStd, ...pollardWithoutOptional } =
-        currentPollard;
+      const {
+        phytateP: _removedPhytate,
+        stdDev: _removedStd,
+        ...pollardWithoutOptional
+      } = currentPollard;
       void _removedPhytate;
       void _removedStd;
       first.result.current.updateIngredient("hartadi-pollard", pollardWithoutOptional);
@@ -115,9 +118,15 @@ describe("Bug 1 & Bug 2 Store Regression — Session Persistence, Legacy Self-He
         sessionIngredientOverrides?: Record<string, Record<string, unknown>>;
       };
     };
-    expect(backupParsed.activeSession.sessionIngredientOverrides?.["hartadi-pollard"]?.priceOverride).toBeNull();
-    expect(backupParsed.activeSession.sessionIngredientOverrides?.["hartadi-pollard"]?.phytateP).toBeNull();
-    expect(backupParsed.activeSession.sessionIngredientOverrides?.["hartadi-pollard"]?.stdDev).toBeNull();
+    expect(
+      backupParsed.activeSession.sessionIngredientOverrides?.["hartadi-pollard"]?.priceOverride,
+    ).toBeNull();
+    expect(
+      backupParsed.activeSession.sessionIngredientOverrides?.["hartadi-pollard"]?.phytateP,
+    ).toBeNull();
+    expect(
+      backupParsed.activeSession.sessionIngredientOverrides?.["hartadi-pollard"]?.stdDev,
+    ).toBeNull();
 
     // Tunggu debounce 200ms saveActiveSessionToDb selesai menulis ke IndexedDB
     await waitFor(
@@ -125,7 +134,8 @@ describe("Bug 1 & Bug 2 Store Regression — Session Persistence, Legacy Self-He
         const persisted = await hydrateOrSeedDatabase(OPEN_FORMU_DB_NAME);
         expect(persisted.activeSession.activeRequirementOverride?.name).toBe(dairy444.name);
         expect(
-          persisted.activeSession.sessionIngredientOverrides?.["hartadi-rumput-gajah"]?.priceOverride,
+          persisted.activeSession.sessionIngredientOverrides?.["hartadi-rumput-gajah"]
+            ?.priceOverride,
         ).toBe(925);
         expect(
           persisted.activeSession.sessionIngredientOverrides?.["hartadi-pollard"]?.priceOverride,
@@ -322,7 +332,9 @@ describe("Bug 1 & Bug 2 Store Regression — Session Persistence, Legacy Self-He
       result.current.applyDynamicRequirement(dairyA);
     });
     expect(
-      result.current.ingredients.some((i) => i.isActive !== false && i.id === "hartadi-rumput-gajah"),
+      result.current.ingredients.some(
+        (i) => i.isActive !== false && i.id === "hartadi-rumput-gajah",
+      ),
     ).toBe(true);
     unmount();
   });
@@ -423,9 +435,7 @@ describe("Bug 1 & Bug 2 Store Regression — Session Persistence, Legacy Self-He
       )
       .mockImplementationOnce(() => Promise.resolve(makeMockResult(7350)));
 
-    const advisorSpy = vi
-      .spyOn(solverModule, "recommendVerifiedIngredients")
-      .mockResolvedValue([]);
+    const advisorSpy = vi.spyOn(solverModule, "recommendVerifiedIngredients").mockResolvedValue([]);
 
     const { result, unmount } = renderHook(() => usePrototypeStore());
     await waitFor(() => expect(result.current.isHydrated).toBe(true));

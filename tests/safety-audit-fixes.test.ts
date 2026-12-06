@@ -125,7 +125,9 @@ describe("Livestock Safety Audit Fixes — Regression Suite", () => {
       requirement: ksp4,
       result: ksp4Result,
     });
-    expect(csv).toContain(`Konsumsi BK / Ekor / Hari (kg),${Number(ksp4Est.dmiKgPerHead.toFixed(3))}`);
+    expect(csv).toContain(
+      `Konsumsi BK / Ekor / Hari (kg),${Number(ksp4Est.dmiKgPerHead.toFixed(3))}`,
+    );
     expect(csv).toContain(
       `Konsumsi Segar As-Fed / Ekor / Hari (kg),${Number(ksp4Est.asFedKgPerHead.toFixed(3))}`,
     );
@@ -191,7 +193,9 @@ describe("Livestock Safety Audit Fixes — Regression Suite", () => {
     );
     expect(screen.getByText("DM Share %")).toBeInTheDocument();
     expect(screen.getByText("Fresh Weight (100 kg)")).toBeInTheDocument();
-    expect(screen.getByText(/40,00% DM · 72,73 kg Fresh|40\.00% DM · 72\.73 kg Fresh/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/40,00% DM · 72,73 kg Fresh|40\.00% DM · 72\.73 kg Fresh/),
+    ).toBeInTheDocument();
     dmEnView.unmount();
 
     const afView = render(
@@ -499,7 +503,10 @@ describe("Livestock Safety Audit Fixes — Regression Suite", () => {
 
     // Wet Napier grass (22.2% DM) does NOT get inflated 4.5x (+5.74% TDN / +3.06% CP)
     const grassDm = normalizeIngredientToBasis(grass, "dry_matter");
-    expect(computeIngredientEnzymeUplift(grassDm, "tdn", currentEnzymes)).toBeCloseTo(1.5 * 0.85, 4);
+    expect(computeIngredientEnzymeUplift(grassDm, "tdn", currentEnzymes)).toBeCloseTo(
+      1.5 * 0.85,
+      4,
+    );
     expect(computeIngredientEnzymeUplift(grassDm, "cp", currentEnzymes)).toBeCloseTo(0.8 * 0.85, 4);
     dmDialog.unmount();
 

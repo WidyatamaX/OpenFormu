@@ -713,9 +713,7 @@ export function parseHighsResult(
     const col = solution.Columns[v.varName];
     const colIndex = col?.Index;
     const effectivePriceAf =
-      model.basis === "dry_matter"
-        ? modelPricePerKg * (rawIng.dryMatter / 100)
-        : modelPricePerKg;
+      model.basis === "dry_matter" ? modelPricePerKg * (rawIng.dryMatter / 100) : modelPricePerKg;
     const asFedFrac = asFedMap.get(ingId) ?? frac;
     const weightKg = asFedFrac * config.batchSizeKg;
     costPerKgAsFed += asFedFrac * effectivePriceAf;

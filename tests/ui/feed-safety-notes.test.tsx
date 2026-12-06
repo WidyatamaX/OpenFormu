@@ -12,12 +12,7 @@ import {
 import { generateFormulationCsv, generateFormulationXlsx } from "../../src/storage/exportCsvXlsx";
 import { generateFormulationPdf, type PdfThemeStyle } from "../../src/storage/exportPdf";
 import { ThemeProvider } from "../../src/theme";
-import type {
-  CompositionItem,
-  FormulationResult,
-  Ingredient,
-  Requirement,
-} from "../../src/types";
+import type { CompositionItem, FormulationResult, Ingredient, Requirement } from "../../src/types";
 import {
   buildFeedSafetyNotes,
   detectAnimalOriginFeeds,
@@ -28,12 +23,7 @@ function decodePdfText(pdfBytes: Uint8Array): string {
   const raw = new TextDecoder("latin1").decode(pdfBytes);
   const tjMatches = Array.from(raw.matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj/g));
   return tjMatches
-    .map((m) =>
-      (m[1] ?? "")
-        .replace(/\\\(/g, "(")
-        .replace(/\\\)/g, ")")
-        .replace(/\\\\/g, "\\"),
-    )
+    .map((m) => (m[1] ?? "").replace(/\\\(/g, "(").replace(/\\\)/g, ")").replace(/\\\\/g, "\\"))
     .join(" ");
 }
 

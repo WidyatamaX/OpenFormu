@@ -126,12 +126,7 @@ function estimateTextWidth(text: string, fontSize: number, bold = false): number
 }
 
 /** Membungkus teks panjang berdasarkan estimasi lebar Helvetica agar tidak melewati margin PDF. */
-function wrapPdfText(
-  text: string,
-  maxWidthPt: number,
-  fontSize: number,
-  bold = false,
-): string[] {
+function wrapPdfText(text: string, maxWidthPt: number, fontSize: number, bold = false): string[] {
   const clean = toWinAnsiAscii(text).trim();
   if (!clean) return [];
   const words = clean.split(/\s+/);
@@ -467,7 +462,7 @@ function renderStructuredPageStream(
         // Blok Metadata Rapi di Kanan Atas (Monospace untuk kode & tanggal)
         const meta1 = `NO. DOK: ${op.docCode}`;
         const meta2 = `TANGGAL: ${op.printedAt}`;
-        const meta3 = "VERSI: OpenFormu v1.3.0";
+        const meta3 = "VERSI: OpenFormu v1.3.1";
         const m1W = meta1.length * 7.2 * 0.6;
         const m2W = meta2.length * 6.8 * 0.6;
         const m3W = meta3.length * 6.4 * 0.6;
