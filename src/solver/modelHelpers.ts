@@ -2,12 +2,15 @@ import type {
   Basis,
   FormulationConfig,
   Ingredient,
+  Nutrient,
   NutrientConstraint,
+  NutrientStatus,
   OptimizationMode,
   Requirement,
 } from "../types";
 import { convertPriceToModelBasis, normalizeIngredientToBasis } from "../utils/basis";
 import { isDerivedNutrient, resolveNutrientValue } from "../utils/equations";
+import { isPoultrySpecies, isRuminantSpecies } from "../utils/species";
 
 import {
   getPriorityElasticPenalty,
@@ -55,7 +58,13 @@ export function isUpperBoundOnlyNutrient(
   nutrientId: string,
   constraint?: Pick<NutrientConstraint, "min" | "max">,
 ): boolean {
-  if (UPPER_BOUND_ONLY_NUTRIENTS.has(nutrientId)) return true;
+  if (UPPER_BOUND_ONLY_NUTRIENTS.has(nutrientId)) {
+    // Serat Kasar (cf) dengan rentang [min, max] eksplisit (mis. ruminansia TMR) bukan max-only di Mode 1 Angka.
+    if (nutrientId === "cf" && constraint?.min !== undefined) {
+      return false;
+    }
+    return true;
+  }
   if (constraint && constraint.max !== undefined && constraint.min === undefined) {
     return true;
   }
@@ -265,9 +274,444 @@ const ANF_MAX_ONLY_GOAL_EXCLUSIONS: ReadonlySet<string> = new Set([
   "water",
   "kadar_air",
   "abu",
+  "gossypol",
+  "saponin",
+  "mimosine",
+  "phytate",
+  "hcn",
+  "mycotoxin",
+  "nitrate",
+  "oxalate",
 ]);
 
-export function resolveNutrientGoalTarget(constraint: NutrientConstraint): number | null {
+const ANF_MAX_NAME_RE =
+  /\b(kadar\s*air|moisture|water|abu|ash|tanin|tannin|anti[-\s]?nutri|mikotoksin|mycotoxin|aflatoksin|aflatoxin|gossypol|saponin|mimosin|hcn|lemak\s*cair|liquid\s*fat)\b/i;
+
+/** Toleransi kedekatan target nutrien ±2,5% untuk status "Terpenuhi" & plafon batas maksimal solver. */
+export const TARGET_STATUS_TOLERANCE = 0.025;
+/** Lantai skala toleransi ±2,5% untuk nutrien turunan bertanda (`deb`/`dcad`, mEq/kg). */
+export const SIGNED_DERIVED_TOLERANCE_FLOOR = 50;
+const STATUS_VERIFY_TOL = 1e-6;
+
+/**
+ * Menghitung kelonggaran absolut (+2,5%) untuk batas nutrien `maxVal` (atau batas target).
+ * Untuk nutrien turunan bertanda (`deb`/`dcad`, mEq/kg), menerapkan lantai 50 mEq/kg
+ * sehingga batas kecil atau nol (`max = 0`, `max = -20`) konsisten antara LP, pasca-solve, dan UI.
+ */
+export function resolveMaxBoundOverAllowance(
+  nutrientId: string,
+  maxVal: number,
+  tolerance: number = TARGET_STATUS_TOLERANCE,
+): number {
+  const absVal = Math.abs(maxVal);
+  const scaleRef = isDerivedNutrient(nutrientId)
+    ? Math.max(absVal, SIGNED_DERIVED_TOLERANCE_FLOOR)
+    : absVal;
+  return scaleRef * tolerance;
+}
+
+export function isAnfOrPhysicalMaxNutrient(
+  nutrientId: string,
+  customNutrient?: Pick<Nutrient, "tier" | "name" | "nameEn">,
+): boolean {
+  const idLower = nutrientId.trim().toLowerCase();
+  if (ANF_MAX_ONLY_GOAL_EXCLUSIONS.has(idLower)) return true;
+  if (customNutrient?.tier === "anf_physical") return true;
+  if (ANF_MAX_NAME_RE.test(idLower)) return true;
+  if (customNutrient?.name !== undefined && ANF_MAX_NAME_RE.test(customNutrient.name)) return true;
+  if (customNutrient?.nameEn !== undefined && ANF_MAX_NAME_RE.test(customNutrient.nameEn)) {
+    return true;
+  }
+  return false;
+}
+
+export function isBroilerSpeciesId(species: string | undefined): boolean {
+  const s = (species ?? "").trim().toLowerCase();
+  return s.includes("broiler") || s === "poultry_meat";
+}
+
+const CEILING_MAX_ONLY_NUTRIENT_IDS: ReadonlySet<string> = new Set(["ee", "ndf", "adf"]);
+
+/**
+ * Menentukan apakah kendala batas maksimal (`<= max`) murni bersifat plafon atas sehat
+ * (nilai di bawah plafon tetap fisiologis optimal & berstatus "Terpenuhi"):
+ * - Nutrien ANF/kontaminan/kadar air/abu/lemak cair mixer
+ * - Serat Kasar (`cf`) max-only pada unggas (broiler, layer, buras, itik, puyuh, kalkun, angsa)
+ *   serta konsentrat ruminansia (`max <= 15%` atau `idealTarget < max`)
+ * - Lemak Kasar (`ee`), NDF (`ndf`), dan ADF (`adf`) ketika hanya memiliki batas maksimal
+ *   (`idealTarget === undefined || idealTarget < max`)
+ * - DCAD anionik negatif (`dcad` dengan `max <= 0`, mis. sapi perah close-up <= -50 mEq/kg)
+ */
+export function isCeilingOnlyMaxNutrient(
+  nutrientId: string,
+  species?: string,
+  customNutrient?: Pick<Nutrient, "tier" | "name" | "nameEn">,
+  maxBound?: number,
+  idealTarget?: number,
+): boolean {
+  if (isAnfOrPhysicalMaxNutrient(nutrientId, customNutrient)) return true;
+  const idLower = nutrientId.trim().toLowerCase();
+  if (idLower === "cf") {
+    if (isBroilerSpeciesId(species) || isPoultrySpecies(species)) return true;
+    // Konsentrat ruminansia (SNI 3148/8819: cf max 14%, idealTarget 10% < max) bersifat plafon atas,
+    // sedangkan kendala SK max-only ruminansia tanpa idealTarget < max tetap dievaluasi mendekati target.
+    if (
+      isRuminantSpecies(species) &&
+      idealTarget !== undefined &&
+      maxBound !== undefined &&
+      idealTarget < maxBound
+    ) {
+      return true;
+    }
+  }
+  if (
+    CEILING_MAX_ONLY_NUTRIENT_IDS.has(idLower) &&
+    (idealTarget === undefined || (maxBound !== undefined && idealTarget < maxBound))
+  ) {
+    return true;
+  }
+  if (idLower === "dcad" && maxBound !== undefined && maxBound <= 0) return true;
+  return false;
+}
+
+export interface EvaluateNutrientTargetStatusInput {
+  readonly nutrientId: string;
+  readonly actual: number;
+  readonly min?: number | undefined;
+  readonly max?: number | undefined;
+  readonly idealTarget?: number | undefined;
+  readonly singleMode?: boolean | undefined;
+  readonly singleTarget?: number | null | undefined;
+  readonly isUpperOnly?: boolean | undefined;
+  readonly species?: string | undefined;
+  readonly customNutrient?: Pick<Nutrient, "tier" | "name" | "nameEn"> | undefined;
+  readonly stochasticMargin?: number | undefined;
+  /** True bila Mode Toleransi Target aktif (`enableElasticFallback !== false`); false pada Mode No Toleransi (batas keras 0%). */
+  readonly allowBoundTolerance?: boolean | undefined;
+}
+
+export interface EvaluatedNutrientTargetStatus {
+  readonly status: NutrientStatus;
+  readonly deviation?: number | undefined;
+  readonly referenceTarget: number | null;
+  readonly relativeDelta: number | null;
+}
+
+/**
+ * Evaluasi terpadu status capaian nutrien dengan rentang toleransi ketat ±2,5% dari target:
+ * - Rentang `[min, max]`: "Terpenuhi" di dalam `[min, max]` (serta toleransi tepi ±2,5% bila `allowBoundTolerance` aktif; 0% bila Mode No Toleransi).
+ * - Batas tunggal (`min`-only, `max`-only non-plafon, atau Mode 1 Angka): "Terpenuhi" hanya bila berada dalam `[-2,5%, +2,5%]` terhadap target (dengan sisi batas keras 0% saat Mode No Toleransi); di luar itu langsung "Kurang" (`below_min`) atau "Lebih" (`above_max`).
+ * - Plafon sehat satu arah (ANF, kadar air, abu, SK broiler, DCAD <= 0): nilai `<= max` (atau `+2,5%` saat toleransi aktif) tetap "Terpenuhi".
+ */
+export function evaluateNutrientTargetStatus(
+  input: EvaluateNutrientTargetStatusInput,
+): EvaluatedNutrientTargetStatus {
+  const { nutrientId, actual, min, max, species, customNutrient } = input;
+  if (!Number.isFinite(actual)) {
+    return { status: "unconstrained", referenceTarget: null, relativeDelta: null };
+  }
+
+  const margin =
+    input.stochasticMargin !== undefined &&
+    Number.isFinite(input.stochasticMargin) &&
+    input.stochasticMargin > 0
+      ? input.stochasticMargin
+      : 0;
+  const singleMode = input.singleMode === true;
+  const allowTol = input.allowBoundTolerance !== false;
+
+  if (singleMode) {
+    const target = input.singleTarget ?? null;
+    if (target === null || !Number.isFinite(target)) {
+      return { status: "unconstrained", referenceTarget: null, relativeDelta: null };
+    }
+    const isUpperOnly =
+      input.isUpperOnly ??
+      isUpperBoundOnlyNutrient(nutrientId, {
+        ...(min !== undefined ? { min } : {}),
+        ...(max !== undefined ? { max } : {}),
+      });
+    const isCeilingOnly = isCeilingOnlyMaxNutrient(
+      nutrientId,
+      species,
+      customNutrient,
+      isUpperOnly ? target : max,
+      input.idealTarget,
+    );
+    const absT = Math.abs(target);
+    const band = resolveMaxBoundOverAllowance(nutrientId, target, TARGET_STATUS_TOLERANCE);
+    const denom = absT > 1e-9 ? absT : 1;
+
+    if (isUpperOnly) {
+      const upperAllowed = target + (allowTol ? band : 0) + STATUS_VERIFY_TOL;
+      if (actual + margin > upperAllowed) {
+        const dev = actual + margin - target;
+        return {
+          status: "above_max",
+          deviation: dev,
+          referenceTarget: target,
+          relativeDelta: dev / denom,
+        };
+      }
+      if (!isCeilingOnly && actual < target - band - STATUS_VERIFY_TOL) {
+        const dev = actual - target;
+        return {
+          status: "below_min",
+          deviation: dev,
+          referenceTarget: target,
+          relativeDelta: dev / denom,
+        };
+      }
+      const dev = actual - target;
+      return {
+        status: "met",
+        referenceTarget: target,
+        relativeDelta: isCeilingOnly && dev <= 0 ? 0 : dev / denom,
+      };
+    }
+
+    // Target tunggal 0 untuk nutrien non-bertanda: nilai >= 0 selalu memenuhi batas bawah 0.
+    if (!isDerivedNutrient(nutrientId) && target <= 1e-9) {
+      if (actual - margin < target - STATUS_VERIFY_TOL) {
+        const dev = actual - margin - target;
+        return {
+          status: "below_min",
+          deviation: dev,
+          referenceTarget: target,
+          relativeDelta: dev / denom,
+        };
+      }
+      return {
+        status: "met",
+        referenceTarget: target,
+        relativeDelta: 0,
+      };
+    }
+
+    const effTargetMin = target + margin;
+    const absEffMin = Math.abs(effTargetMin);
+    const lowerBand = allowTol
+      ? resolveMaxBoundOverAllowance(nutrientId, target, TARGET_STATUS_TOLERANCE)
+      : 0;
+    const upperBand = resolveMaxBoundOverAllowance(
+      nutrientId,
+      effTargetMin,
+      TARGET_STATUS_TOLERANCE,
+    );
+    if (actual - margin < target - lowerBand - STATUS_VERIFY_TOL) {
+      const dev = actual - margin - target;
+      return {
+        status: "below_min",
+        deviation: dev,
+        referenceTarget: target,
+        relativeDelta: dev / denom,
+      };
+    }
+    if (actual > effTargetMin + upperBand + STATUS_VERIFY_TOL) {
+      const dev = actual - effTargetMin;
+      return {
+        status: "above_max",
+        deviation: dev,
+        referenceTarget: effTargetMin,
+        relativeDelta: dev / (absEffMin > 1e-9 ? absEffMin : 1),
+      };
+    }
+    if (margin > 0) {
+      if (actual - margin < target) {
+        const dev = actual - margin - target;
+        return { status: "met", referenceTarget: target, relativeDelta: dev / denom };
+      }
+      if (actual <= effTargetMin) {
+        return { status: "met", referenceTarget: effTargetMin, relativeDelta: 0 };
+      }
+      const dev = actual - effTargetMin;
+      return {
+        status: "met",
+        referenceTarget: effTargetMin,
+        relativeDelta: dev / (absEffMin > 1e-9 ? absEffMin : 1),
+      };
+    }
+    const dev = actual - target;
+    return {
+      status: "met",
+      referenceTarget: target,
+      relativeDelta: dev / denom,
+    };
+  }
+
+  if (min === undefined && max === undefined) {
+    return { status: "unconstrained", referenceTarget: null, relativeDelta: null };
+  }
+
+  if (min !== undefined && max !== undefined) {
+    const minBand = allowTol
+      ? resolveMaxBoundOverAllowance(nutrientId, min, TARGET_STATUS_TOLERANCE)
+      : 0;
+    const maxBand = allowTol
+      ? resolveMaxBoundOverAllowance(nutrientId, max, TARGET_STATUS_TOLERANCE)
+      : 0;
+    if (actual - margin < min - minBand - STATUS_VERIFY_TOL) {
+      const dev = actual - margin - min;
+      const denom = Math.abs(min) > 1e-9 ? Math.abs(min) : Math.max(Math.abs(max - min), 1);
+      return {
+        status: "below_min",
+        deviation: dev,
+        referenceTarget: min,
+        relativeDelta: dev / denom,
+      };
+    }
+    if (actual + margin > max + maxBand + STATUS_VERIFY_TOL) {
+      const dev = actual + margin - max;
+      const denom = Math.abs(max) > 1e-9 ? Math.abs(max) : Math.max(Math.abs(max - min), 1);
+      return {
+        status: "above_max",
+        deviation: dev,
+        referenceTarget: max,
+        relativeDelta: dev / denom,
+      };
+    }
+    if (actual < min) {
+      const dev = actual - min;
+      const denom = Math.abs(min) > 1e-9 ? Math.abs(min) : 1;
+      return { status: "met", referenceTarget: min, relativeDelta: dev / denom };
+    }
+    if (actual > max) {
+      const dev = actual - max;
+      const denom = Math.abs(max) > 1e-9 ? Math.abs(max) : 1;
+      return { status: "met", referenceTarget: max, relativeDelta: dev / denom };
+    }
+    return { status: "met", referenceTarget: actual, relativeDelta: 0 };
+  }
+
+  if (min !== undefined) {
+    const absMin = Math.abs(min);
+    const denom = absMin > 1e-9 ? absMin : 1;
+
+    // Batas minimum <= 0 untuk nutrien non-bertanda: nilai >= 0 selalu memenuhi target minimum.
+    if (!isDerivedNutrient(nutrientId) && min <= 1e-9) {
+      if (actual - margin < min - STATUS_VERIFY_TOL) {
+        const dev = actual - margin - min;
+        return {
+          status: "below_min",
+          deviation: dev,
+          referenceTarget: min,
+          relativeDelta: dev / denom,
+        };
+      }
+      return {
+        status: "met",
+        referenceTarget: min,
+        relativeDelta: 0,
+      };
+    }
+
+    const effMinAnchor = min + margin;
+    const validIdeal =
+      input.idealTarget !== undefined &&
+      Number.isFinite(input.idealTarget) &&
+      input.idealTarget > effMinAnchor
+        ? input.idealTarget
+        : undefined;
+    const upperAnchor = validIdeal ?? effMinAnchor;
+    const absUpperAnchor = Math.abs(upperAnchor);
+    const upperDenom = absUpperAnchor > 1e-9 ? absUpperAnchor : 1;
+    const lowerBand = allowTol
+      ? resolveMaxBoundOverAllowance(nutrientId, min, TARGET_STATUS_TOLERANCE)
+      : 0;
+    const upperBand = resolveMaxBoundOverAllowance(
+      nutrientId,
+      upperAnchor,
+      TARGET_STATUS_TOLERANCE,
+    );
+
+    if (actual - margin < min - lowerBand - STATUS_VERIFY_TOL) {
+      const dev = actual - margin - min;
+      return {
+        status: "below_min",
+        deviation: dev,
+        referenceTarget: min,
+        relativeDelta: dev / denom,
+      };
+    }
+    if (actual > upperAnchor + upperBand + STATUS_VERIFY_TOL) {
+      const dev = actual - upperAnchor;
+      return {
+        status: "above_max",
+        deviation: dev,
+        referenceTarget: upperAnchor,
+        relativeDelta: dev / upperDenom,
+      };
+    }
+    if (actual - margin < min) {
+      const dev = actual - margin - min;
+      return {
+        status: "met",
+        referenceTarget: min,
+        relativeDelta: dev / denom,
+      };
+    }
+    if (actual > upperAnchor) {
+      const dev = actual - upperAnchor;
+      return {
+        status: "met",
+        referenceTarget: upperAnchor,
+        relativeDelta: dev / upperDenom,
+      };
+    }
+    return {
+      status: "met",
+      referenceTarget: validIdeal !== undefined || margin > 0 ? actual : min,
+      relativeDelta: 0,
+    };
+  }
+
+  // max !== undefined && min === undefined
+  const mVal = max!;
+  const isCeilingOnly = isCeilingOnlyMaxNutrient(
+    nutrientId,
+    species,
+    customNutrient,
+    mVal,
+    input.idealTarget,
+  );
+  const absMax = Math.abs(mVal);
+  const upperBand = allowTol
+    ? resolveMaxBoundOverAllowance(nutrientId, mVal, TARGET_STATUS_TOLERANCE)
+    : 0;
+  const lowerBand = resolveMaxBoundOverAllowance(nutrientId, mVal, TARGET_STATUS_TOLERANCE);
+  const denom = absMax > 1e-9 ? absMax : 1;
+
+  if (actual + margin > mVal + upperBand + STATUS_VERIFY_TOL) {
+    const dev = actual + margin - mVal;
+    return {
+      status: "above_max",
+      deviation: dev,
+      referenceTarget: mVal,
+      relativeDelta: dev / denom,
+    };
+  }
+  if (!isCeilingOnly && actual < mVal - lowerBand - STATUS_VERIFY_TOL) {
+    const dev = actual - mVal;
+    return {
+      status: "below_min",
+      deviation: dev,
+      referenceTarget: mVal,
+      relativeDelta: dev / denom,
+    };
+  }
+  const dev = actual - mVal;
+  return {
+    status: "met",
+    referenceTarget: mVal,
+    relativeDelta: isCeilingOnly && dev <= 0 ? 0 : dev / denom,
+  };
+}
+
+export function resolveNutrientGoalTarget(
+  constraint: NutrientConstraint,
+  species?: string,
+  customNutrient?: Pick<Nutrient, "tier" | "name" | "nameEn">,
+): number | null {
   if (constraint.idealTarget !== undefined && Number.isFinite(constraint.idealTarget)) {
     let clamped = constraint.idealTarget;
     if (constraint.min !== undefined) clamped = Math.max(clamped, constraint.min);
@@ -283,10 +727,21 @@ export function resolveNutrientGoalTarget(constraint: NutrientConstraint): numbe
   if (
     constraint.max !== undefined &&
     Number.isFinite(constraint.max) &&
-    !ANF_MAX_ONLY_GOAL_EXCLUSIONS.has(constraint.nutrientId.trim().toLowerCase())
+    !isAnfOrPhysicalMaxNutrient(constraint.nutrientId, customNutrient)
   ) {
     const tier = normalizeConstraintTier(constraint.tier);
     if (tier === "P1" || tier === "P2") {
+      return constraint.max;
+    }
+    if (
+      !isCeilingOnlyMaxNutrient(
+        constraint.nutrientId,
+        species,
+        customNutrient,
+        constraint.max,
+        constraint.idealTarget,
+      )
+    ) {
       return constraint.max;
     }
   }

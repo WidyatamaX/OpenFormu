@@ -22,12 +22,15 @@ import {
   getTierDescription,
   getTierLabel,
   pickLang,
+  translateConflict,
 } from "../../i18n";
 import {
   isUpperBoundOnlyNutrient,
   recommendIngredientsForGaps,
   resolveSingleTargetValue,
+  type IngredientSuggestion,
 } from "../../solver";
+import { isCeilingOnlyMaxNutrient } from "../../solver/modelHelpers";
 import { useOptionalThemeContext } from "../../theme";
 import type {
   AppLanguage,
@@ -44,6 +47,7 @@ import type {
   TargetInputMode,
 } from "../../types";
 import { cn } from "../../utils/cn";
+import { isDerivedNutrient } from "../../utils/equations";
 import {
   formatNumberLocale,
   parseLocaleDecimal,
@@ -72,6 +76,8 @@ export interface NutrientTargetsPanelProps {
   readonly allIngredients?: readonly Ingredient[];
   readonly config?: FormulationConfig;
   readonly result?: FormulationResult;
+  /** Saran bahan yang sudah terverifikasi LP HiGHS aktual (> 0% inklusi) dari store. */
+  readonly verifiedSuggestions?: readonly IngredientSuggestion[] | null;
   readonly activeBasis: Basis;
   readonly targetInputMode?: TargetInputMode;
   readonly onChangeTargetInputMode?: (mode: TargetInputMode) => void;
@@ -134,7 +140,7 @@ function formatCompactBoundSummary(
 /**
  * Panel Target Nutrien dengan 2 mode target:
  * - Mode Rentang ("range"): Min-Max standar, default ringkas & expand saat diklik
- * - Mode Pendekatan 1 Angka ("single"): 1 angka target presisi (SK batas maksimal tidak boleh lebih)
+ * - Mode Pendekatan 1 Angka ("single"): 1 angka target presisi (batas maks mengikuti toleransi +2,5% saat aktif)
  * - Dilengkapi visual range track bercahaya + kapsul Aktual 3-layer Acrylic Glass
  */
 export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
@@ -143,6 +149,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
   allIngredients,
   config,
   result,
+  verifiedSuggestions,
   activeBasis,
   targetInputMode = config?.targetInputMode ?? "range",
   onChangeTargetInputMode,
@@ -185,10 +192,26 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
     () => new Set(),
   );
 
-  // Reset daftar saran & rincian saat standar ternak atau mode target berubah
+  const activeIngredientIds = useMemo(
+    () => new Set((allIngredients ?? []).filter((i) => i.isActive !== false).map((i) => i.id)),
+    [allIngredients],
+  );
+
+  const suggestionResetKey = useMemo(() => {
+    const reqSig = requirement.constraints
+      .map(
+        (c) =>
+          `${c.nutrientId}:${c.min ?? ""}:${c.max ?? ""}:${c.idealTarget ?? ""}:${c.enabled ?? ""}:${c.tier ?? ""}`,
+      )
+      .join("|");
+    const activeSig = Array.from(activeIngredientIds).sort().join(",");
+    return `${requirement.id}::${activeBasis}::${targetInputMode}::${reqSig}::${activeSig}`;
+  }, [requirement.id, requirement.constraints, activeBasis, targetInputMode, activeIngredientIds]);
+
+  // Reset daftar saran saat standar, parameter dinamis, basis, mode target, atau komposisi bahan aktif berubah
   useEffect(() => {
     setDismissedSuggestions(new Set());
-  }, [requirement.id, targetInputMode]);
+  }, [suggestionResetKey]);
 
   const effectiveDecimalPlaces: 0 | 1 | 2 = showDecimalDetail ? 2 : decimalPlaces;
 
@@ -206,6 +229,15 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
     if (isRuminant && nut.id === "me_poultry") return false;
     const isBasic = (nut.tier ?? "basic") === "basic";
     if (isBasic) return true;
+    if (isDerivedNutrient(nut.id)) {
+      const hasActiveDerivedConstraint = requirement.constraints.some(
+        (c) =>
+          c.nutrientId === nut.id &&
+          c.enabled !== false &&
+          (c.min !== undefined || c.max !== undefined),
+      );
+      if (hasActiveDerivedConstraint) return true;
+    }
     if (showBetn && BETN_IDS.has(nut.id)) return true;
     if (showNdf && NDF_IDS.has(nut.id)) return true;
     if (!enableAdvance) return false;
@@ -213,13 +245,36 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
     return true;
   });
 
-  const suggestions = useMemo(() => {
+  const fastSuggestions = useMemo(() => {
     if (!allIngredients || !config || !result) return [];
+    if (verifiedSuggestions !== undefined && verifiedSuggestions !== null) {
+      return [];
+    }
     return recommendIngredientsForGaps(allIngredients, requirement, config, result, allNutrients, {
       maxSuggestions: 3,
       dismissedIds: dismissedSuggestions,
     });
-  }, [allIngredients, requirement, config, result, allNutrients, dismissedSuggestions]);
+  }, [
+    allIngredients,
+    requirement,
+    config,
+    result,
+    allNutrients,
+    dismissedSuggestions,
+    verifiedSuggestions,
+  ]);
+
+  const suggestions = useMemo(() => {
+    const base =
+      verifiedSuggestions !== undefined && verifiedSuggestions !== null
+        ? verifiedSuggestions
+        : fastSuggestions;
+    const filtered = base.filter(
+      (s) =>
+        !dismissedSuggestions.has(s.ingredient.id) && !activeIngredientIds.has(s.ingredient.id),
+    );
+    return filtered.slice(0, 3);
+  }, [verifiedSuggestions, fastSuggestions, dismissedSuggestions, activeIngredientIds]);
 
   const toggleNutrientExpanded = (id: string) => {
     setExpandedNutrients((prev) => {
@@ -451,8 +506,8 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                 onClick={() => onChangeTargetInputMode("single")}
                 title={pickLang(
                   language,
-                  "Mode Pendekatan 1 Angka: target tunggal sepresisi mungkin (SK batas maksimal tidak boleh lebih)",
-                  "Single-Number Approach: get as close as possible to each single standard (CF stays at or below max)",
+                  "Mode Pendekatan 1 Angka: target tunggal sepresisi mungkin (batas maksimal mengikuti plafon +2,5% saat Toleransi Target aktif)",
+                  "Single-Number Approach: get as close as possible to each single standard (max bounds allow up to +2.5% when Flexible Bounds is on)",
                 )}
                 className={cn(
                   "relative min-h-11 cursor-pointer rounded-md px-3 py-1 text-[10px] font-bold transition-[transform,color] duration-150 md:min-h-6 md:px-2.5 md:py-0.5 motion-reduce:transform-none",
@@ -659,29 +714,33 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
           </div>
         )}
 
-        {advanceNullWarning && (
-          <div
-            role="alert"
-            className="mb-2.5 flex items-start gap-2 rounded-lg border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] p-2 text-[11px] text-[var(--text-primary)]"
-          >
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]" />
-            <div>
-              <p className="font-semibold">{advanceNullWarning.message}</p>
-              {advanceNullWarning.suggestion && (
-                <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
-                  {advanceNullWarning.suggestion}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
+        {advanceNullWarning &&
+          (() => {
+            const localizedWarning = translateConflict(language, advanceNullWarning);
+            return (
+              <div
+                role="alert"
+                className="mb-2.5 flex items-start gap-2 rounded-lg border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] p-2 text-[11px] text-[var(--text-primary)]"
+              >
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]" />
+                <div>
+                  <p className="font-semibold">{localizedWarning.message}</p>
+                  {localizedWarning.suggestion && (
+                    <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
+                      {localizedWarning.suggestion}
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
         <p className="mb-2 text-[10px] leading-relaxed text-[var(--text-muted)]">
           {singleMode
             ? pickLang(
                 language,
-                "Mode Pendekatan 1 Angka: solver mendekati tiap angka standar sepresisi mungkin. Khusus SK adalah batas maksimal (tidak boleh lebih) namun tetap diusahakan mendekati.",
-                "Single-Target Approach: solver gets as close as possible to each single value. Crude Fiber (CF) stays at or below its max cap while approaching closely.",
+                "Mode Pendekatan 1 Angka: solver mendekati tiap angka standar sepresisi mungkin. Batas maksimal (seperti SK unggas/ANF) dijaga <= batas (toleransi +2,5% bila Toleransi Target aktif).",
+                "Single-Target Approach: solver gets as close as possible to each single value. Maximum caps (such as poultry CF/ANF) stay at or below limit (+2.5% cap when Flexible Bounds is on).",
               )
             : pickLang(
                 language,
@@ -704,13 +763,23 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
               !singleMode && c?.min !== undefined && c?.max !== undefined && c.min > c.max;
             const isUpperOnly = isUpperBoundOnlyNutrient(nut.id, c);
             const singleTarget = c ? resolveSingleTargetValue(c) : null;
+            const isCeilingOnly = isCeilingOnlyMaxNutrient(
+              nut.id,
+              requirement.species,
+              nut,
+              singleMode ? (singleTarget ?? c?.max) : c?.max,
+              c?.idealTarget,
+            );
+            const allowTol = config?.enableElasticFallback !== false;
+            const effectiveStatus = enabled ? (res?.status ?? "unconstrained") : "unconstrained";
             const digits = resolveDisplayDigits(
               nut.unit,
               nut.id,
               effectiveDecimalPlaces,
               res?.value ?? singleTarget ?? c?.min ?? c?.max,
             );
-            const isAlert = res?.status === "below_min" || res?.status === "above_max";
+            const isAlert =
+              enabled && (effectiveStatus === "below_min" || effectiveStatus === "above_max");
             const activeTier = normalizeConstraintTier(c?.tier);
             const isExpanded = expandedNutrients.has(nut.id) || invalidRange;
             const boundSummary = singleMode
@@ -728,8 +797,12 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
               singleMode,
               singleTarget,
               isUpperOnly,
-              status: res?.status,
+              status: effectiveStatus,
               nutrientId: nut.id,
+              species: requirement.species,
+              customNutrient: nut,
+              enabled,
+              idealTarget: c?.idealTarget,
             });
             const trackPct = meter.pct;
             const colors =
@@ -737,7 +810,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                 ? null
                 : computeNutrientProximityColors(trackPct, {
                     isOver: meter.isOver,
-                    status: res?.status,
+                    status: effectiveStatus,
                     isDark,
                   });
             const hintSep = isAntiSlop ? ": " : " - ";
@@ -854,11 +927,27 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                           </span>
                           {singleMode && isUpperOnly && singleTarget !== null && (
                             <span
-                              title={pickLang(
-                                language,
-                                "Batas maksimal: tidak boleh lebih, diusahakan tetap mendekati",
-                                "Maximum cap: must not exceed while staying close",
-                              )}
+                              title={
+                                isCeilingOnly
+                                  ? pickLang(
+                                      language,
+                                      allowTol
+                                        ? "Plafon maksimal: lebih rendah tetap terpenuhi (toleransi atas +2,5%)"
+                                        : "Plafon maksimal ketat: lebih rendah tetap terpenuhi (tidak boleh melebihi batas)",
+                                      allowTol
+                                        ? "Maximum ceiling: lower values stay met (+2.5% upper tolerance)"
+                                        : "Strict maximum ceiling: lower values stay met (0% upper tolerance)",
+                                    )
+                                  : pickLang(
+                                      language,
+                                      allowTol
+                                        ? "Batas maksimal (toleransi atas +2,5%) dan diusahakan tetap mendekati"
+                                        : "Batas maksimal ketat (0%) dan diusahakan tetap mendekati",
+                                      allowTol
+                                        ? "Maximum cap (+2.5% upper tolerance) while staying close"
+                                        : "Strict maximum cap (0%) while staying close",
+                                    )
+                              }
                               className="rounded bg-[var(--status-warning-soft)] px-1 py-0.2 text-[9px] font-bold text-[var(--status-warning)]"
                             >
                               ≤
@@ -989,8 +1078,8 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                       </>
                     )}
                     <NutrientStatusBadge
-                      status={res?.status ?? "unconstrained"}
-                      deviation={res?.deviation}
+                      status={effectiveStatus}
+                      deviation={enabled ? res?.deviation : undefined}
                       digits={digits}
                       language={language}
                     />
@@ -1019,11 +1108,11 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                               ? pickLang(
                                   language,
                                   isAntiSlop
-                                    ? `Batas Maksimal (${nut.unit}): tidak boleh lebih`
-                                    : `Batas Maksimal (${nut.unit}) - tidak boleh lebih`,
+                                    ? `Batas Maksimal (${nut.unit}): ${allowTol ? "plafon toleransi +2,5%" : "batas ketat 0%"}`
+                                    : `Batas Maksimal (${nut.unit}) - ${allowTol ? "plafon toleransi +2,5%" : "batas ketat 0%"}`,
                                   isAntiSlop
-                                    ? `Maximum Limit (${nut.unit}): must not exceed`
-                                    : `Maximum Limit (${nut.unit}) - must not exceed`,
+                                    ? `Maximum Limit (${nut.unit}): ${allowTol ? "+2.5% tolerance cap" : "strict 0% cap"}`
+                                    : `Maximum Limit (${nut.unit}) - ${allowTol ? "+2.5% tolerance cap" : "strict 0% cap"}`,
                                 )
                               : pickLang(
                                   language,
@@ -1039,7 +1128,9 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                         <NumericCellInput
                           value={singleTarget}
                           allowNull
-                          allowNegative={nut.id === "dcad" || nut.id === "deb"}
+                          allowNegative={
+                            nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true
+                          }
                           disabled={!enabled}
                           fractionDigits={digits}
                           ariaLabel={`${pickLang(language, "Target 1 Angka", "Single Target")} ${fullName}`}
@@ -1075,7 +1166,9 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                           <NumericCellInput
                             value={c?.min ?? null}
                             allowNull
-                            allowNegative={nut.id === "dcad" || nut.id === "deb"}
+                            allowNegative={
+                              nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true
+                            }
                             disabled={!enabled}
                             fractionDigits={digits}
                             invalid={invalidRange}
@@ -1095,7 +1188,9 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                           <NumericCellInput
                             value={c?.max ?? null}
                             allowNull
-                            allowNegative={nut.id === "dcad" || nut.id === "deb"}
+                            allowNegative={
+                              nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true
+                            }
                             disabled={!enabled}
                             fractionDigits={digits}
                             invalid={invalidRange}
@@ -1294,6 +1389,18 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                                 ? pickLang(language, "Cukup Mudah", "Regional")
                                 : pickLang(language, "Alternatif", "Specialty")}
                           </Badge>
+                          {sug.estimatedOnlyInElastic ? (
+                            <Badge tone="amber">
+                              {pickLang(language, "Butuh Toleransi", "Needs Flexible Bounds")}
+                            </Badge>
+                          ) : (
+                            sug.estimatedInclusionPct !== undefined &&
+                            sug.estimatedInclusionPct > 0.05 && (
+                              <Badge tone="neutral">
+                                ~{formatNumberLocale(sug.estimatedInclusionPct, 1)}%
+                              </Badge>
+                            )
+                          )}
                         </div>
                         <p className="mt-0.5 text-[10px] leading-snug text-[var(--text-secondary)]">
                           {(() => {

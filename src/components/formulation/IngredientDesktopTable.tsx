@@ -29,6 +29,7 @@ import { isDerivedNutrient, resolveNutrientValue } from "../../utils/equations";
 import {
   formatCurrencyIdr,
   formatNumberLocale,
+  isThousandGroupedNutrient,
   resolveDisplayDigits,
 } from "../../utils/locale-number";
 import { isPoultrySpecies, isRuminantSpecies } from "../../utils/species";
@@ -384,7 +385,8 @@ const IngredientTableRow = memo(function IngredientTableRow({
             <NumericCellInput
               value={val ?? null}
               allowNull
-              allowNegative={nut.id === "dcad" || nut.id === "deb"}
+              allowNegative={nut.id === "dcad" || nut.id === "deb" || nut.id.startsWith("custom_")}
+              treatSingleThousandDot={isThousandGroupedNutrient(nut.id, nut.unit)}
               commitOnlyIfDirty
               fractionDigits={digits}
               gridRow={rowIdx}
@@ -734,6 +736,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
         orderedCols,
         startRowIdx,
         startColKey,
+        customNutrients: visibleNutrients,
         ...(activeBasis !== undefined ? { activeBasis } : {}),
       });
 
@@ -752,7 +755,15 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
         warnings: outcome.warnings,
       });
     },
-    [activeBasis, allIngredients, ingredients, language, onBatchIngredientsUpdate, orderedCols],
+    [
+      activeBasis,
+      allIngredients,
+      ingredients,
+      language,
+      onBatchIngredientsUpdate,
+      orderedCols,
+      visibleNutrients,
+    ],
   );
 
   const inclusionTooltip = pickLang(

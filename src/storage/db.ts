@@ -5,7 +5,6 @@ import {
   MOCK_INGREDIENTS,
   MOCK_REQUIREMENTS,
   MOCK_SAVED_RECIPES,
-  SNI_REQUIREMENTS,
 } from "../data/mock-state";
 import type { FormulationConfig, Ingredient, Recipe, Requirement, UserPreferences } from "../types";
 import {
@@ -224,6 +223,183 @@ function parseSessionRecord(
   };
 }
 
+const LEGACY_CORRUPT_FEED_MATCHERS: Readonly<Record<string, (ing: Ingredient) => boolean>> = {
+  "hartadi-t12-0009": (ing) => ing.nutrients["betn"] === 19.7,
+  "hartadi-t12-0019": (ing) => ing.nutrients["adf"] === 11.5 && ing.nutrients["cf"] === 12.8,
+  "hartadi-t12-0035": (ing) => ing.nutrients["ee"] === 28.5,
+  "hartadi-t12-0039": (ing) => ing.nutrients["cp"] === 37,
+  "hartadi-t12-0043": (ing) => ing.dryMatter === 86 && ing.nutrients["betn"] === 88.5,
+  "hartadi-t12-0071": (ing) => ing.nutrients["ee"] === 15.3,
+  "hartadi-t12-0083": (ing) => ing.nutrients["tdn"] === 8,
+  "hartadi-t12-0159": (ing) => ing.nutrients["ee"] === 35.5,
+  "hartadi-t12-0251": (ing) => ing.nutrients["ee"] === 46.1 && ing.nutrients["cf"] === 1.3,
+  "hartadi-t12-0283": (ing) => ing.name.toLowerCase().includes("kering"),
+  "hartadi-t12-0303": (ing) => ing.nutrients["ee"] === 13,
+  "hartadi-t12-0327": (ing) => ing.nutrients["adf"] === 1.2 && ing.nutrients["cf"] === 2.9,
+  "hartadi-t12-0375": (ing) => ing.nutrients["ee"] === 32.1 && ing.nutrients["cf"] === 59.3,
+  "hartadi-t12-0385": (ing) => ing.nutrients["ee"] === 40.3,
+  "hartadi-t12-0387": (ing) => ing.nutrients["tdn"] === 99,
+  "hartadi-t12-0407": (ing) => ing.nutrients["cf"] === 10 && ing.nutrients["tdn"] === 53,
+  "hartadi-t12-0459": (ing) => ing.nutrients["ee"] === 52.3,
+  "cpo-oil": (ing) =>
+    ing.basis === "as_fed" && ing.dryMatter === 99.5 && ing.nutrients["liquid_fat"] === 100,
+};
+
+const LEGACY_ANIMAL_PHYTATE_REPAIR_IDS = new Set<string>([
+  "hartadi-t12-0009",
+  "hartadi-t12-0035",
+  "hartadi-t12-0039",
+  "hartadi-t12-0069",
+  "hartadi-t12-0125",
+  "hartadi-t12-0175",
+  "hartadi-t12-0177",
+  "hartadi-t12-0179",
+  "hartadi-t12-0181",
+  "hartadi-t12-0183",
+  "hartadi-t12-0343",
+  "hartadi-t12-0345",
+  "hartadi-t12-0381",
+  "hartadi-t12-0385",
+  "hartadi-t12-0387",
+  "hartadi-t12-0409",
+  "hartadi-t12-0455",
+  "kearl-t26-silkworm-pupae",
+]);
+
+function migrateLegacyBuiltInIngredient(
+  ing: Ingredient,
+  seed: Ingredient | undefined,
+): { readonly ingredient: Ingredient; readonly changed: boolean } {
+  if (!seed || ing.isCustom) {
+    return { ingredient: ing, changed: false };
+  }
+
+  let next = ing;
+  let changed = false;
+
+  // 1. Backfill kolom BETN pada record lama yang belum memilikinya
+  if (next.nutrients["betn"] === undefined && seed.nutrients["betn"] !== undefined) {
+    next = {
+      ...next,
+      nutrients: {
+        ...next.nutrients,
+        betn: seed.nutrients["betn"],
+      },
+    };
+    changed = true;
+  }
+
+  // 2. Perbaiki entri katalog bawaan yang memiliki signature korup versi pra-audit
+  //    (harga, priceOverride, isActive, inclusion, zeroInclusionRule, & custom_* tetap dijaga)
+  const corruptMatcher = LEGACY_CORRUPT_FEED_MATCHERS[next.id];
+  const isLegacyCorrupt = corruptMatcher !== undefined && corruptMatcher(next);
+
+  const pVal = next.nutrients["p"];
+  const avpVal = next.nutrients["avp"];
+  const ndfVal = next.nutrients["ndf"];
+  const adfVal = next.nutrients["adf"];
+  const isLegacyAnimalPhytateOrFiber =
+    LEGACY_ANIMAL_PHYTATE_REPAIR_IDS.has(next.id) &&
+    ((typeof pVal === "number" &&
+      pVal > 0 &&
+      typeof avpVal === "number" &&
+      avpVal < pVal * 0.5 &&
+      typeof seed.nutrients["avp"] === "number" &&
+      seed.nutrients["avp"] >= pVal * 0.5) ||
+      (typeof ndfVal === "number" &&
+        ndfVal > 0 &&
+        (seed.nutrients["ndf"] === null || seed.nutrients["ndf"] === 0)) ||
+      (typeof adfVal === "number" &&
+        adfVal > 0 &&
+        (seed.nutrients["adf"] === null || seed.nutrients["adf"] === 0)));
+
+  if (isLegacyCorrupt || isLegacyAnimalPhytateOrFiber) {
+    const preservedCustomNutrients: Record<string, number | null> = {};
+    for (const [k, v] of Object.entries(next.nutrients)) {
+      if (k.startsWith("custom_")) {
+        preservedCustomNutrients[k] = v;
+      }
+    }
+    const mergedNutrients: Record<string, number | null> = isLegacyCorrupt
+      ? {
+          ...seed.nutrients,
+          ...preservedCustomNutrients,
+        }
+      : {
+          ...next.nutrients,
+          avp: seed.nutrients["avp"] ?? null,
+          ndf: seed.nutrients["ndf"] ?? null,
+          adf: seed.nutrients["adf"] ?? null,
+        };
+
+    next = {
+      ...next,
+      ...(next.id === "hartadi-t12-0043" && next.dryMatter === 86
+        ? { dryMatter: seed.dryMatter }
+        : {}),
+      ...(next.id === "hartadi-t12-0283" && next.name.toLowerCase().includes("kering")
+        ? { name: seed.name }
+        : {}),
+      nutrients: mergedNutrients,
+    };
+    changed = true;
+  }
+
+  return { ingredient: next, changed };
+}
+
+function migrateLegacyBuiltInRequirement(
+  req: Requirement,
+  seed: Requirement | undefined,
+): { readonly requirement: Requirement; readonly changed: boolean } {
+  if (!seed) {
+    return { requirement: req, changed: false };
+  }
+
+  const caPRatio = req.ratios?.find(
+    (r) => r.numerator === "ca" && r.denominator === "p" && r.min !== undefined && r.min > 0,
+  );
+  if (!caPRatio || caPRatio.min === undefined) {
+    return { requirement: req, changed: false };
+  }
+
+  const caC = req.constraints.find((c) => c.nutrientId === "ca");
+  const pC = req.constraints.find((c) => c.nutrientId === "p");
+  const seedCa = seed.constraints.find((c) => c.nutrientId === "ca");
+  if (
+    !caC ||
+    !pC ||
+    !seedCa ||
+    caC.idealTarget === undefined ||
+    pC.idealTarget === undefined ||
+    seedCa.idealTarget === undefined ||
+    pC.idealTarget <= 0
+  ) {
+    return { requirement: req, changed: false };
+  }
+
+  const requiredCaIdeal = Math.round(pC.idealTarget * caPRatio.min * 100) / 100;
+  if (caC.idealTarget + 1e-6 >= requiredCaIdeal || seedCa.idealTarget <= caC.idealTarget + 1e-6) {
+    return { requirement: req, changed: false };
+  }
+
+  const targetCaIdeal =
+    caC.max !== undefined ? Math.min(seedCa.idealTarget, caC.max) : seedCa.idealTarget;
+  if (targetCaIdeal <= caC.idealTarget + 1e-6) {
+    return { requirement: req, changed: false };
+  }
+
+  return {
+    requirement: {
+      ...req,
+      constraints: req.constraints.map((c) =>
+        c.nutrientId === "ca" ? { ...c, idealTarget: targetCaIdeal } : c,
+      ),
+    },
+    changed: true,
+  };
+}
+
 export async function hydrateOrSeedDatabase(
   dbName = OPEN_FORMU_DB_NAME,
 ): Promise<HydratedDatabaseState> {
@@ -281,28 +457,62 @@ export async function hydrateOrSeedDatabase(
     }
 
     const seedById = new Map(MOCK_INGREDIENTS.map((ing) => [ing.id, ing]));
+    const migratedIngredientsToPersist: Ingredient[] = [];
     const finalIngredients: readonly Ingredient[] =
       validIngredients.length > 0
         ? validIngredients.map((ing) => {
-            if (ing.nutrients["betn"] !== undefined) return ing;
-            const seed = seedById.get(ing.id);
-            if (!seed || seed.nutrients["betn"] === undefined) return ing;
-            return {
-              ...ing,
-              nutrients: {
-                ...ing.nutrients,
-                betn: seed.nutrients["betn"],
-              },
-            };
+            const migrated = migrateLegacyBuiltInIngredient(ing, seedById.get(ing.id));
+            if (migrated.changed) {
+              migratedIngredientsToPersist.push(migrated.ingredient);
+            }
+            return migrated.ingredient;
           })
         : MOCK_INGREDIENTS;
+
+    const reqSeedById = new Map(MOCK_REQUIREMENTS.map((req) => [req.id, req]));
+    const migratedRequirementsToPersist: Requirement[] = [];
     let finalRequirements: readonly Requirement[] =
-      validRequirements.length > 0 ? validRequirements : MOCK_REQUIREMENTS;
+      validRequirements.length > 0
+        ? validRequirements.map((req) => {
+            const migrated = migrateLegacyBuiltInRequirement(req, reqSeedById.get(req.id));
+            if (migrated.changed) {
+              migratedRequirementsToPersist.push(migrated.requirement);
+            }
+            return migrated.requirement;
+          })
+        : MOCK_REQUIREMENTS;
     if (validRequirements.length > 0) {
-      const existingReqIds = new Set(validRequirements.map((r) => r.id));
-      const missingSni = SNI_REQUIREMENTS.filter((r) => !existingReqIds.has(r.id));
+      const existingReqIds = new Set(finalRequirements.map((r) => r.id));
+      const missingSni = MOCK_REQUIREMENTS.filter(
+        (r) => r.id.startsWith("sni-") && !existingReqIds.has(r.id),
+      );
       if (missingSni.length > 0) {
-        finalRequirements = [...validRequirements, ...missingSni];
+        finalRequirements = [...finalRequirements, ...missingSni];
+        migratedRequirementsToPersist.push(...missingSni);
+      }
+    }
+
+    if (migratedIngredientsToPersist.length > 0 || migratedRequirementsToPersist.length > 0) {
+      try {
+        const storesToWrite: ("ingredients" | "requirements")[] = [];
+        if (migratedIngredientsToPersist.length > 0) storesToWrite.push("ingredients");
+        if (migratedRequirementsToPersist.length > 0) storesToWrite.push("requirements");
+        const migrateTx = db.transaction(storesToWrite, "readwrite");
+        if (migratedIngredientsToPersist.length > 0) {
+          const ingStore = migrateTx.objectStore("ingredients");
+          for (const item of migratedIngredientsToPersist) {
+            await ingStore.put(item);
+          }
+        }
+        if (migratedRequirementsToPersist.length > 0) {
+          const reqStore = migrateTx.objectStore("requirements");
+          for (const req of migratedRequirementsToPersist) {
+            await reqStore.put(req);
+          }
+        }
+        await migrateTx.done;
+      } catch {
+        // Graceful no-op bila IndexedDB read-only / kuota penuh
       }
     }
     if (validIngredients.length === 0 && rawIngs.length > 0) {

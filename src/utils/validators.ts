@@ -1,29 +1,40 @@
 import { isValidRawConstraintTier, normalizeConstraintTier } from "./priorityTier";
 import type {
   Basis,
+  BoundDualItem,
   Bounds,
+  CompositionItem,
+  ConflictDiagnostic,
   ConstraintTier,
   DynamicCalculationBreakdown,
   DynamicCalculationStep,
   EnzymeConfig,
   FeedClassCode,
   FormulationConfig,
+  FormulationResult,
+  FormulationStatus,
   FractionalObjective,
+  IisItem,
   Ingredient,
   IngredientCategory,
   IngredientGroupConstraint,
   MotionEngineMode,
   Nutrient,
   NutrientConstraint,
+  NutrientResult,
   NutrientRubberBandProfile,
+  NutrientStatus,
   NutrientTier,
   NutrientUnit,
+  OpportunityCostItem,
   OptimizationMode,
+  PriceRange,
   RatioConstraint,
   Recipe,
   RenderingEngineMode,
   Requirement,
   RubberBandStrength,
+  RumenEvaluation,
   TableViewTier,
   ThemeModeSetting,
   ThemePaletteId,
@@ -64,6 +75,10 @@ const VALID_NUTRIENT_TIERS = new Set<NutrientTier>([
 ]);
 const SIGNED_NUTRIENT_IDS = new Set<string>(["dcad", "deb"]);
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSignedNutrientId(nutrientId: string): boolean {
+  return SIGNED_NUTRIENT_IDS.has(nutrientId) || nutrientId.startsWith("custom_");
+}
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -248,7 +263,7 @@ export function validateIngredient(
         continue;
       } else {
         const num = parseFiniteNumber(v);
-        const allowNegative = SIGNED_NUTRIENT_IDS.has(cleanKey);
+        const allowNegative = isSignedNutrientId(cleanKey);
         if (num === null || (!allowNegative && num < 0)) {
           errors.push(
             `${contextLabel}: nilai nutrien '${cleanKey}' tidak valid (< 0 atau bukan angka).`,
@@ -392,7 +407,7 @@ export function validateRequirement(
         errors.push(`${contextLabel}.constraints[${idx}].nutrientId tidak valid.`);
         return;
       }
-      const allowNegative = SIGNED_NUTRIENT_IDS.has(nutrientId);
+      const allowNegative = isSignedNutrientId(nutrientId);
       let minVal: number | undefined;
       let maxVal: number | undefined;
       let idealTarget: number | undefined;
@@ -1012,6 +1027,316 @@ export function validateUserPreferences(raw: unknown): ValidationResult<UserPref
   };
 }
 
+const VALID_FORMULATION_STATUSES = new Set<FormulationStatus>([
+  "optimal",
+  "near_feasible",
+  "infeasible",
+  "error",
+]);
+const VALID_NUTRIENT_STATUSES = new Set<NutrientStatus>([
+  "met",
+  "below_min",
+  "above_max",
+  "unconstrained",
+]);
+const VALID_CONFLICT_CODES = new Set<ConflictDiagnostic["code"]>([
+  "MIN_GT_MAX",
+  "INCLUSION_SUM_EXCEEDS_100",
+  "INCLUSION_MAX_UNDER_100",
+  "NUTRIENT_UNREACHABLE",
+  "ANTI_NOL_CONFLICT",
+  "ADVANCE_NULL_DATA",
+  "SOLVER_INFEASIBLE",
+  "FRACTIONAL_DENOMINATOR_ZERO",
+  "STOCHASTIC_UNSTABLE",
+  "BASIS_MISMATCH",
+]);
+const VALID_IIS_KINDS = new Set<IisItem["kind"]>([
+  "nutrient",
+  "ratio",
+  "group",
+  "inclusion",
+  "sum",
+]);
+const VALID_IIS_BOUNDS = new Set<IisItem["bound"]>(["min", "max", "eq", "sum"]);
+
+function parseOptionalNullableNumber(raw: unknown): number | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  const parsed = parseFiniteNumber(raw);
+  return parsed !== null ? parsed : undefined;
+}
+
+export function validateFormulationResult(raw: unknown): ValidationResult<FormulationResult> {
+  if (!isPlainObject(raw)) {
+    return { ok: false, errors: ["Hasil formulasi harus berupa objek JSON."] };
+  }
+  const status =
+    typeof raw.status === "string" &&
+    VALID_FORMULATION_STATUSES.has(raw.status as FormulationStatus)
+      ? (raw.status as FormulationStatus)
+      : null;
+  const basis = validateBasis(raw.basis);
+  if (!status || !basis) {
+    return { ok: false, errors: ["Status atau basis hasil formulasi tidak valid."] };
+  }
+  const costPerKg = raw.costPerKg === null ? null : parseFiniteNumber(raw.costPerKg);
+  if (raw.costPerKg !== null && costPerKg === null) {
+    return { ok: false, errors: ["costPerKg hasil formulasi tidak valid."] };
+  }
+  if (!Array.isArray(raw.composition) || !Array.isArray(raw.nutrients)) {
+    return {
+      ok: false,
+      errors: ["composition atau nutrients hasil formulasi harus berupa array."],
+    };
+  }
+
+  const composition: CompositionItem[] = [];
+  for (const item of raw.composition) {
+    if (!isPlainObject(item)) return { ok: false, errors: ["Item komposisi tidak valid."] };
+    const ingredientId = sanitizeText(item.ingredientId, { maxLength: 100 });
+    const fraction = parseFiniteNumber(item.fraction);
+    if (
+      !ingredientId ||
+      FORBIDDEN_KEYS.has(ingredientId) ||
+      fraction === null ||
+      fraction < -1e-6
+    ) {
+      return { ok: false, errors: ["Item komposisi korup."] };
+    }
+    const asFedFraction = parseFiniteNumber(item.asFedFraction);
+    const weightKg = parseFiniteNumber(item.weightKg);
+    const costContribution = parseFiniteNumber(item.costContribution);
+    let priceRange: PriceRange | undefined;
+    if (isPlainObject(item.priceRange)) {
+      const minPrice = parseOptionalNullableNumber(item.priceRange.minPrice);
+      const maxPrice = parseOptionalNullableNumber(item.priceRange.maxPrice);
+      if (minPrice !== undefined && maxPrice !== undefined) {
+        priceRange = { minPrice, maxPrice };
+      }
+    }
+    composition.push({
+      ingredientId,
+      fraction,
+      ...(asFedFraction !== null ? { asFedFraction } : {}),
+      ...(weightKg !== null ? { weightKg } : {}),
+      ...(costContribution !== null ? { costContribution } : {}),
+      ...(priceRange ? { priceRange } : {}),
+    });
+  }
+
+  const nutrients: NutrientResult[] = [];
+  for (const item of raw.nutrients) {
+    if (!isPlainObject(item)) return { ok: false, errors: ["Item nutrien tidak valid."] };
+    const nutrientId = sanitizeText(item.nutrientId, { maxLength: 60 });
+    const value = parseFiniteNumber(item.value);
+    const nutStatus =
+      typeof item.status === "string" && VALID_NUTRIENT_STATUSES.has(item.status as NutrientStatus)
+        ? (item.status as NutrientStatus)
+        : null;
+    if (!nutrientId || FORBIDDEN_KEYS.has(nutrientId) || value === null || !nutStatus) {
+      return { ok: false, errors: ["Item nutrien hasil formulasi korup."] };
+    }
+    const min = parseFiniteNumber(item.min);
+    const max = parseFiniteNumber(item.max);
+    const deviation = parseFiniteNumber(item.deviation);
+    const shadowPrice = parseOptionalNullableNumber(item.shadowPrice);
+    const shadowPriceDown = parseOptionalNullableNumber(item.shadowPriceDown);
+    const shadowPriceUp = parseOptionalNullableNumber(item.shadowPriceUp);
+    const stochasticMargin = parseFiniteNumber(item.stochasticMargin);
+    let rhsRange: { readonly min: number | null; readonly max: number | null } | undefined;
+    if (isPlainObject(item.rhsRange)) {
+      const rMin = parseOptionalNullableNumber(item.rhsRange.min);
+      const rMax = parseOptionalNullableNumber(item.rhsRange.max);
+      if (rMin !== undefined && rMax !== undefined) {
+        rhsRange = { min: rMin, max: rMax };
+      }
+    }
+    nutrients.push({
+      nutrientId,
+      value,
+      status: nutStatus,
+      ...(min !== null ? { min } : {}),
+      ...(max !== null ? { max } : {}),
+      ...(deviation !== null ? { deviation } : {}),
+      ...(shadowPrice !== undefined ? { shadowPrice } : {}),
+      ...(shadowPriceDown !== undefined ? { shadowPriceDown } : {}),
+      ...(shadowPriceUp !== undefined ? { shadowPriceUp } : {}),
+      ...(typeof item.isDegenerate === "boolean" ? { isDegenerate: item.isDegenerate } : {}),
+      ...(rhsRange ? { rhsRange } : {}),
+      ...(stochasticMargin !== null ? { stochasticMargin } : {}),
+    });
+  }
+
+  let opportunityCosts: OpportunityCostItem[] | undefined;
+  if (Array.isArray(raw.opportunityCosts)) {
+    const parsed: OpportunityCostItem[] = [];
+    for (const item of raw.opportunityCosts) {
+      if (!isPlainObject(item)) continue;
+      const ingredientId = sanitizeText(item.ingredientId, { maxLength: 100 });
+      const currentPrice = parseFiniteNumber(item.currentPrice);
+      const opportunityPrice = parseFiniteNumber(item.opportunityPrice);
+      const reducedCost = parseFiniteNumber(item.reducedCost);
+      if (
+        ingredientId &&
+        currentPrice !== null &&
+        opportunityPrice !== null &&
+        reducedCost !== null
+      ) {
+        parsed.push({ ingredientId, currentPrice, opportunityPrice, reducedCost });
+      }
+    }
+    opportunityCosts = parsed;
+  }
+
+  let boundDuals: BoundDualItem[] | undefined;
+  if (Array.isArray(raw.boundDuals)) {
+    const parsed: BoundDualItem[] = [];
+    for (const item of raw.boundDuals) {
+      if (!isPlainObject(item)) continue;
+      const ingredientId = sanitizeText(item.ingredientId, { maxLength: 100 });
+      const boundHit = item.boundHit === "min" || item.boundHit === "max" ? item.boundHit : null;
+      const dualValue = parseFiniteNumber(item.dualValue);
+      if (ingredientId && boundHit && dualValue !== null) {
+        parsed.push({ ingredientId, boundHit, dualValue });
+      }
+    }
+    boundDuals = parsed;
+  }
+
+  let conflicts: ConflictDiagnostic[] | undefined;
+  if (Array.isArray(raw.conflicts)) {
+    const parsed: ConflictDiagnostic[] = [];
+    for (const item of raw.conflicts) {
+      if (!isPlainObject(item)) continue;
+      const code =
+        typeof item.code === "string" &&
+        VALID_CONFLICT_CODES.has(item.code as ConflictDiagnostic["code"])
+          ? (item.code as ConflictDiagnostic["code"])
+          : null;
+      const severity =
+        item.severity === "error" || item.severity === "warning" ? item.severity : null;
+      const message = sanitizeText(item.message, { maxLength: 500 });
+      const targetId = sanitizeText(item.targetId, { maxLength: 100 });
+      const suggestion = sanitizeText(item.suggestion, { maxLength: 500 });
+      if (code && severity && message) {
+        parsed.push({
+          code,
+          severity,
+          message,
+          ...(targetId ? { targetId } : {}),
+          ...(suggestion ? { suggestion } : {}),
+        });
+      }
+    }
+    conflicts = parsed;
+  }
+
+  let iis: IisItem[] | undefined;
+  if (Array.isArray(raw.iis)) {
+    const parsed: IisItem[] = [];
+    for (const item of raw.iis) {
+      if (!isPlainObject(item)) continue;
+      const kind =
+        typeof item.kind === "string" && VALID_IIS_KINDS.has(item.kind as IisItem["kind"])
+          ? (item.kind as IisItem["kind"])
+          : null;
+      const bound =
+        typeof item.bound === "string" && VALID_IIS_BOUNDS.has(item.bound as IisItem["bound"])
+          ? (item.bound as IisItem["bound"])
+          : null;
+      const targetId = sanitizeText(item.targetId, { maxLength: 100 });
+      const message = sanitizeText(item.message, { maxLength: 400 });
+      const tier = isValidRawConstraintTier(item.tier)
+        ? normalizeConstraintTier(item.tier)
+        : undefined;
+      if (kind && bound && targetId && message) {
+        parsed.push({ kind, bound, targetId, message, ...(tier ? { tier } : {}) });
+      }
+    }
+    iis = parsed;
+  }
+
+  let rumenEvaluation: RumenEvaluation | undefined;
+  if (isPlainObject(raw.rumenEvaluation)) {
+    const r = raw.rumenEvaluation;
+    const forageFractionPct = parseFiniteNumber(r.forageFractionPct);
+    const ndfPct = parseFiniteNumber(r.ndfPct);
+    const peuNdf240Pct = parseFiniteNumber(r.peuNdf240Pct);
+    const estimatedDmiPctBw = parseFiniteNumber(r.estimatedDmiPctBw);
+    const kpForagePctPerH = parseFiniteNumber(r.kpForagePctPerH);
+    const kpConcPctPerH = parseFiniteNumber(r.kpConcPctPerH);
+    const microbialProteinGPerKgDm = parseFiniteNumber(r.microbialProteinGPerKgDm);
+    const predictedMethaneGPerKgDm = parseFiniteNumber(r.predictedMethaneGPerKgDm);
+    const acidosisRisk =
+      r.acidosisRisk === "low" || r.acidosisRisk === "moderate" || r.acidosisRisk === "high"
+        ? r.acidosisRisk
+        : null;
+    if (
+      forageFractionPct !== null &&
+      ndfPct !== null &&
+      peuNdf240Pct !== null &&
+      estimatedDmiPctBw !== null &&
+      kpForagePctPerH !== null &&
+      kpConcPctPerH !== null &&
+      microbialProteinGPerKgDm !== null &&
+      predictedMethaneGPerKgDm !== null &&
+      acidosisRisk !== null
+    ) {
+      rumenEvaluation = {
+        forageFractionPct,
+        ndfPct,
+        peuNdf240Pct,
+        estimatedDmiPctBw,
+        kpForagePctPerH,
+        kpConcPctPerH,
+        microbialProteinGPerKgDm,
+        predictedMethaneGPerKgDm,
+        acidosisRisk,
+      };
+    }
+  }
+
+  const costPerKgAsFed = parseOptionalNullableNumber(raw.costPerKgAsFed);
+  const batchTotalCost = parseOptionalNullableNumber(raw.batchTotalCost);
+  const batchSizeKg = parseFiniteNumber(raw.batchSizeKg);
+  const relaxationPenalty = parseFiniteNumber(raw.relaxationPenalty);
+  const rubberBandPenalty = parseFiniteNumber(raw.rubberBandPenalty);
+  const pureCostPerKg = parseOptionalNullableNumber(raw.pureCostPerKg);
+  const fractionalCost = parseOptionalNullableNumber(raw.fractionalCost);
+  const stochasticIterations = parseFiniteNumber(raw.stochasticIterations);
+  const messages = Array.isArray(raw.messages)
+    ? raw.messages.map((m) => sanitizeText(m, { maxLength: 500 })).filter((m) => m.length > 0)
+    : [];
+  const solvedAt = sanitizeText(raw.solvedAt, { maxLength: 60 }) || new Date().toISOString();
+
+  return {
+    ok: true,
+    data: {
+      status,
+      basis,
+      costPerKg,
+      ...(costPerKgAsFed !== undefined ? { costPerKgAsFed } : {}),
+      ...(batchTotalCost !== undefined ? { batchTotalCost } : {}),
+      ...(batchSizeKg !== null && batchSizeKg > 0 ? { batchSizeKg } : {}),
+      composition,
+      nutrients,
+      ...(opportunityCosts ? { opportunityCosts } : {}),
+      ...(boundDuals ? { boundDuals } : {}),
+      ...(conflicts ? { conflicts } : {}),
+      ...(iis ? { iis } : {}),
+      ...(relaxationPenalty !== null ? { relaxationPenalty } : {}),
+      ...(rubberBandPenalty !== null ? { rubberBandPenalty } : {}),
+      ...(pureCostPerKg !== undefined ? { pureCostPerKg } : {}),
+      ...(fractionalCost !== undefined ? { fractionalCost } : {}),
+      ...(stochasticIterations !== null ? { stochasticIterations } : {}),
+      ...(rumenEvaluation ? { rumenEvaluation } : {}),
+      messages,
+      solvedAt,
+    },
+  };
+}
+
 export function validateFeedJson(raw: unknown): ValidationResult<Recipe> {
   if (!isPlainObject(raw)) {
     return { ok: false, errors: ["Format berkas .feed.json harus berupa objek JSON."] };
@@ -1069,15 +1394,21 @@ export function validateFeedJson(raw: unknown): ValidationResult<Recipe> {
     return { ok: false, errors };
   }
 
-  // Untuk keamanan dan konsistensi matematis, `result` diimpor ulang hanya jika eksplisit null/valid;
-  // solver selalu menghitung ulang live dari bahan + standar sesaat setelah dibuka.
+  let validatedResult: FormulationResult | null = null;
+  if (raw.result !== undefined && raw.result !== null) {
+    const resCheck = validateFormulationResult(raw.result);
+    if (resCheck.ok) {
+      validatedResult = resCheck.data;
+    }
+  }
+
   const recipe: Recipe = {
     schemaVersion: 1,
     id,
     name,
     ingredients,
     requirement: reqCheck.data,
-    result: null,
+    result: validatedResult,
     createdAt,
     updatedAt,
     ...(notes ? { notes } : {}),

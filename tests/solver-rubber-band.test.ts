@@ -625,9 +625,19 @@ describe("Rubber Band LP (Soft-Target / Deviation Penalty)", () => {
       expect(suggestions[0]!.targetNutrientIds).toContain("cp");
       expect(suggestions[0]!.targetNutrientIds).toContain("cf");
 
-      // Saat rubberBandStrength = "off" di mode range, tidak memicu celah lunak
-      const gapsOff = detectNutrientGaps(pool, req, offCfg, res);
-      expect(gapsOff).toHaveLength(0);
+      // Penyimpangan ekstrem > ±2,5% (PK 24% vs 17%, SK 6% vs 13%) tetap terdeteksi sebagai celah meski rubberBandStrength = "off",
+      // sedangkan hasil di dalam ±2,5% (status "met") tidak memicu celah palsu saat rubberBandStrength = "off".
+      const gapsOffUnbalanced = detectNutrientGaps(pool, req, offCfg, res);
+      expect(gapsOffUnbalanced.length).toBeGreaterThanOrEqual(2);
+      const balancedRes: FormulationResult = {
+        ...res,
+        nutrients: [
+          { nutrientId: "cp", value: 17.3, min: 17, status: "met" },
+          { nutrientId: "cf", value: 12.8, max: 13, status: "met" },
+        ],
+      };
+      const gapsOffBalanced = detectNutrientGaps(pool, req, offCfg, balancedRes);
+      expect(gapsOffBalanced).toHaveLength(0);
     });
 
     it("Menghukum kandidat ekstrem yang merusak nutrien lain (multi-nutrient side-effect) sehingga bahan penyeimbang menang", async () => {
@@ -826,7 +836,7 @@ describe("Rubber Band LP (Soft-Target / Deviation Penalty)", () => {
         basis: "as_fed",
         isActive: true,
         inclusion: { min: 0, max: 100 },
-        nutrients: { cp: 10, na: 0.05, k: 0.6, cl: 0.75, s: 0.25 },
+        nutrients: { cp: 10, na: 1000, k: 6000, cl: 5000, s: 2200 }, // DCAD ≈ -81 mEq/kg
         source: "Fixture",
       };
       const highDcadCand: Ingredient = {
@@ -838,7 +848,7 @@ describe("Rubber Band LP (Soft-Target / Deviation Penalty)", () => {
         basis: "as_fed",
         isActive: false,
         inclusion: { min: 0, max: 40 },
-        nutrients: { cp: 32, na: 0.3, k: 2.8, cl: 0.1, s: 0.15 }, // DCAD sangat positif (> +700)
+        nutrients: { cp: 32, na: 3000, k: 18000, cl: 1000, s: 1000 }, // DCAD sangat positif (≈ +500 mEq/kg)
         source: "Fixture",
       };
       const anionicCand: Ingredient = {
@@ -850,7 +860,7 @@ describe("Rubber Band LP (Soft-Target / Deviation Penalty)", () => {
         basis: "as_fed",
         isActive: false,
         inclusion: { min: 0, max: 40 },
-        nutrients: { cp: 32, na: 0.05, k: 0.4, cl: 0.9, s: 0.35 }, // DCAD negatif (< -150)
+        nutrients: { cp: 32, na: 500, k: 4000, cl: 6000, s: 2500 }, // DCAD negatif (≈ -201 mEq/kg)
         source: "Fixture",
       };
       const dcadReq: Requirement = {

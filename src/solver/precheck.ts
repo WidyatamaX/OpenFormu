@@ -207,17 +207,15 @@ export function runPrecheck(
     }
   }
 
-  // Peringatan Anti-Nol (> 50% total min otomatis)
+  // Peringatan Anti-Nol (> 50% total min otomatis pada bahan yang benar-benar terkena aturan Anti-Nol)
   if (config.globalZeroInclusion.enforceNonZero) {
-    const autoMin = config.globalZeroInclusion.minIfSelected ?? 0;
-    const eligibleCount = normalizedPairs.filter(
-      ({ bounds }) => !bounds.isLocked && bounds.maxPct > EPS,
-    ).length;
-    if (eligibleCount * autoMin > 50 + EPS) {
+    const antiNolPairs = normalizedPairs.filter(({ bounds }) => bounds.antiNolApplied);
+    const antiNolTotalMin = antiNolPairs.reduce((acc, p) => acc + p.bounds.minPct, 0);
+    if (antiNolTotalMin > 50 + EPS) {
       diagnostics.push({
         code: "ANTI_NOL_CONFLICT",
         severity: "warning",
-        message: `Aturan Anti-Nol memicu minimal total ${(eligibleCount * autoMin).toFixed(1)}% (> 50%) pada ${eligibleCount} bahan aktif.`,
+        message: `Aturan Anti-Nol memicu minimal total ${antiNolTotalMin.toFixed(1)}% (> 50%) pada ${antiNolPairs.length} bahan aktif.`,
         suggestion:
           "Nonaktifkan Anti-Nol global atau kurangi bahan aktif agar ruang optimasi tetap lega.",
       });
@@ -355,6 +353,17 @@ export function runPrecheck(
         targetId: c.nutrientId,
         message: `Target nutrien "${c.nutrientId}" mengandung nilai non-numerik (NaN/Infinity).`,
         suggestion: "Perbaiki input angka batas nutrien pada panel Target Nutrien.",
+      });
+      continue;
+    }
+    if (c.min !== undefined && c.max !== undefined && c.min > c.max + EPS) {
+      hasStructuralBoundError = true;
+      diagnostics.push({
+        code: "MIN_GT_MAX",
+        severity: "error",
+        targetId: c.nutrientId,
+        message: `Target nutrien "${c.nutrientId}" memiliki Min (${c.min}) > Max (${c.max}).`,
+        suggestion: "Pastikan batas minimum <= batas maksimum pada panel Target Nutrien.",
       });
       continue;
     }

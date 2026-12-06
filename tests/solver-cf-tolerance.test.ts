@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, MOCK_INGREDIENTS, MOCK_REQUIREMENTS } from "../src/data/mock-state";
-import { buildLpModel } from "../src/solver/buildModel";
+import { buildLpModel, MAX_BOUND_OVER_TOLERANCE } from "../src/solver/buildModel";
 import { solveFormulationWithRunner } from "../src/solver/solveFormulation";
 import type { FormulationConfig, Ingredient, Requirement } from "../src/types";
 import { solveLpInNode } from "../src/solver/highsNodeRunner";
 
-describe("Serat Kasar (CF) Asymmetric Tolerance & +15% Hard Ceiling", () => {
+describe("Toleransi Batas Maksimal +2,5% Menyeluruh (SK & Semua Nutrien) + Asimetri SK", () => {
   const highFiberIngredients: readonly Ingredient[] = MOCK_INGREDIENTS.map((ing) => {
     const active = ing.id === "rice-bran" || ing.id === "palm-kernel-meal";
     return {
@@ -32,7 +32,7 @@ describe("Serat Kasar (CF) Asymmetric Tolerance & +15% Hard Ceiling", () => {
       };
     });
 
-    // corn-ground SK=2.2%, sbm-44 SK=7.0%. Jika target SK min=15%, kekurangan jauh (>15%) tetap diizinkan near_feasible!
+    // corn-ground SK=2.2%, sbm-44 SK=7.0%. Jika target SK min=15%, kekurangan jauh tetap diizinkan near_feasible!
     const reqHighCfMin: Requirement = {
       ...MOCK_REQUIREMENTS[0]!,
       constraints: [
@@ -54,14 +54,14 @@ describe("Serat Kasar (CF) Asymmetric Tolerance & +15% Hard Ceiling", () => {
     expect(cf.value).toBeLessThan(15);
   });
 
-  it("menerima kelebihan SK hingga <= +15% di atas max sebagai near_feasible dan menolak keras > +15% sebagai infeasible", async () => {
+  it("menerima kelebihan batas maksimal hingga <= +2,5% agar tetap feasible (Terpenuhi) dan menolak keras > +2,5% sebagai infeasible", async () => {
     // rice-bran As-Fed SK = 11.4% (min fiber achievable dalam highFiberIngredients)
-    // Case A: max = 10.0 -> plafon 10.0 * 1.15 = 11.5% >= 11.4% -> near_feasible!
+    // Case A: max = 11.2 -> plafon 11.2 * 1.025 = 11.48% >= 11.4% -> feasible optimal & SK met!
     const withinCapReq: Requirement = {
       ...MOCK_REQUIREMENTS[0]!,
       constraints: [
         { nutrientId: "cp", min: 12, enabled: true },
-        { nutrientId: "cf", max: 10.0, enabled: true },
+        { nutrientId: "cf", max: 11.2, enabled: true },
       ],
       ratios: [],
     };
@@ -71,17 +71,17 @@ describe("Serat Kasar (CF) Asymmetric Tolerance & +15% Hard Ceiling", () => {
       elasticConfig,
       solveLpInNode,
     );
-    expect(withinRes.status).toBe("near_feasible");
+    expect(withinRes.status).toBe("optimal");
     const withinCf = withinRes.nutrients.find((n) => n.nutrientId === "cf")!;
-    expect(withinCf.status).toBe("above_max");
-    expect(withinCf.value).toBeLessThanOrEqual(10.0 * 1.15 + 1e-6);
+    expect(withinCf.status).toBe("met");
+    expect(withinCf.value).toBeLessThanOrEqual(11.2 * (1 + MAX_BOUND_OVER_TOLERANCE) + 1e-6);
 
-    // Case B: max = 9.5 -> plafon 9.5 * 1.15 = 10.925% < 11.4% -> infeasible meski elastic fallback aktif!
+    // Case B: max = 11.0 -> plafon 11.0 * 1.025 = 11.275% < 11.4% -> infeasible meski elastic fallback aktif!
     const overCapReq: Requirement = {
       ...MOCK_REQUIREMENTS[0]!,
       constraints: [
         { nutrientId: "cp", min: 12, enabled: true },
-        { nutrientId: "cf", max: 9.5, enabled: true },
+        { nutrientId: "cf", max: 11.0, enabled: true },
       ],
       ratios: [],
     };
@@ -94,10 +94,14 @@ describe("Serat Kasar (CF) Asymmetric Tolerance & +15% Hard Ceiling", () => {
     expect(overRes.status).toBe("infeasible");
   });
 
-  it("memasang batas slackPosVar cf <= max * 0.15 dan penalti neg lebih rendah pada buildLpModel", () => {
+  it("memasang batas slackPosVar <= max * 0.025 untuk SEMUA nutrien berbatas maksimal (SK, LK, Ca, termasuk P1) dan penalti neg SK lebih rendah", () => {
     const req: Requirement = {
       ...MOCK_REQUIREMENTS[0]!,
-      constraints: [{ nutrientId: "cf", min: 10, max: 20, enabled: true }],
+      constraints: [
+        { nutrientId: "cf", min: 10, max: 20, enabled: true },
+        { nutrientId: "ee", max: 8, tier: "P3", enabled: true },
+        { nutrientId: "ca", max: 1.2, tier: "P1", enabled: true },
+      ],
       ratios: [],
     };
     const model = buildLpModel(MOCK_INGREDIENTS, req, elasticConfig, { elastic: true });
@@ -107,12 +111,24 @@ describe("Serat Kasar (CF) Asymmetric Tolerance & +15% Hard Ceiling", () => {
     const cfMaxRow = model.rows.find(
       (r) => r.meta.kind === "nutrient_max" && r.meta.nutrientId === "cf",
     );
+    const eeMaxRow = model.rows.find(
+      (r) => r.meta.kind === "nutrient_max" && r.meta.nutrientId === "ee",
+    );
+    const caMaxRow = model.rows.find(
+      (r) => r.meta.kind === "nutrient_max" && r.meta.nutrientId === "ca",
+    );
     const cfNegSlack = model.variables.find((v) => v.varName === cfMinRow?.slackNegVar);
     const cfPosSlack = model.variables.find((v) => v.varName === cfMaxRow?.slackPosVar);
+    const eePosSlack = model.variables.find((v) => v.varName === eeMaxRow?.slackPosVar);
+    const caPosSlack = model.variables.find((v) => v.varName === caMaxRow?.slackPosVar);
 
     expect(cfNegSlack).toBeDefined();
     expect(cfPosSlack).toBeDefined();
-    expect(cfPosSlack!.upper).toBeCloseTo(20 * 0.15, 6);
+    expect(eePosSlack).toBeDefined();
+    expect(caPosSlack).toBeDefined();
+    expect(cfPosSlack!.upper).toBeCloseTo(20 * MAX_BOUND_OVER_TOLERANCE, 6);
+    expect(eePosSlack!.upper).toBeCloseTo(8 * MAX_BOUND_OVER_TOLERANCE, 6);
+    expect(caPosSlack!.upper).toBeCloseTo(1.2 * MAX_BOUND_OVER_TOLERANCE, 6);
     expect(cfPosSlack!.objectiveCoeff).toBeGreaterThan(cfNegSlack!.objectiveCoeff * 10);
   });
 });

@@ -1,7 +1,17 @@
-import type { FormulationConfig, FormulationResult, Ingredient, Requirement } from "../types";
+import type {
+  FormulationConfig,
+  FormulationResult,
+  Ingredient,
+  Nutrient,
+  Requirement,
+} from "../types";
 import { computeCriticalRegionStepping, type CriticalStep } from "./criticalStepping";
 import type { SolverWorkerRequest, SolverWorkerResponse } from "./highs.worker";
 import type { LpSolveOutput } from "./highsTypes";
+import {
+  recommendIngredientsForGapsVerified,
+  type IngredientSuggestion,
+} from "./ingredientAdvisor";
 import { solveFormulationWithRunner, type SolveOptions } from "./solveFormulation";
 
 interface PendingRequest {
@@ -126,6 +136,30 @@ export async function computeCriticalPriceLadder(
     config,
     runLpThroughWorker,
     targetIngredientId,
+    options,
+  );
+}
+
+/** Verifikasi saran bahan langsung melalui solver HiGHS di Web Worker agar 100% pasti terpakai (> 0%). */
+export async function recommendVerifiedIngredients(
+  allIngredients: readonly Ingredient[],
+  requirement: Requirement,
+  config: FormulationConfig,
+  result: FormulationResult,
+  allNutrients: readonly Nutrient[],
+  options?: {
+    readonly maxSuggestions?: number;
+    readonly dismissedIds?: ReadonlySet<string>;
+    readonly signal?: AbortSignal;
+  },
+): Promise<readonly IngredientSuggestion[]> {
+  return recommendIngredientsForGapsVerified(
+    allIngredients,
+    requirement,
+    config,
+    result,
+    allNutrients,
+    runLpThroughWorker,
     options,
   );
 }

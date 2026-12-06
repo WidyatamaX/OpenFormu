@@ -8,7 +8,12 @@ import {
   MOCK_SAVED_RECIPES,
   evaluateMockFormulation,
 } from "../data/mock-state";
-import { prewarmSolver, solveFormulation } from "../solver";
+import {
+  prewarmSolver,
+  recommendVerifiedIngredients,
+  solveFormulation,
+  type IngredientSuggestion,
+} from "../solver";
 import {
   clearAllUserData as clearAllUserDataDb,
   estimateSnapshotBytes,
@@ -43,6 +48,7 @@ import type {
   UserPreferences,
 } from "../types";
 import { convertRequirementToBasis } from "../utils/basis";
+import { resolveNutrientValue } from "../utils/equations";
 import { isPoultrySpecies, isRuminantSpecies } from "../utils/species";
 import type { ValidationResult } from "../utils/validators";
 
@@ -69,6 +75,19 @@ const KEARL_HARTADI_STARTER_IDS = new Set([
   "hartadi-onggok-kering",
   "hartadi-molases",
   "hartadi-bis-ekspeller",
+]);
+
+const RUMINANT_CONCENTRATE_STARTER_IDS = new Set([
+  "hartadi-jagung-kuning-bk",
+  "rice-bran",
+  "hartadi-pollard",
+  "hartadi-onggok-kering",
+  "hartadi-molases",
+  "hartadi-bungkil-kelapa",
+  "hartadi-bis-ekspeller",
+  "sbm-44",
+  "limestone",
+  "dcp-mineral",
 ]);
 
 const POULTRY_STARTER_IDS = new Set([
@@ -326,12 +345,14 @@ function buildStarterIsActiveOverrides(
 ): Readonly<Record<string, SessionIngredientOverride>> {
   const next: Record<string, SessionIngredientOverride> = {};
   if (mode === "preset") {
-    if (
-      target.id.startsWith("kearl") ||
-      target.id.startsWith("nrc88-") ||
-      target.id.startsWith("sni-3148") ||
-      target.id.startsWith("sni-8819")
-    ) {
+    if (target.id.startsWith("sni-3148") || target.id.startsWith("sni-8819")) {
+      for (const ing of catalog) {
+        const desired = RUMINANT_CONCENTRATE_STARTER_IDS.has(ing.id);
+        if ((ing.isActive !== false) !== desired) {
+          next[ing.id] = { isActive: desired };
+        }
+      }
+    } else if (target.id.startsWith("kearl") || target.id.startsWith("nrc88-")) {
       for (const ing of catalog) {
         const desired = KEARL_HARTADI_STARTER_IDS.has(ing.id);
         if ((ing.isActive !== false) !== desired) {
@@ -343,12 +364,7 @@ function buildStarterIsActiveOverrides(
       if (napier && napier.isActive === false) {
         next["napier-grass"] = { isActive: true };
       }
-    } else if (
-      target.species === "broiler" ||
-      target.species === "layer" ||
-      target.species === "buras" ||
-      target.species === "duck"
-    ) {
+    } else if (isPoultrySpecies(target.species)) {
       const hasPoultryEnergy = catalog.some(
         (i) => i.isActive !== false && (i.nutrients.me_poultry ?? 0) > 0,
       );
@@ -407,6 +423,7 @@ export interface PrototypeStore {
   readonly hasActiveRequirementOverride: boolean;
   readonly config: FormulationConfig;
   readonly result: ReturnType<typeof evaluateMockFormulation>;
+  readonly verifiedSuggestions?: readonly IngredientSuggestion[] | null;
   readonly isSolving: boolean;
   readonly isHydrated: boolean;
   readonly storageMode: "indexeddb" | "memory";
@@ -508,8 +525,17 @@ export function usePrototypeStore(): PrototypeStore {
   const basisConversionRef = useRef<{
     readonly baseReq: Requirement;
     readonly refDmPct: number;
+    readonly prevInclusionById?: Readonly<Record<string, Bounds | undefined>>;
   } | null>(null);
-  const latestCompositionRef = useRef<FormulationResult["composition"]>([]);
+  const latestCompositionRef = useRef<{
+    readonly composition: FormulationResult["composition"];
+    readonly basis: Basis;
+    readonly requirementId: string;
+  }>({
+    composition: [],
+    basis: DEFAULT_CONFIG.activeBasis,
+    requirementId: MOCK_REQUIREMENTS[0]!.id,
+  });
 
   const ingredients = useMemo<readonly Ingredient[]>(() => {
     const mergedBase = databaseIngredients.map((base) =>
@@ -641,43 +667,101 @@ export function usePrototypeStore(): PrototypeStore {
       const target = requirements.find((r) => r.id === requirementId);
       if (!target) return;
       basisConversionRef.current = null;
+      latestCompositionRef.current = {
+        composition: [],
+        basis: target.basis,
+        requirementId: target.id,
+      };
+      const nextOverrides = buildStarterIsActiveOverrides(databaseIngredients, target, "preset");
+      const nextActivePool = databaseIngredients
+        .map((base) => applySessionOverride(base, nextOverrides[base.id]))
+        .filter((ing) => ing.isActive !== false);
       setActiveRequirementOverride(null);
       setActiveReqId(target.id);
-      setConfig((prev) => ({
-        ...prev,
-        activeBasis: target.basis,
-        manualLocks: {},
-      }));
+      setConfig((prev) => {
+        let keepFractional = true;
+        if (prev.fractionalObjective) {
+          const fracId = prev.fractionalObjective.nutrientId;
+          keepFractional = nextActivePool.some(
+            (ing) => (resolveNutrientValue(ing, fracId) ?? 0) > 1e-9,
+          );
+        }
+        const { fractionalObjective: _droppedFrac, ...restPrev } = prev;
+        void _droppedFrac;
+        return {
+          ...(keepFractional ? prev : restPrev),
+          activeBasis: target.basis,
+          manualLocks: {},
+        };
+      });
       setSessionDirty(false);
       setSessionExtraIngredients([]);
-      setSessionIngredientOverrides(
-        buildStarterIsActiveOverrides(databaseIngredients, target, "preset"),
-      );
+      setSessionIngredientOverrides(nextOverrides);
     },
     [requirements, databaseIngredients],
   );
 
   const applyDynamicRequirement = useCallback(
     (requirement: Requirement) => {
+      const isSameDynamicPreset = activeRequirement.id === requirement.id;
       basisConversionRef.current = null;
       setActiveRequirementOverride(requirement);
       setActiveReqId(requirement.id);
-      setConfig((prev) => ({
-        ...prev,
-        activeBasis: requirement.basis,
-        manualLocks: {},
-      }));
       setSessionDirty(true);
-      setSessionExtraIngredients([]);
-      setSessionIngredientOverrides(
-        buildStarterIsActiveOverrides(databaseIngredients, requirement, "dynamic"),
+
+      if (isSameDynamicPreset) {
+        setConfig((prev) => ({
+          ...prev,
+          activeBasis: requirement.basis,
+        }));
+        return;
+      }
+
+      latestCompositionRef.current = {
+        composition: [],
+        basis: requirement.basis,
+        requirementId: requirement.id,
+      };
+      const nextOverrides = buildStarterIsActiveOverrides(
+        databaseIngredients,
+        requirement,
+        "dynamic",
       );
+      const nextActivePool = databaseIngredients
+        .map((base) => applySessionOverride(base, nextOverrides[base.id]))
+        .filter((ing) => ing.isActive !== false);
+
+      setConfig((prev) => {
+        let keepFractional = true;
+        if (prev.fractionalObjective) {
+          const fracId = prev.fractionalObjective.nutrientId;
+          keepFractional = nextActivePool.some(
+            (ing) => (resolveNutrientValue(ing, fracId) ?? 0) > 1e-9,
+          );
+        }
+        const { fractionalObjective: _droppedFrac, ...restPrev } = prev;
+        void _droppedFrac;
+        return {
+          ...(keepFractional ? prev : restPrev),
+          activeBasis: requirement.basis,
+          manualLocks: {},
+        };
+      });
+      setSessionExtraIngredients([]);
+      setSessionIngredientOverrides(nextOverrides);
     },
-    [databaseIngredients],
+    [activeRequirement.id, databaseIngredients],
   );
 
   const updateIngredient = useCallback(
     (id: string, patch: Partial<Ingredient>) => {
+      if (
+        patch.inclusion !== undefined ||
+        patch.dryMatter !== undefined ||
+        patch.isActive !== undefined
+      ) {
+        basisConversionRef.current = null;
+      }
       setSessionDirty(true);
       const base =
         databaseIngredients.find((item) => item.id === id) ??
@@ -1070,12 +1154,38 @@ export function usePrototypeStore(): PrototypeStore {
         basisConversionRef.current = null;
         const baseFromList = requirements.find((r) => r.id === activeReqId);
         setActiveRequirementOverride(cached.baseReq === baseFromList ? null : cached.baseReq);
+        if (cached.prevInclusionById && Object.keys(cached.prevInclusionById).length > 0) {
+          const prevIncMap = cached.prevInclusionById;
+          setSessionIngredientOverrides((prev) => {
+            const next: Record<string, SessionIngredientOverride> = { ...prev };
+            for (const [id, restoredInc] of Object.entries(prevIncMap)) {
+              const existing = next[id];
+              if (restoredInc !== undefined) {
+                next[id] = { ...(existing ?? {}), inclusion: restoredInc };
+              } else if (existing) {
+                const { inclusion: _removed, ...rest } = existing;
+                void _removed;
+                if (Object.keys(rest).length > 0) {
+                  next[id] = rest;
+                } else {
+                  delete next[id];
+                }
+              }
+            }
+            return next;
+          });
+        }
         return;
       }
 
-      // Konversi target kebutuhan ternak secara konsisten memakai BK aktual ransum (atau rata-rata bahan aktif)
+      // Konversi target kebutuhan ternak secara konsisten memakai BK aktual ransum (atau estimasi tertimbang bahan aktif)
       const ingMap = new Map(ingredients.map((i) => [i.id, i]));
-      const comp = latestCompositionRef.current;
+      const latestComp = latestCompositionRef.current;
+      const comp =
+        latestComp.requirementId === activeRequirement.id &&
+        latestComp.basis === activeRequirement.basis
+          ? latestComp.composition
+          : [];
       let totalAf = 0;
       let totalDm = 0;
       for (const item of comp) {
@@ -1085,21 +1195,98 @@ export function usePrototypeStore(): PrototypeStore {
         totalAf += af;
         totalDm += af * ing.dryMatter;
       }
+      const activeIngs = ingredients.filter((i) => i.isActive !== false && i.dryMatter > 0);
       let refDmPct: number;
       if (totalAf > 1e-6) {
         refDmPct = totalDm / totalAf;
+      } else if (activeIngs.length > 0 && activeRequirement.basis === "dry_matter") {
+        // Estimasi harmonik berbasis batas min inklusi BK agar hijauan basah (mis. 22% BK, min 30%) terefleksi akurat
+        let assignedDm = 0;
+        let afFromAssigned = 0;
+        const flexIngs: Ingredient[] = [];
+        for (const ing of activeIngs) {
+          const minFrac = Math.max(0, Math.min(1, (ing.inclusion?.min ?? 0) / 100));
+          if (minFrac > 0) {
+            assignedDm += minFrac;
+            afFromAssigned += minFrac / (Math.max(1, ing.dryMatter) / 100);
+          } else {
+            flexIngs.push(ing);
+          }
+        }
+        const remDm = Math.max(0, 1 - assignedDm);
+        const flexAvgDm =
+          flexIngs.length > 0
+            ? flexIngs.reduce((s, i) => s + i.dryMatter, 0) / flexIngs.length
+            : activeIngs.reduce((s, i) => s + i.dryMatter, 0) / activeIngs.length;
+        const totalAfEst = afFromAssigned + remDm / (Math.max(1, flexAvgDm) / 100);
+        refDmPct = totalAfEst > 1e-6 ? 100 / totalAfEst : flexAvgDm;
       } else {
-        const activeIngs = ingredients.filter((i) => i.isActive !== false && i.dryMatter > 0);
         refDmPct =
           activeIngs.length > 0
             ? activeIngs.reduce((s, i) => s + i.dryMatter, 0) / activeIngs.length
             : 88;
       }
       const clampedDm = Math.min(100, Math.max(15, refDmPct));
-      basisConversionRef.current = { baseReq: activeRequirement, refDmPct: clampedDm };
+
+      // Jika bahan aktif memiliki rentang kadar BK lebar (mis. hijauan segar 22% vs konsentrat 89%),
+      // skalakan batas inklusi secara proporsional antar-basis BK <-> As-Fed agar TMR tetap layak.
+      let minActiveDm = Infinity;
+      let maxActiveDm = -Infinity;
+      for (const ing of activeIngs) {
+        if (ing.dryMatter < minActiveDm) minActiveDm = ing.dryMatter;
+        if (ing.dryMatter > maxActiveDm) maxActiveDm = ing.dryMatter;
+      }
+      const hasWideDmSpread = activeIngs.length > 0 && maxActiveDm - minActiveDm > 15;
+
+      let prevInclusionById: Record<string, Bounds | undefined> | undefined;
+      if (hasWideDmSpread) {
+        const scaledEntries: Array<{ readonly id: string; min: number; max: number }> = [];
+        const savedPrev: Record<string, Bounds | undefined> = {};
+        let sumScaledMin = 0;
+
+        for (const ing of activeIngs) {
+          const rawMin = ing.inclusion?.min ?? 0;
+          const rawMax = ing.inclusion?.max ?? 100;
+          if (rawMin <= 0 && rawMax >= 100) continue;
+          const ingDm = Math.max(1, ing.dryMatter);
+          const factor = basis === "as_fed" ? clampedDm / ingDm : ingDm / clampedDm;
+          const nextMax = rawMax < 100 ? Math.min(100, Number((rawMax * factor).toFixed(2))) : 100;
+          const nextMin = rawMin > 0 ? Math.min(nextMax, Number((rawMin * factor).toFixed(2))) : 0;
+          scaledEntries.push({ id: ing.id, min: nextMin, max: nextMax });
+          savedPrev[ing.id] = sessionIngredientOverrides[ing.id]?.inclusion;
+          sumScaledMin += nextMin;
+        }
+
+        if (sumScaledMin > 99.5) {
+          const normScale = 99.5 / sumScaledMin;
+          for (const entry of scaledEntries) {
+            entry.min = Number((entry.min * normScale).toFixed(2));
+          }
+        }
+
+        if (scaledEntries.length > 0) {
+          prevInclusionById = savedPrev;
+          setSessionIngredientOverrides((prev) => {
+            const next: Record<string, SessionIngredientOverride> = { ...prev };
+            for (const entry of scaledEntries) {
+              next[entry.id] = {
+                ...(next[entry.id] ?? {}),
+                inclusion: { min: entry.min, max: entry.max },
+              };
+            }
+            return next;
+          });
+        }
+      }
+
+      basisConversionRef.current = {
+        baseReq: activeRequirement,
+        refDmPct: clampedDm,
+        ...(prevInclusionById ? { prevInclusionById } : {}),
+      };
       setActiveRequirementOverride(convertRequirementToBasis(activeRequirement, basis, clampedDm));
     },
-    [activeRequirement, activeReqId, ingredients, requirements],
+    [activeRequirement, activeReqId, ingredients, requirements, sessionIngredientOverrides],
   );
 
   const setOptimizationMode = useCallback((optimizationMode: OptimizationMode) => {
@@ -1321,11 +1508,22 @@ export function usePrototypeStore(): PrototypeStore {
       return {
         ...base,
         status: "optimal" as const,
-        nutrients: base.nutrients.map((n) => ({
-          ...n,
-          status: n.min !== undefined || n.max !== undefined ? ("met" as const) : n.status,
-          deviation: 0,
-        })),
+        nutrients: base.nutrients.map((n) => {
+          let adjustedVal = n.value;
+          if (n.min !== undefined && n.max !== undefined) {
+            adjustedVal = Math.min(n.max, Math.max(n.min, n.value));
+          } else if (n.min !== undefined) {
+            adjustedVal = n.min;
+          } else if (n.max !== undefined) {
+            adjustedVal = Math.min(n.max, n.value);
+          }
+          return {
+            ...n,
+            value: adjustedVal,
+            status: n.min !== undefined || n.max !== undefined ? ("met" as const) : n.status,
+            deviation: 0,
+          };
+        }),
         messages: [],
       };
     }
@@ -1336,6 +1534,14 @@ export function usePrototypeStore(): PrototypeStore {
   const [liveResult, setLiveResult] = useState<FormulationResult>(() =>
     evaluateMockFormulation(MOCK_INGREDIENTS, MOCK_REQUIREMENTS[0]!, DEFAULT_CONFIG),
   );
+  const solveInputsToken = useMemo(
+    () => ({ ingredients, activeRequirement, config, demoScenario, allNutrients }),
+    [ingredients, activeRequirement, config, demoScenario, allNutrients],
+  );
+  const [verifiedSuggestionsState, setVerifiedSuggestionsState] = useState<{
+    readonly token: object;
+    readonly items: readonly IngredientSuggestion[] | null;
+  } | null>(null);
   const [isSolvingAsync, setIsSolvingAsync] = useState(false);
   const solveTicketRef = useRef(0);
   const isFirstSolveRef = useRef(true);
@@ -1352,6 +1558,7 @@ export function usePrototypeStore(): PrototypeStore {
 
     const ticket = ++solveTicketRef.current;
     let cancelled = false;
+    const abortController = new AbortController();
 
     const delayMs = isFirstSolveRef.current ? 0 : 120;
     isFirstSolveRef.current = false;
@@ -1364,25 +1571,70 @@ export function usePrototypeStore(): PrototypeStore {
           if (cancelled || solveTicketRef.current !== ticket) return;
           setLiveResult(solved);
           setIsSolvingAsync(false);
+          setVerifiedSuggestionsState(null);
+          void recommendVerifiedIngredients(
+            ingredients,
+            activeRequirement,
+            config,
+            solved,
+            allNutrients,
+            { maxSuggestions: 10, signal: abortController.signal },
+          )
+            .then((verified) => {
+              if (cancelled || solveTicketRef.current !== ticket) return;
+              setVerifiedSuggestionsState({ token: solveInputsToken, items: verified });
+            })
+            .catch(() => {
+              if (cancelled || solveTicketRef.current !== ticket) return;
+              setVerifiedSuggestionsState(null);
+            });
         })
-        .catch(() => {
+        .catch((err: unknown) => {
           if (cancelled || solveTicketRef.current !== ticket) return;
           setIsSolvingAsync(false);
+          setVerifiedSuggestionsState(null);
+          const errorMessage =
+            err instanceof Error && err.message.trim()
+              ? err.message
+              : "Terjadi kesalahan tak terduga saat menjalankan solver LP.";
+          setLiveResult({
+            status: "error",
+            basis: config.activeBasis,
+            costPerKg: null,
+            costPerKgAsFed: null,
+            batchTotalCost: null,
+            batchSizeKg: config.batchSizeKg,
+            composition: [],
+            nutrients: [],
+            conflicts: [],
+            messages: [errorMessage],
+            solvedAt: new Date().toISOString(),
+          });
         });
     }, delayMs);
 
     return () => {
       cancelled = true;
+      abortController.abort();
       clearTimeout(timer);
     };
-  }, [ingredients, activeRequirement, config, demoScenario]);
+  }, [ingredients, activeRequirement, config, demoScenario, allNutrients, solveInputsToken]);
+
+  const verifiedSuggestions =
+    demoScenario === "auto" && verifiedSuggestionsState?.token === solveInputsToken
+      ? verifiedSuggestionsState.items
+      : null;
 
   const result = overrideResult ?? liveResult;
   const isSolving = demoScenario === "auto" && isSolvingAsync;
 
   useEffect(() => {
-    latestCompositionRef.current = result.composition;
-  }, [result.composition]);
+    latestCompositionRef.current = {
+      composition: result.composition,
+      basis: result.basis,
+      requirementId: activeRequirement.id,
+    };
+  }, [result.composition, result.basis, activeRequirement.id]);
 
   const saveCurrentRecipe = useCallback(
     (name: string, notes?: string) => {
@@ -1642,6 +1894,7 @@ export function usePrototypeStore(): PrototypeStore {
     hasActiveRequirementOverride: activeRequirementOverride !== null,
     config,
     result,
+    verifiedSuggestions: demoScenario === "auto" ? verifiedSuggestions : null,
     isSolving,
     isHydrated,
     storageMode,

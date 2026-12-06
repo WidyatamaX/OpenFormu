@@ -68,7 +68,8 @@ export function computeKappa(
     targetProbability !== undefined && Number.isFinite(targetProbability)
       ? targetProbability
       : DEFAULT_TARGET_PROBABILITY;
-  const p = Math.min(1 - 1e-6, Math.max(1e-6, rawP));
+  // Jepit ke [0.5, 1 - 1e-6] agar faktor keamanan κ >= 0 (tidak pernah melonggarkan kendala di bawah rata-rata).
+  const p = Math.min(1 - 1e-6, Math.max(0.5, rawP));
   return useCantelli === true ? Math.sqrt(p / (1 - p)) : normalInverseCdf(p);
 }
 

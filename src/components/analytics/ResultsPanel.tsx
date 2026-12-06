@@ -7,7 +7,11 @@ import {
   getNutrientFullName,
   pickLang,
 } from "../../i18n";
-import { isUpperBoundOnlyNutrient, resolveSingleTargetValue } from "../../solver";
+import {
+  evaluateNutrientTargetStatus,
+  isUpperBoundOnlyNutrient,
+  resolveSingleTargetValue,
+} from "../../solver";
 import { useOptionalThemeContext } from "../../theme";
 import type {
   AppLanguage,
@@ -134,30 +138,116 @@ export const ResultsPanel = memo(function ResultsPanel({
       if (isRuminant && nut.id === "me_poultry") return false;
       const isBasic = (nut.tier ?? "basic") === "basic";
       if (isBasic) return true;
+      if (isDerivedNutrient(nut.id)) {
+        const hasActiveDerivedConstraint =
+          requirement?.constraints.some(
+            (c) =>
+              c.nutrientId === nut.id &&
+              c.enabled !== false &&
+              (c.min !== undefined || c.max !== undefined),
+          ) ?? false;
+        if (hasActiveDerivedConstraint) return true;
+      }
       if (showBetn && BETN_IDS.has(nut.id)) return true;
       if (showNdf && NDF_IDS.has(nut.id)) return true;
       if (!enableAdvance) return false;
       if (nut.isDigestibleVariant && !enableDigestible) return false;
       return true;
     });
-  }, [nutrientsCatalog, isPoultry, isRuminant, showBetn, showNdf, enableAdvance, enableDigestible]);
+  }, [
+    nutrientsCatalog,
+    isPoultry,
+    isRuminant,
+    requirement,
+    showBetn,
+    showNdf,
+    enableAdvance,
+    enableDigestible,
+  ]);
 
   const nutrientResultMap = useMemo(
     () => new Map<string, NutrientResult>(result.nutrients.map((n) => [n.nutrientId, n])),
     [result.nutrients],
   );
 
+  const evaluatedSummaryRows = useMemo(() => {
+    const stochasticActive =
+      config.enableStochasticSlp === true && (result.stochasticIterations ?? 0) >= 0;
+    return visibleSummaryNutrients.map((nut) => {
+      const res = nutrientResultMap.get(nut.id);
+      const rawConstraint = requirement?.constraints.find((c) => c.nutrientId === nut.id);
+      const isDefaultEnabled =
+        (nut.tier ?? "basic") === "basic" || nut.isCustom === true || isDerivedNutrient(nut.id);
+      const isConstraintActive =
+        res !== undefined
+          ? res.status !== "unconstrained"
+          : rawConstraint !== undefined && (rawConstraint.enabled ?? isDefaultEnabled);
+      const constraint = isConstraintActive ? rawConstraint : undefined;
+      const singleTarget = constraint ? resolveSingleTargetValue(constraint) : null;
+      const isUpperOnly = isUpperBoundOnlyNutrient(nut.id, constraint);
+      const minVal = res?.min ?? constraint?.min;
+      const maxVal = res?.max ?? constraint?.max;
+      const actualVal = res?.value;
+      const hasStochasticMargin = res?.stochasticMargin !== undefined && res.stochasticMargin > 0;
+      const allowBoundTolerance =
+        config.enableElasticFallback !== false && !(stochasticActive && hasStochasticMargin);
+
+      const evaluated =
+        actualVal !== undefined && isConstraintActive
+          ? evaluateNutrientTargetStatus({
+              nutrientId: nut.id,
+              actual: actualVal,
+              min: minVal,
+              max: maxVal,
+              ...(constraint?.idealTarget !== undefined
+                ? { idealTarget: constraint.idealTarget }
+                : {}),
+              singleMode,
+              singleTarget,
+              isUpperOnly,
+              species: requirement?.species,
+              customNutrient: nut,
+              ...(hasStochasticMargin ? { stochasticMargin: res.stochasticMargin } : {}),
+              allowBoundTolerance,
+            })
+          : null;
+
+      const status = evaluated ? evaluated.status : (res?.status ?? "unconstrained");
+      const deviation = evaluated ? evaluated.deviation : res?.deviation;
+
+      return {
+        nut,
+        res,
+        singleTarget,
+        isUpperOnly,
+        minVal,
+        maxVal,
+        actualVal,
+        evaluated,
+        status,
+        deviation,
+        allowBoundTolerance,
+      };
+    });
+  }, [
+    visibleSummaryNutrients,
+    nutrientResultMap,
+    requirement,
+    singleMode,
+    config.enableElasticFallback,
+    config.enableStochasticSlp,
+    result.stochasticIterations,
+  ]);
+
   const { metTargetCount, totalEvaluatedTargetCount } = useMemo(() => {
-    const constrained = visibleSummaryNutrients.filter(
-      (n) => (nutrientResultMap.get(n.id)?.status ?? "unconstrained") !== "unconstrained",
-    );
-    const pool = constrained.length > 0 ? constrained : visibleSummaryNutrients;
-    const met = pool.filter((n) => nutrientResultMap.get(n.id)?.status === "met").length;
+    const constrained = evaluatedSummaryRows.filter((row) => row.status !== "unconstrained");
+    const pool = constrained.length > 0 ? constrained : evaluatedSummaryRows;
+    const met = pool.filter((row) => row.status === "met").length;
     return {
       metTargetCount: met,
       totalEvaluatedTargetCount: pool.length,
     };
-  }, [visibleSummaryNutrients, nutrientResultMap]);
+  }, [evaluatedSummaryRows]);
 
   const statusBadge =
     result.status === "optimal" ? (
@@ -181,10 +271,13 @@ export const ResultsPanel = memo(function ResultsPanel({
       ? result.costPerKg - result.pureCostPerKg
       : null;
 
+  const isBlockingFailure = result.status === "infeasible" || result.status === "error";
+  const activeManualLockCount = Object.keys(config.manualLocks ?? {}).length;
+
   return (
     <Card
       interactive={false}
-      highlight={result.status === "infeasible" ? "coral" : "none"}
+      highlight={isBlockingFailure ? "coral" : "none"}
       className={cn(
         "selectable-panel flex flex-col lg:h-full lg:overflow-hidden",
         !isAntiSlop && "acrylic-panel",
@@ -264,7 +357,7 @@ export const ResultsPanel = memo(function ResultsPanel({
         </div>
       )}
 
-      {result.status !== "infeasible" && (
+      {!isBlockingFailure && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-2.5 py-2 sm:px-3">
           <SegmentedTabs
             fitMobile
@@ -321,10 +414,12 @@ export const ResultsPanel = memo(function ResultsPanel({
           messages={result.messages}
           iis={result.iis ?? []}
           relaxationPenalty={result.relaxationPenalty}
+          activeManualLockCount={activeManualLockCount}
+          onClearManualLocks={onClearManualLocks}
           language={language}
         />
 
-        {result.status !== "infeasible" && (
+        {!isBlockingFailure && (
           <>
             {subTab === "batch" && (
               <>
@@ -404,27 +499,19 @@ export const ResultsPanel = memo(function ResultsPanel({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--border-subtle)]">
-                          {visibleSummaryNutrients.map((nut) => {
-                            const res = nutrientResultMap.get(nut.id);
-                            const rawConstraint = requirement?.constraints.find(
-                              (c) => c.nutrientId === nut.id,
-                            );
-                            const isDefaultEnabled =
-                              (nut.tier ?? "basic") === "basic" ||
-                              nut.isCustom === true ||
-                              isDerivedNutrient(nut.id);
-                            const isConstraintActive =
-                              res !== undefined
-                                ? res.status !== "unconstrained"
-                                : rawConstraint !== undefined &&
-                                  (rawConstraint.enabled ?? isDefaultEnabled);
-                            const constraint = isConstraintActive ? rawConstraint : undefined;
-                            const singleTarget = constraint
-                              ? resolveSingleTargetValue(constraint)
-                              : null;
-                            const isUpperOnly = isUpperBoundOnlyNutrient(nut.id, constraint);
-                            const minVal = res?.min ?? constraint?.min;
-                            const maxVal = res?.max ?? constraint?.max;
+                          {evaluatedSummaryRows.map((row) => {
+                            const {
+                              nut,
+                              res,
+                              singleTarget,
+                              isUpperOnly,
+                              minVal,
+                              maxVal,
+                              actualVal,
+                              evaluated,
+                              status: effectiveStatus,
+                              deviation: effectiveDeviation,
+                            } = row;
                             const digits = resolveDisplayDigits(
                               nut.unit,
                               nut.id,
@@ -448,35 +535,28 @@ export const ResultsPanel = memo(function ResultsPanel({
                                     ? `≤ ${formatNumberLocale(maxVal, digits)} ${nut.unit}`
                                     : pickLang(language, "Bebas", "Free");
 
-                            const actualVal = res?.value;
-                            const refTarget = singleMode
-                              ? singleTarget
-                              : minVal !== undefined && maxVal !== undefined
-                                ? actualVal !== undefined
-                                  ? actualVal < minVal
-                                    ? minVal
-                                    : actualVal > maxVal
-                                      ? maxVal
-                                      : actualVal
-                                  : (minVal + maxVal) / 2
-                                : (minVal ?? maxVal ?? null);
-
-                            const deltaVal =
+                            const relDelta = evaluated?.relativeDelta ?? null;
+                            const rawDeltaVal =
                               actualVal !== undefined &&
-                              refTarget !== null &&
-                              refTarget !== undefined
-                                ? actualVal - refTarget
+                              evaluated?.referenceTarget !== null &&
+                              evaluated?.referenceTarget !== undefined
+                                ? actualVal - evaluated.referenceTarget
                                 : null;
 
                             const deltaText =
-                              deltaVal === null
+                              relDelta === null
                                 ? emptyDash
-                                : Math.abs(deltaVal) < 1e-4
+                                : Math.abs(relDelta) < 1e-4
                                   ? pickLang(language, "Tepat Target", "Exact Fit")
-                                  : `${deltaVal > 0 ? "+" : ""}${formatNumberLocale(deltaVal, digits)} ${nut.unit}`;
+                                  : `${relDelta > 0 ? "+" : ""}${formatNumberLocale(relDelta * 100, 1)}%`;
+
+                            const deltaTooltip =
+                              rawDeltaVal !== null && Math.abs(rawDeltaVal) >= 1e-4
+                                ? `${pickLang(language, "Selisih aktual", "Actual delta")}: ${rawDeltaVal > 0 ? "+" : ""}${formatNumberLocale(rawDeltaVal, nut.unit === "%" ? 2 : digits)} ${nut.unit} (${row.allowBoundTolerance ? pickLang(language, "toleransi terpenuhi ±2,5%", "met tolerance ±2.5%") : pickLang(language, "batas ketat 0%", "strict 0% bound")})`
+                                : undefined;
 
                             const isAlert =
-                              res?.status === "below_min" || res?.status === "above_max";
+                              effectiveStatus === "below_min" || effectiveStatus === "above_max";
 
                             return (
                               <tr
@@ -507,6 +587,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                                     : emptyDash}
                                 </td>
                                 <td
+                                  title={deltaTooltip}
                                   className={cn(
                                     "px-2.5 py-1.5 text-right font-semibold tabular-nums",
                                     isAlert
@@ -518,8 +599,8 @@ export const ResultsPanel = memo(function ResultsPanel({
                                 </td>
                                 <td className="px-3 py-1.5 text-right">
                                   <NutrientStatusBadge
-                                    status={res?.status ?? "unconstrained"}
-                                    deviation={res?.deviation}
+                                    status={effectiveStatus}
+                                    deviation={effectiveDeviation}
                                     digits={digits}
                                     language={language}
                                   />
@@ -604,7 +685,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                     <div className="neu-well grid grid-cols-2 gap-2.5 rounded-lg p-2.5 tabular-nums sm:grid-cols-4">
                       <div>
                         <span className="block text-[10px] text-[var(--text-secondary)]">
-                          {pickLang(language, "Hijauan / NDF", "Forage / NDF")}
+                          {pickLang(language, "Hijauan / NDF (BK)", "Forage / NDF (DM)")}
                         </span>
                         <span className="font-bold text-[var(--text-primary)]">
                           {formatNumberLocale(
@@ -631,7 +712,11 @@ export const ResultsPanel = memo(function ResultsPanel({
                       </div>
                       <div>
                         <span className="block text-[10px] text-[var(--text-secondary)]">
-                          peuNDF240 / Est. DMI
+                          {pickLang(
+                            language,
+                            "peuNDF240 (BK) / Est. DMI",
+                            "peuNDF240 (DM) / Est. DMI",
+                          )}
                         </span>
                         <span className="font-bold text-[var(--text-primary)]">
                           {formatNumberLocale(
@@ -662,10 +747,19 @@ export const ResultsPanel = memo(function ResultsPanel({
                         <span className="font-bold text-[var(--text-primary)]">
                           {formatNumberLocale(result.rumenEvaluation.microbialProteinGPerKgDm, 0)} /{" "}
                           {formatNumberLocale(result.rumenEvaluation.predictedMethaneGPerKgDm, 1)}{" "}
-                          g/kg
+                          {pickLang(language, "g/kg BK", "g/kg DM")}
                         </span>
                       </div>
                     </div>
+                    {result.rumenEvaluation.forageFractionPct < 5 && (
+                      <p className="mt-2 text-[10.5px] leading-relaxed text-[var(--text-secondary)]">
+                        {pickLang(
+                          language,
+                          "Catatan konsentrat: porsi hijauan < 5% BK — risiko asidosis tinggi berlaku bila diberikan tunggal tanpa hijauan pendamping.",
+                          "Concentrate note: forage share < 5% DM — high acidosis risk applies if fed alone without companion forage.",
+                        )}
+                      </p>
+                    )}
                   </div>
                 )}
               </>
@@ -695,6 +789,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                 )}
               >
                 <ShadowPriceTab
+                  status={result.status}
                   nutrients={result.nutrients}
                   allNutrients={nutrientsCatalog}
                   composition={result.composition}

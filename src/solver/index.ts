@@ -1,4 +1,8 @@
-export { buildLpModel } from "./buildModel";
+export {
+  buildLpModel,
+  CRUDE_FIBER_MAX_OVER_TOLERANCE,
+  MAX_BOUND_OVER_TOLERANCE,
+} from "./buildModel";
 export { computeCriticalRegionStepping, type CriticalStep } from "./criticalStepping";
 export { computeEnzymeUplift, computeIngredientEnzymeUplift } from "./enzymes";
 export { findMinimalIis } from "./iis";
@@ -6,14 +10,21 @@ export {
   detectNutrientGaps,
   getIndonesiaAvailabilityTier,
   recommendIngredientsForGaps,
+  recommendIngredientsForGapsVerified,
   type IndonesiaAvailabilityTier,
   type IngredientSuggestion,
   type NutrientGapInfo,
 } from "./ingredientAdvisor";
 export {
+  evaluateNutrientTargetStatus,
+  isAnfOrPhysicalMaxNutrient,
+  isCeilingOnlyMaxNutrient,
   isUpperBoundOnlyNutrient,
   resolveEffectiveConstraintBounds,
   resolveSingleTargetValue,
+  TARGET_STATUS_TOLERANCE,
+  type EvaluatedNutrientTargetStatus,
+  type EvaluateNutrientTargetStatusInput,
 } from "./modelHelpers";
 export { runPrecheck } from "./precheck";
 export { evaluateRumenBiology, isRumenEvaluationRelevant } from "./rumenEvaluator";
@@ -34,7 +45,12 @@ export {
   type RubberBandSideSpec,
 } from "./rubberBand";
 export { solveFormulationWithRunner, type SolveOptions } from "./solveFormulation";
-export { computeCriticalPriceLadder, prewarmSolver, solveFormulation } from "./solverClient";
+export {
+  computeCriticalPriceLadder,
+  prewarmSolver,
+  recommendVerifiedIngredients,
+  solveFormulation,
+} from "./solverClient";
 export { toLpString } from "./toLpString";
 export type { LpRunner, LpSolveOutput, LpSolveRanging } from "./highsTypes";
 export type {

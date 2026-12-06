@@ -79,7 +79,7 @@ export interface NutrientConstraint extends Bounds {
   /** Titik tengah target ideal untuk Mode 5 (Presisi Tinggi). */
   readonly idealTarget?: number;
   /**
-   * Skala prioritas kendala (P1 = Mutlak/keras tanpa slack; P2–P5 = elastis & bobot menurun, default P3).
+   * Skala prioritas kendala (P1 = Mutlak/prioritas tertinggi, tanpa relaksasi min/elastis selain toleransi maks +2,5% saat Mode Toleransi Target aktif; P2–P5 = elastis & bobot menurun, default P3).
    */
   readonly tier?: ConstraintTier;
   /** PR-04: standar deviasi kebutuhan ternak (sigma_bi) untuk stochastic RHS. */

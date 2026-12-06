@@ -95,8 +95,8 @@ describe("Revisi 4 — Cutout Sidebar Flush, Kontras Header Light/Dark, Progress
     });
     expect(exactSingle).toEqual({ pct: 100, tone: "exact", isOver: false });
 
-    // Mode 1 Angka — Sedikit Over (contoh Ca 0,46 vs Target 0,45)
-    const slightOver = computeNutrientProximityMeter({
+    // Mode 1 Angka — Dalam Toleransi +2,5% (Ca 0,46 vs Target 0,45 = +2,22%, status "met" -> exact)
+    const withinTolMet = computeNutrientProximityMeter({
       actual: 0.46,
       min: 0.45,
       max: undefined,
@@ -105,10 +105,10 @@ describe("Revisi 4 — Cutout Sidebar Flush, Kontras Header Light/Dark, Progress
       isUpperOnly: false,
       status: "met",
     });
-    expect(slightOver.pct).toBeLessThan(100);
-    expect(slightOver.pct).toBeGreaterThan(95);
-    expect(slightOver.tone).toBe("over");
-    expect(slightOver.isOver).toBe(true);
+    expect(withinTolMet.pct).toBeLessThan(100);
+    expect(withinTolMet.pct).toBeGreaterThan(95);
+    expect(withinTolMet.tone).toBe("exact");
+    expect(withinTolMet.isOver).toBe(false);
 
     // Mode 1 Angka — Over Besar (0,675 vs Target 0,45 -> deviasi 50% -> bar ~50%)
     const bigOver = computeNutrientProximityMeter({

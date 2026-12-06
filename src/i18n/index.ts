@@ -150,8 +150,8 @@ const TIER_DESCRIPTIONS: Readonly<
   Record<ConstraintTier, { readonly id: string; readonly en: string }>
 > = {
   P1: {
-    id: "Batas wajib dipenuhi (tidak dilonggarkan pada mode batas fleksibel) dan prioritas target paling tinggi.",
-    en: "Mandatory bound (never relaxed in flexible mode) with the highest target priority.",
+    id: "Batas wajib prioritas tertinggi (batas minimal tidak dilonggarkan; batas maksimal mengikuti plafon +2,5% saat Mode Toleransi Target aktif atau 0% saat ketat).",
+    en: "Highest-priority mandatory bound (min is never relaxed; max follows the +2.5% cap when Flexible Bounds is active or 0% in strict mode).",
   },
   P2: {
     id: "Prioritas tinggi; dipertahankan sangat ketat dan menjadi pilihan terakhir saat relaksasi.",

@@ -1,4 +1,5 @@
-import type { NutrientResult } from "../../types";
+import { isCeilingOnlyMaxNutrient, TARGET_STATUS_TOLERANCE } from "../../solver/modelHelpers";
+import type { Nutrient, NutrientResult } from "../../types";
 
 export interface NutrientProximityMeter {
   readonly pct: number;
@@ -65,13 +66,45 @@ export function computeNutrientProximityMeter(params: {
   readonly isUpperOnly: boolean;
   readonly status: NutrientResult["status"] | undefined;
   readonly nutrientId?: string | undefined;
+  readonly species?: string | undefined;
+  readonly customNutrient?: Pick<Nutrient, "tier" | "name" | "nameEn"> | undefined;
+  readonly enabled?: boolean | undefined;
+  readonly idealTarget?: number | undefined;
 }): NutrientProximityMeter {
-  const { actual, min, max, singleMode, singleTarget, isUpperOnly, status, nutrientId } = params;
-  if (actual === undefined || !Number.isFinite(actual)) {
+  const {
+    actual,
+    min,
+    max,
+    singleMode,
+    singleTarget,
+    isUpperOnly,
+    status,
+    nutrientId,
+    species,
+    customNutrient,
+    enabled,
+    idealTarget,
+  } = params;
+  if (
+    enabled === false ||
+    status === "unconstrained" ||
+    actual === undefined ||
+    !Number.isFinite(actual)
+  ) {
     return { pct: 0, tone: "neutral", isOver: false };
   }
   const isViolated = status === "below_min" || status === "above_max";
-  const isAnf = nutrientId !== undefined && ANF_PROXIMITY_IDS.has(nutrientId.trim().toLowerCase());
+  const ceilingMax = singleMode ? (singleTarget ?? max) : max;
+  const isCeiling =
+    nutrientId !== undefined &&
+    (ANF_PROXIMITY_IDS.has(nutrientId.trim().toLowerCase()) ||
+      isCeilingOnlyMaxNutrient(
+        nutrientId,
+        species,
+        customNutrient,
+        ceilingMax ?? undefined,
+        idealTarget,
+      ));
 
   if (singleMode) {
     if (singleTarget === null || !Number.isFinite(singleTarget)) {
@@ -81,11 +114,20 @@ export function computeNutrientProximityMeter(params: {
     const denom = Math.abs(singleTarget) > 1e-6 ? Math.abs(singleTarget) : 1;
 
     if (isUpperOnly) {
-      if (status === "above_max" || actual > singleTarget + tol) {
+      if (status === "above_max" || (status !== "met" && actual > singleTarget + tol)) {
         const pct = calcDeviationScore(Math.max(0, actual - singleTarget), denom);
         return { pct, tone: "alert", isOver: true };
       }
-      if (isAnf || Math.abs(singleTarget - actual) <= tol) {
+      if (status === "below_min") {
+        const pct = calcDeviationScore(Math.max(0, singleTarget - actual), denom);
+        return { pct, tone: "alert", isOver: false };
+      }
+      if (actual > singleTarget + tol) {
+        // Masih dalam toleransi maksimal +2,5% dengan status "met"
+        const pct = calcDeviationScore(actual - singleTarget, denom);
+        return { pct, tone: "exact", isOver: false };
+      }
+      if (isCeiling || Math.abs(singleTarget - actual) <= tol) {
         return { pct: 100, tone: "exact", isOver: false };
       }
       const pct = calcDeviationScore(Math.max(0, singleTarget - actual), denom);
@@ -96,7 +138,7 @@ export function computeNutrientProximityMeter(params: {
     if (!isViolated && Math.abs(diff) <= tol) {
       return { pct: 100, tone: "exact", isOver: false };
     }
-    if (status === "below_min" || diff < -tol) {
+    if (status === "below_min" || (status !== "met" && diff < -tol)) {
       const pct = calcDeviationScore(Math.max(0, singleTarget - actual), denom);
       return { pct, tone: "alert", isOver: false };
     }
@@ -104,21 +146,41 @@ export function computeNutrientProximityMeter(params: {
       const pct = calcDeviationScore(Math.max(0, actual - singleTarget), denom);
       return { pct, tone: "alert", isOver: true };
     }
+    if (diff < -tol) {
+      // Masih dalam toleransi bawah -2,5% dengan status "met"
+      const pct = calcDeviationScore(Math.max(0, singleTarget - actual), denom);
+      return { pct, tone: "exact", isOver: false };
+    }
+    if (status === "met" && diff <= denom * TARGET_STATUS_TOLERANCE + tol) {
+      // Masih dalam toleransi atas +2,5% dengan status "met"
+      const pct = calcDeviationScore(diff, denom);
+      return { pct, tone: "exact", isOver: false };
+    }
     const pct = calcDeviationScore(diff, denom);
     return { pct, tone: "over", isOver: true };
   }
 
   if (min !== undefined && max !== undefined) {
     const tol = 1e-4;
-    if (status === "below_min" || actual < min - tol) {
+    if (status === "below_min" || (status !== "met" && actual < min - tol)) {
       const minDenom = Math.abs(min) > 1e-6 ? Math.abs(min) : Math.max(Math.abs(max - min), 1);
       const pct = calcDeviationScore(Math.max(0, min - actual), minDenom);
       return { pct, tone: "alert", isOver: false };
     }
-    if (status === "above_max" || actual > max + tol) {
+    if (status === "above_max" || (status !== "met" && actual > max + tol)) {
       const maxDenom = Math.abs(max) > 1e-6 ? Math.abs(max) : Math.max(Math.abs(max - min), 1);
       const pct = calcDeviationScore(Math.max(0, actual - max), maxDenom);
       return { pct, tone: "alert", isOver: true };
+    }
+    if (actual < min - tol) {
+      const minDenom = Math.abs(min) > 1e-6 ? Math.abs(min) : Math.max(Math.abs(max - min), 1);
+      const pct = Math.min(92, calcDeviationScore(min - actual, minDenom));
+      return { pct, tone: "exact", isOver: false };
+    }
+    if (actual > max + tol) {
+      const maxDenom = Math.abs(max) > 1e-6 ? Math.abs(max) : Math.max(Math.abs(max - min), 1);
+      const pct = Math.min(92, calcDeviationScore(actual - max, maxDenom));
+      return { pct, tone: "exact", isOver: false };
     }
     if (max <= min) {
       return { pct: 100, tone: "exact", isOver: false };
@@ -132,16 +194,27 @@ export function computeNutrientProximityMeter(params: {
 
   if (min !== undefined) {
     const tol = 1e-4;
+    const anchor =
+      idealTarget !== undefined && Number.isFinite(idealTarget) && idealTarget > min
+        ? idealTarget
+        : min;
     const denom = Math.abs(min) > 1e-6 ? Math.abs(min) : 1;
-    const safeCeiling = Math.abs(min) > 1e-6 ? min + Math.abs(min) * 0.2 : 1;
+    const baseCeiling = Math.abs(min) > 1e-6 ? min + Math.abs(min) * 0.2 : 1;
+    const safeCeiling =
+      anchor > min ? Math.max(baseCeiling, anchor + Math.abs(anchor) * 0.025) : baseCeiling;
 
-    if (status === "below_min" || actual < min - tol) {
+    if (status === "below_min" || (status !== "met" && actual < min - tol)) {
       const pct = calcDeviationScore(Math.max(0, min - actual), denom);
       return { pct, tone: "alert", isOver: false };
     }
     if (status === "above_max") {
-      const pct = calcDeviationScore(Math.max(0, actual - safeCeiling), denom);
+      const overDenom = Math.abs(anchor) > 1e-6 ? Math.abs(anchor) : 1;
+      const pct = calcDeviationScore(Math.max(0, actual - anchor), overDenom);
       return { pct, tone: "alert", isOver: true };
+    }
+    if (actual < min - tol) {
+      const pct = calcDeviationScore(Math.max(0, min - actual), denom);
+      return { pct, tone: "exact", isOver: false };
     }
     if (actual <= safeCeiling + tol) {
       return { pct: 100, tone: "exact", isOver: false };
@@ -153,11 +226,19 @@ export function computeNutrientProximityMeter(params: {
   if (max !== undefined) {
     const tol = 1e-4;
     const maxDenom = Math.abs(max) > 1e-6 ? Math.abs(max) : 1;
-    if (status === "above_max" || actual > max + tol) {
+    if (status === "above_max" || (status !== "met" && actual > max + tol)) {
       const pct = calcDeviationScore(Math.max(0, actual - max), maxDenom);
       return { pct, tone: "alert", isOver: true };
     }
-    if (isAnf) {
+    if (status === "below_min") {
+      const pct = calcDeviationScore(Math.max(0, max - actual), maxDenom);
+      return { pct, tone: "alert", isOver: false };
+    }
+    if (actual > max + tol) {
+      const pct = calcDeviationScore(actual - max, maxDenom);
+      return { pct, tone: "exact", isOver: false };
+    }
+    if (isCeiling) {
       return { pct: 100, tone: "exact", isOver: false };
     }
     const safeFloor = Math.abs(max) > 1e-6 ? max - Math.abs(max) * 0.2 : 0;
@@ -184,8 +265,12 @@ export function computeNutrientProximityColors(
   },
 ): NutrientProximityColors {
   const s = clampPct(pct);
+  const isViolatedStatus = options?.status === "below_min" || options?.status === "above_max";
   let hue: number;
-  if (s <= 50) {
+  if (isViolatedStatus) {
+    // Pelanggaran batas WAJIB tetap di spektrum merah/koral (0..14 deg), tidak pernah tampil hijau
+    hue = (s / 100) * 14;
+  } else if (s <= 50) {
     hue = (s / 50) * 28;
   } else if (s <= 82) {
     hue = 28 + ((s - 50) / 32) * 32;

@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/WidyatamaX/OpenFormu/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/WidyatamaX/OpenFormu/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status"></a>
   <a href="https://github.com/WidyatamaX/OpenFormu/releases"><img src="https://img.shields.io/github/v/release/WidyatamaX/OpenFormu?include_prereleases&style=flat-square" alt="Releases"></a>
-  <img src="https://img.shields.io/badge/version-1.2.1-0F766E?style=flat-square" alt="Version 1.2.1">
+  <img src="https://img.shields.io/badge/version-1.3.0-0F766E?style=flat-square" alt="Version 1.3.0">
   <img src="https://img.shields.io/badge/solver-HiGHS%20WASM-10B981?style=flat-square" alt="HiGHS WASM">
   <img src="https://img.shields.io/badge/offline-PWA%20%2B%20IndexedDB-0F766E?style=flat-square" alt="Offline-First">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3B82F6?style=flat-square" alt="MIT License"></a>
@@ -19,15 +19,15 @@
 
 ---
 
-## What's New in `v1.2.1`
+## What's New in `v1.3.0`
 
-See the full release history (including **v1.2.0** multi-platform packaging & signing and **v1.1.0** Rubber Band soft-target LP) in [CHANGELOG.md](CHANGELOG.md). Highlights of **v1.2.1**:
+See the full version log in [CHANGELOG.md](CHANGELOG.md) and the chronological product & PRD milestone history in [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md). Highlights of **v1.3.0**:
 
-- **Smooth First-Switch UI Mode (`Biasa` / `Enhanced` ↔ `Anti-Slop`):** Eliminates WebView/Android hang and force-close on first `uiMode` toggle via 2-frame transition suppression, direct palette lookup, and deduplicated system-bar bridge calls.
-- **5-Scale Constraint Priorities (`P1`–`P5`) Wired to Solver:** Replaces `tier0`–`tier3` with `P1`–`P5` quick selectors in Standard & Advanced modes, dynamically driving Goal Programming, Rubber Band, Chebyshev Minimax, Elastic/IIS (`P1` hard), and Ingredient Advisor.
-- **Dynamic Nutrient Optimality Charts:** `0–100` deviation-based scoring (shrinking on both deficiency and excess) with continuous `0°`–`145°` HSL color feedback, plus `0,00` decimal display enabled by default in Standard & Advanced tiers.
-- **Safe Ingredient Editing & Session Isolation:** Basic-only Add/Edit nutrient modal, automatic `(Custom User N)` duplication when editing built-in database feeds, and ephemeral `"Sesi"`/`"Session"` overrides in the Formulation table with one-click `"Reset ke DB"`.
-- **Practical LP Precision Guides:** Plain-language collapsible field guides for all 4 precision modules (Rubber Band, Fractional Objective, Stochastic SLP, Multi-Enzyme Matrix) in Indonesian & English.
+- **Global `+2.5%` Max Tolerance & Unified `±2.5%` Attainment Status:** Applies `+2.5%` max-bound tolerance consistently across all upper-bounded nutrients (`0%` strict bounds in No-Tolerance mode) and unifies `±2.5%` target attainment, relative `%` deltas, and status-matched progress bars across solver, UI, and exports.
+- **Two-Stage Live-Verified Ingredient Advisor:** Guarantees recommended feeds enter at `> 0%` inclusion under real Anti-Nol bounds with strict non-regression guards, sub-5 ms sync ranking, `AbortSignal` cancellation, family deduplication, and ruminant animal-meal exclusions.
+- **Zero Infeasible Built-In Presets (`166/166`) & Stable Basis Flips:** Adds forage-free concentrate starter pools for all 9 SNI ruminant concentrate presets (`sni-3148*`, `sni-8819*`), proportional inclusion-bound scaling on `BK ↔ As-Fed` flips, and What-If manual lock deadlock recovery.
+- **Calibrated Nutrition Equations, Rumen & Price Stepping:** Aligns NRC Dry Pregnant intake, dynamic/Kearl `Ca:P` ideal targets, monotonic cattle extrapolation, rumen MCP/SARA/monogastric checks, and honest Shadow Price / Critical Stepping ranges across elastic and Single-Target modes.
+- **Clean Catalog Data, Safe Parsers & Automatic User Migration:** Repairs 30+ Hartadi Table 12 & animal-meal entries synced to `feeds-catalog.json`, fixes single-separator thousand parsing and CSV parenthesized unit conversions, and adds non-destructive IndexedDB migration for returning users (**45 test suites / 341 passing tests**).
 
 ---
 
@@ -41,7 +41,7 @@ See the full release history (including **v1.2.0** multi-platform packaging & si
   - **160+** livestock nutrient standards: SNI poultry & ruminant standards, NRC (1994) poultry, Kearl (1982) cattle/sheep/goat/buffalo, and NRC (1988) dairy, supplemented with cited physiological `EE` (crude fat) and `CF` (crude fiber) ranges (`NASEM 2021`, `NASEM 2016`, `NRC 2007`, `SNI`, `Leeson & Summers`).
   - Dynamic **Beef Cattle (Kearl 1982)** and **Dairy Cattle (Kearl 1982 / NRC 1988)** piecewise bilinear calculators (`src/utils/cattle-requirements.ts`).
 - **Optimization, Sensitivity & Precision Modules:**
-  - **Minimal IIS & Priority Tiers (`PR-01`):** Chinneck Deletion Filter isolates conflicting nutrient, ratio (`Ca:P` with denominator floor $\ge 10^{-5}$), ingredient-group, and inclusion constraints across `tier0`–`tier3` (including elastic and stochastic SLP modes), with `Toleransi Target` ($\ell_1$ relaxation) guarded by an asymmetric **Crude Fiber (`cf`) hard ceiling (`<= max * 1.15`)**.
+  - **Minimal IIS & Priority Scales (`PR-01`):** Chinneck Deletion Filter isolates conflicting nutrient, ratio (`Ca:P` with denominator floor $\ge 10^{-5}$), ingredient-group, and inclusion constraints across 5 priority scales (`P1`–`P5`, including elastic and stochastic SLP modes), with `Toleransi Target` ($\ell_1$ relaxation) guarded by a global **`+2.5%` maximum-bound ceiling** (`0%` strict bounds in No-Tolerance mode).
   - **Economic Sensitivity & Price Ladder (`PR-02`):** Pure Least-Cost `shadowPrice` (including directional duals), `opportunityCosts`, `boundDuals`, basis-coherent `priceRange`, and parametric Buy/No-Buy price stepping.
   - **Fractional Objective & `dEB/DCAD` (`PR-03`):** Dinkelbach parametric iteration minimizing `Cost / Nutrient` alongside dietary electrolyte balance calculation.
   - **Stochastic SLP (`PR-04`):** Munford iterative linearization accounting for ingredient & requirement variance ($\sigma$) using Gaussian quantiles or Cantelli bounds.

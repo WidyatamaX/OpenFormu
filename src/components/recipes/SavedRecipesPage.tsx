@@ -48,7 +48,17 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
 
   const handleExportRecipePdf = (recipe: Recipe) => {
     try {
-      const bytes = generateRecipePdf({ recipe, nutrientsCatalog, decimalPlaces });
+      const mergedMap = new Map<string, Nutrient>(nutrientsCatalog.map((n) => [n.id, n]));
+      for (const custom of recipe.config?.customNutrients ?? []) {
+        if (!mergedMap.has(custom.id)) {
+          mergedMap.set(custom.id, custom);
+        }
+      }
+      const bytes = generateRecipePdf({
+        recipe,
+        nutrientsCatalog: Array.from(mergedMap.values()),
+        decimalPlaces,
+      });
       const filename = `${sanitizeFilenameSlug(recipe.name)}.pdf`;
       downloadBinaryFile(bytes, filename, "application/pdf");
       setNotice({

@@ -3,7 +3,13 @@ import { RotateCcw } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
-import type { AppLanguage, Ingredient, Nutrient, NutrientTier } from "../../types";
+import type {
+  AppLanguage,
+  Ingredient,
+  Nutrient,
+  NutrientTier,
+  ZeroInclusionRule,
+} from "../../types";
 import { cn } from "../../utils/cn";
 import { isDerivedNutrient, resolveNutrientValue } from "../../utils/equations";
 import {
@@ -23,6 +29,7 @@ export interface IngredientDetailSheetProps {
   readonly allNutrients?: readonly Nutrient[];
   readonly open: boolean;
   readonly stochasticEnabled?: boolean;
+  readonly globalZeroInclusion?: ZeroInclusionRule | undefined;
   readonly decimalPlaces?: 0 | 1 | 2;
   readonly isSessionModified?: boolean | undefined;
   readonly onClose: () => void;
@@ -39,6 +46,7 @@ export function IngredientDetailSheet({
   allNutrients = MOCK_NUTRIENTS,
   open,
   stochasticEnabled = false,
+  globalZeroInclusion,
   decimalPlaces = 0,
   isSessionModified = false,
   onClose,
@@ -407,41 +415,76 @@ export function IngredientDetailSheet({
               </div>
             </div>
 
-            <div
-              className={cn(
-                "flex items-center justify-between gap-3 p-3.5",
-                isAntiSlop ? "modal-section-card rounded-xl" : "glass-card rounded-2xl",
-              )}
-            >
-              <div>
-                <p className="text-xs font-semibold text-[var(--text-primary)]">
-                  {pickLang(
-                    language,
-                    "Aturan Anti-Nol Khusus Bahan Ini",
-                    "Per-Ingredient Anti-Zero Rule",
+            {(() => {
+              const isMacroCategory =
+                ingredient.category === "energy" ||
+                ingredient.category === "protein" ||
+                ingredient.category === "forage";
+              const globalAutoMin = globalZeroInclusion?.minIfSelected ?? 1;
+              const globalApplies =
+                ingredient.zeroInclusionRule === undefined &&
+                globalZeroInclusion?.enforceNonZero === true &&
+                isMacroCategory &&
+                max >= globalAutoMin;
+              const effectiveEnforced =
+                ingredient.zeroInclusionRule?.enforceNonZero ?? globalApplies;
+
+              return (
+                <div
+                  className={cn(
+                    "flex items-center justify-between gap-3 p-3.5",
+                    isAntiSlop ? "modal-section-card rounded-xl" : "glass-card rounded-2xl",
                   )}
-                </p>
-                <p className="text-[11px] text-[var(--text-secondary)]">
-                  {pickLang(
-                    language,
-                    "Kunci pemakaian minimal bila bahan tetap diaktifkan",
-                    "Enforces minimum usage when ingredient stays active",
-                  )}
-                </p>
-              </div>
-              <Switch
-                checked={ingredient.zeroInclusionRule?.enforceNonZero ?? false}
-                label={`Anti-nol ${ingName}`}
-                onCheckedChange={(checked) =>
-                  onUpdate(ingredient.id, {
-                    zeroInclusionRule: {
-                      enforceNonZero: checked,
-                      minIfSelected: ingredient.zeroInclusionRule?.minIfSelected ?? 1,
-                    },
-                  })
-                }
-              />
-            </div>
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        {pickLang(
+                          language,
+                          "Aturan Anti-Nol Khusus Bahan Ini",
+                          "Per-Ingredient Anti-Zero Rule",
+                        )}
+                      </p>
+                      {globalApplies && (
+                        <Badge tone="sky">
+                          {pickLang(
+                            language,
+                            `Mengikuti Global (${globalAutoMin}%)`,
+                            `Global (${globalAutoMin}%)`,
+                          )}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      {globalApplies
+                        ? pickLang(
+                            language,
+                            `Anti-Nol global aktif untuk bahan makro (min ${globalAutoMin}%). Matikan sakelar untuk mengecualikan bahan ini.`,
+                            `Global Anti-Zero is active for macro feeds (min ${globalAutoMin}%). Toggle off to exempt this feed.`,
+                          )
+                        : pickLang(
+                            language,
+                            "Kunci pemakaian minimal bila bahan tetap diaktifkan",
+                            "Enforces minimum usage when ingredient stays active",
+                          )}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={effectiveEnforced}
+                    label={`Anti-nol ${ingName}`}
+                    onCheckedChange={(checked) =>
+                      onUpdate(ingredient.id, {
+                        zeroInclusionRule: {
+                          enforceNonZero: checked,
+                          minIfSelected:
+                            ingredient.zeroInclusionRule?.minIfSelected ?? globalAutoMin,
+                        },
+                      })
+                    }
+                  />
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>

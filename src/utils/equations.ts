@@ -57,35 +57,58 @@ export function isDerivedNutrient(nutrientId: string): boolean {
 /**
  * Nilai nutrien efektif sebuah bahan, termasuk nutrien turunan dEB/DCAD yang dihitung
  * dari Na/K/Cl/S (mg/kg). Mengembalikan `null` bila data sumber tidak tersedia.
+ * - Nilai mineral non-berhingga (`NaN`/`Infinity`) diteruskan sebagai `NaN` agar data korup terdeteksi.
+ * - Bila ada nilai `deb`/`dcad` tersimpan eksplisit bersama data ion parsial (`null`), nilai tersimpan dipertahankan.
+ * - Untuk bahan garam mineral murni tanpa `deb`/`dcad` tersimpan, ion yang absen (`null`) diperlakukan sebagai `0`.
  */
 export function resolveNutrientValue(
-  ingredient: { readonly nutrients: Readonly<Record<string, number | null>> },
+  ingredient: {
+    readonly nutrients: Readonly<Record<string, number | null>>;
+    readonly category?: string;
+  },
   nutrientId: string,
 ): number | null {
   if (!isDerivedNutrient(nutrientId)) {
     return ingredient.nutrients[nutrientId] ?? null;
   }
 
-  const pick = (id: string): number | null => {
-    const raw = ingredient.nutrients[id];
-    return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
-  };
-  const na = pick("na");
-  const k = pick("k");
-  const cl = pick("cl");
-  const s = pick("s");
+  const keys =
+    nutrientId === "deb" ? (["na", "k", "cl"] as const) : (["na", "k", "cl", "s"] as const);
+  const finiteVals: Partial<Record<"na" | "k" | "cl" | "s", number>> = {};
+  let presentCount = 0;
+
+  for (const key of keys) {
+    const raw = ingredient.nutrients[key];
+    if (typeof raw === "number") {
+      if (!Number.isFinite(raw)) {
+        return Number.NaN;
+      }
+      finiteVals[key] = raw;
+      presentCount += 1;
+    }
+  }
+
+  const storedRaw = ingredient.nutrients[nutrientId];
+  if (typeof storedRaw === "number" && !Number.isFinite(storedRaw)) {
+    return Number.NaN;
+  }
+  const stored = typeof storedRaw === "number" ? storedRaw : null;
+
   // Tanpa mineral sumber yang relevan, gunakan nilai langsung tersimpan (bila ada, mis. garam anionik impor) atau null.
-  if (nutrientId === "deb") {
-    if (na === null && k === null && cl === null) return pick("deb");
-  } else if (na === null && k === null && cl === null && s === null) {
-    return pick("dcad");
+  if (presentCount === 0) {
+    return stored;
+  }
+
+  // Bila ion sumber parsial dan tersedia nilai dEB/DCAD tersimpan eksplisit, pertahankan nilai tersimpan.
+  if (presentCount < keys.length && stored !== null) {
+    return stored;
   }
 
   const balance = computeElectrolyteBalance({
-    ...(na !== null ? { na } : {}),
-    ...(k !== null ? { k } : {}),
-    ...(cl !== null ? { cl } : {}),
-    ...(s !== null ? { s } : {}),
+    ...(finiteVals.na !== undefined ? { na: finiteVals.na } : {}),
+    ...(finiteVals.k !== undefined ? { k: finiteVals.k } : {}),
+    ...(finiteVals.cl !== undefined ? { cl: finiteVals.cl } : {}),
+    ...(finiteVals.s !== undefined ? { s: finiteVals.s } : {}),
   });
   return nutrientId === "deb" ? balance.deb : balance.dcad;
 }
@@ -120,7 +143,12 @@ export function computePoultryMeFromProximatePct(proximatePct: PoultryWpsaProxim
  * dengan penahan batas bawah >= 0% pada bahan rendah lemak tinggi serat.
  */
 export function computeSwineDigestibleFat(eePct: number, ndfPct: number): number {
-  return Math.max(0, 0.82 * eePct - 0.02 * ndfPct - 0.7);
+  if (!Number.isFinite(eePct) || !Number.isFinite(ndfPct)) {
+    return 0;
+  }
+  const safeEe = Math.max(0, eePct);
+  const safeNdf = Math.max(0, ndfPct);
+  return Math.max(0, 0.82 * safeEe - 0.02 * safeNdf - 0.7);
 }
 
 /**
@@ -165,36 +193,60 @@ export function computeCattleMetabolizableEnergyFromDe(
   return Math.max(0, -0.45 + 1.01 * deMcalPerKg);
 }
 
+const GARRETT_ME_DOMAIN_MIN = 1.4;
+const GARRETT_ME_DOMAIN_MAX = 4.5;
+
+function evalGarrett1977NemPoly(me: number): number {
+  const me2 = me * me;
+  const me3 = me2 * me;
+  const me4 = me3 * me;
+  return 1.115 - 0.8971 * me + 0.6507 * me2 - 0.1028 * me3 + 0.005725 * me4;
+}
+
+function evalGarrett1977NegPoly(me: number): number {
+  const me2 = me * me;
+  const me3 = me2 * me;
+  const me4 = me3 * me;
+  return 3.178 * me - 0.8646 * me2 + 0.1275 * me3 - 0.006787 * me4 - 3.325;
+}
+
 /**
  * Estimasi Net Energy for Maintenance (NEm, Mcal/kg BK) untuk sapi potong dari ME (Mcal/kg BK),
  * mengikuti persamaan polinomial derajat 4 Garrett (1977) dalam Hartadi et al. (1980, hlm. 25):
- * `NEm = 1.115 - 0.8971*ME + 0.6507*ME^2 - 0.1028*ME^3 + 0.005725*ME^4`.
+ * `NEm = 1.115 - 0.8971*ME + 0.6507*ME^2 - 0.1028*ME^3 + 0.005725*ME^4` pada domain empiris [1.4, 4.5] Mcal/kg,
+ * dengan kelanjutan proporsional monoton di luar domain agar tidak memantul di ME rendah atau meledak di ME tinggi.
  */
 export function computeCattleNetEnergyMaintenance(meMcalPerKg: number): number {
   if (!Number.isFinite(meMcalPerKg) || meMcalPerKg <= 0) {
     return 0;
   }
-  const me2 = meMcalPerKg * meMcalPerKg;
-  const me3 = me2 * meMcalPerKg;
-  const me4 = me3 * meMcalPerKg;
-  const poly = 1.115 - 0.8971 * meMcalPerKg + 0.6507 * me2 - 0.1028 * me3 + 0.005725 * me4;
+  if (meMcalPerKg < GARRETT_ME_DOMAIN_MIN) {
+    const kMin = evalGarrett1977NemPoly(GARRETT_ME_DOMAIN_MIN) / GARRETT_ME_DOMAIN_MIN;
+    return Math.min(meMcalPerKg, Math.max(0, meMcalPerKg * kMin));
+  }
+  if (meMcalPerKg > GARRETT_ME_DOMAIN_MAX) {
+    const kMax = evalGarrett1977NemPoly(GARRETT_ME_DOMAIN_MAX) / GARRETT_ME_DOMAIN_MAX;
+    return Math.min(meMcalPerKg, Math.max(0, meMcalPerKg * kMax));
+  }
+  const poly = evalGarrett1977NemPoly(meMcalPerKg);
   return Math.min(meMcalPerKg, Math.max(0, poly));
 }
 
 /**
  * Estimasi Net Energy for Gain (NEg, Mcal/kg BK) untuk sapi potong dari ME (Mcal/kg BK),
  * mengikuti persamaan Garrett (1977) versi teks Inggris Hartadi et al. (1980, hlm. 25):
- * `NEg = 3.178*ME - 0.8646*ME^2 + 0.1275*ME^3 - 0.006787*ME^4 - 3.325`
- * (mengoreksi salah cetak pada salinan Indonesia hlm. 20).
+ * `NEg = 3.178*ME - 0.8646*ME^2 + 0.1275*ME^3 - 0.006787*ME^4 - 3.325` pada domain empiris <= 4.5 Mcal/kg
+ * (mengoreksi salah cetak pada salinan Indonesia hlm. 20), dengan kelanjutan proporsional monoton di ME > 4.5.
  */
 export function computeCattleNetEnergyGain(meMcalPerKg: number): number {
   if (!Number.isFinite(meMcalPerKg) || meMcalPerKg <= 0) {
     return 0;
   }
-  const me2 = meMcalPerKg * meMcalPerKg;
-  const me3 = me2 * meMcalPerKg;
-  const me4 = me3 * meMcalPerKg;
-  const poly = 3.178 * meMcalPerKg - 0.8646 * me2 + 0.1275 * me3 - 0.006787 * me4 - 3.325;
+  if (meMcalPerKg > GARRETT_ME_DOMAIN_MAX) {
+    const kMax = evalGarrett1977NegPoly(GARRETT_ME_DOMAIN_MAX) / GARRETT_ME_DOMAIN_MAX;
+    return Math.min(meMcalPerKg, Math.max(0, meMcalPerKg * kMax));
+  }
+  const poly = evalGarrett1977NegPoly(meMcalPerKg);
   return Math.min(meMcalPerKg, Math.max(0, poly));
 }
 
@@ -238,12 +290,16 @@ export function computeSwineMetabolizableEnergyFromDe(deKcalPerKg: number, cpPct
  * `FCM(4%) = 0.4 * milkKg + 0.15 * milkKg * fatPct`.
  */
 export function computeFatCorrectedMilk4Pct(milkKgPerDay: number, fatPct: number): number {
-  return Math.max(0, 0.4 * milkKgPerDay + 0.15 * milkKgPerDay * fatPct);
+  if (!Number.isFinite(milkKgPerDay) || !Number.isFinite(fatPct) || milkKgPerDay <= 0) {
+    return 0;
+  }
+  const safeFat = Math.max(0, fatPct);
+  return Math.max(0, 0.4 * milkKgPerDay + 0.15 * milkKgPerDay * safeFat);
 }
 
-const NRC_DMI_WEIGHTS = [400, 500, 600, 700, 800] as const;
-const NRC_DMI_FCMS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60] as const;
-const NRC_DMI_GRID: ReadonlyArray<readonly (number | null)[]> = [
+export const NRC_DMI_WEIGHTS = [400, 500, 600, 700, 800] as const;
+export const NRC_DMI_FCMS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60] as const;
+export const NRC_DMI_GRID: ReadonlyArray<readonly (number | null)[]> = [
   [2.7, 2.4, 2.2, 2.0, 1.9],
   [3.2, 2.8, 2.6, 2.3, 2.2],
   [3.6, 3.2, 2.9, 2.6, 2.4],
@@ -279,12 +335,15 @@ function getValidDmiForWeightCol(colIdx: number, fcmTarget: number): number {
 /**
  * Estimasi kebutuhan Dry Matter Intake (% Bobot Badan) untuk sapi perah laktasi
  * menggunakan interpolasi bilinear pada NRC (1988) Table 6-1
- * (*Live Weight* 400-800 kg × *4% FCM* 10-60 kg/hari).
+ * (*Live Weight* 400-800 kg × *4% FCM* 10-60 kg/hari), dibatasi pada rentang fisiologis [1.8, 5.5]% BB.
  */
 export function estimateCattleDryMatterIntakePctBw(
   liveWeightKg: number,
   fcm4PctKgPerDay: number,
 ): number {
+  if (!Number.isFinite(liveWeightKg) || !Number.isFinite(fcm4PctKgPerDay)) {
+    return 0;
+  }
   const minW = NRC_DMI_WEIGHTS[0];
   const maxW = NRC_DMI_WEIGHTS[NRC_DMI_WEIGHTS.length - 1] ?? 800;
   const clampedW = Math.min(maxW, Math.max(minW, liveWeightKg));
@@ -294,7 +353,7 @@ export function estimateCattleDryMatterIntakePctBw(
   const d0 = getValidDmiForWeightCol(c0, fcm4PctKgPerDay);
   const d1 = getValidDmiForWeightCol(c1, fcm4PctKgPerDay);
   const wt = c1 === c0 ? 0 : wStep - c0;
-  return d0 + (d1 - d0) * wt;
+  return Math.min(5.5, Math.max(1.8, d0 + (d1 - d0) * wt));
 }
 
 const KEARL_MILK_FAT_LEVELS = [2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0] as const;
@@ -319,9 +378,11 @@ const KEARL_MILK_TABLE: ReadonlyArray<{
  * Menghitung kebutuhan nutrien harian sapi perah laktasi (ME Mcal/kg BK, TDN % BK, CP % BK,
  * Ca % BK, P % BK) dengan menjumlahkan kebutuhan hidup pokok + produksi susu berdasarkan
  * Kearl (1982) Table 15 (*Nutrient Constituents of Cattle Milk at Different Fat Levels*, hlm. 87).
+ * Catatan: `maintenanceProfile.dmiKg` adalah total target DMI harian laktasi (kg BK/hari).
  */
 export function computeKearlLactationRequirement(
   maintenanceProfile: {
+    /** Total target DMI harian sapi laktasi (kg BK/hari). */
     readonly dmiKg: number;
     readonly meMcal: number;
     readonly tdnKg: number;
@@ -339,6 +400,26 @@ export function computeKearlLactationRequirement(
   readonly caPctDm: number;
   readonly pPctDm: number;
 } {
+  if (
+    !Number.isFinite(maintenanceProfile.dmiKg) ||
+    maintenanceProfile.dmiKg <= 0 ||
+    !Number.isFinite(maintenanceProfile.meMcal) ||
+    !Number.isFinite(maintenanceProfile.tdnKg) ||
+    !Number.isFinite(maintenanceProfile.cpG) ||
+    !Number.isFinite(maintenanceProfile.caG) ||
+    !Number.isFinite(maintenanceProfile.pG) ||
+    !Number.isFinite(milkKgPerDay) ||
+    !Number.isFinite(fatPct)
+  ) {
+    return {
+      dmiKg: 0,
+      mePctOrMcalPerKgDm: 0,
+      tdnPctDm: 0,
+      cpPctDm: 0,
+      caPctDm: 0,
+      pPctDm: 0,
+    };
+  }
   const safeMilk = Math.max(0, milkKgPerDay);
   const clampedFat = Math.min(6.0, Math.max(2.5, fatPct));
   const step = (clampedFat - KEARL_MILK_FAT_LEVELS[0]) / 0.5;
@@ -347,9 +428,9 @@ export function computeKearlLactationRequirement(
   const t = i1 === i0 ? 0 : step - i0;
   const row0 = KEARL_MILK_TABLE[i0];
   const row1 = KEARL_MILK_TABLE[i1];
-  if (!row0 || !row1 || maintenanceProfile.dmiKg <= 0) {
+  if (!row0 || !row1) {
     return {
-      dmiKg: Math.max(0, maintenanceProfile.dmiKg),
+      dmiKg: 0,
       mePctOrMcalPerKgDm: 0,
       tdnPctDm: 0,
       cpPctDm: 0,
@@ -358,11 +439,13 @@ export function computeKearlLactationRequirement(
     };
   }
   const lerp = (a: number, b: number) => a + (b - a) * t;
-  const totalMeMcal = maintenanceProfile.meMcal + safeMilk * lerp(row0.meMcal, row1.meMcal);
-  const totalTdnKg = maintenanceProfile.tdnKg + safeMilk * lerp(row0.tdnKg, row1.tdnKg);
-  const totalCpG = maintenanceProfile.cpG + safeMilk * lerp(row0.cpG, row1.cpG);
-  const totalCaG = maintenanceProfile.caG + safeMilk * lerp(row0.caG, row1.caG);
-  const totalPG = maintenanceProfile.pG + safeMilk * lerp(row0.pG, row1.pG);
+  const totalMeMcal =
+    Math.max(0, maintenanceProfile.meMcal) + safeMilk * lerp(row0.meMcal, row1.meMcal);
+  const totalTdnKg =
+    Math.max(0, maintenanceProfile.tdnKg) + safeMilk * lerp(row0.tdnKg, row1.tdnKg);
+  const totalCpG = Math.max(0, maintenanceProfile.cpG) + safeMilk * lerp(row0.cpG, row1.cpG);
+  const totalCaG = Math.max(0, maintenanceProfile.caG) + safeMilk * lerp(row0.caG, row1.caG);
+  const totalPG = Math.max(0, maintenanceProfile.pG) + safeMilk * lerp(row0.pG, row1.pG);
   const dmiKg = maintenanceProfile.dmiKg;
 
   return {

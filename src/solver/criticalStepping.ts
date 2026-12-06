@@ -1,12 +1,20 @@
 import type { FormulationConfig, FormulationResult, Ingredient, Requirement } from "../types";
+import { MAX_BOUND_OVER_TOLERANCE } from "./buildModel";
 import type { LpRunner } from "./highsTypes";
-import { resolveEffectivePricePerKg } from "./modelHelpers";
+import {
+  normalizeConstraintTier,
+  resolveActiveConstraints,
+  resolveEffectiveConstraintBounds,
+  resolveEffectivePricePerKg,
+  resolveMaxBoundOverAllowance,
+} from "./modelHelpers";
 import { solveFormulationWithRunner, type SolveOptions } from "./solveFormulation";
 
 export interface CriticalStep {
   readonly price: number;
   readonly status: FormulationResult["status"];
   readonly costPerKg: number | null;
+  readonly costPerKgAsFed?: number | null;
   readonly composition: FormulationResult["composition"];
 }
 
@@ -14,10 +22,76 @@ export interface CriticalStep {
 const MAX_CHAIN = 20;
 /** Geser minimal agar tepat melewati breakpoint (basis degenerat) dalam skala Rupiah. */
 const STEP_EPS = 1e-4;
-/** Batas atas harga wajar agar stepping tidak pernah melonjak ke angka astronomis. */
+/** Batas atas harga wajar default agar stepping tidak pernah melonjak ke angka astronomis. */
 const MAX_ABS_LADDER_PRICE = 500_000;
 /** Perubahan inklusi minimal (0.01%) agar langkah dianggap bermakna pada tangga harga. */
 const MIN_FRAC_CHANGE = 1e-4;
+
+/**
+ * Memproyeksikan kendala Mode 1 Angka (`targetInputMode === "single"`) ke bentuk rentang keras
+ * (termasuk kendala `idealTarget`-only) agar stepping Mode 1 tetap mempertahankan seluruh batas aktif.
+ */
+function buildEffectiveSteppingRequirement(
+  requirement: Requirement,
+  config: FormulationConfig,
+): Requirement {
+  if (config.targetInputMode !== "single") {
+    return requirement;
+  }
+  const activeIds = new Set(resolveActiveConstraints(requirement, config).map((c) => c.nutrientId));
+  return {
+    ...requirement,
+    constraints: requirement.constraints.map((c) => {
+      if (!activeIds.has(c.nutrientId)) return c;
+      const eff = resolveEffectiveConstraintBounds(c, true);
+      const { min: _oldMin, max: _oldMax, ...rest } = c;
+      void _oldMin;
+      void _oldMax;
+      return {
+        ...rest,
+        ...(eff.min !== undefined ? { min: eff.min } : {}),
+        ...(eff.max !== undefined ? { max: eff.max } : {}),
+      };
+    }),
+  };
+}
+
+/**
+ * Ketika pass keras infeasible tetapi Mode Toleransi Target (`±2,5%`) menghasilkan solusi `optimal`,
+ * longgarkan HANYA batas nutrien yang memakai kelonggaran `<= 2,5%` (tetap menghormati P1 min/eq keras)
+ * menjadi kendala keras ekuivalen sehingga tangga harga dapat berjalan murni dalam Rupiah/kg tanpa distorsi Big-M.
+ */
+function buildToleranceHardenedRequirement(
+  requirement: Requirement,
+  elasticResult: FormulationResult,
+): Requirement {
+  const actualMap = new Map(elasticResult.nutrients.map((n) => [n.nutrientId, n.value]));
+  return {
+    ...requirement,
+    constraints: requirement.constraints.map((c) => {
+      const actual = actualMap.get(c.nutrientId);
+      if (actual === undefined || !Number.isFinite(actual)) return c;
+      const tier = normalizeConstraintTier(c.tier);
+      const isEq = c.min !== undefined && c.max !== undefined && Math.abs(c.min - c.max) <= 1e-9;
+      let nextMin = c.min;
+      let nextMax = c.max;
+      if (c.min !== undefined && actual < c.min - 1e-6 && tier !== "P1" && !isEq) {
+        const allow = resolveMaxBoundOverAllowance(c.nutrientId, c.min, MAX_BOUND_OVER_TOLERANCE);
+        nextMin = Math.max(c.min - allow, actual - 1e-6);
+      }
+      if (c.max !== undefined && actual > c.max + 1e-6 && (!isEq || tier !== "P1")) {
+        const allow = resolveMaxBoundOverAllowance(c.nutrientId, c.max, MAX_BOUND_OVER_TOLERANCE);
+        nextMax = Math.min(c.max + allow, actual + 1e-6);
+      }
+      if (nextMin === c.min && nextMax === c.max) return c;
+      return {
+        ...c,
+        ...(nextMin !== undefined ? { min: nextMin } : {}),
+        ...(nextMax !== undefined ? { max: nextMax } : {}),
+      };
+    }),
+  };
+}
 
 /**
  * PR-02: parametric stepping eksak pada objektif Least-Cost murni (Mode 1).
@@ -50,6 +124,8 @@ export async function computeCriticalRegionStepping(
     enableStochasticSlp: false,
   };
 
+  let effectiveRequirement = buildEffectiveSteppingRequirement(requirement, config);
+
   const withPrice = (p: number): readonly Ingredient[] =>
     ingredients.map((ing) => {
       if (ing.id !== targetIngredientId) return ing;
@@ -58,15 +134,44 @@ export async function computeCriticalRegionStepping(
     });
 
   const basePrice = resolveEffectivePricePerKg(targetIng);
-  const maxReasonablePrice = Math.min(MAX_ABS_LADDER_PRICE, Math.max(basePrice * 20, 100_000));
+  const maxReasonablePrice =
+    basePrice > 50_000
+      ? Math.max(MAX_ABS_LADDER_PRICE, basePrice * 10)
+      : Math.min(MAX_ABS_LADDER_PRICE, Math.max(basePrice * 20, 100_000));
 
-  const base = await solveFormulationWithRunner(
+  let base = await solveFormulationWithRunner(
     ingredients,
-    requirement,
+    effectiveRequirement,
     ladderConfig,
     solveLp,
     options,
   );
+  if (
+    (base.status === "infeasible" || base.status === "error") &&
+    config.enableElasticFallback === true
+  ) {
+    const elasticProbe = await solveFormulationWithRunner(
+      ingredients,
+      effectiveRequirement,
+      { ...ladderConfig, enableElasticFallback: true },
+      solveLp,
+      options,
+    );
+    if (elasticProbe.status === "optimal") {
+      const relaxedReq = buildToleranceHardenedRequirement(effectiveRequirement, elasticProbe);
+      const hardenedBase = await solveFormulationWithRunner(
+        ingredients,
+        relaxedReq,
+        ladderConfig,
+        solveLp,
+        options,
+      );
+      if (hardenedBase.status === "optimal") {
+        effectiveRequirement = relaxedReq;
+        base = hardenedBase;
+      }
+    }
+  }
   if (base.status === "infeasible" || base.status === "error") return [];
 
   const getTargetFrac = (comp: FormulationResult["composition"]): number =>
@@ -92,6 +197,7 @@ export async function computeCriticalRegionStepping(
       price: basePrice,
       status: base.status,
       costPerKg: base.costPerKg,
+      ...(base.costPerKgAsFed !== undefined ? { costPerKgAsFed: base.costPerKgAsFed } : {}),
       composition: base.composition,
     },
   ];
@@ -130,7 +236,7 @@ export async function computeCriticalRegionStepping(
 
       const res = await solveFormulationWithRunner(
         withPrice(nextPrice),
-        requirement,
+        effectiveRequirement,
         ladderConfig,
         solveLp,
         options,
@@ -141,6 +247,7 @@ export async function computeCriticalRegionStepping(
         price: nextPrice,
         status: res.status,
         costPerKg: res.costPerKg,
+        ...(res.costPerKgAsFed !== undefined ? { costPerKgAsFed: res.costPerKgAsFed } : {}),
         composition: res.composition,
       };
       const nextFrac = getTargetFrac(res.composition);

@@ -203,7 +203,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -299,7 +299,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.33,
         max: 0.85,
-        idealTarget: 0.38,
+        idealTarget: 0.42,
         enabled: true,
       },
       {
@@ -443,7 +443,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -491,7 +491,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.2,
         max: 0.85,
-        idealTarget: 0.25,
+        idealTarget: 0.3,
         enabled: true,
       },
       {
@@ -539,7 +539,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.25,
         max: 0.85,
-        idealTarget: 0.3,
+        idealTarget: 0.34,
         enabled: true,
       },
       {
@@ -683,7 +683,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -731,7 +731,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.21,
         max: 0.85,
-        idealTarget: 0.26,
+        idealTarget: 0.32,
         enabled: true,
       },
       {
@@ -779,7 +779,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.21,
         max: 0.85,
-        idealTarget: 0.26,
+        idealTarget: 0.32,
         enabled: true,
       },
       {
@@ -971,7 +971,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.16,
         max: 0.85,
-        idealTarget: 0.21,
+        idealTarget: 0.25,
         enabled: true,
       },
       {
@@ -1019,7 +1019,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.19,
         max: 0.85,
-        idealTarget: 0.24,
+        idealTarget: 0.29,
         enabled: true,
       },
       {
@@ -1067,7 +1067,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.2,
         max: 0.85,
-        idealTarget: 0.25,
+        idealTarget: 0.3,
         enabled: true,
       },
       {
@@ -1115,7 +1115,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.23,
         max: 0.85,
-        idealTarget: 0.28,
+        idealTarget: 0.3,
         enabled: true,
       },
       {
@@ -1163,7 +1163,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.28,
         max: 0.85,
-        idealTarget: 0.33,
+        idealTarget: 0.35,
         enabled: true,
       },
       {
@@ -1259,7 +1259,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.16,
         max: 0.85,
-        idealTarget: 0.21,
+        idealTarget: 0.25,
         enabled: true,
       },
       {
@@ -1307,7 +1307,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.2,
         max: 0.85,
-        idealTarget: 0.25,
+        idealTarget: 0.3,
         enabled: true,
       },
       {
@@ -1355,7 +1355,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.19,
         max: 0.85,
-        idealTarget: 0.24,
+        idealTarget: 0.29,
         enabled: true,
       },
       {
@@ -1403,7 +1403,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.18,
         max: 0.85,
-        idealTarget: 0.23,
+        idealTarget: 0.28,
         enabled: true,
       },
       {
@@ -1451,7 +1451,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.21,
         max: 0.85,
-        idealTarget: 0.26,
+        idealTarget: 0.32,
         enabled: true,
       },
       {
@@ -1499,7 +1499,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.24,
         max: 0.85,
-        idealTarget: 0.29,
+        idealTarget: 0.33,
         enabled: true,
       },
       {
@@ -1547,7 +1547,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.25,
         max: 0.85,
-        idealTarget: 0.3,
+        idealTarget: 0.35,
         enabled: true,
       },
       {
@@ -1595,7 +1595,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.16,
         max: 0.85,
-        idealTarget: 0.21,
+        idealTarget: 0.25,
         enabled: true,
       },
       {
@@ -1643,7 +1643,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.18,
         max: 0.85,
-        idealTarget: 0.23,
+        idealTarget: 0.28,
         enabled: true,
       },
       {
@@ -1691,7 +1691,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.17,
         max: 0.85,
-        idealTarget: 0.22,
+        idealTarget: 0.27,
         enabled: true,
       },
       {
@@ -1739,7 +1739,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.17,
         max: 0.85,
-        idealTarget: 0.22,
+        idealTarget: 0.27,
         enabled: true,
       },
       {
@@ -1787,7 +1787,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.19,
         max: 0.85,
-        idealTarget: 0.24,
+        idealTarget: 0.29,
         enabled: true,
       },
       {
@@ -1835,7 +1835,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.2,
         max: 0.85,
-        idealTarget: 0.25,
+        idealTarget: 0.3,
         enabled: true,
       },
       {
@@ -1883,7 +1883,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.22,
         max: 0.85,
-        idealTarget: 0.27,
+        idealTarget: 0.32,
         enabled: true,
       },
       {
@@ -1931,7 +1931,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.16,
         max: 0.85,
-        idealTarget: 0.21,
+        idealTarget: 0.25,
         enabled: true,
       },
       {
@@ -1979,7 +1979,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.18,
         max: 0.85,
-        idealTarget: 0.23,
+        idealTarget: 0.28,
         enabled: true,
       },
       {
@@ -2027,7 +2027,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.18,
         max: 0.85,
-        idealTarget: 0.23,
+        idealTarget: 0.28,
         enabled: true,
       },
       {
@@ -2075,7 +2075,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.18,
         max: 0.85,
-        idealTarget: 0.23,
+        idealTarget: 0.28,
         enabled: true,
       },
       {
@@ -2123,7 +2123,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.19,
         max: 0.85,
-        idealTarget: 0.24,
+        idealTarget: 0.29,
         enabled: true,
       },
       {
@@ -2171,7 +2171,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.2,
         max: 0.85,
-        idealTarget: 0.25,
+        idealTarget: 0.3,
         enabled: true,
       },
       {
@@ -2219,7 +2219,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.28,
         max: 0.85,
-        idealTarget: 0.33,
+        idealTarget: 0.4,
         enabled: true,
       },
       {
@@ -2267,7 +2267,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.24,
         max: 0.85,
-        idealTarget: 0.29,
+        idealTarget: 0.35,
         enabled: true,
       },
       {
@@ -2315,7 +2315,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.23,
         max: 0.85,
-        idealTarget: 0.28,
+        idealTarget: 0.34,
         enabled: true,
       },
       {
@@ -2363,7 +2363,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.21,
         max: 0.85,
-        idealTarget: 0.26,
+        idealTarget: 0.32,
         enabled: true,
       },
       {
@@ -2411,7 +2411,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.19,
         max: 0.85,
-        idealTarget: 0.24,
+        idealTarget: 0.29,
         enabled: true,
       },
       {
@@ -2459,7 +2459,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.16,
         max: 0.85,
-        idealTarget: 0.21,
+        idealTarget: 0.25,
         enabled: true,
       },
       {
@@ -2507,7 +2507,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.16,
         max: 0.85,
-        idealTarget: 0.21,
+        idealTarget: 0.25,
         enabled: true,
       },
       {
@@ -2555,7 +2555,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.16,
         max: 0.85,
-        idealTarget: 0.21,
+        idealTarget: 0.25,
         enabled: true,
       },
       {
@@ -2603,7 +2603,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.16,
         max: 0.85,
-        idealTarget: 0.21,
+        idealTarget: 0.25,
         enabled: true,
       },
       {
@@ -2651,7 +2651,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -2699,7 +2699,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -2747,7 +2747,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -2795,7 +2795,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.34,
         max: 0.85,
-        idealTarget: 0.39,
+        idealTarget: 0.48,
         enabled: true,
       },
       {
@@ -2843,7 +2843,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.32,
         max: 0.85,
-        idealTarget: 0.37,
+        idealTarget: 0.45,
         enabled: true,
       },
       {
@@ -2891,7 +2891,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.3,
         max: 0.85,
-        idealTarget: 0.35,
+        idealTarget: 0.43,
         enabled: true,
       },
       {
@@ -2939,7 +2939,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.28,
         max: 0.85,
-        idealTarget: 0.33,
+        idealTarget: 0.4,
         enabled: true,
       },
       {
@@ -2987,7 +2987,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.27,
         max: 0.85,
-        idealTarget: 0.32,
+        idealTarget: 0.39,
         enabled: true,
       },
       {
@@ -3035,7 +3035,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.26,
         max: 0.85,
-        idealTarget: 0.31,
+        idealTarget: 0.38,
         enabled: true,
       },
       {
@@ -3083,7 +3083,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.25,
         max: 0.85,
-        idealTarget: 0.3,
+        idealTarget: 0.37,
         enabled: true,
       },
       {
@@ -3131,7 +3131,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.24,
         max: 0.85,
-        idealTarget: 0.29,
+        idealTarget: 0.35,
         enabled: true,
       },
       {
@@ -3179,7 +3179,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -3227,7 +3227,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.16,
         max: 0.85,
-        idealTarget: 0.21,
+        idealTarget: 0.25,
         enabled: true,
       },
       {
@@ -3275,7 +3275,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -3323,7 +3323,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -3371,7 +3371,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -3419,7 +3419,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -3467,7 +3467,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -3515,7 +3515,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -3563,7 +3563,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.15,
         max: 0.85,
-        idealTarget: 0.2,
+        idealTarget: 0.24,
         enabled: true,
       },
       {
@@ -3611,7 +3611,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.14,
         max: 0.85,
-        idealTarget: 0.19,
+        idealTarget: 0.23,
         enabled: true,
       },
       {
@@ -3659,7 +3659,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.14,
         max: 0.85,
-        idealTarget: 0.19,
+        idealTarget: 0.23,
         enabled: true,
       },
       {
@@ -3707,7 +3707,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.14,
         max: 0.85,
-        idealTarget: 0.19,
+        idealTarget: 0.23,
         enabled: true,
       },
       {
@@ -3755,7 +3755,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.14,
         max: 0.85,
-        idealTarget: 0.19,
+        idealTarget: 0.23,
         enabled: true,
       },
       {
@@ -3803,7 +3803,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
         nutrientId: "ca",
         min: 0.14,
         max: 0.85,
-        idealTarget: 0.19,
+        idealTarget: 0.23,
         enabled: true,
       },
       {

@@ -401,7 +401,7 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
       basis: "as_fed",
       constraints: [
         { nutrientId: "cp", min: 15, max: 19, idealTarget: 17, tier: "P3", enabled: true },
-        { nutrientId: "cf", min: 15, max: 28, idealTarget: 19, tier: "P3", enabled: true },
+        { nutrientId: "cf", max: 28, idealTarget: 19, tier: "P3", enabled: true },
       ],
     };
     const modelP3 = buildLpModel([cornWithCf, sbmWithCf], reqP3, {
@@ -427,7 +427,7 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
       id: "req-cheb-single-cf-p1",
       constraints: [
         { nutrientId: "cp", min: 15, max: 19, idealTarget: 17, tier: "P3", enabled: true },
-        { nutrientId: "cf", min: 15, max: 28, idealTarget: 19, tier: "P1", enabled: true },
+        { nutrientId: "cf", max: 28, idealTarget: 19, tier: "P1", enabled: true },
       ],
     };
     const modelP1 = buildLpModel([cornWithCf, sbmWithCf], reqP1, {

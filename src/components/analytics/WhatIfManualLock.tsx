@@ -97,7 +97,10 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
           {active.map((ing) => {
             const lockedVal = manualLocks[ing.id];
             const isLocked = lockedVal !== undefined;
-            const currentPct = lockedVal ?? compMap.get(ing.id) ?? 0;
+            const minBound = ing.inclusion?.min ?? 0;
+            const maxBound = ing.inclusion?.max ?? 100;
+            const currentPct = lockedVal ?? compMap.get(ing.id) ?? minBound;
+            const sliderVal = Math.min(maxBound, Math.max(minBound, currentPct));
             const ingName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
 
             return (
@@ -109,7 +112,7 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
                 <button
                   type="button"
                   onClick={() =>
-                    onSetManualLock(ing.id, isLocked ? null : Number(currentPct.toFixed(6)))
+                    onSetManualLock(ing.id, isLocked ? null : Number(sliderVal.toFixed(6)))
                   }
                   className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-left font-semibold text-[var(--text-primary)] md:min-h-7"
                 >
@@ -124,17 +127,22 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
                 <div className="flex w-full items-center gap-2.5 sm:w-auto">
                   <input
                     type="range"
-                    min={0}
-                    max={ing.inclusion?.max ?? 100}
+                    min={minBound}
+                    max={maxBound}
                     step={0.05}
-                    value={currentPct}
+                    value={sliderVal}
                     aria-label={`Slider What-If ${ingName}`}
-                    onChange={(e) => onSetManualLock(ing.id, Number(e.target.value))}
+                    onChange={(e) => {
+                      const next = Math.min(maxBound, Math.max(minBound, Number(e.target.value)));
+                      onSetManualLock(ing.id, next);
+                    }}
                     className="min-h-11 min-w-0 flex-1 cursor-pointer py-2 accent-[var(--color-primary)] sm:w-32 sm:flex-none md:min-h-0 md:py-0"
                   />
                   <div className="w-20">
                     <NumericCellInput
                       value={currentPct}
+                      min={minBound}
+                      max={maxBound}
                       commitOnlyIfDirty={!isLocked}
                       fractionDigits={resolveDisplayDigits("%", "min", decimalPlaces, currentPct)}
                       ariaLabel={`${pickLang(language, "Persentase What-If", "What-If %")} ${ingName}`}
@@ -142,7 +150,11 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
                         if (!isLocked && val !== null && Math.abs(val - currentPct) < 1e-6) {
                           return;
                         }
-                        onSetManualLock(ing.id, val);
+                        if (val === null) {
+                          onSetManualLock(ing.id, null);
+                          return;
+                        }
+                        onSetManualLock(ing.id, Math.min(maxBound, Math.max(minBound, val)));
                       }}
                     />
                   </div>

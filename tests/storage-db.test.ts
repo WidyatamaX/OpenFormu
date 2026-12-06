@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { openDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MOCK_INGREDIENTS, MOCK_REQUIREMENTS, MOCK_SAVED_RECIPES } from "../src/data/mock-state";
+import type { Ingredient, Requirement } from "../src/types";
 import { usePrototypeStore } from "../src/hooks/use-prototype-store";
 import {
   clearAllUserData,
@@ -416,5 +417,103 @@ describe("Task 3 — IndexedDB Persistence & Non-Destructive Store Integration (
     expect(
       result.current.databaseIngredients.find((i) => i.id === "custom-corn-r6")?.pricePerKg,
     ).toBe(6450);
+  });
+
+  it("migrasi non-destruktif pengguna lama: memperbaiki bahan korup Hartadi/hewan/cpo-oil & ca.idealTarget Kearl tanpa menimpa harga/edit pengguna", async () => {
+    const dbName = makeUniqueDbName("openformu-legacy-migration");
+    const seeded = await hydrateOrSeedDatabase(dbName);
+
+    // Simulasikan IndexedDB pengguna lama dengan data korup pra-audit + edit harga/aktif/custom_* milik pengguna
+    const legacyIngredients = seeded.ingredients.map((ing) => {
+      if (ing.id === "hartadi-t12-0459") {
+        return {
+          ...ing,
+          pricePerKg: 4321,
+          priceOverride: 4500,
+          isActive: true,
+          nutrients: { ...ing.nutrients, ee: 52.3, betn: 16.4, custom_my_tag: 7.5 },
+        };
+      }
+      if (ing.id === "hartadi-t12-0043") {
+        return {
+          ...ing,
+          dryMatter: 86,
+          priceOverride: 550,
+          nutrients: { ...ing.nutrients, cp: 2.0, cf: 5.9, betn: 88.5 },
+        };
+      }
+      if (ing.id === "hartadi-t12-0455") {
+        return {
+          ...ing,
+          priceOverride: 18500,
+          nutrients: { ...ing.nutrients, p: 4.65, avp: 1.535, ndf: 4.7, adf: 1.6 },
+        };
+      }
+      if (ing.id === "cpo-oil") {
+        return {
+          ...ing,
+          priceOverride: 15900,
+          nutrients: { ...ing.nutrients, liquid_fat: 100 },
+        };
+      }
+      return ing;
+    });
+    await saveIngredientsToDb(legacyIngredients, dbName);
+
+    // Simulasikan preset Kearl lama dengan kontradiksi ca.idealTarget / p.idealTarget < 1.2
+    const rawDb = await openDB(dbName, 1);
+    const kearlPreset = seeded.requirements.find((r) => r.id === "kearl82-t14-lact-12wk-400")!;
+    const legacyKearl = {
+      ...kearlPreset,
+      constraints: kearlPreset.constraints.map((c) =>
+        c.nutrientId === "ca"
+          ? { ...c, idealTarget: 0.3 }
+          : c.nutrientId === "p"
+            ? { ...c, idealTarget: 0.32 }
+            : c,
+      ),
+    };
+    await rawDb.put("requirements", legacyKearl);
+    rawDb.close();
+
+    const migrated = await hydrateOrSeedDatabase(dbName);
+
+    const pollard = migrated.ingredients.find((i) => i.id === "hartadi-t12-0459")!;
+    expect(pollard.nutrients.ee).toBeLessThan(10);
+    expect(pollard.pricePerKg).toBe(4321);
+    expect(pollard.priceOverride).toBe(4500);
+    expect(pollard.isActive).toBe(true);
+    expect(pollard.nutrients["custom_my_tag"]).toBe(7.5);
+
+    const signalgrass = migrated.ingredients.find((i) => i.id === "hartadi-t12-0043")!;
+    expect(signalgrass.dryMatter).toBeLessThan(40);
+    expect(signalgrass.priceOverride).toBe(550);
+
+    const tuna = migrated.ingredients.find((i) => i.id === "hartadi-t12-0455")!;
+    expect(tuna.nutrients.avp!).toBeGreaterThan(3.5);
+    expect(tuna.nutrients.ndf ?? 0).toBe(0);
+    expect(tuna.nutrients.adf ?? 0).toBe(0);
+    expect(tuna.priceOverride).toBe(18500);
+
+    const cpo = migrated.ingredients.find((i) => i.id === "cpo-oil")!;
+    expect(cpo.nutrients.liquid_fat).toBe(99.5);
+    expect(cpo.priceOverride).toBe(15900);
+
+    const migratedKearl = migrated.requirements.find((r) => r.id === "kearl82-t14-lact-12wk-400")!;
+    const caIdeal = migratedKearl.constraints.find((c) => c.nutrientId === "ca")!.idealTarget!;
+    const pIdeal = migratedKearl.constraints.find((c) => c.nutrientId === "p")!.idealTarget!;
+    expect(caIdeal / pIdeal).toBeGreaterThanOrEqual(1.2 - 1e-6);
+
+    // Pastikan hasil migrasi juga tersimpan kembali ke IndexedDB (tidak hanya in-memory)
+    const rawCheckDb = await openDB(dbName, 1);
+    const persistedPollard = (await rawCheckDb.get("ingredients", "hartadi-t12-0459")) as
+      Ingredient | undefined;
+    const persistedKearl = (await rawCheckDb.get("requirements", "kearl82-t14-lact-12wk-400")) as
+      Requirement | undefined;
+    rawCheckDb.close();
+    expect(persistedPollard?.nutrients.ee).toBeLessThan(10);
+    expect(persistedKearl?.constraints.find((c) => c.nutrientId === "ca")?.idealTarget).toBe(
+      caIdeal,
+    );
   });
 });

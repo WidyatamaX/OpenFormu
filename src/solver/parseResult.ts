@@ -13,12 +13,14 @@ import type {
 } from "../types";
 import { computeAsFedFractions } from "../utils/basis";
 import { isDerivedNutrient } from "../utils/equations";
-import { CRUDE_FIBER_MAX_OVER_TOLERANCE, RATIO_DENOMINATOR_FLOOR } from "./buildModel";
+import { MAX_BOUND_OVER_TOLERANCE, RATIO_DENOMINATOR_FLOOR } from "./buildModel";
 import type { LpSolveOutput } from "./highsTypes";
 import {
   BASIC_NUTRIENT_IDS,
   BETN_NUTRIENT_IDS,
   DIGESTIBLE_NUTRIENT_IDS,
+  evaluateNutrientTargetStatus,
+  isUpperBoundOnlyNutrient,
   NDF_NUTRIENT_IDS,
   normalizeConstraintTier,
   resolveActiveConstraints,
@@ -26,8 +28,10 @@ import {
   resolveEffectiveInclusion,
   resolveEffectivePricePerKg,
   resolveIngredientStdDev,
+  resolveMaxBoundOverAllowance,
   resolveRequirementVariance,
   resolveSafeNutrientValue,
+  resolveSingleTargetValue,
 } from "./modelHelpers";
 import { computeIngredientEnzymeUplift } from "./enzymes";
 import { evaluateRumenBiology } from "./rumenEvaluator";
@@ -40,28 +44,39 @@ const DUAL_ZERO_EPS = 1e-6;
 /** Batas kewajaran nilai ekonomi (Rp/kg) agar dual non-moneter (Big-M / Chebyshev) tidak pernah tampil triliunan. */
 const MAX_SANE_ECONOMIC_PRICE = 1_000_000;
 
-function modelDeltaToAsFedPrice(
-  valueModelObj: number,
-  dryMatterPct: number,
-  model: LpModel,
-): number | null {
-  // Izinkan ekstraksi priceRange pada Mode 1 murni maupun Mode 1 + Rubber Band (costObjFactor === 1),
-  // karena koefisien objektif variabel bahan x_j tetap bersatuan murni Rp/kg sehingga ranging stabil untuk komposisi aktual.
-  const hasDirectMonetaryCost =
+function hasDirectMonetaryCostObjective(model: LpModel): boolean {
+  // Izinkan ekstraksi priceRange & opportunityCosts pada Mode 1 murni maupun Mode 1 + Rubber Band (costObjFactor === 1),
+  // karena koefisien objektif variabel bahan x_j tetap bersatuan murni Rp/kg sehingga ranging & reduced cost koheren dengan basis aktual.
+  return (
     model.isPureCostObjective ||
     (model.optimizationMode === 1 &&
       model.rubberBandActive &&
       !model.elasticMode &&
       !model.fractionalActive &&
-      model.costObjFactor === 1);
-  if (!Number.isFinite(valueModelObj) || model.costObjFactor <= 0 || !hasDirectMonetaryCost) {
+      model.costObjFactor === 1)
+  );
+}
+
+function modelDeltaToAsFedPrice(
+  valueModelObj: number,
+  dryMatterPct: number,
+  model: LpModel,
+  maxEconomicPrice: number = MAX_SANE_ECONOMIC_PRICE,
+): number | null {
+  if (
+    !Number.isFinite(valueModelObj) ||
+    model.costObjFactor <= 0 ||
+    !hasDirectMonetaryCostObjective(model)
+  ) {
     return null;
   }
   const modelBasisPrice = valueModelObj / model.costObjFactor;
   const afPrice =
     model.basis === "dry_matter" ? modelBasisPrice * (dryMatterPct / 100) : modelBasisPrice;
-  if (!Number.isFinite(afPrice) || Math.abs(afPrice) > MAX_SANE_ECONOMIC_PRICE) return null;
-  return Math.max(0, afPrice);
+  if (!Number.isFinite(afPrice) || Math.abs(afPrice) > maxEconomicPrice) return null;
+  // Nilai batas bawah negatif (< 0) berarti basis tidak berubah sampai harga Rp 0 (bukan breakpoint di Rp 0).
+  if (afPrice < 0) return null;
+  return afPrice;
 }
 
 function collectDisplayNutrientIds(
@@ -215,6 +230,12 @@ export function parseHighsResult(
   }
 
   const rawIngredientMap = new Map(ingredients.map((i) => [i.id, i]));
+  const maxActivePriceAf = ingredients.reduce((acc, ing) => {
+    if (ing.isActive === false) return acc;
+    const p = resolveEffectivePricePerKg(ing);
+    return Number.isFinite(p) && p > acc ? p : acc;
+  }, 0);
+  const maxSaneEconomicPrice = Math.max(MAX_SANE_ECONOMIC_PRICE, maxActivePriceAf * 10);
   const activeNormalized = model.normalizedIngredients;
   const activeConstraints = resolveActiveConstraints(requirement, config);
   const constraintMap = new Map(activeConstraints.map((c) => [c.nutrientId, c]));
@@ -224,6 +245,7 @@ export function parseHighsResult(
   const nutrientDegenerateMap = new Map<string, boolean>();
   const rowViolations: string[] = [];
   let anyConstraintViolated = false;
+  let anyOutsideToleranceViolated = false;
   const violatedDetails: ConflictDiagnostic[] = [];
 
   // Periksa slack elastis aktif pada seluruh baris (termasuk nutrien stokastik, rasio, dan grup)
@@ -270,7 +292,13 @@ export function parseHighsResult(
     const isActiveOrAtBound = solvedRow.Status !== "BS" || atBound;
 
     let zeroMarginDegenerate = false;
-    if (model.isPureCostObjective && !model.fractionalActive && ranging && isActiveOrAtBound) {
+    if (
+      model.isPureCostObjective &&
+      !model.fractionalActive &&
+      !model.stochasticActive &&
+      ranging &&
+      isActiveOrAtBound
+    ) {
       const bDown = ranging.rowBoundDown[rIdx];
       const bUp = ranging.rowBoundUp[rIdx];
       const prev = nutrientRhsRangeMap.get(row.meta.nutrientId);
@@ -312,7 +340,7 @@ export function parseHighsResult(
     if (!Number.isFinite(rawDual)) return;
 
     const priceDual = rawDual / model.costObjFactor;
-    if (!Number.isFinite(priceDual) || Math.abs(priceDual) > MAX_SANE_ECONOMIC_PRICE) return;
+    if (!Number.isFinite(priceDual) || Math.abs(priceDual) > maxSaneEconomicPrice) return;
 
     if (Math.abs(priceDual) <= DUAL_ZERO_EPS || zeroMarginDegenerate) {
       if (!nutrientDegenerateMap.has(row.meta.nutrientId) || zeroMarginDegenerate) {
@@ -347,10 +375,12 @@ export function parseHighsResult(
   const evalNutrientIdSet = resultNutrientIdSet;
 
   const nutrientValues = new Map<string, number>();
-  let cfHardCeilingViolated = false;
-  const cfHardCeilingMessages: string[] = [];
+  let maxHardCeilingViolated = false;
+  let maxHardCeilingTargetId: string | undefined;
+  const maxHardCeilingMessages: string[] = [];
   let hardP1Violated = false;
   const hardP1Messages: string[] = [];
+  const customNutrientMap = new Map((config.customNutrients ?? []).map((n) => [n.id, n]));
 
   for (const nutId of evalNutrientIdSet) {
     let val = 0;
@@ -416,6 +446,7 @@ export function parseHighsResult(
     }
 
     const effectiveMargin = stochasticMargin ?? 0;
+    const hasStochasticMargin = effectiveMargin > 0;
     const nutSlack = elasticSlackByNutrient.get(nutId);
 
     let status: NutrientStatus = "unconstrained";
@@ -429,51 +460,72 @@ export function parseHighsResult(
         max !== undefined &&
         (val + effectiveMargin > max + VERIFY_TOL || (nutSlack?.pos ?? 0) > VERIFY_TOL);
 
+      const evaluated = evaluateNutrientTargetStatus({
+        nutrientId: nutId,
+        actual: val,
+        min,
+        max,
+        ...(constraint.idealTarget !== undefined ? { idealTarget: constraint.idealTarget } : {}),
+        singleMode: singleTargetMode,
+        singleTarget: singleTargetMode ? resolveSingleTargetValue(constraint) : null,
+        isUpperOnly: isUpperBoundOnlyNutrient(nutId, constraint),
+        species: requirement.species,
+        customNutrient: customNutrientMap.get(nutId),
+        ...(effectiveMargin > 0 ? { stochasticMargin: effectiveMargin } : {}),
+        allowBoundTolerance:
+          config.enableElasticFallback !== false &&
+          !(model.stochasticActive && hasStochasticMargin),
+      });
+
+      status = evaluated.status;
+      deviation = evaluated.deviation;
+
       if (belowMin && min !== undefined) {
-        status = "below_min";
-        deviation = val - effectiveMargin - min;
         anyConstraintViolated = true;
         rowViolations.push(`${nutId} kurang (${val.toFixed(2)} < ${min})`);
-        if (normalizeConstraintTier(constraint.tier) === "P1") {
-          hardP1Violated = true;
-          hardP1Messages.push(
-            `Kendala keras P1 "${nutId}" tidak terpenuhi (${(val - effectiveMargin).toFixed(4)} < min ${min}).`,
-          );
-        }
-        violatedDetails.push({
-          code: "NUTRIENT_UNREACHABLE",
-          severity: "warning",
-          targetId: nutId,
-          message: `Nutrien "${nutId}" berada di bawah target minimum (${val.toFixed(2)} vs min ${min}).`,
-        });
-      } else if (aboveMax && max !== undefined) {
-        status = "above_max";
-        deviation = val + effectiveMargin - max;
-        anyConstraintViolated = true;
-        rowViolations.push(`${nutId} berlebih (${val.toFixed(2)} > ${max})`);
-        if (normalizeConstraintTier(constraint.tier) === "P1") {
-          hardP1Violated = true;
-          hardP1Messages.push(
-            `Kendala keras P1 "${nutId}" melampaui batas (${(val + effectiveMargin).toFixed(4)} > max ${max}).`,
-          );
-        }
-        if (nutId === "cf") {
-          const cfAllowedCap = max * (1 + CRUDE_FIBER_MAX_OVER_TOLERANCE);
-          if (val > cfAllowedCap + VERIFY_TOL) {
-            cfHardCeilingViolated = true;
-            cfHardCeilingMessages.push(
-              `Serat Kasar (SK) melampaui batas toleransi maksimal +15% (${val.toFixed(2)}% > plafon ${cfAllowedCap.toFixed(2)}%).`,
+        if (evaluated.status === "below_min") {
+          anyOutsideToleranceViolated = true;
+          if (normalizeConstraintTier(constraint.tier) === "P1") {
+            hardP1Violated = true;
+            hardP1Messages.push(
+              `Kendala keras P1 "${nutId}" tidak terpenuhi (${(val - effectiveMargin).toFixed(4)} < min ${min}).`,
             );
           }
+          violatedDetails.push({
+            code: "NUTRIENT_UNREACHABLE",
+            severity: "warning",
+            targetId: nutId,
+            message: `Nutrien "${nutId}" berada di bawah target minimum (${val.toFixed(2)} vs min ${min}).`,
+          });
         }
-        violatedDetails.push({
-          code: "NUTRIENT_UNREACHABLE",
-          severity: "warning",
-          targetId: nutId,
-          message: `Nutrien "${nutId}" melampaui batas maksimum (${val.toFixed(2)} vs max ${max}).`,
-        });
-      } else {
-        status = "met";
+      }
+      if (aboveMax && max !== undefined) {
+        anyConstraintViolated = true;
+        rowViolations.push(`${nutId} berlebih (${val.toFixed(2)} > ${max})`);
+        const maxAllowedOver = resolveMaxBoundOverAllowance(nutId, max, MAX_BOUND_OVER_TOLERANCE);
+        const maxAllowedCap = max + maxAllowedOver;
+        if (val + effectiveMargin > maxAllowedCap + VERIFY_TOL) {
+          maxHardCeilingViolated = true;
+          maxHardCeilingTargetId = maxHardCeilingTargetId ?? nutId;
+          maxHardCeilingMessages.push(
+            `Nutrien "${nutId}" melampaui batas toleransi maksimal +2,5% (${(val + effectiveMargin).toFixed(2)} > plafon ${maxAllowedCap.toFixed(2)}).`,
+          );
+        }
+        if (evaluated.status === "above_max") {
+          anyOutsideToleranceViolated = true;
+          if (normalizeConstraintTier(constraint.tier) === "P1") {
+            hardP1Violated = true;
+            hardP1Messages.push(
+              `Kendala keras P1 "${nutId}" melampaui batas (${(val + effectiveMargin).toFixed(4)} > max ${max}).`,
+            );
+          }
+          violatedDetails.push({
+            code: "NUTRIENT_UNREACHABLE",
+            severity: "warning",
+            targetId: nutId,
+            message: `Nutrien "${nutId}" melampaui batas maksimum (${val.toFixed(2)} vs max ${max}).`,
+          });
+        }
       }
     }
 
@@ -505,6 +557,7 @@ export function parseHighsResult(
       denVal < RATIO_DENOMINATOR_FLOOR - VERIFY_TOL
     ) {
       anyConstraintViolated = true;
+      anyOutsideToleranceViolated = true;
       rowViolations.push(
         `Rasio ${ratio.numerator}:${ratio.denominator} tidak valid (penyebut "${ratio.denominator}" < ${RATIO_DENOMINATOR_FLOOR})`,
       );
@@ -518,10 +571,12 @@ export function parseHighsResult(
     }
     if (ratio.min !== undefined && numVal < ratio.min * denVal - VERIFY_TOL) {
       anyConstraintViolated = true;
+      anyOutsideToleranceViolated = true;
       rowViolations.push(`Rasio ${ratio.numerator}:${ratio.denominator} di bawah ${ratio.min}`);
     }
     if (ratio.max !== undefined && numVal > ratio.max * denVal + VERIFY_TOL) {
       anyConstraintViolated = true;
+      anyOutsideToleranceViolated = true;
       rowViolations.push(`Rasio ${ratio.numerator}:${ratio.denominator} melampaui ${ratio.max}`);
     }
   }
@@ -538,6 +593,7 @@ export function parseHighsResult(
     const label = row.meta.groupName ?? row.meta.groupId ?? row.meta.category;
     if (row.meta.kind === "group_min" && groupPct < row.meta.boundPct - VERIFY_TOL * 100) {
       anyConstraintViolated = true;
+      anyOutsideToleranceViolated = true;
       rowViolations.push(
         `Grup "${label}" kurang (${groupPct.toFixed(2)}% < min ${row.meta.boundPct}%)`,
       );
@@ -549,6 +605,7 @@ export function parseHighsResult(
       });
     } else if (row.meta.kind === "group_max" && groupPct > row.meta.boundPct + VERIFY_TOL * 100) {
       anyConstraintViolated = true;
+      anyOutsideToleranceViolated = true;
       rowViolations.push(
         `Grup "${label}" berlebih (${groupPct.toFixed(2)}% > max ${row.meta.boundPct}%)`,
       );
@@ -561,8 +618,8 @@ export function parseHighsResult(
     }
   }
 
-  if (cfHardCeilingViolated) {
-    const msg = cfHardCeilingMessages.join(" ");
+  if (maxHardCeilingViolated) {
+    const msg = maxHardCeilingMessages.join(" ");
     return buildInfeasibleResult(
       config,
       [
@@ -570,10 +627,10 @@ export function parseHighsResult(
         {
           code: "SOLVER_INFEASIBLE",
           severity: "error",
-          targetId: "cf",
+          ...(maxHardCeilingTargetId !== undefined ? { targetId: maxHardCeilingTargetId } : {}),
           message: msg,
           suggestion:
-            "Kurangi bahan berserat tinggi atau aktifkan bahan energi rendah serat agar SK tidak melebihi batas +15%.",
+            "Kurangi bahan penyumbang berlebih atau sesuaikan batas maksimal nutrien (toleransi maksimal adalah +2,5% di atas target).",
         },
       ],
       [msg],
@@ -643,9 +700,13 @@ export function parseHighsResult(
       const rawDown = ranging.colCostDown[colIndex];
       const rawUp = ranging.colCostUp[colIndex];
       const minPrice =
-        rawDown !== undefined ? modelDeltaToAsFedPrice(rawDown, rawIng.dryMatter, model) : null;
+        rawDown !== undefined
+          ? modelDeltaToAsFedPrice(rawDown, rawIng.dryMatter, model, maxSaneEconomicPrice)
+          : null;
       const maxPrice =
-        rawUp !== undefined ? modelDeltaToAsFedPrice(rawUp, rawIng.dryMatter, model) : null;
+        rawUp !== undefined
+          ? modelDeltaToAsFedPrice(rawUp, rawIng.dryMatter, model, maxSaneEconomicPrice)
+          : null;
       if (minPrice !== null || maxPrice !== null) {
         priceRange = { minPrice, maxPrice };
       }
@@ -661,7 +722,7 @@ export function parseHighsResult(
     });
 
     if (
-      model.isPureCostObjective &&
+      hasDirectMonetaryCostObjective(model) &&
       !model.fractionalActive &&
       col &&
       "Status" in col &&
@@ -678,7 +739,7 @@ export function parseHighsResult(
 
       if (
         Number.isFinite(reducedCostAf) &&
-        Math.abs(reducedCostAf) <= MAX_SANE_ECONOMIC_PRICE &&
+        Math.abs(reducedCostAf) <= maxSaneEconomicPrice &&
         col.Status === "LB" &&
         frac <= PRIMAL_ZERO_EPS &&
         reducedCostAf > DUAL_ZERO_EPS
@@ -690,8 +751,9 @@ export function parseHighsResult(
           reducedCost: reducedCostAf,
         });
       } else if (
+        model.isPureCostObjective &&
         Number.isFinite(reducedCostModel) &&
-        Math.abs(reducedCostModel) <= MAX_SANE_ECONOMIC_PRICE &&
+        Math.abs(reducedCostModel) <= maxSaneEconomicPrice &&
         (col.Status === "LB" || col.Status === "UB" || col.Status === "FX") &&
         Math.abs(reducedCostModel) > DUAL_ZERO_EPS &&
         ((v.effectiveLowerPct !== undefined && v.effectiveLowerPct > 0) ||
@@ -715,13 +777,13 @@ export function parseHighsResult(
   composition.sort((a, b) => b.fraction - a.fraction);
   opportunityCosts.sort((a, b) => a.reducedCost - b.reducedCost);
 
-  const isNearFeasible = model.elasticMode && anyConstraintViolated;
+  const isNearFeasible = model.elasticMode && anyOutsideToleranceViolated;
   const finalStatus: FormulationResult["status"] = isNearFeasible ? "near_feasible" : "optimal";
   const allConflicts: readonly ConflictDiagnostic[] = isNearFeasible
     ? [...precheckWarnings, ...violatedDetails]
     : precheckWarnings;
 
-  const relaxationPenalty = model.elasticMode ? computeRelaxationPenalty(model, output) : 0;
+  const relaxationPenalty = isNearFeasible ? computeRelaxationPenalty(model, output) : 0;
   const rubberBandPenalty = model.rubberBandActive ? computeRubberBandPenalty(model, output) : 0;
 
   let fractionalCost: number | null | undefined;
@@ -748,7 +810,11 @@ export function parseHighsResult(
     ? [
         `Mode Toleransi Target aktif: solusi terdekat ditemukan dengan penyesuaian ${rowViolations.length} kendala.`,
       ]
-    : ["Optimasi Linear Programming HiGHS konvergen Optimal (verifikasi toleransi 1e-6 lolos)."];
+    : model.elasticMode && anyConstraintViolated
+      ? [
+          "Optimasi Linear Programming HiGHS konvergen Optimal (dalam batas toleransi target ±2,5%).",
+        ]
+      : ["Optimasi Linear Programming HiGHS konvergen Optimal (verifikasi toleransi 1e-6 lolos)."];
 
   return {
     status: finalStatus,

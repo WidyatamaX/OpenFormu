@@ -25,7 +25,7 @@ export function OptimizationModeSelector({
         return {
           value: String(m),
           label: `${m}. ${language === "id" ? meta.name : meta.nameEn}`,
-          subtitle: meta.hint,
+          subtitle: language === "id" ? meta.hint : meta.hintEn,
         };
       }),
     [language],

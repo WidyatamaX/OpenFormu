@@ -90,7 +90,7 @@ describe("Mode Pendekatan 1 Angka (Single-Target Precision) & Saran Bahan Indone
     expect(caSingle.value).toBeGreaterThanOrEqual(0.95 - 1e-6);
   });
 
-  it("HiGHS Live: menolak SK melampaui batas maksimal +15% sekalipun Toleransi Target aktif", async () => {
+  it("HiGHS Live: menolak batas maksimal melampaui +2,5% dan menerima kelebihan <= +2,5% saat Toleransi Target aktif", async () => {
     const highFiberOnly: readonly Ingredient[] = MOCK_INGREDIENTS.map((ing) => {
       const active = ing.id === "rice-bran" || ing.id === "palm-kernel-meal";
       return {
@@ -104,7 +104,7 @@ describe("Mode Pendekatan 1 Angka (Single-Target Precision) & Saran Bahan Indone
       ...MOCK_REQUIREMENTS[0]!,
       constraints: [
         { nutrientId: "cp", min: 14, enabled: true },
-        { nutrientId: "cf", max: 5, enabled: true }, // Kedua bahan aktif punya SK >= 11% (> 5 * 1.15 = 5.75%)
+        { nutrientId: "cf", max: 10.5, enabled: true }, // Kedua bahan aktif punya SK >= 11.4% (> 10.5 * 1.025 = 10.7625%)
       ],
       ratios: [],
     };
@@ -125,25 +125,25 @@ describe("Mode Pendekatan 1 Angka (Single-Target Precision) & Saran Bahan Indone
     );
     expect(flexRes.status).toBe("infeasible");
 
-    // Batas SK 10.5% memiliki plafon +15% = 12.075%, sehingga rice-bran (~11.5%) diterima sebagai near_feasible
-    const cappedWithin15Req: Requirement = {
+    // Batas SK 11.2% memiliki plafon ketat +2,5% = 11.48%, sehingga rice-bran (~11.4%) tetap feasible & terpenuhi!
+    const cappedWithin25Req: Requirement = {
       ...MOCK_REQUIREMENTS[0]!,
       constraints: [
         { nutrientId: "cp", min: 12, enabled: true },
-        { nutrientId: "cf", max: 10.5, enabled: true },
+        { nutrientId: "cf", max: 11.2, enabled: true },
       ],
       ratios: [],
     };
-    const within15Res = await solveFormulationWithRunner(
+    const within25Res = await solveFormulationWithRunner(
       highFiberOnly,
-      cappedWithin15Req,
+      cappedWithin25Req,
       { ...DEFAULT_CONFIG, targetInputMode: "single", enableElasticFallback: true },
       solveLpInNode,
     );
-    expect(within15Res.status).toBe("near_feasible");
-    const cfRes = within15Res.nutrients.find((n) => n.nutrientId === "cf")!;
-    expect(cfRes.status).toBe("above_max");
-    expect(cfRes.value).toBeLessThanOrEqual(10.5 * 1.15 + 1e-6);
+    expect(within25Res.status).toBe("optimal");
+    const cfRes = within25Res.nutrients.find((n) => n.nutrientId === "cf")!;
+    expect(cfRes.status).toBe("met");
+    expect(cfRes.value).toBeLessThanOrEqual(11.2 * 1.025 + 1e-6);
   });
 
   it("Algoritma Saran Bahan memprioritaskan bahan mudah didapat di Indonesia, sesuai spesies, & patuh penolakan", async () => {

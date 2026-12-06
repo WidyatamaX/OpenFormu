@@ -1,7 +1,49 @@
 import type { Basis, Ingredient, NutrientResult, Requirement, RumenEvaluation } from "../types";
 import { normalizeIngredientToBasis } from "../utils/basis";
 import { resolveNutrientValue } from "../utils/equations";
-import { isRuminantSpecies } from "../utils/species";
+import { isPoultrySpecies, isRuminantSpecies } from "../utils/species";
+
+const NON_RUMINANT_SPECIES = new Set([
+  "swine",
+  "pig",
+  "hog",
+  "fish",
+  "catfish",
+  "tilapia",
+  "shrimp",
+  "prawn",
+  "rabbit",
+  "horse",
+  "equine",
+  "dog",
+  "cat",
+  "pet",
+  "monogastric",
+]);
+
+const NON_RUMINANT_PREFIXES = [
+  "swine_",
+  "pig_",
+  "fish_",
+  "poultry_",
+  "broiler_",
+  "layer_",
+  "duck_",
+  "rabbit_",
+  "horse_",
+] as const;
+
+function isKnownNonRuminantSpecies(species: string | undefined): boolean {
+  if (!species) return false;
+  if (isPoultrySpecies(species)) return true;
+  const normalized = species.trim().toLowerCase();
+  if (NON_RUMINANT_SPECIES.has(normalized)) return true;
+  return NON_RUMINANT_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+}
+
+function isOrganicFeedCategory(category: Ingredient["category"]): boolean {
+  return category === "forage" || category === "energy" || category === "protein";
+}
 
 /** Memeriksa apakah profil kebutuhan atau komposisi aktif relevan untuk evaluator rumen CNCPS/NASEM. */
 export function isRumenEvaluationRelevant(
@@ -10,6 +52,7 @@ export function isRumenEvaluationRelevant(
   fractionsByIngredientId?: ReadonlyMap<string, number>,
 ): boolean {
   if (isRuminantSpecies(requirement.species)) return true;
+  if (isKnownNonRuminantSpecies(requirement.species)) return false;
   return ingredients.some((ing) => {
     if (ing.category !== "forage") return false;
     if (!fractionsByIngredientId) return true;
@@ -19,7 +62,7 @@ export function isRumenEvaluationRelevant(
 
 /**
  * PR-05: Evaluator biologis rumen pasca-solve berbasis persamaan aljabar
- * CNCPS v6.5 / NASEM 2021, Seo et al. (2006) / NRC (2001), & teori fill NDF Mertens (1997).
+ * CNCPS v6.5 / NASEM 2021, NRC (2001) Eq 5-1..5-3, & teori fill NDF Mertens (1997).
  * Selalu menormalisasi fraksi dan nutrien ke basis Bahan Kering (BK/DM) sebelum evaluasi.
  */
 export function evaluateRumenBiology(
@@ -56,8 +99,11 @@ export function evaluateRumenBiology(
   }
 
   let forageFrac = 0;
-  let forageDmWeightedSum = 0;
-  let forageNdfWeightedSum = 0;
+  const forageEntries: Array<{
+    readonly frac: number;
+    readonly dryMatter: number;
+    readonly ndf: number;
+  }> = [];
   let ndfPct = 0;
   let peuNdf240Pct = 0;
   let cpPct = 0;
@@ -66,6 +112,13 @@ export function evaluateRumenBiology(
   let starchPct = 0;
   let hasAnyTdn = false;
   let hasAnyCp = false;
+  let hasAnyNdf = false;
+  let knownTdnOrganicFrac = 0;
+  let knownTdnOrganicWeightedSum = 0;
+  let unknownTdnOrganicFrac = 0;
+  let knownCpOrganicFrac = 0;
+  let knownCpOrganicWeightedSum = 0;
+  let unknownCpOrganicFrac = 0;
 
   for (const ing of normalizedIngredients) {
     const frac = dmFractions.get(ing.id) ?? 0;
@@ -73,25 +126,97 @@ export function evaluateRumenBiology(
 
     const dmIng = ing.basis === "dry_matter" ? ing : normalizeIngredientToBasis(ing, "dry_matter");
     const isForage = dmIng.category === "forage";
+    const isOrganic = isOrganicFeedCategory(dmIng.category);
 
     const rawCp = resolveNutrientValue(dmIng, "cp");
     const rawTdn = resolveNutrientValue(dmIng, "tdn");
-    if (rawCp !== null && Number.isFinite(rawCp)) hasAnyCp = true;
-    if (rawTdn !== null && Number.isFinite(rawTdn)) hasAnyTdn = true;
-
-    const cp = rawCp ?? 0;
-    const ee = resolveNutrientValue(dmIng, "ee") ?? 0;
-    const cf = resolveNutrientValue(dmIng, "cf") ?? 0;
+    const rawEe = resolveNutrientValue(dmIng, "ee");
+    const rawCf = resolveNutrientValue(dmIng, "cf");
     const rawNdf = resolveNutrientValue(dmIng, "ndf");
-    // Gunakan NDF aktual jika non-null; estimasi SK hijauan tropis mengikuti Hartadi (min(88, 1.95*SK + 4.5)).
-    const ndf = rawNdf !== null ? rawNdf : isForage ? Math.min(88, cf * 1.95 + 4.5) : cf * 1.85;
-    const tdn = rawTdn ?? 0;
-    const starch = resolveNutrientValue(dmIng, "starch") ?? 0;
+    const rawAdf = resolveNutrientValue(dmIng, "adf");
+    const rawStarch = resolveNutrientValue(dmIng, "starch");
+    const rawBetn = resolveNutrientValue(dmIng, "betn");
+
+    const hasFiniteCp = rawCp !== null && Number.isFinite(rawCp);
+    const hasFiniteTdn = rawTdn !== null && Number.isFinite(rawTdn);
+    const ee = rawEe !== null && Number.isFinite(rawEe) ? Math.max(0, rawEe) : 0;
+
+    // Gunakan NDF aktual jika non-null; estimasi dari SK hanya saat SK finite > 0 (tanpa fabrikasi 4.5% saat cf=null/0).
+    let ndf = 0;
+    let hasItemNdf = false;
+    if (rawNdf !== null && Number.isFinite(rawNdf)) {
+      ndf = Math.max(0, Math.min(100, rawNdf));
+      hasItemNdf = true;
+    } else if (rawCf !== null && Number.isFinite(rawCf)) {
+      ndf =
+        rawCf <= 0 ? 0 : isForage ? Math.min(88, rawCf * 1.95 + 4.5) : Math.min(95, rawCf * 1.85);
+      hasItemNdf = true;
+    }
+    if (hasItemNdf) hasAnyNdf = true;
+
+    let cpForMix = 0;
+    if (hasFiniteCp) {
+      hasAnyCp = true;
+      cpForMix = Math.max(0, rawCp);
+      cpPct += frac * cpForMix;
+      if (isOrganic) {
+        knownCpOrganicFrac += frac;
+        knownCpOrganicWeightedSum += frac * cpForMix;
+      }
+    } else if (isOrganic) {
+      // Bahan organik tanpa data lab CP jangan langsung dianggap 0% agar tidak meruntuhkan plafon N rumen.
+      unknownCpOrganicFrac += frac;
+    }
+
+    // Bahan organik tanpa data TDN diestimasi dari ADF/NDF (Linn & Martin / NRC) atau direnormalisasi dari bahan organik diketahui,
+    // sementara nilai eksplisit tdn=0 tetap dipertahankan sebagai 0%.
+    if (hasFiniteTdn) {
+      hasAnyTdn = true;
+      const safeTdn = Math.max(0, rawTdn);
+      tdnPct += frac * safeTdn;
+      if (isOrganic) {
+        knownTdnOrganicFrac += frac;
+        knownTdnOrganicWeightedSum += frac * safeTdn;
+      }
+    } else if (isOrganic) {
+      if (rawAdf !== null && Number.isFinite(rawAdf) && rawAdf > 0) {
+        const estTdn = Math.min(82, Math.max(35, 88.9 - 0.779 * rawAdf));
+        hasAnyTdn = true;
+        tdnPct += frac * estTdn;
+        knownTdnOrganicFrac += frac;
+        knownTdnOrganicWeightedSum += frac * estTdn;
+      } else if (hasItemNdf && ndf > 0) {
+        const estTdn = Math.min(82, Math.max(35, 84 - 0.45 * ndf));
+        hasAnyTdn = true;
+        tdnPct += frac * estTdn;
+        knownTdnOrganicFrac += frac;
+        knownTdnOrganicWeightedSum += frac * estTdn;
+      } else {
+        unknownTdnOrganicFrac += frac;
+      }
+    }
+
+    // Pati / karbohidrat cepat terfermentasi: gunakan data lab `starch` bila ada;
+    // bila null pada konsentrat energi/protein tinggi BETN/NFC, estimasi proksi pati agar deteksi SARA tetap hidup.
+    let starch = 0;
+    if (rawStarch !== null && Number.isFinite(rawStarch)) {
+      starch = Math.max(0, rawStarch);
+    } else if (dmIng.category === "energy") {
+      if (rawBetn !== null && Number.isFinite(rawBetn) && rawBetn > 0) {
+        starch = rawBetn * (rawBetn >= 55 ? 0.78 : 0.45);
+      } else if (hasItemNdf && hasFiniteCp) {
+        const approxNfc = Math.max(0, 100 - cpForMix - ndf - ee - 6);
+        starch = approxNfc * 0.7;
+      }
+    } else if (dmIng.category === "protein") {
+      if (rawBetn !== null && Number.isFinite(rawBetn) && rawBetn > 0) {
+        starch = rawBetn * 0.15;
+      }
+    }
 
     if (isForage) {
       forageFrac += frac;
-      forageDmWeightedSum += frac * dmIng.dryMatter;
-      forageNdfWeightedSum += frac * ndf;
+      forageEntries.push({ frac, dryMatter: dmIng.dryMatter, ndf });
     }
 
     // Faktor efektivitas fisik (pef) & fraksi uNDF240 (Van Amburgh et al., 2015 CNCPS v6.5)
@@ -105,10 +230,16 @@ export function evaluateRumenBiology(
 
     ndfPct += frac * ndf;
     peuNdf240Pct += frac * undf240 * pef;
-    cpPct += frac * cp;
-    tdnPct += frac * tdn;
     eePct += frac * ee;
     starchPct += frac * starch;
+  }
+
+  // Imputasi proporsional untuk fraksi organik tanpa data lab TDN/CP agar campuran parsial-null tidak runtuh mendekati 0.
+  if (unknownTdnOrganicFrac > 1e-6 && knownTdnOrganicFrac > 1e-6) {
+    tdnPct += unknownTdnOrganicFrac * (knownTdnOrganicWeightedSum / knownTdnOrganicFrac);
+  }
+  if (unknownCpOrganicFrac > 1e-6 && knownCpOrganicFrac > 1e-6) {
+    cpPct += unknownCpOrganicFrac * (knownCpOrganicWeightedSum / knownCpOrganicFrac);
   }
 
   // Gunakan akumulasi berbasis BK langsung (tidak ditimpa nilai 0 dari nutrientResults saat ndf: null).
@@ -122,16 +253,24 @@ export function evaluateRumenBiology(
   const safeNdf = Math.max(15, finalNdf);
   const estimatedDmiPctBw = Math.min(4.2, Math.max(1.4, 1.2 / (safeNdf / 100)));
 
-  // Laju alir Seo et al. (2006) / NRC (2001) berbasis DMI (% BW), % konsentrat, & jenis hijauan basah vs kering
+  // Laju alir NRC (2001) Eq 5-1..5-3 berbasis DMI (% BW), % konsentrat, & bobot per bahan hijauan basah vs kering
   const foragePct = forageFrac * 100;
   const concPct = 100 - foragePct;
-  const forageAvgDmPct = forageFrac > 1e-6 ? forageDmWeightedSum / forageFrac : 88;
-  const forageNdfPct = forageFrac > 1e-6 ? forageNdfWeightedSum / forageFrac : finalNdf;
 
-  const rawKpForage =
-    forageAvgDmPct < 55
-      ? 3.054 + 0.614 * estimatedDmiPctBw
-      : 3.362 + 0.479 * estimatedDmiPctBw - 0.007 * concPct - 0.017 * forageNdfPct;
+  let rawKpForage: number;
+  if (forageFrac > 1e-6 && forageEntries.length > 0) {
+    let kpWeightedSum = 0;
+    for (const entry of forageEntries) {
+      const itemKp =
+        entry.dryMatter < 55
+          ? 3.054 + 0.614 * estimatedDmiPctBw
+          : 3.362 + 0.479 * estimatedDmiPctBw - 0.007 * concPct - 0.017 * entry.ndf;
+      kpWeightedSum += entry.frac * itemKp;
+    }
+    rawKpForage = kpWeightedSum / forageFrac;
+  } else {
+    rawKpForage = 3.362 + 0.479 * estimatedDmiPctBw - 0.007 * concPct - 0.017 * finalNdf;
+  }
   const kpForagePctPerH = Number(Math.max(1.5, rawKpForage).toFixed(2));
   const kpConcPctPerH = Number(
     Math.max(2.5, 2.904 + 1.375 * estimatedDmiPctBw - 0.02 * concPct).toFixed(2),
@@ -143,16 +282,22 @@ export function evaluateRumenBiology(
   const cpCeilingMcp = hasAnyCp ? Math.max(0, finalCp) * 10 * 0.68 : tdnBasedMcp;
   const microbialProteinGPerKgDm = Math.max(0, Math.min(tdnBasedMcp, cpCeilingMcp));
 
-  // Estimasi Emisi Metana Enterik ringan (g CH4 / kg DM, Moraes et al. 2014/2015)
+  // Estimasi Emisi Metana Enterik ringan (g CH4 / kg DM, aproksimasi linear terinspirasi Moraes et al. 2014)
   const predictedMethaneGPerKgDm = Math.max(
     8,
     13.5 + 0.24 * finalNdf - 0.85 * Math.max(0, finalEe - 2.5),
   );
 
   const acidosisRisk: RumenEvaluation["acidosisRisk"] =
-    foragePct < 20 || (finalNdf > 0 && finalNdf < 24) || (finalStarch > 32 && peuNdf240Pct < 4)
+    foragePct < 20 ||
+    (hasAnyNdf && finalNdf < 24) ||
+    finalStarch > 38 ||
+    (finalStarch > 30 && (peuNdf240Pct < 5 || foragePct < 40))
       ? "high"
-      : foragePct < 35 || (finalNdf > 0 && finalNdf < 29)
+      : foragePct < 35 ||
+          (hasAnyNdf && finalNdf < 29) ||
+          finalStarch > 28 ||
+          (hasAnyNdf && peuNdf240Pct < 4.5 && finalStarch > 22)
         ? "moderate"
         : "low";
 

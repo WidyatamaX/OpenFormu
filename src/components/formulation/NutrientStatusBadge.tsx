@@ -11,6 +11,15 @@ export interface NutrientStatusBadgeProps {
   readonly language?: AppLanguage;
 }
 
+function formatViolationMagnitude(deviation: number, digits: number): string {
+  const absVal = Math.abs(deviation);
+  let effectiveDigits = Math.max(0, Math.min(3, digits));
+  while (effectiveDigits < 3 && absVal > 1e-6 && Number(absVal.toFixed(effectiveDigits)) === 0) {
+    effectiveDigits += 1;
+  }
+  return formatNumberLocale(absVal, effectiveDigits);
+}
+
 /** Indikator status wajib menggabungkan ikon + warna + teks untuk aksesibilitas. */
 export function NutrientStatusBadge({
   status,
@@ -33,7 +42,9 @@ export function NutrientStatusBadge({
         <ArrowDown className="h-3 w-3" />
         <span className="tabular-nums">
           {getNutrientStatusLabel(language, "below_min")}
-          {deviation !== undefined ? ` (${formatNumberLocale(deviation, digits)})` : ""}
+          {deviation !== undefined && Math.abs(deviation) > 1e-6
+            ? ` (-${formatViolationMagnitude(deviation, digits)})`
+            : ""}
         </span>
       </Badge>
     );
@@ -45,7 +56,9 @@ export function NutrientStatusBadge({
         <ArrowUp className="h-3 w-3" />
         <span className="tabular-nums">
           {getNutrientStatusLabel(language, "above_max")}
-          {deviation !== undefined ? ` (+${formatNumberLocale(deviation, digits)})` : ""}
+          {deviation !== undefined && Math.abs(deviation) > 1e-6
+            ? ` (+${formatViolationMagnitude(deviation, digits)})`
+            : ""}
         </span>
       </Badge>
     );

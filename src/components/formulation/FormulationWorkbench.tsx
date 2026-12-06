@@ -239,6 +239,7 @@ export function FormulationWorkbench({
       allIngredients={store.ingredients}
       config={store.config}
       result={store.result}
+      verifiedSuggestions={store.verifiedSuggestions ?? null}
       activeBasis={store.config.activeBasis}
       targetInputMode={store.config.targetInputMode ?? "range"}
       onChangeTargetInputMode={store.setTargetInputMode}
@@ -762,6 +763,7 @@ export function FormulationWorkbench({
         allNutrients={store.allNutrients}
         open={editingIngredient !== null}
         stochasticEnabled={store.config.enableStochasticSlp === true}
+        globalZeroInclusion={store.config.globalZeroInclusion}
         decimalPlaces={decimalPlaces}
         isSessionModified={
           editingIngredient ? store.sessionModifiedIngredientIds.has(editingIngredient.id) : false

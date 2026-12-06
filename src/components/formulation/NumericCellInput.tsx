@@ -131,7 +131,12 @@ export function NumericCellInput({
       inputMode="decimal"
       aria-label={ariaLabel}
       aria-invalid={isError ? true : undefined}
-      title={isError ? (errorTooltip ?? "Masukkan angka valid (>= 0)") : undefined}
+      title={
+        isError
+          ? (errorTooltip ??
+            (allowNegative ? "Masukkan angka valid" : "Masukkan angka valid (>= 0)"))
+          : undefined
+      }
       data-grid-row={gridRow}
       data-grid-col={gridCol}
       disabled={disabled}

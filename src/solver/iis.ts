@@ -1,7 +1,11 @@
 import type { ConstraintTier, FormulationConfig, IisItem, Ingredient, Requirement } from "../types";
 import { buildLpModel } from "./buildModel";
 import type { LpRunner } from "./highsTypes";
-import { normalizeConstraintTier, resolveEffectiveConstraintBounds } from "./modelHelpers";
+import {
+  normalizeConstraintTier,
+  resolveActiveConstraints,
+  resolveEffectiveConstraintBounds,
+} from "./modelHelpers";
 import { parseHighsResult } from "./parseResult";
 import { toLpString } from "./toLpString";
 import type { GroupLimitRule, LpModel, LpRow } from "./types";
@@ -283,6 +287,7 @@ function buildInclusionCandidates(model: LpModel): readonly IisCandidate[] {
                   ...(preservedMin !== undefined ? { min: preservedMin } : {}),
                   max: 100,
                 },
+                ...(lo <= 1e-6 ? { zeroInclusionRule: { enforceNonZero: false } } : {}),
               };
             }),
           };
@@ -297,16 +302,21 @@ function stateHasStochasticData(state: IisWorkState): boolean {
   if (state.config.enableStochasticSlp !== true || state.config.fractionalObjective !== undefined) {
     return false;
   }
-  const anyIng = state.ingredients.some(
+  const activeConstraints = resolveActiveConstraints(state.requirement, state.config);
+  if (activeConstraints.length === 0) return false;
+  const activeNutIds = new Set(activeConstraints.map((c) => c.nutrientId));
+  const anyReq = activeConstraints.some(
+    (c) => typeof c.requirementStdDev === "number" && c.requirementStdDev > 0,
+  );
+  if (anyReq) return true;
+  return state.ingredients.some(
     (ing) =>
       ing.isActive !== false &&
       ing.stdDev !== undefined &&
-      Object.values(ing.stdDev).some((v) => typeof v === "number" && v > 0),
+      Object.entries(ing.stdDev).some(
+        ([nutId, v]) => activeNutIds.has(nutId) && typeof v === "number" && v > 0,
+      ),
   );
-  const anyReq = state.requirement.constraints.some(
-    (c) => typeof c.requirementStdDev === "number" && c.requirementStdDev > 0,
-  );
-  return anyIng || anyReq;
 }
 
 async function isStateInfeasible(
@@ -322,7 +332,18 @@ async function isStateInfeasible(
   if (!stateHasStochasticData(state)) {
     const model = buildLpModel(state.ingredients, state.requirement, state.config, buildOpts);
     const out = await solveLp(toLpString(model));
-    return out.solution.Status !== "Optimal";
+    if (out.solution.Status !== "Optimal") {
+      return true;
+    }
+    const parsed = parseHighsResult(
+      model,
+      out,
+      state.ingredients,
+      state.requirement,
+      state.config,
+      [],
+    );
+    return parsed.status === "infeasible";
   }
 
   // PR-04: cek kelayakan SLP stokastik (seed deterministik + iterasi linearisasi Munford).
@@ -423,7 +444,7 @@ export async function findMinimalIis(
     ) {
       continue;
     }
-    // Pada mode elastik, hanya baris tak terelaksasi (P1) atau berplafon keras (mis. SK +15%)
+    // Pada mode elastik, hanya baris tak terelaksasi (P1) atau berplafon keras (plafon batas maksimal +2,5%)
     // yang secara matematis dapat memicu infeasibility.
     if (elastic) {
       const slackNegVar = row.slackNegVar

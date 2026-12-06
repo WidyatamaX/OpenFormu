@@ -12,6 +12,9 @@ import {
   getModeWeights,
   getPriorityElasticPenalty,
   getPriorityGoalWeight,
+  isAnfOrPhysicalMaxNutrient,
+  isBroilerSpeciesId,
+  isCeilingOnlyMaxNutrient,
   isUpperBoundOnlyNutrient,
   normalizeActiveIngredients,
   normalizeConstraintTier,
@@ -19,11 +22,13 @@ import {
   resolveEffectiveConstraintBounds,
   resolveEffectiveInclusion,
   resolveIngredientStdDev,
+  resolveMaxBoundOverAllowance,
   resolveNutrientGoalTarget,
   resolveRequirementVariance,
   resolveSafeNutrientValue,
   resolveSingleTargetValue,
 } from "./modelHelpers";
+import { isRuminantSpecies } from "../utils/species";
 import { computeKappa, linearizeChanceConstraint } from "./stochastic";
 import {
   computeConstraintRubberBand,
@@ -39,10 +44,10 @@ const EPS = 1e-9;
 const DENOMINATOR_FLOOR = 1e-4;
 /** Lantai penyebut rasio nutrien: Σ a_den x_j >= 1e-5 (10× di atas VERIFY_TOL 1e-6) agar rasio 0/0, pembalikan tanda penyebut negatif, dan bentrok toleransi batas dicegah. */
 export const RATIO_DENOMINATOR_FLOOR = 1e-5;
-/** Batas toleransi kelebihan maksimal Serat Kasar (SK / cf): tidak boleh lebih dari +15% di atas max. */
-export const CRUDE_FIBER_MAX_OVER_TOLERANCE = 0.15;
-/** Nutrien ANF/fisik max-only yang tidak boleh diberi insentif menaikkan nilai (negCoeff = 0). */
-const MAX_ONLY_ANF_NUTRIENTS: ReadonlySet<string> = new Set(["tannin", "liquid_fat", "ash"]);
+/** Batas toleransi ketat kelebihan maksimal untuk SEMUA nutrien yang memiliki batas maksimal: +2,5% di atas max. */
+export const MAX_BOUND_OVER_TOLERANCE = 0.025;
+/** Alias kompatibilitas untuk batas toleransi maksimal Serat Kasar (mengikuti aturan global +2,5%). */
+export const CRUDE_FIBER_MAX_OVER_TOLERANCE = MAX_BOUND_OVER_TOLERANCE;
 
 interface ElasticRowOverrides {
   readonly negPenaltyScale?: number;
@@ -89,10 +94,9 @@ export function buildLpModel(
     normalized.length > 0
       ? normalized.reduce((sum, ing) => sum + (modelPrices.get(ing.id) ?? 0), 0) / normalized.length
       : 1;
-  const costScale = Math.max(avgPrice, 1);
 
   // Skala harga bahan menggunakan median tertimbang kapasitas inklusi maksimal (maxPct) bahan makro,
-  // agar aditif mikro mahal atau 1 bahan aktif mahal tak terpakai tidak mendistorsi skala penalti rubber band,
+  // agar aditif mikro mahal atau 1 bahan aktif mahal tak terpakai tidak mendistorsi skala penalti goal & rubber band,
   // dan lantai 1e-3 menjaga invarian lintas mata uang (IDR/USD/EUR).
   const computeWeightedMedianPrice = (
     entries: ReadonlyArray<{ readonly price: number; readonly weight: number }>,
@@ -125,6 +129,7 @@ export function buildLpModel(
   const macroMedian = computeWeightedMedianPrice(allPriceEntries.filter((e) => e.isMacro));
   const anyMedian = macroMedian ?? computeWeightedMedianPrice(allPriceEntries);
   const priceAnchor = anyMedian !== null ? Math.max(anyMedian, 1e-3) : Math.max(avgPrice, 1);
+  const costScale = Math.max(priceAnchor, 1e-3);
 
   // PR-05: uplift enzim (sub-aditif + retensi termal + batas substrat bahan) per (bahan, nutrien).
   const enzymes = config.enzymes ?? [];
@@ -143,10 +148,17 @@ export function buildLpModel(
     ingValue(ing, nutrientId) + getUplift(ing, nutrientId);
 
   const singleTargetMode = config.targetInputMode === "single";
+  const customNutrientMap = new Map((config.customNutrients ?? []).map((n) => [n.id, n]));
+  const isRuminant = isRuminantSpecies(requirement.species);
+  const isBroiler = isBroilerSpeciesId(requirement.species);
+  const noToleranceMode = config.enableElasticFallback === false;
   const activeConstraints = resolveActiveConstraints(requirement, config);
   const goalTargets: readonly GoalTarget[] = activeConstraints
     .map((c): GoalTarget | null => {
-      const target = singleTargetMode ? resolveSingleTargetValue(c) : resolveNutrientGoalTarget(c);
+      const customMeta = customNutrientMap.get(c.nutrientId);
+      const target = singleTargetMode
+        ? resolveSingleTargetValue(c)
+        : resolveNutrientGoalTarget(c, requirement.species, customMeta);
       if (target === null) return null;
       return {
         constraint: c,
@@ -161,10 +173,21 @@ export function buildLpModel(
     ? config.optimizationMode === 5
       ? rawWeights
       : {
-          wCost: Math.max(0.08, rawWeights.wCost * 0.25),
-          wDev: Math.min(0.92, 0.75 + rawWeights.wDev * 0.2),
+          wCost: Math.max(
+            noToleranceMode ? 0.05 : 0.08,
+            rawWeights.wCost * (noToleranceMode ? 0.18 : 0.25),
+          ),
+          wDev: Math.min(
+            noToleranceMode ? 0.95 : 0.92,
+            (noToleranceMode ? 0.8 : 0.75) + rawWeights.wDev * 0.2,
+          ),
         }
-    : rawWeights;
+    : noToleranceMode && rawWeights.wDev > 0 && config.optimizationMode < 5
+      ? {
+          wCost: Math.max(0.08, rawWeights.wCost * 0.65),
+          wDev: Math.min(0.92, rawWeights.wDev + (1 - rawWeights.wDev) * 0.35),
+        }
+      : rawWeights;
   const fractional = config.fractionalObjective;
   const fractionalLambda = options.fractionalLambda ?? 0;
   const useChebyshev = !fractional && config.optimizationMode === 5 && goalTargets.length > 0;
@@ -232,8 +255,17 @@ export function buildLpModel(
   ) => {
     const cleaned = [...filterNonZeroTerms(baseTerms)];
     const canonicalTier = normalizeConstraintTier(tier);
+    const isP1MaxToleranceOnly =
+      elasticMode &&
+      !forceHard &&
+      canonicalTier === "P1" &&
+      sense === "<=" &&
+      elasticOverrides?.posUpperBound !== undefined;
     const relaxable =
-      elasticMode && !forceHard && canonicalTier !== "P1" && meta.kind !== "sum_to_one";
+      elasticMode &&
+      !forceHard &&
+      (canonicalTier !== "P1" || isP1MaxToleranceOnly) &&
+      meta.kind !== "sum_to_one";
 
     if (!relaxable) {
       rows.push({
@@ -246,12 +278,13 @@ export function buildLpModel(
       return;
     }
 
-    const penaltyBase = tierPenalty(canonicalTier, elasticPenaltyM);
+    const penaltyBase =
+      canonicalTier === "P1" ? elasticPenaltyM * 500 : tierPenalty(canonicalTier, elasticPenaltyM);
     const penalty = penaltyBase / computeScaleFactor(scaleForElastic);
     let slackNegVar: string | undefined;
     let slackPosVar: string | undefined;
 
-    if (sense === ">=" || sense === "=") {
+    if ((sense === ">=" || sense === "=") && !isP1MaxToleranceOnly) {
       slackNegVar = `ev${elasticCounter++}`;
       variables.push({
         varName: slackNegVar,
@@ -332,8 +365,13 @@ export function buildLpModel(
     const isCf = c.nutrientId === "cf";
     const isUpperOnly = singleTargetMode && isUpperBoundOnlyNutrient(c.nutrientId, c);
     const baseTier = normalizeConstraintTier(c.tier);
-    const effectiveTier: ConstraintTier =
-      isUpperOnly || isCf ? (baseTier === "P1" ? "P1" : "P2") : baseTier;
+    // Hanya promosikan batas maksimal default (P3) ke P2; hormati P4/P5 eksplisit agar prioritas tetap lembut.
+    const effectiveMaxTier: ConstraintTier =
+      (isUpperOnly || isCf) && baseTier === "P3" ? "P2" : baseTier;
+    // Pada ruminansia, SK minimum penting secara fisiologis rumen (pertahankan baseTier);
+    // pada non-ruminansia (unggas), kekurangan SK di bawah min boleh dilonggarkan lebih lembut.
+    const effectiveMinTier: ConstraintTier =
+      isCf && !isRuminant && baseTier === "P3" ? "P4" : baseTier;
 
     if (eff.min !== undefined && eff.max !== undefined && Math.abs(eff.min - eff.max) <= EPS) {
       pushConstraintRow(
@@ -343,14 +381,16 @@ export function buildLpModel(
         eff.min,
         { kind: "nutrient_eq", nutrientId: c.nutrientId, boundValue: eff.min },
         eff.min,
-        effectiveTier,
+        effectiveMaxTier,
         false,
-        isCf
-          ? {
-              negPenaltyScale: 0.35,
-              posUpperBound: Math.max(0, eff.max * CRUDE_FIBER_MAX_OVER_TOLERANCE),
-            }
-          : undefined,
+        {
+          ...(isCf && !isRuminant ? { negPenaltyScale: 0.35 } : {}),
+          posUpperBound: resolveMaxBoundOverAllowance(
+            c.nutrientId,
+            eff.max,
+            MAX_BOUND_OVER_TOLERANCE,
+          ),
+        },
       );
       continue;
     }
@@ -364,9 +404,9 @@ export function buildLpModel(
         eff.min + rhsDelta,
         { kind: "nutrient_min", nutrientId: c.nutrientId, boundValue: eff.min },
         eff.min,
-        isCf && baseTier !== "P1" ? "P4" : effectiveTier,
+        effectiveMinTier,
         false,
-        isCf ? { negPenaltyScale: 0.35 } : undefined,
+        isCf && !isRuminant ? { negPenaltyScale: 0.35 } : undefined,
       );
     }
 
@@ -379,13 +419,15 @@ export function buildLpModel(
         eff.max + rhsDelta,
         { kind: "nutrient_max", nutrientId: c.nutrientId, boundValue: eff.max },
         eff.max,
-        effectiveTier,
-        false,
-        isCf
-          ? {
-              posUpperBound: Math.max(0, eff.max * CRUDE_FIBER_MAX_OVER_TOLERANCE),
-            }
-          : undefined,
+        effectiveMaxTier,
+        hasVariance && effectiveMaxTier === "P1",
+        {
+          posUpperBound: resolveMaxBoundOverAllowance(
+            c.nutrientId,
+            eff.max,
+            MAX_BOUND_OVER_TOLERANCE,
+          ),
+        },
       );
     }
   }
@@ -557,7 +599,7 @@ export function buildLpModel(
 
   // 5a. Goal programming (Mode 2-4 & Mode Pendekatan 1 Angka): Σ a_kj x_j - dp_k + dn_k = target_k
   if (useGoals) {
-    const perGoalWeight = wDev / goalTargets.length;
+    const perGoalWeight = wDev / Math.sqrt(Math.max(goalTargets.length, 1));
     const goalPriorityWeights = goalTargets.map((gt) =>
       getPriorityGoalWeight(normalizeConstraintTier(gt.tier ?? gt.constraint.tier)),
     );
@@ -574,40 +616,53 @@ export function buildLpModel(
       const priorityFactor = (pWeight / meanWeight) * Math.sqrt(meanWeight);
       const effGoalWeight = perGoalWeight * priorityFactor;
       const isCf = constraint.nutrientId === "cf";
+      const customMeta = customNutrientMap.get(constraint.nutrientId);
       const isMaxOnlyAnf =
-        MAX_ONLY_ANF_NUTRIENTS.has(constraint.nutrientId) && constraint.min === undefined;
+        isAnfOrPhysicalMaxNutrient(constraint.nutrientId, customMeta) &&
+        constraint.min === undefined;
       const isUpperOnly =
         (singleTargetMode && isUpperBoundOnlyNutrient(constraint.nutrientId, constraint)) ||
         (constraint.min === undefined && constraint.max !== undefined);
-      // Untuk batas maksimal (SK/cf & max-only non-ANF): kelebihan di atas max ditolak keras,
-      // sedangkan tarikan ke bawah mengikuti prioritas — saat P1/P2, nutrien benar-benar ditarik mendekati target.
-      // Untuk ANF max-only (tannin, liquid_fat, ash): jangan pernah menghukum nilai rendah (negCoeff = 0).
+      const isCeilingMax =
+        isUpperOnly &&
+        isCeilingOnlyMaxNutrient(
+          constraint.nutrientId,
+          requirement.species,
+          customMeta,
+          target,
+          constraint.idealTarget,
+        );
+      // Untuk batas maksimal (SK/cf & max-only non-ANF): kelebihan di atas max ditolak kuat,
+      // sedangkan tarikan ke bawah mendekati target aktif penuh untuk ruminansia/non-plafon,
+      // dan pada SK broiler tetap fisiologis rendah di P3–P5 namun mengikuti P1/P2 bila diminta eksplisit.
+      // Untuk ANF/kadar air/abu max-only: jangan pernah menghukum nilai rendah (negCoeff = 0).
       const posCoeff = isCf
-        ? (effGoalWeight * 3.0) / goalScale
+        ? (effGoalWeight * 2.5) / goalScale
         : isMaxOnlyAnf || isUpperOnly
-          ? (effGoalWeight * 2) / goalScale
+          ? (effGoalWeight * 2.0) / goalScale
           : effGoalWeight / goalScale;
       const upperNegScale =
         tier === "P1"
           ? 1.0
           : tier === "P2"
             ? 0.8
-            : tier === "P4"
-              ? isCf
-                ? 0.25
-                : 0.4
-              : tier === "P5"
-                ? isCf
-                  ? 0.15
-                  : 0.25
-                : isCf
-                  ? 0.45
-                  : 0.6;
-      const negCoeff = isMaxOnlyAnf
-        ? 0
-        : isCf || isUpperOnly
-          ? (effGoalWeight * upperNegScale) / goalScale
-          : effGoalWeight / goalScale;
+            : isCf && isBroiler
+              ? tier === "P4"
+                ? 0.015
+                : tier === "P5"
+                  ? 0.008
+                  : 0.03
+              : tier === "P4"
+                ? 0.45
+                : tier === "P5"
+                  ? 0.25
+                  : 0.8;
+      const negCoeff =
+        isMaxOnlyAnf || (isCeilingMax && !isCf)
+          ? 0
+          : isCf || isUpperOnly
+            ? (effGoalWeight * upperNegScale) / goalScale
+            : effGoalWeight / goalScale;
 
       variables.push(
         {
@@ -667,8 +722,10 @@ export function buildLpModel(
       const pWeight = getPriorityGoalWeight(tier);
       const weightedScale = goalScale / pWeight;
       const tieBreaker = (1e-7 * pWeight) / Math.max(goalScale, 1e-9);
+      const customMeta = customNutrientMap.get(constraint.nutrientId);
       const isMaxOnlyAnf =
-        MAX_ONLY_ANF_NUTRIENTS.has(constraint.nutrientId) && constraint.min === undefined;
+        isAnfOrPhysicalMaxNutrient(constraint.nutrientId, customMeta) &&
+        constraint.min === undefined;
       const isMaxOnly =
         (singleTargetMode && isUpperBoundOnlyNutrient(constraint.nutrientId, constraint)) ||
         (constraint.min === undefined && constraint.max !== undefined);
@@ -724,19 +781,14 @@ export function buildLpModel(
   }
 
   // 5c. Rubber Band (Soft-Target / Deviation Penalty 2-tahap linear konveks)
-  // Aktif pada Mode 1–4 rentang (bukan Chebyshev Mode 5, Mode 1 Angka, atau Fraksional)
+  // Aktif sebagai pendukung lembut (soft constraint) di Mode 1–4 rentang maupun Mode 1 Angka
   // untuk mencegah over-formulation & under-formulation ekstrem tanpa pernah memicu infeasible.
   const rubberBandStrength = config.rubberBandStrength ?? DEFAULT_RUBBER_BAND_STRENGTH;
   const useRubberBand =
-    !fractional &&
-    !useChebyshev &&
-    !singleTargetMode &&
-    rubberBandStrength !== "off" &&
-    costObjFactor > 0;
+    !fractional && !useChebyshev && rubberBandStrength !== "off" && costObjFactor > 0;
   let rubberBandActive = false;
 
   if (useRubberBand) {
-    const customNutrientMap = new Map((config.customNutrients ?? []).map((n) => [n.id, n]));
     const goalTargetByNutrient = new Map(
       useGoals ? goalTargets.map(({ constraint, target }) => [constraint.nutrientId, target]) : [],
     );

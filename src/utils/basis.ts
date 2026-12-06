@@ -96,6 +96,7 @@ export function normalizeIngredientToBasis(ingredient: Ingredient, targetBasis: 
 /**
  * Mengonversi fraksi solusi LP menjadi fraksi berat segar aktual (As-Fed) untuk penimbangan.
  * Ketika `modelBasis === "dry_matter"`, diterapkan: x_i^AF = (x_i / BK_i) / Σ_j (x_j / BK_j).
+ * Fraksi negatif atau non-berhingga dijepit di 0 agar tidak menghasilkan bobot timbang negatif.
  */
 export function computeAsFedFractions(
   items: readonly { readonly ingredient: Ingredient; readonly fraction: number }[],
@@ -104,7 +105,8 @@ export function computeAsFedFractions(
   const result = new Map<string, number>();
   if (modelBasis === "as_fed") {
     for (const item of items) {
-      result.set(item.ingredient.id, item.fraction);
+      const safeFrac = Number.isFinite(item.fraction) ? Math.max(0, item.fraction) : 0;
+      result.set(item.ingredient.id, safeFrac);
     }
     return result;
   }
@@ -113,7 +115,8 @@ export function computeAsFedFractions(
   const rawTerms: Array<{ readonly id: string; readonly rawAf: number }> = [];
   for (const item of items) {
     const dm = assertValidDryMatter(item.ingredient.dryMatter, item.ingredient.name);
-    const rawAf = item.fraction / (dm / 100);
+    const safeFrac = Number.isFinite(item.fraction) ? Math.max(0, item.fraction) : 0;
+    const rawAf = safeFrac / (dm / 100);
     denom += rawAf;
     rawTerms.push({ id: item.ingredient.id, rawAf });
   }
@@ -122,6 +125,15 @@ export function computeAsFedFractions(
     result.set(term.id, denom > 0 ? term.rawAf / denom : 0);
   }
   return result;
+}
+
+function cleanConvertedFloat(v: number): number {
+  if (!Number.isFinite(v)) return v;
+  return v === 0 ? 0 : Number(v.toPrecision(12));
+}
+
+function formatDisplayBound(v: number): string {
+  return String(Math.round(v * 100) / 100);
 }
 
 /**
@@ -142,7 +154,7 @@ export function convertRequirementToBasis(
   const convertBound = (val: number | undefined): number | undefined => {
     if (val === undefined) return undefined;
     const converted = convertNutrientValue(val, requirement.basis, targetBasis, validDm);
-    return converted ?? undefined;
+    return converted !== null ? cleanConvertedFloat(converted) : undefined;
   };
 
   const constraints: NutrientConstraint[] = requirement.constraints.map((c) => {
@@ -172,9 +184,60 @@ export function convertRequirementToBasis(
     };
   });
 
+  const basisUnitLabel = targetBasis === "dry_matter" ? "% BK" : "% As-Fed";
+  const basisFactorNote =
+    targetBasis === "as_fed"
+      ? `× ${formatDisplayBound(validDm)}% BK`
+      : `÷ ${formatDisplayBound(validDm)}% BK`;
+  const convertedMap = new Map(constraints.map((c) => [c.nutrientId, c]));
+
+  const nextDynamicCalculation = requirement.dynamicCalculation
+    ? {
+        ...requirement.dynamicCalculation,
+        steps: requirement.dynamicCalculation.steps.map((step) => {
+          const converted = convertedMap.get(step.nutrientId);
+          if (!converted) {
+            return step;
+          }
+          const isRangeStep =
+            converted.min !== undefined &&
+            converted.max !== undefined &&
+            (step.nutrientId === "cf" || step.nutrientId === "ee");
+          const resultLabel =
+            isRangeStep && converted.min !== undefined && converted.max !== undefined
+              ? `${formatDisplayBound(converted.min)}-${formatDisplayBound(converted.max)}${basisUnitLabel}`
+              : converted.min !== undefined
+                ? `Min ${formatDisplayBound(converted.min)}${basisUnitLabel}`
+                : converted.max !== undefined
+                  ? `Max ${formatDisplayBound(converted.max)}${basisUnitLabel}`
+                  : step.resultLabel;
+          const cleanBaseFormula = step.formulaText.replace(/\s*\[Basis .*?\]$/, "");
+          const formulaText =
+            targetBasis === "as_fed"
+              ? `${cleanBaseFormula} [Basis As-Fed ${basisFactorNote}]`
+              : cleanBaseFormula;
+          return {
+            ...step,
+            formulaText,
+            resultLabel,
+          };
+        }),
+      }
+    : undefined;
+
+  const baseSource = requirement.source?.replace(/\s*\[Basis .*?\]$/, "");
+  const nextSource =
+    baseSource !== undefined
+      ? targetBasis === "as_fed"
+        ? `${baseSource} [Basis As-Fed @ ${formatDisplayBound(validDm)}% BK]`
+        : baseSource
+      : undefined;
+
   return {
     ...requirement,
     basis: targetBasis,
     constraints,
+    ...(nextDynamicCalculation !== undefined ? { dynamicCalculation: nextDynamicCalculation } : {}),
+    ...(nextSource !== undefined ? { source: nextSource } : {}),
   };
 }

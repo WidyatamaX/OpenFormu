@@ -1,6 +1,35 @@
 # Changelog
 
 All notable changes to **OpenFormu** are documented in this file.
+For the chronological product roadmap and PRD milestone log from project inception, see [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md).
+
+---
+
+## [1.3.0] - 2026-12-06
+
+**Summary:** Major precision, formulation reliability, and data-integrity release unifying global `+2.5%` maximum-bound tolerance (strict `0%` in No-Tolerance mode) and `±2.5%` target attainment across solver, UI, and exports; upgrading Ingredient Advisor to two-stage live HiGHS verification; resolving SNI ruminant concentrate and basis-flip infeasibilities; calibrating dynamic cattle equations, rumen diagnostics, and price stepping; repairing 30+ catalog nutrition records; hardening numeric/CSV/TSV parsers; and adding non-destructive IndexedDB migration for returning users.
+
+### Added & Improved — Core LP Solver, Tolerance & Status Alignment
+
+- **Global `+2.5%` Max-Bound Tolerance & Strict `0%` No-Tolerance Mode:** Extends the `+2.5%` maximum-bound ceiling (`MAX_BOUND_OVER_TOLERANCE = 0.025`) consistently across all nutrients with an upper bound (including `P1` max) when _Toleransi Target_ is enabled, while rejecting violations `> +2.5%` as infeasible. _Mode No Toleransi_ enforces strict `0%` bounds and pulls deviations toward zero.
+- **Unified `±2.5%` Target Attainment (`Terpenuhi`):** Centralizes target evaluation in `evaluateNutrientTargetStatus` across solver output, mock evaluator, `ResultsPanel` (now displaying relative `%` deviation alongside raw delta tooltips), `NutrientTargetsPanel`, proximity bars, and exports. Eliminates false-red badges on ruminant `cf` in Single Mode, non-broiler poultry `cf`, concentrate `cf`/`ee`/`ndf`/`adf` ceilings, and `idealTarget`-aligned `min`-only bounds while rejecting excessive overshoots (`+14%` / `+21%`).
+- **PR-04 Stochastic SLP & Numerical Hardening:** Evaluates `allowBoundTolerance` per nutrient (preserving `+2.5%` tolerance on deterministic `stdDev = 0` bounds during SLP), restricts `hasStochasticData` to active constraints, separates `aboveMax` hard-ceiling checks from `belowMin` so simultaneous breaches cannot bypass infeasibility, aligns `dcad`/`deb` `|max| < 50` allowance via `resolveMaxBoundOverAllowance`, enforces symmetric `P1` equality bounds, restores USD/EUR currency invariance (`costScale >= 1e-3`), and suppresses raw Big-M `relaxationPenalty` / mismatched `econPass` metadata on elastic-optimal results.
+- **Concentrate Starter Pools & DM ↔ As-Fed Stability:** Introduces `RUMINANT_CONCENTRATE_STARTER_IDS` (forage-free) for all 9 SNI ruminant concentrate presets (`sni-3148*`, `sni-8819*`), achieving **0 infeasible** across all 166 built-in presets under Toleransi ON, and scales wet-forage inclusion bounds proportionally during `dry_matter ↔ as_fed` flips so `beef-fattening` remains optimal across basis switches.
+
+### Added & Improved — Ingredient Advisor, Cattle Math, Rumen & Sensitivity
+
+- **Two-Stage Live-Verified Ingredient Advisor:** Proves natural `> 0%` inclusion without stripping Anti-Nol from active feeds, validates real-click activation under Anti-Nol / local `zeroInclusionRule`, enforces strict non-regression gates (never worsening status, unmet count, relative gap, or spiking cost), adds `AbortSignal` cancellation, deduplicates Indonesian feed families (`Lamtoro`, `Gamal`, `Kacang Tanah`, `Jerami Padi`, `Molases`), blocks animal/marine/bone meals for ruminants, and optimizes sync ranking below `5 ms` on the 355-feed catalog.
+- **Dynamic Cattle & Nutrition Equations:** Calibrates NRC (1988) Dry Pregnant dairy cow intake (~1.5%–1.75% BW) and labels, aligns `ca.idealTarget / p.idealTarget >= 1.2` across dynamic calculators and all 98 static Kearl presets, stabilizes out-of-grid beef/dairy extrapolation, preserves explicit `deb`/`dcad` while propagating `NaN` in `resolveNutrientValue`, and guards Garrett `NEm`/`NEg` domain boundaries.
+- **Rumen Evaluator & Shadow Price / Critical Stepping:** Prevents 75× MCP collapse on organic feeds with `tdn: null`, excludes poultry and monogastric diets from rumen evaluation, adds BETN/NFC starch proxy for SARA acidosis detection, smooths `kpForage` across 55% DM, filters `0%` feeds out of _Safe Price Range_, renders `"-"` instead of fabricated `"Rp 0 - Tanpa batas atas"` for undefined `priceRange`, aligns Single Mode `rhsRange` and elastic-optimal price ladders, and lifts price caps dynamically for micro-additives.
+
+### Fixed — Catalog Data, Parsers, UI Deadlocks & Storage Migration
+
+- **Hartadi Table 12 Catalog Calibration & JSON Sync:** Corrects 30+ corrupted OCR, dairy row-swap, mass-balance (`> 110% DM`), `ADF < CF`, and animal-meal plant-phytate `avp`/fiber entries in `src/data/hartadi-feeds.ts` and `cpo-oil` in `src/data/mock-state.ts`, regenerated cleanly into `public/catalog/feeds-catalog.json` and `public/catalog/manifest.json`.
+- **Locale, CSV & TSV Parser Safety:** Fixes silent 1,000× corruption on single thousand-separator inputs (`"5,500"`, `"3.350"`, `"19.600"`, `"-1.200"`), parses and converts parenthesized CSV header units (`MJ/kg`, `%`, `g/kg`, `mg/kg`) with explicit mismatch errors, fixes `dry_matter → as_fed` partial-merge basis conversion order, supports RFC-4180 multiline quoted cells, and expands Indonesian XLSX header recognition.
+- **What-If Deadlock Recovery, UI Alignment & Non-Destructive IndexedDB Migration:** Clamps What-If sliders/inputs to `[min, max]` with a one-click _"Reset Semua Kunci What-If"_ recovery button in `ConflictDiagnosticsBanner`, aligns progress bar hues strictly with status badges, preserves `recipe.result` and `customNutrients` across IndexedDB reload, clears incompatible `fractionalObjective` on preset switch, and adds automatic non-destructive IndexedDB migration for returning users without overwriting custom prices, active flags, or custom nutrients.
+- **Verification:** Expanded automated test coverage to **45 test files / 341 passing tests**.
+
+---
 
 ## [1.2.1] - 2026-12-05
 
@@ -36,39 +65,88 @@ All notable changes to **OpenFormu** are documented in this file.
 
 ---
 
-## [1.1.0] — 2026-12-02
+## [1.1.0] - 2026-12-02
 
 **Summary:** Adds the **Rubber Band LP soft-target balancing system** and completes comprehensive mathematical, nutritional, basis-consistency, and economic-sensitivity hardening across the entire solver, ingredient advisor, exporters, and precision UI.
 
 ### Added — Rubber Band Soft-Target System
 
-- **Domain-Aware Convex 2-Stage Linear Rubber Band ([`src/solver/rubberBand.ts`](src/solver/rubberBand.ts)):** Prevents extreme nutrient over-formulation (e.g., CP climbing far above `min`) and extreme fiber collapse (e.g., CF dropping far below `max` in layer/ruminant diets) across Modes 1–4 Range mode without tightening hard constraints or causing false infeasibility.
-- **Cross-Unit Normalization & Weighted-Median Price Calibration:** Normalizes nutrient deviations relative to active targets (with a signed reference floor of `50` for `deb`/`dcad`) and scales penalties using a capacity-weighted **median feed price anchor** (`priceAnchor`, prioritizing macro categories with a `1e-3` floor), keeping behavior resistant to expensive unused micro/premix outliers and invariant across currencies (IDR, USD, etc.).
-- **Physiological Nutrient Profiles:**
-  - **Energy (`me_poultry`, `tdn`, etc.):** tight `+4%` over-buffer (`1.25×`).
-  - **Macro Minerals:** tighter `ca` (`+8%`) vs `p`/`avp` (`+10%`), weighted at `1.45×`.
-  - **Protein & Amino Acids:** `+10%–12%` over-buffer (`under` inactive).
-  - **Species-Specific Crude Fiber (`cf`, `ndf`, `adf`):** active under-floor at `75%` (`1.15×`) for ruminants and `55%` (`0.55×`) for laying poultry/ducks/quail, and **disabled (`penalizeUnder: false`) for broilers / meat poultry** so low-fiber corn–SBM starter diets are never forced to add fibrous fillers.
-  - **ANF & Signed Bounds:** Moisture, Ash, Tannin, Liquid Fat, and ANF nutrients remain strictly untouched; negative signed bounds (such as close-up dairy `dcad: [-150, -50] mEq/kg`) never generate one-sided upward pulls toward negative minima.
-  - **`idealTarget` & Goal Mode Damping:** Raises `soft_max` to protect `idealTarget` / `goalTarget` even on open-ended `min`-only bounds, and applies `RUBBER_BAND_GOAL_MODE_DAMPING = 0.35` in Modes 2–4 to prevent double penalty stacking.
-- **User Controls & Cost Transparency:**
-  - Selectable **`Seimbang` (`Balanced`) / `Halus` (`Gentle`) / `Mati` (`Off`)** pull strength in [`PrecisionEngineDialog.tsx`](src/components/formulation/PrecisionEngineDialog.tsx), with explicit `Auto-Paused` status banners in Mode 5, Single-Target mode, and Fractional LP mode.
-  - Real feed costs (`costPerKg`, `costPerKgAsFed`, `batchTotalCost`) remain pure $\sum x_i c_i$; `rubberBandPenalty` is reported in consistent `Rp/kg` model-basis equivalent units, and [`ResultsPanel.tsx`](src/components/analytics/ResultsPanel.tsx) surfaces the pure-cost reference delta (`pureCostPerKg`) cleanly.
-- **Rubber-Band-Aware Ingredient Advisor ([`src/solver/ingredientAdvisor.ts`](src/solver/ingredientAdvisor.ts)):** Detects soft-zone gaps, scores balanced feeds with multi-nutrient side-effect penalties (including negative-bound DCAD guards), aligns SLP `stochasticMargin` and `goalTarget` thresholds, and converts candidate/active prices to the active model basis (`DM` vs `As-Fed`).
+- **Domain-Aware Convex 2-Stage Linear Rubber Band ([`src/solver/rubberBand.ts`](src/solver/rubberBand.ts)):** Prevents extreme nutrient over-formulation and extreme fiber collapse across Modes 1–4 Range mode without tightening hard constraints or causing false infeasibility.
+- **Cross-Unit Normalization & Weighted-Median Price Calibration:** Normalizes nutrient deviations relative to active targets (with a signed reference floor of `50` for `deb`/`dcad`) and scales penalties using a capacity-weighted **median feed price anchor** (`priceAnchor`, prioritizing macro categories), keeping behavior resistant to expensive micro/premix outliers and invariant across currencies.
+- **Physiological Nutrient Profiles:** Separate profiles for energy (`+4%`), macro minerals (`ca +8%` vs `p`/`avp +10%`), protein/amino acids (`+10%–12%`), species-specific fiber (`75%` ruminants, `55%` layers, disabled under-pull for broilers), and strict exemption for ANF/physical ceilings and negative DCAD bounds.
+- **User Controls & Cost Transparency:** Selectable `Seimbang` (`Balanced`) / `Halus` (`Gentle`) / `Mati` (`Off`) pull strength in `PrecisionEngineDialog.tsx`, pure real feed costs $\sum x_i c_i$, and `pureCostPerKg` reference delta in `ResultsPanel.tsx`.
+- **Rubber-Band-Aware Ingredient Advisor:** Detects soft-zone gaps, applies multi-nutrient side-effect guards (including negative DCAD), and converts candidate/active prices to active model basis (`DM` vs `As-Fed`).
 
-### Improved — Overall Mathematical, Solver & Export Hardening
+### Improved — Mathematical, Solver & Export Hardening
 
-- **Pure Economic Sensitivity & Coherent `priceRange` ([`src/solver/solveFormulation.ts`](src/solver/solveFormulation.ts), [`src/solver/parseResult.ts`](src/solver/parseResult.ts), [`src/solver/criticalStepping.ts`](src/solver/criticalStepping.ts)):** Mode 1 + Rubber Band extracts `priceRange` directly from the active $x_{\text{RB}}^*$ vertex (preventing `0%`-basis range contradictions), while Modes 2–5 only inherit pure-cost `priceRange` when active basis membership matches. Pure-cost `shadowPrice`, directional duals under basis degeneracy, `boundDuals` (normalized to DM basis when active), and parametric price stepping avoid Mode 2–5 scaling distortions.
-- **Dimensional Cost & Basis Consistency ([`src/utils/basis.ts`](src/utils/basis.ts)):** Synchronizes `costPerKgAsFed` and `batchTotalCost = costPerKgAsFed × batchSizeKg` under Dry Matter formulation, automatically normalizes target requirements when switching basis (`convertRequirementToBasis` + `BASIS_MISMATCH` diagnostics), and aligns PDF/XLSX batch subtotals (`weight × priceAf`).
-- **Stationary Stochastic SLP & Deletion Filter IIS ([`src/solver/iis.ts`](src/solver/iis.ts)):** Freezes `rubberBandAnchorX` from the seed solve across Munford SLP iterations and Chinneck Deletion Filter IIS checks, preserving accurate single-sided, elastic, group, inclusion, and ratio (`Ca:P` with denominator floor) conflict isolation.
-- **Sub-Additive Enzyme Uplift & Algebraic Rumen Evaluator ([`src/solver/enzymes.ts`](src/solver/enzymes.ts), [`src/solver/rumenEvaluator.ts`](src/solver/rumenEvaluator.ts)):** Bounds enzyme nutrient release strictly by available substrate pool (`pool === null → 0`), basis/unit conversion, and sub-additive caps $\psi$, and updates ruminal passage rates (`kp`), `peuNDF240`, `MCP`, `eCH4`, and acidosis risk using DM-normalized Seo et al. (2006) / CNCPS v6.5 / NASEM 2021 equations.
-- **Numerical Input, Reference Data & Validation ([`src/utils/locale-number.ts`](src/utils/locale-number.ts), [`src/utils/validators.ts`](src/utils/validators.ts)):** Improved US/ID locale & negative-number parsing, strict `0` vs `null` (`N/A`) separation, clean calibration across the 344 Hartadi/Kearl/NRC feeds and 160+ livestock standards, and expanded test coverage (`34` test files, including `19` dedicated Rubber Band tests and `60+` audit regression tests).
+- **Pure Economic Sensitivity & Coherent `priceRange`:** Mode 1 + Rubber Band extracts `priceRange` directly from the active vertex; pure-cost `shadowPrice`, directional duals, `boundDuals`, and parametric price stepping avoid Mode 2–5 scaling distortions.
+- **Dimensional Cost & Basis Consistency:** Synchronizes `costPerKgAsFed` and `batchTotalCost = costPerKgAsFed × batchSizeKg` under Dry Matter formulation, normalizes requirements on basis switches, and aligns PDF/XLSX batch subtotals.
+- **Stationary SLP, IIS, Enzymes & Rumen Evaluator:** Freezes `rubberBandAnchorX` across SLP/IIS runs, bounds enzyme release strictly by substrate pool and sub-additive caps, and refines DM-normalized rumen equations.
 
 ---
 
-## [1.0.0] — 2026-12-01
+## [1.0.0] - 2026-12-01
 
-- Official **OpenFormu** brand, smooth squircle icon assets, Windows `.exe` (Tauri v2), Android `.apk` (Capacitor 8), and PWA (`vite-plugin-pwa`).
-- Three isolated UI modes (`Biasa`, `Enhanced`, `Anti-Slop` WCAG AA) across 5 curated palettes × Light / Dark / AMOLED Dark.
-- Zero-backend GitHub catalog sync (`Update Database`) with protected custom ingredients (`isCustom`).
-- Literature-cited `EE` & `CF` ranges across all 160+ standards, 3 premium PDF 1.4 templates (`Executive Slate`, `Swiss Minimalist`, `Botanical Atelier`), 4-sheet OOXML `.xlsx` exports, and dynamic Kearl 1982 / NRC 1988 cattle calculators.
+**Summary:** First stable public release of **OpenFormu** across Web PWA, Windows desktop, and Android with zero-backend GitHub catalog sync, 3 PDF report templates, and full literature-cited nutrient ranges.
+
+- Official **OpenFormu** brand, squircle icon assets, Windows `.exe` (Tauri v2), Android `.apk` (Capacitor 8), and offline PWA (`vite-plugin-pwa`).
+- Zero-backend GitHub catalog sync (`Update Database` via `public/catalog/manifest.json` and `feeds-catalog.json`) with protected custom ingredients (`isCustom`).
+- Literature-cited `EE` & `CF` ranges across all 160+ livestock standards (`NASEM 2021`, `NASEM 2016`, `NRC 2007`, `SNI`, `Leeson & Summers`).
+- Three PDF 1.4 report templates (`Executive Slate`, `Swiss Minimalist`, `Botanical Atelier`), 4-sheet OOXML `.xlsx` workbooks, complete `OpenFormu-Booklet-Panduan-Lengkap.pdf`, and resolved 60+ mathematical, basis, and export audit checks.
+
+---
+
+## [0.9.2] - 2026-11-24
+
+- Fixed dynamic cattle calculator input overlap and refined mobile toolbar spacing.
+
+## [0.9.1] - 2026-11-23
+
+- Fixed mobile toolbar title clipping in `Enhanced` and `Biasa` UI modes.
+
+## [0.9.0] - 2026-11-23
+
+- Standardized 2-decimal batch summary formatting (`Konsumsi BK / Hari` & `Konsumsi Segar / Hari`), added `Inklusi %` hover explanations, introduced platform-aware theme defaults (`Indigo Glasial` Dark/Smooth on PC vs Light/Ringan on Android), and optimized low-overhead CSS performance mode (`Ringan`).
+
+## [0.8.0] - 2026-11-23
+
+- Added empty-safe numeric inputs (`NumericCellInput`) and `0.00x` significant-digit precision for micro-inclusions `< 1%`.
+- Expanded deduplicated libraries to **344 feeds** (Hartadi 1980, Kearl 1982, NRC 1994), **98 Kearl 1982 profiles** (cattle, sheep, goat, buffalo), and **17 NRC 1994 poultry profiles** (broiler, layer, breeder, turkey, duck, quail, goose).
+- Added 4-sheet `.xlsx` export, PDF `Head Kop` / `Tail Kop` letterhead & verification block, and the isolated 3-mode UI system (`Biasa`, `Enhanced`, `Anti-Slop` WCAG AA).
+
+## [0.7.0] - 2026-11-21
+
+- Rebranded application, storage keys (`openformu-db`), and Android/Tauri manifests to **OpenFormu** with squircle branding assets.
+- Added initial asymmetric crude fiber ceiling, excluded DL-Methionine from automatic advisor recommendations, enabled Tauri v2 maximized window launch and external URL opener, and curated 5 core color palettes.
+
+## [0.6.0] - 2026-11-21
+
+- Shipped Android edge-to-edge system bars (`WindowCompat` + `OpenFormuSystemBars` bridge), landscape safe-area layout, upgraded mobile nutrient/ingredient cards, and dynamic `ee`/`cf` bounds in Beef & Dairy cattle calculators.
+
+## [0.5.0] - 2026-11-20
+
+- Introduced 3-layer acrylic glass `UI Enhancer`, smooth 120 FPS motion profiles, nutrient proximity meter, floating calculation status toast, and bilingual nutrient abbreviation toggles (`PK`, `EM`, `LK`, `SK`).
+
+## [0.4.0] - 2026-11-20
+
+- Added Range vs Single-Target (`Mode 1 Angka`) nutrient formulation, Indonesia-prioritized Ingredient Advisor with one-click activation, theme-unified `ThemedSelect` pickers, and comprehensive mobile responsiveness overhaul.
+
+## [0.3.0] - 2026-11-19
+
+- Integrated multi-theme palette system, SNI poultry & ruminant requirement presets, 8 international feed classes (IFN) with contextual icons, and farmer-focused desktop workspace polish.
+
+## [0.2.0] - 2026-11-18
+
+- Completed Phase 4A precision engineering modules (`PR-01`–`PR-05`): Chinneck Deletion Filter Minimal IIS, RHS validity ranging & critical-region price stepping, Charnes–Cooper fractional LP + active `dEB`/`DCAD` constraints, Munford stochastic SLP (`Gaussian` & `Cantelli`), sub-additive multi-enzyme matrix + algebraic rumen evaluator, and complete `ID`/`EN` internationalization.
+
+## [0.1.1] - 2026-11-16
+
+- Added Tauri v2 Windows `.exe` and Capacitor 8 Android `.apk` native wrappers alongside automated GitHub Releases packaging, refactored Light Mode UI, and organized `docs/` specifications (`prd.md`, `ROADMAP.md`, `architecture.md`).
+
+## [0.1.0] - 2026-11-15
+
+- Initial working release of the client-side LP formulation engine (`Vite` + `React` + strict `TypeScript` + `HiGHS` WebAssembly in a Web Worker), IndexedDB offline persistence (`idb`), installable PWA (`vite-plugin-pwa`), Hartadi/Kearl/NRC feed & requirement archives, nutrition equations (`basis.ts`, `equations.ts`), custom nutrients, batch mixer, and offline `.feed.json`/CSV/PDF export & import.
+
+## [0.0.1] - 2026-11-12
+
+- Initialized repository structure, foundational Product Requirements Document (`docs/prd.md`), architecture blueprint, data schema specification, and formulation math design.

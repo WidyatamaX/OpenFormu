@@ -16,7 +16,7 @@ import {
   generateCustomUserCopyNames,
   type BasicNutrientId,
 } from "../../utils/ingredientCustomCopy";
-import { parseLocaleDecimal } from "../../utils/locale-number";
+import { isThousandGroupedNutrient, parseLocaleDecimal } from "../../utils/locale-number";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { SheetDialog } from "../ui/SheetDialog";
@@ -201,7 +201,9 @@ export function AddEditIngredientModal({
       if (rawVal === "") {
         editedBasicNutrients[nutId] = null;
       } else {
-        const parsedVal = parseLocaleDecimal(rawVal);
+        const parsedVal = parseLocaleDecimal(rawVal, {
+          treatSingleThousandDot: isThousandGroupedNutrient(nutId),
+        });
         if (parsedVal === null || parsedVal < 0) {
           setError(
             pickLang(

@@ -44,7 +44,7 @@ export function assertExportableResult(
 }
 
 export function neutralizeSpreadsheetFormula(raw: string): string {
-  if (!raw) return raw;
+  if (!raw || raw === "-") return raw;
   const firstChar = raw[0]!;
   if (
     firstChar === "=" ||

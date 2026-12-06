@@ -2,7 +2,8 @@ import { MOCK_NUTRIENTS } from "../data/mock-state";
 import type { Basis, Ingredient, IngredientCategory, Nutrient } from "../types";
 import { escapeCsvCell } from "../storage/exportCsvXlsx";
 import { normalizeIngredientToBasis } from "./basis";
-import { parseLocaleDecimal } from "./locale-number";
+import { isThousandGroupedNutrient, parseLocaleDecimal } from "./locale-number";
+import { isNutrientValueWithinBounds } from "./tsvPaste";
 import { sanitizeText } from "./validators";
 
 export interface CsvImportRowError {
@@ -19,9 +20,25 @@ export interface CsvIngredientImportResult {
 }
 
 const KNOWN_NUTRIENT_IDS = new Set<string>(MOCK_NUTRIENTS.map((n) => n.id));
+const CANONICAL_NUTRIENT_UNITS = new Map<string, string>(MOCK_NUTRIENTS.map((n) => [n.id, n.unit]));
+
+const KNOWN_META_FIELDS = new Set<string>([
+  "id",
+  "name",
+  "nameEn",
+  "category",
+  "pricePerKg",
+  "dryMatter",
+  "basis",
+  "isActive",
+  "inclusionMin",
+  "inclusionMax",
+  "source",
+]);
 
 const HEADER_ALIASES: Record<string, string> = {
   id: "id",
+  idbahan: "id",
   kode: "id",
   nama: "name",
   name: "name",
@@ -30,6 +47,7 @@ const HEADER_ALIASES: Record<string, string> = {
   nameen: "nameEn",
   englishname: "nameEn",
   kategori: "category",
+  kategoribahan: "category",
   category: "category",
   harga: "pricePerKg",
   hargakg: "pricePerKg",
@@ -60,41 +78,231 @@ const HEADER_ALIASES: Record<string, string> = {
   crudeprotein: "nutrient:cp",
   me: "nutrient:me_poultry",
   mepoultry: "nutrient:me_poultry",
+  meunggas: "nutrient:me_poultry",
+  meayam: "nutrient:me_poultry",
+  poultryme: "nutrient:me_poultry",
+  metabolizableenergy: "nutrient:me_poultry",
   em: "nutrient:me_poultry",
   emunggas: "nutrient:me_poultry",
+  emayam: "nutrient:me_poultry",
+  energimetabolisunggas: "nutrient:me_poultry",
   tdn: "nutrient:tdn",
+  tdnruminansia: "nutrient:tdn",
   lk: "nutrient:ee",
   ee: "nutrient:ee",
   lemakkasar: "nutrient:ee",
+  etherextract: "nutrient:ee",
   sk: "nutrient:cf",
   cf: "nutrient:cf",
   seratkasar: "nutrient:cf",
+  crudefiber: "nutrient:cf",
   ca: "nutrient:ca",
   kalsium: "nutrient:ca",
+  calcium: "nutrient:ca",
   p: "nutrient:p",
   fosfor: "nutrient:p",
+  fosfortotal: "nutrient:p",
+  totalphosphorus: "nutrient:p",
+  ptotal: "nutrient:p",
   lys: "nutrient:lys",
   lisin: "nutrient:lys",
+  lysine: "nutrient:lys",
   met: "nutrient:met",
   metionin: "nutrient:met",
+  methionine: "nutrient:met",
   metcys: "nutrient:metcys",
+  metioninsistin: "nutrient:metcys",
+  methioninecystine: "nutrient:metcys",
   thr: "nutrient:thr",
   treonin: "nutrient:thr",
+  threonine: "nutrient:thr",
   trp: "nutrient:trp",
   triptofan: "nutrient:trp",
+  tryptophan: "nutrient:trp",
   val: "nutrient:val",
   valin: "nutrient:val",
+  valine: "nutrient:val",
   sidlys: "nutrient:sid_lys",
+  sidlisin: "nutrient:sid_lys",
+  sidlysine: "nutrient:sid_lys",
   avp: "nutrient:avp",
+  pavail: "nutrient:avp",
+  fosfortersedia: "nutrient:avp",
+  fosfortersediaavp: "nutrient:avp",
+  availablephosphorus: "nutrient:avp",
+  na: "nutrient:na",
+  natrium: "nutrient:na",
+  sodium: "nutrient:na",
+  k: "nutrient:k",
+  kalium: "nutrient:k",
+  potassium: "nutrient:k",
+  cl: "nutrient:cl",
+  klorida: "nutrient:cl",
+  chloride: "nutrient:cl",
+  s: "nutrient:s",
+  sulfur: "nutrient:s",
+  belerang: "nutrient:s",
+  deb: "nutrient:deb",
+  dcad: "nutrient:dcad",
   ndf: "nutrient:ndf",
+  neutraldetergentfiber: "nutrient:ndf",
   adf: "nutrient:adf",
+  aciddetergentfiber: "nutrient:adf",
   starch: "nutrient:starch",
   pati: "nutrient:starch",
+  betn: "nutrient:betn",
+  nfe: "nutrient:betn",
+  ekstraktanpanitrogen: "nutrient:betn",
   tannin: "nutrient:tannin",
   tanin: "nutrient:tannin",
   liquidfat: "nutrient:liquid_fat",
   lemakcair: "nutrient:liquid_fat",
+  lemakcairmixer: "nutrient:liquid_fat",
+  mixerliquidfat: "nutrient:liquid_fat",
 };
+
+type RecognizedCsvUnit =
+  "%" | "g/kg" | "mg/kg" | "kcal/kg" | "MJ/kg" | "Mcal/kg" | "mEq/kg" | "mEq/100g" | "IU/kg";
+
+const NON_UNIT_PARENTHETICALS = new Set<string>([
+  "na",
+  "k",
+  "cl",
+  "s",
+  "ca",
+  "p",
+  "avp",
+  "cp",
+  "pk",
+  "ee",
+  "lk",
+  "cf",
+  "sk",
+  "me",
+  "em",
+  "tdn",
+  "ruminansia",
+  "ekstrak tanpa nitrogen",
+  "nitrogen-free extract",
+  "nfe",
+  "na+k-cl",
+  "na+k-cl-s",
+  "dietary electrolyte balance",
+  "cation-anion difference",
+  "bk",
+  "dm",
+  "dry matter",
+  "bahan kering",
+  "as-fed",
+  "as fed",
+  "asfed",
+  "af",
+  "rp",
+  "rp/kg",
+  "rp/kg as-fed",
+  "idr",
+  "idr/kg",
+]);
+
+function normalizeUnitToken(rawToken: string): RecognizedCsvUnit | null {
+  const cleaned = rawToken
+    .trim()
+    .toLowerCase()
+    .replace(/\s+(bk|dm|af|as-?fed)$/i, "")
+    .replace(/\s+/g, "");
+  switch (cleaned) {
+    case "%":
+    case "pct":
+    case "persen":
+    case "g/100g":
+      return "%";
+    case "g/kg":
+    case "gr/kg":
+      return "g/kg";
+    case "mg/kg":
+    case "ppm":
+      return "mg/kg";
+    case "kcal/kg":
+    case "kkal/kg":
+      return "kcal/kg";
+    case "mj/kg":
+      return "MJ/kg";
+    case "mcal/kg":
+      return "Mcal/kg";
+    case "meq/kg":
+      return "mEq/kg";
+    case "meq/100g":
+      return "mEq/100g";
+    case "iu/kg":
+      return "IU/kg";
+    default:
+      return null;
+  }
+}
+
+function resolveUnitConversionFactor(
+  sourceUnit: RecognizedCsvUnit,
+  targetUnit: string,
+): number | null {
+  if (sourceUnit === targetUnit) return 1;
+  switch (targetUnit) {
+    case "%":
+      if (sourceUnit === "g/kg") return 0.1;
+      if (sourceUnit === "mg/kg") return 0.0001;
+      return null;
+    case "mg/kg":
+      if (sourceUnit === "%") return 10_000;
+      if (sourceUnit === "g/kg") return 1_000;
+      return null;
+    case "kcal/kg":
+      if (sourceUnit === "MJ/kg") return 1000 / 4.184;
+      if (sourceUnit === "Mcal/kg") return 1_000;
+      return null;
+    case "MJ/kg":
+      if (sourceUnit === "kcal/kg") return 4.184 / 1000;
+      if (sourceUnit === "Mcal/kg") return 4.184;
+      return null;
+    case "mEq/kg":
+      if (sourceUnit === "mEq/100g") return 10;
+      return null;
+    case "IU/kg":
+      return null;
+    default:
+      return null;
+  }
+}
+
+interface ParsedHeaderColumn {
+  readonly rawHeader: string;
+  readonly key: string;
+  readonly nutrientId?: string;
+  readonly sourceUnit?: RecognizedCsvUnit;
+  readonly targetUnit?: string;
+  readonly conversionFactor: number;
+  readonly unitError?: string;
+}
+
+function extractParenthesizedUnit(rawHeader: string): {
+  readonly recognizedUnit?: RecognizedCsvUnit;
+  readonly unknownUnitToken?: string;
+} {
+  const matches = [...rawHeader.matchAll(/\(([^)]+)\)/g)];
+  if (matches.length === 0) return {};
+
+  for (let i = matches.length - 1; i >= 0; i -= 1) {
+    const inner = (matches[i]?.[1] ?? "").trim();
+    if (!inner) continue;
+    const unit = normalizeUnitToken(inner);
+    if (unit !== null) {
+      return { recognizedUnit: unit };
+    }
+    const lowerInner = inner.toLowerCase().replace(/\s+/g, " ");
+    if (!NON_UNIT_PARENTHETICALS.has(lowerInner)) {
+      return { unknownUnitToken: inner };
+    }
+  }
+  return {};
+}
 
 function normalizeHeaderKey(
   rawHeader: string,
@@ -124,17 +332,88 @@ function normalizeHeaderKey(
   return knownNutrientIds.has(compact) ? `nutrient:${compact}` : compact;
 }
 
-function detectDelimiter(headerLine: string): "," | ";" {
+function parseHeaderColumn(
+  rawHeader: string,
+  customLookup: ReadonlyMap<string, string>,
+  knownNutrientIds: ReadonlySet<string>,
+  unitMap: ReadonlyMap<string, string>,
+): ParsedHeaderColumn {
+  const key = normalizeHeaderKey(rawHeader, customLookup, knownNutrientIds);
+  if (!key.startsWith("nutrient:")) {
+    return { rawHeader, key, conversionFactor: 1 };
+  }
+  const nutrientId = key.slice("nutrient:".length);
+  const targetUnit = unitMap.get(nutrientId);
+  const extracted = extractParenthesizedUnit(rawHeader);
+
+  if (extracted.unknownUnitToken !== undefined) {
+    return {
+      rawHeader,
+      key,
+      nutrientId,
+      ...(targetUnit !== undefined ? { targetUnit } : {}),
+      conversionFactor: 1,
+      unitError: `Kolom '${rawHeader}' memiliki satuan '${extracted.unknownUnitToken}' yang tidak dikenali untuk ${nutrientId}${targetUnit ? ` (standar: ${targetUnit})` : ""}.`,
+    };
+  }
+
+  if (extracted.recognizedUnit !== undefined && targetUnit !== undefined) {
+    const factor = resolveUnitConversionFactor(extracted.recognizedUnit, targetUnit);
+    if (factor === null) {
+      return {
+        rawHeader,
+        key,
+        nutrientId,
+        sourceUnit: extracted.recognizedUnit,
+        targetUnit,
+        conversionFactor: 1,
+        unitError: `Kolom '${rawHeader}' memakai satuan '${extracted.recognizedUnit}' yang tidak kompatibel dengan satuan standar ${nutrientId} (${targetUnit}).`,
+      };
+    }
+    return {
+      rawHeader,
+      key,
+      nutrientId,
+      sourceUnit: extracted.recognizedUnit,
+      targetUnit,
+      conversionFactor: factor,
+    };
+  }
+
+  return {
+    rawHeader,
+    key,
+    nutrientId,
+    ...(extracted.recognizedUnit !== undefined ? { sourceUnit: extracted.recognizedUnit } : {}),
+    ...(targetUnit !== undefined ? { targetUnit } : {}),
+    conversionFactor: 1,
+  };
+}
+
+function detectDelimiterFromText(cleanCsv: string): "," | ";" {
   let commaCount = 0;
   let semiCount = 0;
   let inQuote = false;
-  for (let i = 0; i < headerLine.length; i += 1) {
-    const ch = headerLine[i];
-    if (ch === '"') {
-      inQuote = !inQuote;
-    } else if (!inQuote) {
-      if (ch === ",") commaCount += 1;
-      else if (ch === ";") semiCount += 1;
+  for (let i = 0; i < cleanCsv.length; i += 1) {
+    const ch = cleanCsv[i]!;
+    if (inQuote) {
+      if (ch === '"') {
+        if (cleanCsv[i + 1] === '"') {
+          i += 1;
+        } else {
+          inQuote = false;
+        }
+      }
+    } else if (ch === '"') {
+      inQuote = true;
+    } else if (ch === "\r" || ch === "\n") {
+      if (commaCount > 0 || semiCount > 0) {
+        break;
+      }
+    } else if (ch === ",") {
+      commaCount += 1;
+    } else if (ch === ";") {
+      semiCount += 1;
     }
   }
   return semiCount > commaCount ? ";" : ",";
@@ -142,45 +421,54 @@ function detectDelimiter(headerLine: string): "," | ";" {
 
 export function parseCsvRows(csvText: string): { headers: string[]; rows: string[][] } {
   const clean = csvText.replace(/^\uFEFF/, "");
-  const lines = clean.split(/\r\n|\n|\r/);
-  const firstNonEmpty = lines.find((l) => l.trim().length > 0);
-  if (!firstNonEmpty) return { headers: [], rows: [] };
+  if (clean.trim().length === 0) return { headers: [], rows: [] };
 
-  const delimiter = detectDelimiter(firstNonEmpty);
-  const parseLine = (line: string): string[] => {
-    const cells: string[] = [];
-    let current = "";
-    let inQuote = false;
-    for (let i = 0; i < line.length; i += 1) {
-      const ch = line[i]!;
-      if (inQuote) {
-        if (ch === '"') {
-          if (line[i + 1] === '"') {
-            current += '"';
-            i += 1;
-          } else {
-            inQuote = false;
-          }
+  const delimiter = detectDelimiterFromText(clean);
+  const allRows: string[][] = [];
+  let row: string[] = [];
+  let current = "";
+  let inQuote = false;
+
+  for (let i = 0; i < clean.length; i += 1) {
+    const ch = clean[i]!;
+    if (inQuote) {
+      if (ch === '"') {
+        if (clean[i + 1] === '"') {
+          current += '"';
+          i += 1;
         } else {
-          current += ch;
+          inQuote = false;
         }
-      } else if (ch === '"') {
-        inQuote = true;
-      } else if (ch === delimiter) {
-        cells.push(current.trim());
-        current = "";
       } else {
         current += ch;
       }
+    } else if (ch === '"') {
+      inQuote = true;
+    } else if (ch === delimiter) {
+      row.push(current.trim());
+      current = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && clean[i + 1] === "\n") {
+        i += 1;
+      }
+      row.push(current.trim());
+      if (row.some((cell) => cell.length > 0)) {
+        allRows.push(row);
+      }
+      row = [];
+      current = "";
+    } else {
+      current += ch;
     }
-    cells.push(current.trim());
-    return cells;
-  };
+  }
 
-  const nonEmptyLines = lines.filter((l) => l.trim().length > 0);
-  const headerCells = parseLine(nonEmptyLines[0] ?? "");
-  const dataRows = nonEmptyLines.slice(1).map(parseLine);
-  return { headers: headerCells, rows: dataRows };
+  row.push(current.trim());
+  if (row.some((cell) => cell.length > 0)) {
+    allRows.push(row);
+  }
+
+  if (allRows.length === 0) return { headers: [], rows: [] };
+  return { headers: allRows[0] ?? [], rows: allRows.slice(1) };
 }
 
 function parseCategoryValue(raw: string): IngredientCategory | null {
@@ -256,8 +544,10 @@ export function parseAndMergeIngredientsCsv(
     ...KNOWN_NUTRIENT_IDS,
     ...customNutrients.map((n) => n.id),
   ]);
+  const nutrientUnitMap = new Map<string, string>(CANONICAL_NUTRIENT_UNITS);
   const customLookup = new Map<string, string>();
   for (const n of customNutrients) {
+    nutrientUnitMap.set(n.id, n.unit);
     customLookup.set(n.id.toLowerCase(), n.id);
     customLookup.set(n.id.toLowerCase().replace(/[^a-z0-9]/g, ""), n.id);
     const nm = n.name.trim().toLowerCase();
@@ -272,7 +562,32 @@ export function parseAndMergeIngredientsCsv(
     }
   }
 
-  const colKeys = headers.map((h) => normalizeHeaderKey(h, customLookup, knownNutrientIds));
+  const parsedCols = headers.map((h) =>
+    parseHeaderColumn(h, customLookup, knownNutrientIds, nutrientUnitMap),
+  );
+  const errors: CsvImportRowError[] = [];
+  const warnings: string[] = [];
+  const unknownHeaders: string[] = [];
+  const colSpecByKey = new Map<string, ParsedHeaderColumn>();
+
+  for (const col of parsedCols) {
+    if (!col.rawHeader.trim()) continue;
+    if (col.unitError) {
+      errors.push({ row: 1, message: col.unitError });
+      warnings.push(col.unitError);
+      continue;
+    }
+    if (KNOWN_META_FIELDS.has(col.key) || col.key.startsWith("nutrient:")) {
+      colSpecByKey.set(col.key, col);
+    } else {
+      unknownHeaders.push(col.rawHeader.trim());
+    }
+  }
+
+  if (unknownHeaders.length > 0) {
+    warnings.push(`Kolom tidak dikenali dan diabaikan: ${unknownHeaders.join(", ")}.`);
+  }
+
   const working = [...existingIngredients];
   const byId = new Map<string, number>();
   const byName = new Map<string, number>();
@@ -284,24 +599,58 @@ export function parseAndMergeIngredientsCsv(
     allIds.add(item.id);
   });
 
-  const errors: CsvImportRowError[] = [];
-  const warnings: string[] = [];
   let updatedCount = 0;
   let addedCount = 0;
+
+  const parseNutrientCellValue = (
+    colSpec: ParsedHeaderColumn,
+    val: string,
+    rowNumber: number,
+  ): { readonly ok: true; readonly value: number | null } | { readonly ok: false } => {
+    const nutrientId = colSpec.nutrientId ?? colSpec.key.slice("nutrient:".length);
+    if (/^(n\/a|na|null)$/i.test(val)) {
+      return { ok: true, value: null };
+    }
+    const sourceOrTargetUnit = colSpec.sourceUnit ?? colSpec.targetUnit;
+    const parsedVal = parseLocaleDecimal(val, {
+      treatSingleThousandDot: isThousandGroupedNutrient(nutrientId, sourceOrTargetUnit),
+    });
+    if (parsedVal === null) {
+      errors.push({ row: rowNumber, message: `Nilai ${nutrientId} '${val}' tidak valid.` });
+      return { ok: false };
+    }
+    const convertedVal =
+      colSpec.conversionFactor === 1
+        ? parsedVal
+        : Number((parsedVal * colSpec.conversionFactor).toFixed(4));
+    if (!isNutrientValueWithinBounds(nutrientId, convertedVal, colSpec.targetUnit)) {
+      errors.push({
+        row: rowNumber,
+        message: `Nilai ${nutrientId} '${val}' berada di luar rentang fisik yang valid.`,
+      });
+      return { ok: false };
+    }
+    return { ok: true, value: convertedVal };
+  };
 
   rows.forEach((cells, rIdx) => {
     const rowNumber = rIdx + 2;
     const rawMap = new Map<string, string>();
-    colKeys.forEach((key, cIdx) => {
-      if (!key) return;
+    parsedCols.forEach((col, cIdx) => {
+      if (!col.key || col.unitError) return;
+      if (!KNOWN_META_FIELDS.has(col.key) && !col.key.startsWith("nutrient:")) return;
       const cell = cells[cIdx];
       if (cell !== undefined) {
-        rawMap.set(key, cell.trim());
+        rawMap.set(col.key, cell.trim());
       }
     });
 
-    const idCell = sanitizeText(rawMap.get("id") ?? "", { maxLength: 100 });
-    const nameCell = sanitizeText(rawMap.get("name") ?? "", { maxLength: 160 });
+    const idCell = sanitizeText((rawMap.get("id") ?? "").replace(/\r\n|\r|\n/g, " "), {
+      maxLength: 100,
+    });
+    const nameCell = sanitizeText((rawMap.get("name") ?? "").replace(/\r\n|\r|\n/g, " "), {
+      maxLength: 160,
+    });
 
     let matchedIdx = idCell ? byId.get(idCell.toLowerCase()) : undefined;
     if (matchedIdx === undefined && nameCell) {
@@ -316,7 +665,9 @@ export function parseAndMergeIngredientsCsv(
       let nextName = base.name;
       if (nameCell) nextName = nameCell;
 
-      const nameEnCell = sanitizeText(rawMap.get("nameEn") ?? "", { maxLength: 160 });
+      const nameEnCell = sanitizeText((rawMap.get("nameEn") ?? "").replace(/\r\n|\r|\n/g, " "), {
+        maxLength: 160,
+      });
       const nextNameEn = nameEnCell || base.nameEn;
 
       let nextCategory = base.category;
@@ -333,6 +684,7 @@ export function parseAndMergeIngredientsCsv(
 
       let nextPrice = base.pricePerKg;
       const priceRaw = rawMap.get("pricePerKg");
+      const hasPriceUpdate = Boolean(priceRaw);
       if (priceRaw) {
         const cleanedPrice = priceRaw.replace(/^rp\.?\s*/i, "").trim();
         const parsedPrice = parseLocaleDecimal(cleanedPrice, { treatSingleThousandDot: true });
@@ -371,9 +723,15 @@ export function parseAndMergeIngredientsCsv(
         }
       }
 
-      // Konversi nutrien eksisting ke nextBasis terlebih dulu sebelum merge kolom parsial
+      // Konversi nutrien eksisting ke nextBasis terlebih dulu sebelum merge kolom parsial.
+      // Saat basis berubah dry_matter -> as_fed bersamaan dengan pembaruan BK, gunakan nextDm
+      // agar komposisi BK yang tidak ditimpa tetap konsisten (0% drift saat dinormalkan kembali).
+      const conversionSource =
+        base.basis === "dry_matter" && nextBasis === "as_fed"
+          ? { ...base, dryMatter: nextDm }
+          : base;
       const convertedBase =
-        base.basis !== nextBasis ? normalizeIngredientToBasis(base, nextBasis) : base;
+        base.basis !== nextBasis ? normalizeIngredientToBasis(conversionSource, nextBasis) : base;
       const nextNutrients: Record<string, number | null> = { ...convertedBase.nutrients };
 
       let nextActive = base.isActive;
@@ -412,32 +770,32 @@ export function parseAndMergeIngredientsCsv(
 
       for (const [colKey, val] of rawMap.entries()) {
         if (!colKey.startsWith("nutrient:") || val === "" || val === "-") continue;
-        const nutrientId = colKey.slice("nutrient:".length);
-        if (/^(n\/a|na|null)$/i.test(val)) {
-          nextNutrients[nutrientId] = null;
-          continue;
-        }
-        const parsedVal = parseLocaleDecimal(val, { treatSingleThousandDot: false });
-        const allowNegative = nutrientId === "dcad" || nutrientId === "deb";
-        if (parsedVal === null || (!allowNegative && parsedVal < 0)) {
-          errors.push({ row: rowNumber, message: `Nilai ${nutrientId} '${val}' tidak valid.` });
+        const colSpec = colSpecByKey.get(colKey);
+        if (!colSpec) continue;
+        const nutrientId = colSpec.nutrientId ?? colKey.slice("nutrient:".length);
+        const parsed = parseNutrientCellValue(colSpec, val, rowNumber);
+        if (!parsed.ok) {
           rowHasError = true;
         } else {
-          nextNutrients[nutrientId] = parsedVal;
+          nextNutrients[nutrientId] = parsed.value;
         }
       }
 
       if (rowHasError) return;
 
-      const sourceRaw = sanitizeText(rawMap.get("source") ?? "", { maxLength: 400 });
-      const { priceOverride: _discardOverride, ...baseWithoutOverride } = convertedBase;
-      void _discardOverride;
+      const sourceRaw = sanitizeText((rawMap.get("source") ?? "").replace(/\r\n|\r|\n/g, " "), {
+        maxLength: 400,
+      });
+      const { priceOverride: existingOverride, ...baseWithoutOverride } = convertedBase;
 
       const merged: Ingredient = {
         ...baseWithoutOverride,
         name: nextName,
         category: nextCategory,
         pricePerKg: nextPrice,
+        ...(!hasPriceUpdate && existingOverride !== undefined
+          ? { priceOverride: existingOverride }
+          : {}),
         dryMatter: nextDm,
         basis: nextBasis,
         nutrients: nextNutrients,
@@ -514,18 +872,14 @@ export function parseAndMergeIngredientsCsv(
 
     for (const [colKey, val] of rawMap.entries()) {
       if (!colKey.startsWith("nutrient:") || val === "" || val === "-") continue;
-      const nutrientId = colKey.slice("nutrient:".length);
-      if (/^(n\/a|na|null)$/i.test(val)) {
-        nutrients[nutrientId] = null;
-        continue;
-      }
-      const parsedVal = parseLocaleDecimal(val, { treatSingleThousandDot: false });
-      const allowNegative = nutrientId === "dcad" || nutrientId === "deb";
-      if (parsedVal === null || (!allowNegative && parsedVal < 0)) {
-        errors.push({ row: rowNumber, message: `Nilai ${nutrientId} '${val}' tidak valid.` });
+      const colSpec = colSpecByKey.get(colKey);
+      if (!colSpec) continue;
+      const nutrientId = colSpec.nutrientId ?? colKey.slice("nutrient:".length);
+      const parsed = parseNutrientCellValue(colSpec, val, rowNumber);
+      if (!parsed.ok) {
         rowHasError = true;
       } else {
-        nutrients[nutrientId] = parsedVal;
+        nutrients[nutrientId] = parsed.value;
       }
     }
 
@@ -557,9 +911,12 @@ export function parseAndMergeIngredientsCsv(
     const newId = idCell && !allIds.has(idCell) ? idCell : makeSlugId(nameCell, allIds);
     allIds.add(newId);
     const activeParsed = rawMap.get("isActive") ? parseBoolFlag(rawMap.get("isActive")!) : true;
-    const nameEnCell = sanitizeText(rawMap.get("nameEn") ?? "", { maxLength: 160 });
+    const nameEnCell = sanitizeText((rawMap.get("nameEn") ?? "").replace(/\r\n|\r|\n/g, " "), {
+      maxLength: 160,
+    });
     const sourceCell =
-      sanitizeText(rawMap.get("source") ?? "", { maxLength: 400 }) || "Impor CSV Pengguna";
+      sanitizeText((rawMap.get("source") ?? "").replace(/\r\n|\r|\n/g, " "), { maxLength: 400 }) ||
+      "Impor CSV Pengguna";
 
     const added: Ingredient = {
       id: newId,

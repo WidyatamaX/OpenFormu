@@ -66,6 +66,11 @@ export function ExportDialog({
     result.status === "infeasible" || result.status === "error" || result.composition.length === 0;
   const isNearFeasible = result.status === "near_feasible";
   const isOptimal = result.status === "optimal" && result.composition.length > 0;
+  const constrainedNutrients = result.nutrients.filter((n) => n.status !== "unconstrained");
+  const metNutrientCount = constrainedNutrients.filter((n) => n.status === "met").length;
+  const unmetNutrientCount = constrainedNutrients.filter(
+    (n) => n.status === "below_min" || n.status === "above_max",
+  ).length;
 
   const handleDownloadPdfFull = () => {
     try {
@@ -196,6 +201,34 @@ export function ExportDialog({
       }
     >
       <div className="selectable-panel space-y-4 text-xs">
+        {isOptimal && unmetNutrientCount > 0 && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] p-3 font-medium text-[var(--text-primary)]"
+          >
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-warning)]"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="font-bold">
+                {pickLang(
+                  language,
+                  `Catatan Target Nutrien: ${metNutrientCount}/${constrainedNutrients.length} Terpenuhi`,
+                  `Nutrient Target Note: ${metNutrientCount}/${constrainedNutrients.length} Met`,
+                )}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                {pickLang(
+                  language,
+                  `Status LP Optimal, namun ${unmetNutrientCount} nutrien menyimpang > ±2,5% dari angka target (mis. surplus pada batas satu sisi). Periksa Profil Nutrien pada PDF Lengkap sebelum produksi.`,
+                  `LP status is Optimal, but ${unmetNutrientCount} nutrient(s) deviate > ±2.5% from target (e.g. one-sided bound surplus). Review the Nutrient Profile in the Full PDF before mixing.`,
+                )}
+              </p>
+            </div>
+          </div>
+        )}
+
         {isNearFeasible && (
           <div
             role="status"

@@ -1,4 +1,5 @@
 import type { NutrientConstraint, Requirement } from "../types";
+import { convertNutrientValue } from "../utils/basis";
 import { isRuminantSpecies } from "../utils/species";
 
 interface LiteratureRangeSpec {
@@ -254,6 +255,18 @@ function isConcentrateProfile(req: Requirement): boolean {
   return /konsentrat|concentrate|ksp\d/i.test(`${req.name} ${req.phase} ${req.source}`);
 }
 
+function convertLiteraturePercent(
+  value: number,
+  fromBasis: Requirement["basis"],
+  toBasis: Requirement["basis"],
+  referenceDm: number,
+): number {
+  if (fromBasis === toBasis) return value;
+  const converted = convertNutrientValue(value, fromBasis, toBasis, referenceDm);
+  if (converted === null) return value;
+  return Math.round(converted * 10) / 10;
+}
+
 /**
  * Melengkapi kendala `ee` (Lemak Kasar) dan `cf` (Serat Kasar) yang kosong pada suatu standar nutrien
  * menggunakan rentang fisiologis normal literatur resmi tanpa menimpa data primer yang sudah ada.
@@ -264,7 +277,15 @@ export function enrichRequirementWithLiteratureRanges(req: Requirement): Require
   if (hasEe && hasCf) return req;
 
   const spec = LITERATURE_EE_CF_BY_SPECIES[req.species] ?? DEFAULT_LITERATURE_SPEC;
+  const isRuminant = isRuminantSpecies(req.species);
   const concentrate = isConcentrateProfile(req);
+  const nativeBasis: Requirement["basis"] = isRuminant ? "dry_matter" : "as_fed";
+  const needsBasisConversion = req.basis !== nativeBasis;
+  const referenceDm = isRuminant && !concentrate ? 55 : 88;
+  const basisNote = needsBasisConversion
+    ? ` (dikonversi ke basis ${req.basis === "dry_matter" ? "BK" : "As-Fed"} pada acuan BK ${referenceDm}%)`
+    : "";
+  const conv = (v: number) => convertLiteraturePercent(v, nativeBasis, req.basis, referenceDm);
   const nextConstraints: NutrientConstraint[] = [...req.constraints];
 
   // Sisipkan setelah energi (tdn / me_poultry) atau cp agar urutan tabel tetap rapi
@@ -277,39 +298,38 @@ export function enrichRequirementWithLiteratureRanges(req: Requirement): Require
   if (!hasEe) {
     additions.push({
       nutrientId: "ee",
-      min: spec.ee.min,
-      max: spec.ee.max,
-      idealTarget: spec.ee.idealTarget,
+      min: conv(spec.ee.min),
+      max: conv(spec.ee.max),
+      idealTarget: conv(spec.ee.idealTarget),
       enabled: true,
       tier: "P3",
       sourceType: "literature_range",
-      sourceCitation: spec.ee.citation,
+      sourceCitation: `${spec.ee.citation}${basisNote}`,
     });
   }
 
   if (!hasCf) {
-    // Konsentrat ruminansia punya batas maksimal serat kasar lebih rendah (<= 14%) dibanding ransum komplit (TMR)
-    if (concentrate && isRuminantSpecies(req.species)) {
+    // Konsentrat ruminansia punya batas maksimal serat kasar lebih rendah (<= 14% BK) dibanding ransum komplit (TMR)
+    if (concentrate && isRuminant) {
       additions.push({
         nutrientId: "cf",
-        max: 14.0,
-        idealTarget: 10.0,
+        max: conv(14.0),
+        idealTarget: conv(10.0),
         enabled: true,
         tier: "P3",
         sourceType: "literature_range",
-        sourceCitation:
-          "SNI 3148:2017 & SNI 8819:2019 - batas serat kasar konsentrat ruminansia <= 14%",
+        sourceCitation: `SNI 3148:2017 & SNI 8819:2019 - batas serat kasar konsentrat ruminansia <= 14% BK${basisNote}`,
       });
     } else {
       additions.push({
         nutrientId: "cf",
-        ...(spec.cf.min !== undefined ? { min: spec.cf.min } : {}),
-        max: spec.cf.max,
-        idealTarget: spec.cf.idealTarget,
+        ...(spec.cf.min !== undefined ? { min: conv(spec.cf.min) } : {}),
+        max: conv(spec.cf.max),
+        idealTarget: conv(spec.cf.idealTarget),
         enabled: true,
         tier: "P3",
         sourceType: "literature_range",
-        sourceCitation: spec.cf.citation,
+        sourceCitation: `${spec.cf.citation}${basisNote}`,
       });
     }
   }

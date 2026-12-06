@@ -2,7 +2,18 @@ import { HARTADI_FEEDS } from "./hartadi-feeds";
 import { KEARL_REQUIREMENTS, NRC_1988_DAIRY_REQUIREMENTS } from "./kearl-requirements";
 import { NRC_1994_POULTRY_REQUIREMENTS, SNI_REQUIREMENTS } from "./sni-requirements";
 import { enrichRequirementsWithLiteratureRanges } from "./standard-nutrient-ranges";
-import { resolveEffectiveConstraintBounds } from "../solver/modelHelpers";
+import {
+  evaluateNutrientTargetStatus,
+  isUpperBoundOnlyNutrient,
+  normalizeConstraintTier,
+  resolveActiveConstraints,
+  resolveEffectiveConstraintBounds,
+  resolveEffectiveInclusion,
+  resolveMaxBoundOverAllowance,
+  resolveSafeNutrientValue,
+  resolveSingleTargetValue,
+} from "../solver/modelHelpers";
+import { normalizeIngredientToBasis } from "../utils/basis";
 import { resolvePlatformThemeDefaults } from "../theme/use-theme";
 import type {
   Basis,
@@ -358,7 +369,7 @@ export const MOCK_INGREDIENTS: readonly Ingredient[] = [
       starch: 0,
       betn: 0,
       tannin: 0,
-      liquid_fat: 100,
+      liquid_fat: 99.5,
     },
     source: "NRC (1994) / Standar Energi Lemak",
   },
@@ -733,7 +744,8 @@ export const MOCK_SAVED_RECIPES: readonly Recipe[] = [
         "hartadi-bis-ekspeller",
       ].includes(ing.id),
     })),
-    requirement: KEARL_REQUIREMENTS[1]!,
+    requirement:
+      MOCK_REQUIREMENTS.find((r) => r.id === "kearl-beef-300-100") ?? KEARL_REQUIREMENTS[1]!,
     config: { ...DEFAULT_CONFIG, activeBasis: "dry_matter", batchSizeKg: 500 },
     result: null,
     createdAt: "2026-11-14T08:00:00.000Z",
@@ -743,20 +755,42 @@ export const MOCK_SAVED_RECIPES: readonly Recipe[] = [
 
 export const OPTIMIZATION_MODE_META: Record<
   OptimizationMode,
-  { readonly name: string; readonly nameEn: string; readonly hint: string }
+  {
+    readonly name: string;
+    readonly nameEn: string;
+    readonly hint: string;
+    readonly hintEn: string;
+  }
 > = {
-  1: { name: "Hemat", nameEn: "Least-Cost", hint: "Biaya serendah mungkin, penuhi batas minimal" },
+  1: {
+    name: "Hemat",
+    nameEn: "Least-Cost",
+    hint: "Biaya serendah mungkin, penuhi batas minimal",
+    hintEn: "Lowest possible cost while meeting minimum bounds",
+  },
   2: {
     name: "Agak Hemat",
     nameEn: "Cost-Aware",
     hint: "Biaya rendah + ruang aman di atas minimal",
+    hintEn: "Low cost with a safety cushion above minimum bounds",
   },
-  3: { name: "Seimbang", nameEn: "Balanced", hint: "Kompromi seimbang efisiensi biaya & kualitas" },
-  4: { name: "Presisi", nameEn: "Precision", hint: "Prioritaskan akurasi target nutrisi" },
+  3: {
+    name: "Seimbang",
+    nameEn: "Balanced",
+    hint: "Kompromi seimbang efisiensi biaya & kualitas",
+    hintEn: "Balanced trade-off between cost efficiency and quality",
+  },
+  4: {
+    name: "Presisi",
+    nameEn: "Precision",
+    hint: "Prioritaskan akurasi target nutrisi",
+    hintEn: "Prioritize nutrient target accuracy",
+  },
   5: {
     name: "Presisi Tinggi",
     nameEn: "High Precision",
     hint: "Fokus kedekatan target midpoint, abaikan harga",
+    hintEn: "Focus on midpoint target precision regardless of price",
   },
 };
 
@@ -779,9 +813,9 @@ function convertPriceToBasis(pricePerKgAsFed: number, toBasis: Basis, dryMatter:
 }
 
 /**
- * Evaluator prototype untuk Fase 1 (sebelum integrasi HiGHS WASM di Fase 2).
- * Mendukung validasi nyata, konversi basis As-Fed <-> BK, skala adukan,
- * mode What-If Lock, dan simulasi output Optimal / Near-Feasible / Infeasible.
+ * Evaluator sinkron cepat sebagai fallback/placeholder sebelum HiGHS WASM selesai menghitung.
+ * Diselaraskan dengan aturan solver kanonik: Anti-Nol makro, basis As-Fed <-> BK,
+ * nutrien turunan (dEB/DCAD), basis tercerna (SID/AvP), serta toleransi batas ±2,5%.
  */
 export function evaluateMockFormulation(
   ingredients: readonly Ingredient[],
@@ -814,27 +848,21 @@ export function evaluateMockFormulation(
     };
   }
 
-  // Hitung batas efektif inklusi dengan aturan anti-nol
+  // Hitung batas efektif inklusi sinkron dengan resolveEffectiveInclusion (Anti-Nol makro saja)
   let sumMin = 0;
   let sumMax = 0;
+  let antiNolCount = 0;
+  let sumAntiNolMin = 0;
   const effectiveBounds = new Map<string, { min: number; max: number }>();
 
   for (const ing of active) {
-    const rawMin = ing.inclusion?.min ?? 0;
-    const rawMax = ing.inclusion?.max ?? 100;
-    const enforceNonZero =
-      ing.zeroInclusionRule?.enforceNonZero ?? config.globalZeroInclusion.enforceNonZero;
-    const autoMin =
-      ing.zeroInclusionRule?.minIfSelected ?? config.globalZeroInclusion.minIfSelected ?? 1;
-
-    const lockedVal = config.manualLocks?.[ing.id];
-    const min =
-      lockedVal !== undefined
-        ? lockedVal
-        : enforceNonZero
-          ? Math.max(rawMin, Math.min(autoMin, rawMax))
-          : rawMin;
-    const max = lockedVal !== undefined ? lockedVal : rawMax;
+    const resolved = resolveEffectiveInclusion(ing, config);
+    const min = resolved.minPct;
+    const max = resolved.maxPct;
+    if (resolved.antiNolApplied) {
+      antiNolCount += 1;
+      sumAntiNolMin += min;
+    }
 
     if (min < 0 || max < 0 || min > max) {
       conflicts.push({
@@ -851,16 +879,13 @@ export function evaluateMockFormulation(
     effectiveBounds.set(ing.id, { min, max });
   }
 
-  if (config.globalZeroInclusion.enforceNonZero) {
-    const autoMin = config.globalZeroInclusion.minIfSelected ?? 1;
-    if (active.length * autoMin > 50) {
-      conflicts.push({
-        code: "ANTI_NOL_CONFLICT",
-        severity: "warning",
-        message: `Aturan Anti-Nol global mengunci ${active.length} × ${autoMin}% = ${(active.length * autoMin).toFixed(1)}% (> 50%) komposisi.`,
-        suggestion: "Gunakan pengaturan Anti-Nol per-bahan agar Mode Hemat tetap leluasa.",
-      });
-    }
+  if (config.globalZeroInclusion.enforceNonZero && sumAntiNolMin > 50) {
+    conflicts.push({
+      code: "ANTI_NOL_CONFLICT",
+      severity: "warning",
+      message: `Aturan Anti-Nol global mengunci ${antiNolCount} bahan makro = ${sumAntiNolMin.toFixed(1)}% (> 50%) komposisi.`,
+      suggestion: "Gunakan pengaturan Anti-Nol per-bahan agar Mode Hemat tetap leluasa.",
+    });
   }
 
   if (sumMin > 100 + 1e-6) {
@@ -881,24 +906,10 @@ export function evaluateMockFormulation(
     });
   }
 
-  const customIds = new Set((config.customNutrients ?? []).map((n) => n.id));
-  const visibleConstraints = requirement.constraints.filter((c) => {
-    const isCustom = customIds.has(c.nutrientId);
-    const isNdfVisible =
-      config.showNdf === true && (c.nutrientId === "ndf" || c.nutrientId === "adf");
-    const isBetnVisible = config.showBetn === true && c.nutrientId === "betn";
-    return (
-      (isCustom ||
-        c.isAdvance !== true ||
-        config.enableAdvanceNutrients ||
-        isNdfVisible ||
-        isBetnVisible) &&
-      c.enabled !== false
-    );
-  });
+  const visibleConstraints = resolveActiveConstraints(requirement, config);
 
   // Pastikan setiap nutrien kustom, NDF/ADF aktif, maupun BETN aktif selalu dievaluasi meskipun belum punya target Min/Max
-  const evalConstraints: typeof visibleConstraints = [...visibleConstraints];
+  const evalConstraints = [...visibleConstraints];
   for (const custom of config.customNutrients ?? []) {
     if (!evalConstraints.some((c) => c.nutrientId === custom.id)) {
       evalConstraints.push({ nutrientId: custom.id, enabled: true });
@@ -1065,36 +1076,98 @@ export function evaluateMockFormulation(
     })
     .sort((a, b) => b.fraction - a.fraction);
 
-  // Evaluasi capaian nutrien & cek deviasi
+  // Normalisasi nutrien bahan ke basis aktif agar nutrien turunan (dEB/DCAD) terhitung konsisten
+  const normalizedActiveMap = new Map(
+    active.map((ing) => [ing.id, normalizeIngredientToBasis(ing, activeBasis)] as const),
+  );
+
+  // Evaluasi capaian nutrien & cek deviasi (sinkron dengan aturan toleransi ±2,5% & plafon keras solver)
   const singleMode = config.targetInputMode === "single";
+  const allowTol = config.enableElasticFallback !== false;
+  const customNutrientMap = new Map((config.customNutrients ?? []).map((n) => [n.id, n]));
   const nutrientResults: NutrientResult[] = [];
   let hasViolation = false;
+  let hardMaxCeilingViolated = false;
+  let hardP1Violated = false;
 
   for (const c of evalConstraints) {
     let val = 0;
     for (const item of rawComposition) {
-      const converted = convertNutrientToBasis(
-        item.ing.nutrients[c.nutrientId] ?? 0,
-        item.ing.basis,
-        activeBasis,
-        item.ing.dryMatter,
-      );
-      val += item.fraction * (converted ?? 0);
+      const normIng = normalizedActiveMap.get(item.ing.id) ?? item.ing;
+      val += item.fraction * resolveSafeNutrientValue(normIng, c.nutrientId);
     }
 
     const eff = resolveEffectiveConstraintBounds(c, singleMode);
-    let status: NutrientResult["status"] = "met";
-    let deviation = 0;
-    if (eff.min !== undefined && val < eff.min - 1e-6) {
-      status = "below_min";
-      deviation = val - eff.min;
+    const evaluated = evaluateNutrientTargetStatus({
+      nutrientId: c.nutrientId,
+      actual: val,
+      min: eff.min,
+      max: eff.max,
+      ...(c.idealTarget !== undefined ? { idealTarget: c.idealTarget } : {}),
+      singleMode,
+      singleTarget: singleMode ? resolveSingleTargetValue(c) : null,
+      isUpperOnly: isUpperBoundOnlyNutrient(c.nutrientId, c),
+      species: requirement.species,
+      customNutrient: customNutrientMap.get(c.nutrientId),
+      allowBoundTolerance: allowTol,
+    });
+    const status = evaluated.status;
+    const deviation = evaluated.deviation ?? 0;
+
+    if (
+      (eff.min !== undefined && status === "below_min") ||
+      (eff.max !== undefined && status === "above_max")
+    ) {
       hasViolation = true;
-    } else if (eff.max !== undefined && val > eff.max + 1e-6) {
-      status = "above_max";
-      deviation = val - eff.max;
-      hasViolation = true;
-    } else if (eff.min === undefined && eff.max === undefined) {
-      status = "unconstrained";
+    }
+
+    // Cek ketidakmungkinan matematis untuk plafon maks (+2,5%) & kendala P1 Mutlak
+    if (
+      eff.max !== undefined ||
+      (normalizeConstraintTier(c.tier) === "P1" && eff.min !== undefined)
+    ) {
+      let forcedSum = 0;
+      let minFlexVal = Infinity;
+      let maxFlexVal = -Infinity;
+      for (const ing of active) {
+        const normIng = normalizedActiveMap.get(ing.id) ?? ing;
+        const nv = resolveSafeNutrientValue(normIng, c.nutrientId);
+        const b = effectiveBounds.get(ing.id);
+        const bMin = (b?.min ?? 0) / 100;
+        const bMax = (b?.max ?? 100) / 100;
+        forcedSum += bMin * nv;
+        if (bMax > bMin + 1e-6) {
+          if (nv < minFlexVal) minFlexVal = nv;
+          if (nv > maxFlexVal) maxFlexVal = nv;
+        }
+      }
+      const flexShare = Math.max(0, 1 - sumMin / 100);
+      const minAchievable =
+        flexShare <= 1e-6 || !Number.isFinite(minFlexVal)
+          ? forcedSum
+          : forcedSum + flexShare * minFlexVal;
+      const maxAchievable =
+        flexShare <= 1e-6 || !Number.isFinite(maxFlexVal)
+          ? forcedSum
+          : forcedSum + flexShare * maxFlexVal;
+
+      if (eff.max !== undefined) {
+        const maxAllowance = allowTol ? resolveMaxBoundOverAllowance(c.nutrientId, eff.max) : 0;
+        if (minAchievable > eff.max + maxAllowance + 1e-6) {
+          hardMaxCeilingViolated = true;
+        }
+      }
+      if (normalizeConstraintTier(c.tier) === "P1") {
+        if (eff.min !== undefined && maxAchievable < eff.min - 1e-6) {
+          hardP1Violated = true;
+        }
+        if (eff.max !== undefined) {
+          const maxAllowance = allowTol ? resolveMaxBoundOverAllowance(c.nutrientId, eff.max) : 0;
+          if (minAchievable > eff.max + maxAllowance + 1e-6) {
+            hardP1Violated = true;
+          }
+        }
+      }
     }
 
     nutrientResults.push({
@@ -1142,7 +1215,7 @@ export function evaluateMockFormulation(
       };
     });
 
-  if (hasViolation && !config.enableElasticFallback) {
+  if (hardMaxCeilingViolated || hardP1Violated || (hasViolation && !config.enableElasticFallback)) {
     return {
       status: "infeasible",
       basis: activeBasis,
@@ -1157,13 +1230,20 @@ export function evaluateMockFormulation(
         {
           code: "SOLVER_INFEASIBLE",
           severity: "error",
-          message:
-            "Kombinasi bahan aktif belum memenuhi seluruh batas target nutrien (Mode Toleransi Target nonaktif).",
+          message: hardMaxCeilingViolated
+            ? "Batas maksimal nutrien (termasuk plafon toleransi +2,5%) tidak dapat dicapai oleh kombinasi bahan aktif."
+            : hardP1Violated
+              ? "Kendala prioritas P1 (Mutlak) tidak dapat dipenuhi oleh kombinasi bahan aktif."
+              : "Kombinasi bahan aktif belum memenuhi seluruh batas target nutrien (Mode Toleransi Target nonaktif).",
           suggestion: "Aktifkan Mode Toleransi Target atau longgarkan batas nutrien/inklusi.",
         },
       ],
       messages: [
-        "Formula tidak ditemukan untuk seluruh kendala saat ini (simulasi Fase 1; HiGHS LP penuh hadir di Fase 2).",
+        hardMaxCeilingViolated
+          ? "Formula tidak ditemukan: batas maksimal nutrien melampaui batas plafon keras (+2,5%)."
+          : hardP1Violated
+            ? "Formula tidak ditemukan: kendala P1 (Mutlak) tidak terpenuhi oleh kombinasi bahan aktif."
+            : "Formula tidak ditemukan untuk seluruh kendala saat ini.",
       ],
       solvedAt: new Date().toISOString(),
     };
@@ -1182,9 +1262,7 @@ export function evaluateMockFormulation(
     boundDuals,
     conflicts,
     messages: hasViolation
-      ? [
-          "Mode Toleransi Target aktif (Prototype Mock): sebagian nutrien belum tercapai penuh dan ditandai merah.",
-        ]
+      ? ["Mode Toleransi Target aktif: sebagian nutrien belum tercapai penuh dan ditandai merah."]
       : [],
     solvedAt: new Date().toISOString(),
   };

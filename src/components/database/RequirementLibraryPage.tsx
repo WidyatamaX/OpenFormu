@@ -5,6 +5,7 @@ import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Basis, Requirement } from "../../types";
 import { cn } from "../../utils/cn";
 import { formatNumberLocale, resolveDisplayDigits } from "../../utils/locale-number";
+import { isPoultrySpecies, isRuminantSpecies } from "../../utils/species";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -50,10 +51,6 @@ function extractShortSource(req: Requirement, sanitizeEmDash = false): string {
   return cleaned.length > 28 ? `${cleaned.slice(0, 26)}…` : cleaned || "Standar";
 }
 
-function isPoultrySpecies(species: string): boolean {
-  return species === "broiler" || species === "layer" || species === "buras" || species === "duck";
-}
-
 export const RequirementLibraryPage = memo(function RequirementLibraryPage({
   requirements,
   activeRequirementId,
@@ -87,7 +84,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
       if (groupFilter === "poultry" && !isPoultrySpecies(req.species)) {
         return false;
       }
-      if (groupFilter === "ruminant" && isPoultrySpecies(req.species)) {
+      if (groupFilter === "ruminant" && !isRuminantSpecies(req.species)) {
         return false;
       }
       if (!q) return true;

@@ -130,11 +130,16 @@ describe("ENG-04: Pre-check Validator (runPrecheck)", () => {
       ...config,
       globalZeroInclusion: {
         enforceNonZero: true,
-        minIfSelected: 6,
+        minIfSelected: 10,
       },
     };
-    // 10 bahan aktif * 6% = 60% > 50%
-    const res = runPrecheck(MOCK_INGREDIENTS, requirement, antiNolConfig);
+    // 6 bahan makro aktif (corn, sbm, rice-bran, fish-meal, pkm, pollard) * 10% = 60% > 50%
+    const sixMacroIngs = MOCK_INGREDIENTS.map((ing) =>
+      ing.id === "palm-kernel-meal" || ing.id === "hartadi-pollard"
+        ? { ...ing, isActive: true }
+        : ing,
+    );
+    const res = runPrecheck(sixMacroIngs, requirement, antiNolConfig);
     expect(res.diagnostics.some((d) => d.code === "ANTI_NOL_CONFLICT")).toBe(true);
   });
 

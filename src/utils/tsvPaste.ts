@@ -1,6 +1,6 @@
-import type { Basis, Ingredient } from "../types";
+import type { Basis, Ingredient, Nutrient } from "../types";
 import { convertNutrientValue } from "./basis";
-import { parseLocaleDecimal } from "./locale-number";
+import { isThousandGroupedNutrient, parseLocaleDecimal } from "./locale-number";
 
 export type PasteColumnKey = "price" | "dm" | "min" | "max" | (string & {});
 
@@ -13,6 +13,8 @@ export interface TsvGridPasteInput {
   readonly startColKey: PasteColumnKey;
   /** Basis tampilan aktif grid; bila diberikan, nilai nutrien hasil tempel dikonversi kembali ke basis bahan. */
   readonly activeBasis?: Basis;
+  /** Katalog nutrien (opsional) agar satuan nutrien kustom ikut dikenali untuk pemisah ribuan & batas atas. */
+  readonly customNutrients?: readonly Nutrient[];
 }
 
 export interface TsvGridPasteResult {
@@ -21,6 +23,53 @@ export interface TsvGridPasteResult {
   readonly appliedCells: number;
   readonly skippedCells: number;
   readonly warnings: readonly string[];
+}
+
+/**
+ * Validasi rentang fisik wajar nilai nutrien untuk mencegah salah ketik ekstrem (mis. PK 500%, Ca 999%)
+ * sambil tetap meloloskan bahan khusus valid (urea/NPN <= 300% PK, minyak <= 250% TDN, belerang/NaCl <= 1.000.000 mg/kg).
+ */
+export function isNutrientValueWithinBounds(
+  nutrientId: string,
+  value: number,
+  unit?: string,
+): boolean {
+  if (!Number.isFinite(value)) return false;
+  const allowNegative =
+    nutrientId === "dcad" || nutrientId === "deb" || nutrientId.startsWith("custom_");
+  if (!allowNegative && value < 0) return false;
+
+  if (nutrientId === "dcad" || nutrientId === "deb" || unit === "mEq/kg") {
+    return Math.abs(value) <= 100_000;
+  }
+  if (nutrientId === "me_poultry" || unit === "kcal/kg") {
+    return Math.abs(value) <= 12_000;
+  }
+  if (unit === "MJ/kg") {
+    return Math.abs(value) <= 50;
+  }
+  if (
+    nutrientId === "na" ||
+    nutrientId === "k" ||
+    nutrientId === "cl" ||
+    nutrientId === "s" ||
+    unit === "mg/kg"
+  ) {
+    return Math.abs(value) <= 1_000_000;
+  }
+  if (unit === "IU/kg") {
+    return Math.abs(value) <= 1_000_000_000;
+  }
+  if (nutrientId === "cp") {
+    return value <= 300;
+  }
+  if (nutrientId === "tdn") {
+    return value <= 250;
+  }
+  if (nutrientId.startsWith("custom_") && unit === undefined) {
+    return Math.abs(value) <= 1_000_000_000;
+  }
+  return Math.abs(value) <= 100;
 }
 
 export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult {
@@ -54,6 +103,9 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
 
   const updatedById = new Map<string, Ingredient>();
   const activeCopy = [...input.activeIngredients];
+  const customUnitMap = new Map<string, string>(
+    (input.customNutrients ?? []).map((n) => [n.id, n.unit]),
+  );
   let appliedCells = 0;
   let skippedCells = 0;
   let overflowCount = 0;
@@ -73,6 +125,19 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
     let pendingMaxSet = false;
     let pendingMaxVal: number | undefined;
     let pendingBoundCells = 0;
+
+    // Pra-pindai kolom `dm` pada baris yang sama agar konversi basis sel nutrien memakai BK terbaru
+    // tanpa bergantung pada urutan kolom.
+    let effectiveRowDm = rowIng.dryMatter;
+    cols.forEach((rawCell, cOffset) => {
+      const targetColIdx = startColIdx + cOffset;
+      if (targetColIdx >= input.orderedCols.length) return;
+      if (input.orderedCols[targetColIdx] !== "dm") return;
+      const parsedDm = parseLocaleDecimal(rawCell.trim(), { treatSingleThousandDot: false });
+      if (parsedDm !== null && parsedDm > 0 && parsedDm <= 100) {
+        effectiveRowDm = parsedDm;
+      }
+    });
 
     cols.forEach((rawCell, cOffset) => {
       const targetColIdx = startColIdx + cOffset;
@@ -109,6 +174,7 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
           return;
         }
         rowIng = { ...rowIng, dryMatter: parsed };
+        effectiveRowDm = parsed;
         appliedCells += 1;
         return;
       }
@@ -151,15 +217,17 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
         return;
       }
 
-      const parsed = parseLocaleDecimal(cell, { treatSingleThousandDot: false });
-      const allowNegative = colKey === "dcad" || colKey === "deb";
-      if (parsed === null || (!allowNegative && parsed < 0)) {
+      const colUnit = customUnitMap.get(colKey);
+      const parsed = parseLocaleDecimal(cell, {
+        treatSingleThousandDot: isThousandGroupedNutrient(colKey, colUnit),
+      });
+      if (parsed === null || !isNutrientValueWithinBounds(colKey, parsed, colUnit)) {
         skippedCells += 1;
         return;
       }
       const storedValue =
         input.activeBasis !== undefined && input.activeBasis !== rowIng.basis
-          ? (convertNutrientValue(parsed, input.activeBasis, rowIng.basis, rowIng.dryMatter) ??
+          ? (convertNutrientValue(parsed, input.activeBasis, rowIng.basis, effectiveRowDm) ??
             parsed)
           : parsed;
       rowIng = {

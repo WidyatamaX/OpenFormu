@@ -408,7 +408,7 @@ function renderStructuredPageStream(
         // Blok Metadata Rapi di Kanan Atas (Monospace untuk kode & tanggal)
         const meta1 = `NO. DOK: ${op.docCode}`;
         const meta2 = `TANGGAL: ${op.printedAt}`;
-        const meta3 = "VERSI: OpenFormu v1.2";
+        const meta3 = "VERSI: OpenFormu v1.3.0";
         const m1W = meta1.length * 7.2 * 0.6;
         const m2W = meta2.length * 6.8 * 0.6;
         const m3W = meta3.length * 6.4 * 0.6;
@@ -960,10 +960,30 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     height: 62,
   });
 
+  const activeComposition = result.composition.filter((c) => c.fraction > 1e-6);
+  const compositionRows = activeComposition.length > 0 ? activeComposition : result.composition;
+  const constrainedNutrients = result.nutrients.filter((n) => n.status !== "unconstrained");
+  const metNutrientCount = constrainedNutrients.filter((n) => n.status === "met").length;
+  const unmetNutrientCount = constrainedNutrients.filter(
+    (n) => n.status === "below_min" || n.status === "above_max",
+  ).length;
+  const targetFitSub =
+    constrainedNutrients.length > 0
+      ? `${metNutrientCount}/${constrainedNutrients.length} Target Terpenuhi`
+      : result.basis === "dry_matter"
+        ? "Basis Bahan Kering (BK)"
+        : "Basis As-Fed";
+
   if (result.status === "near_feasible") {
     ops.push({
       kind: "alert",
       text: "PERINGATAN: STATUS NEAR-FEASIBLE (TOLERANSI TARGET) - SEBAGIAN TARGET NUTRIEN BELUM TERCAPAI PENUH",
+      height: 24,
+    });
+  } else if (result.status === "optimal" && unmetNutrientCount > 0) {
+    ops.push({
+      kind: "alert",
+      text: `CATATAN TARGET: STATUS OPTIMAL (${metNutrientCount}/${constrainedNutrients.length} TERPENUHI, ${unmetNutrientCount} NUTRIEN DEVIASI > 2,5%)`,
       height: 24,
     });
   }
@@ -971,7 +991,7 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
   const basisTag = result.basis === "dry_matter" ? "BK" : "As-Fed";
   let computedBatchSubtotal = 0;
   let computedCostPerKgAsFed = 0;
-  for (const item of result.composition) {
+  for (const item of compositionRows) {
     const ing = ingMap.get(item.ingredientId);
     const activePrice = ing ? (ing.priceOverride ?? ing.pricePerKg) : 0;
     const asFedFrac = item.asFedFraction ?? item.fraction;
@@ -980,11 +1000,11 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
     computedCostPerKgAsFed += asFedFrac * activePrice;
   }
   const effectiveBatchTotalCost =
-    result.composition.length > 0 ? computedBatchSubtotal : (result.batchTotalCost ?? null);
+    compositionRows.length > 0 ? computedBatchSubtotal : (result.batchTotalCost ?? null);
   const effectiveCostPerKgAsFed =
     result.costPerKgAsFed ??
     (result.basis === "dry_matter"
-      ? result.composition.length > 0
+      ? compositionRows.length > 0
         ? computedCostPerKgAsFed
         : null
       : result.costPerKg);
@@ -1007,7 +1027,7 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
             {
               label: `Total Batch (${batchKg.toFixed(0)} kg As-Fed)`,
               value: formatIdr(effectiveBatchTotalCost),
-              sub: `${result.composition.filter((c) => c.fraction > 1e-6).length} bahan aktif`,
+              sub: `${compositionRows.length} bahan aktif`,
             },
             {
               label: "Konsumsi Harian",
@@ -1015,9 +1035,9 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
               sub: `BK: ${dmiEst.dmiKgPerHead.toFixed(2)} kg/ekor/hr`,
             },
             {
-              label: "Status & Basis",
+              label: "Status & Target",
               value: result.status === "optimal" ? "OPTIMAL" : "MENDEKATI TARGET",
-              sub: result.basis === "dry_matter" ? "Basis Bahan Kering (BK)" : "Basis As-Fed",
+              sub: targetFitSub,
             },
           ]
         : [
@@ -1028,7 +1048,7 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
             },
             {
               label: "Jumlah Bahan",
-              value: `${result.composition.filter((c) => c.fraction > 1e-6).length} Bahan`,
+              value: `${compositionRows.length} Bahan`,
               sub: `Kadar BK Ransum: ${rationDmPct.toFixed(1)}%`,
             },
             {
@@ -1038,8 +1058,11 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
             },
             {
               label: "Status Formula",
-              value: "OPTIMAL",
-              sub: "Siap Timbang Gudang",
+              value: unmetNutrientCount > 0 ? "OPTIMAL (CEK)" : "OPTIMAL",
+              sub:
+                unmetNutrientCount > 0
+                  ? `${metNutrientCount}/${constrainedNutrients.length} Target Terpenuhi`
+                  : "Siap Timbang Gudang",
             },
           ],
   });
@@ -1122,7 +1145,7 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
   let totalWeight = 0;
   let totalAsFed = 0;
   let totalBatchSubtotal = 0;
-  result.composition.forEach((item, idx) => {
+  compositionRows.forEach((item, idx) => {
     const ing = ingMap.get(item.ingredientId);
     const activePrice = ing ? (ing.priceOverride ?? ing.pricePerKg) : 0;
     const asFedPct = (item.asFedFraction ?? item.fraction) * 100;
@@ -1608,6 +1631,14 @@ export function generateIngredientDatabasePdf(input: IngredientDatabasePdfInput)
  */
 export function generateRecipePdf(input: RecipePdfInput): Uint8Array {
   const { recipe, nutrientsCatalog, decimalPlaces = 0 } = input;
+  const mergedCatalogMap = new Map<string, Nutrient>(nutrientsCatalog.map((n) => [n.id, n]));
+  for (const custom of recipe.config?.customNutrients ?? []) {
+    if (!mergedCatalogMap.has(custom.id)) {
+      mergedCatalogMap.set(custom.id, custom);
+    }
+  }
+  const effectiveNutrientsCatalog = Array.from(mergedCatalogMap.values());
+
   if (
     recipe.result &&
     (recipe.result.status === "optimal" || recipe.result.status === "near_feasible") &&
@@ -1617,14 +1648,14 @@ export function generateRecipePdf(input: RecipePdfInput): Uint8Array {
       recipeName: recipe.name,
       mode: "full",
       ingredients: recipe.ingredients,
-      nutrientsCatalog,
+      nutrientsCatalog: effectiveNutrientsCatalog,
       requirement: recipe.requirement,
       result: recipe.result,
       decimalPlaces,
     });
   }
 
-  const nutMap = new Map(nutrientsCatalog.map((n) => [n.id, n]));
+  const nutMap = mergedCatalogMap;
   const activeFeeds = recipe.ingredients.filter((i) => i.isActive !== false);
   const dateStr = new Date().toLocaleDateString("id-ID");
   const docCode = `OF-RCP-${activeFeeds.length}ACT`;

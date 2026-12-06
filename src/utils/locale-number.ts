@@ -4,8 +4,22 @@
  */
 
 export interface ParseLocaleOptions {
-  /** Perlakukan pola satu titik ribuan seperti "5.500" sebagai 5500 (cocok untuk harga/kg batch). */
+  /**
+   * Perlakukan pola satu pemisah ribuan seperti "5.500" atau "5,500" sebagai 5500
+   * (cocok untuk harga IDR, ukuran batch, dan nutrien bersatuan bulat kcal/kg, mg/kg, mEq/kg, IU/kg).
+   */
   readonly treatSingleThousandDot?: boolean;
+}
+
+const THOUSAND_GROUPED_UNITS = new Set(["kcal/kg", "mg/kg", "mEq/kg", "IU/kg"]);
+const THOUSAND_GROUPED_NUTRIENT_IDS = new Set(["me_poultry", "na", "k", "cl", "s", "deb", "dcad"]);
+
+/** Mengembalikan true bila satuan atau ID nutrien berskala ribuan/bulat (kcal/kg, mg/kg, mEq/kg, IU/kg). */
+export function isThousandGroupedNutrient(nutrientId: string, unit?: string): boolean {
+  if (unit !== undefined) {
+    return THOUSAND_GROUPED_UNITS.has(unit);
+  }
+  return THOUSAND_GROUPED_NUTRIENT_IDS.has(nutrientId);
 }
 
 const MICRO_PERCENT_NUTRIENTS = new Set([
@@ -71,6 +85,9 @@ export function resolveDisplayDigits(
   if (unit === "kcal/kg" || unit === "mg/kg" || unit === "mEq/kg" || unit === "IU/kg") {
     return 0;
   }
+  if (unit === "MJ/kg") {
+    return Math.max(decimalPlaces, 2);
+  }
   const hasFiniteVal = value !== undefined && value !== null && Number.isFinite(value);
   const absVal = hasFiniteVal ? Math.abs(value) : 0;
   const sigDigits = hasFiniteVal ? countSignificantFractionDigits(value, 3) : 0;
@@ -96,11 +113,18 @@ export function resolveDisplayDigits(
 
 export function parseLocaleDecimal(raw: string, options: ParseLocaleOptions = {}): number | null {
   const trimmed = raw.trim();
-  if (trimmed === "" || trimmed === "-" || trimmed === "." || trimmed === ",") {
+  if (trimmed === "" || trimmed === "-" || trimmed === "+" || trimmed === "." || trimmed === ",") {
     return null;
   }
 
   let normalized = trimmed.replace(/\s+/g, "");
+
+  // Dukungan notasi ilmiah (mis. "1e3", "2.5E-2", "1,5e3", "-1.2e-3")
+  if (/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)[eE][+-]?\d+$/.test(normalized)) {
+    const parsedSci = Number(normalized.replace(",", "."));
+    return Number.isFinite(parsedSci) ? (parsedSci === 0 ? 0 : parsedSci) : null;
+  }
+
   const commaCount = (normalized.match(/,/g) ?? []).length;
   const dotCount = (normalized.match(/\./g) ?? []).length;
 
@@ -109,44 +133,51 @@ export function parseLocaleDecimal(raw: string, options: ParseLocaleOptions = {}
     const lastDot = normalized.lastIndexOf(".");
     if (lastComma > lastDot) {
       // Format campuran Indonesia/Eropa: "5.500,25" -> ribuan titik, desimal koma
-      if (!/^-?\d{1,3}(\.\d{3})+,\d+$/.test(normalized)) {
+      if (!/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(normalized)) {
         return null;
       }
       normalized = normalized.replace(/\./g, "").replace(",", ".");
     } else {
       // Format campuran AS/Inggris: "3,350.0" -> ribuan koma, desimal titik
-      if (!/^-?\d{1,3}(,\d{3})+\.\d+$/.test(normalized)) {
+      if (!/^[+-]?\d{1,3}(,\d{3})+\.\d+$/.test(normalized)) {
         return null;
       }
       normalized = normalized.replace(/,/g, "");
     }
   } else if (commaCount > 1) {
     // Ribuan koma tanpa desimal (mis. "1,000,000")
-    if (!/^-?\d{1,3}(,\d{3})+$/.test(normalized)) {
+    if (!/^[+-]?\d{1,3}(,\d{3})+$/.test(normalized)) {
       return null;
     }
     normalized = normalized.replace(/,/g, "");
   } else if (commaCount === 1) {
-    normalized = normalized.replace(",", ".");
+    if (options.treatSingleThousandDot === true && /^[+-]?[1-9]\d{0,2},\d{3}$/.test(normalized)) {
+      normalized = normalized.replace(",", "");
+    } else {
+      normalized = normalized.replace(",", ".");
+    }
   } else if (dotCount > 1) {
-    const isGroupedThousands = /^-?\d{1,3}(\.\d{3})+$/.test(normalized);
+    const isGroupedThousands = /^[+-]?\d{1,3}(\.\d{3})+$/.test(normalized);
     if (!isGroupedThousands) {
       return null;
     }
     normalized = normalized.replace(/\./g, "");
   } else if (dotCount === 1 && options.treatSingleThousandDot === true) {
-    const isThousandPattern = /^-?[1-9]\d{0,2}\.\d{3}$/.test(normalized);
+    const isThousandPattern = /^[+-]?[1-9]\d{0,2}\.\d{3}$/.test(normalized);
     if (isThousandPattern) {
       normalized = normalized.replace(".", "");
     }
   }
 
-  if (!/^-?\d+(\.\d+)?$/.test(normalized)) {
+  // Normalisasi desimal awalan titik (mis. ".5" / "-.5" / "+.5" -> "0.5" / "-0.5" / "+0.5")
+  normalized = normalized.replace(/^([+-]?)\.(\d+)$/, "$10.$2");
+
+  if (!/^[+-]?\d+(\.\d+)?$/.test(normalized)) {
     return null;
   }
 
   const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
+  return Number.isFinite(parsed) ? (parsed === 0 ? 0 : parsed) : null;
 }
 
 const SMALL_UNIT_IDS = new Set(["kcal/kg", "mg/kg", "mEq/kg", "IU/kg"]);

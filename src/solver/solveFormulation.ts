@@ -11,7 +11,11 @@ import { buildLpModel } from "./buildModel";
 import { computeIngredientEnzymeUplift } from "./enzymes";
 import type { LpRunner, LpSolveOutput } from "./highsTypes";
 import { findMinimalIis } from "./iis";
-import { resolveEffectiveInclusion } from "./modelHelpers";
+import {
+  resolveActiveConstraints,
+  resolveEffectiveConstraintBounds,
+  resolveEffectiveInclusion,
+} from "./modelHelpers";
 import { buildInfeasibleResult, parseHighsResult } from "./parseResult";
 import { runPrecheck } from "./precheck";
 import { toLpString } from "./toLpString";
@@ -100,23 +104,28 @@ function extractFractions(model: LpModel, output: LpSolveOutput): ReadonlyMap<st
   return x;
 }
 
-/** PR-04: ada tidaknya data varians (sigma bahan atau sigma kebutuhan) untuk di-SLP. */
+/** PR-04: ada tidaknya data varians (sigma bahan atau sigma kebutuhan) pada kendala nutrien aktif untuk di-SLP. */
 function hasStochasticData(
   ingredients: readonly Ingredient[],
   requirement: Requirement,
   config: FormulationConfig,
 ): boolean {
   if (config.enableStochasticSlp !== true) return false;
-  const anyIngredientSigma = ingredients.some(
+  const activeConstraints = resolveActiveConstraints(requirement, config);
+  if (activeConstraints.length === 0) return false;
+  const activeNutIds = new Set(activeConstraints.map((c) => c.nutrientId));
+  const anyRequirementSigma = activeConstraints.some(
+    (c) => typeof c.requirementStdDev === "number" && c.requirementStdDev > 0,
+  );
+  if (anyRequirementSigma) return true;
+  return ingredients.some(
     (ing) =>
       ing.isActive !== false &&
       ing.stdDev !== undefined &&
-      Object.values(ing.stdDev).some((v) => typeof v === "number" && v > 0),
+      Object.entries(ing.stdDev).some(
+        ([nutId, v]) => activeNutIds.has(nutId) && typeof v === "number" && v > 0,
+      ),
   );
-  const anyRequirementSigma = requirement.constraints.some(
-    (c) => typeof c.requirementStdDev === "number" && c.requirementStdDev > 0,
-  );
-  return anyIngredientSigma || anyRequirementSigma;
 }
 
 /**
@@ -364,11 +373,14 @@ export async function solveFormulationWithRunner(
       };
     }
 
-    // PR-02: bila mode memakai deviasi/Chebyshev (Mode 2-5 / 1 Angka), hitung sensitivitas ekonomi
-    // dan directional shadow price langsung pada econPass (Mode 1, range) sebelum digabung ke result.
+    // PR-02: bila mode memakai deviasi/Chebyshev (Mode 2-5 / 1 Angka / Rubber Band) pada pass keras (non-elastik),
+    // hitung sensitivitas ekonomi dan directional shadow price langsung pada econPass (Mode 1 murni) sebelum digabung ke result.
+    // Pada Mode 1 Angka (`targetInputMode === "single"`), proyeksikan batas efektif Mode 1 Angka ke `econRequirement`
+    // agar `shadowPrice` dan `rhsRange` selalu selaras dengan batas aktif (termasuk kendala `idealTarget`-only).
     if (
       result.status === "optimal" &&
       !r.model.isPureCostObjective &&
+      !r.model.elasticMode &&
       !config.fractionalObjective &&
       !useSlp
     ) {
@@ -378,9 +390,31 @@ export async function solveFormulationWithRunner(
         targetInputMode: "range",
         rubberBandStrength: "off",
       };
+      const activeSingleIds =
+        config.targetInputMode === "single"
+          ? new Set(resolveActiveConstraints(requirement, config).map((c) => c.nutrientId))
+          : null;
+      const econRequirement: Requirement =
+        activeSingleIds !== null
+          ? {
+              ...requirement,
+              constraints: requirement.constraints.map((c) => {
+                if (!activeSingleIds.has(c.nutrientId)) return c;
+                const eff = resolveEffectiveConstraintBounds(c, true);
+                const { min: _oldMin, max: _oldMax, ...restConstraint } = c;
+                void _oldMin;
+                void _oldMax;
+                return {
+                  ...restConstraint,
+                  ...(eff.min !== undefined ? { min: eff.min } : {}),
+                  ...(eff.max !== undefined ? { max: eff.max } : {}),
+                };
+              }),
+            }
+          : requirement;
       const econPass = await runPass(
         ingredients,
-        requirement,
+        econRequirement,
         econConfig,
         solveLp,
         groupLimits,
@@ -392,7 +426,7 @@ export async function solveFormulationWithRunner(
         if (econResult.costPerKg !== null && econResult.nutrients.some((n) => n.isDegenerate)) {
           econResult = await attachDirectionalShadowPrices(
             ingredients,
-            requirement,
+            econRequirement,
             econConfig,
             solveLp,
             groupLimits,
@@ -404,11 +438,19 @@ export async function solveFormulationWithRunner(
         const econCompMap = new Map(econResult.composition.map((c) => [c.ingredientId, c]));
         const resultFracMap = new Map(result.composition.map((c) => [c.ingredientId, c.fraction]));
         const rawIngMap = new Map(ingredients.map((i) => [i.id, i]));
+        const keepDirectRbOpportunityCosts =
+          r.model.optimizationMode === 1 &&
+          r.model.rubberBandActive &&
+          !r.model.elasticMode &&
+          r.model.costObjFactor === 1;
 
-        // Hanya pertahankan opportunityCosts untuk bahan yang benar-benar 0% pada komposisi hasil aktual.
-        const alignedOpportunityCosts = (econResult.opportunityCosts ?? []).filter(
-          (oc) => (resultFracMap.get(oc.ingredientId) ?? 0) <= 1e-6,
-        );
+        // Pada Mode 1 + Rubber Band, pertahankan opportunityCosts langsung dari LP Rubber Band agar 100% koheren dengan priceRange.minPrice;
+        // pada Mode 2-5, pertahankan opportunityCosts dari econPass hanya untuk bahan yang benar-benar 0% pada komposisi hasil aktual.
+        const alignedOpportunityCosts = keepDirectRbOpportunityCosts
+          ? (result.opportunityCosts ?? [])
+          : (econResult.opportunityCosts ?? []).filter(
+              (oc) => (resultFracMap.get(oc.ingredientId) ?? 0) <= 1e-6,
+            );
 
         // Hanya pertahankan boundDuals untuk bahan yang benar-benar menyentuh batas min/max pada komposisi hasil aktual.
         const alignedBoundDuals = (econResult.boundDuals ?? []).filter((bd) => {
@@ -439,6 +481,18 @@ export async function solveFormulationWithRunner(
             void _rr;
             const econNut = econNutMap.get(n.nutrientId);
             if (!econNut) return cleanNut;
+            const econRhsRange = econNut.rhsRange;
+            // Jangan cangkokkan rhsRange bila batas aktif / nilai aktual nutrien jelas berada di luar rentang valid econPass.
+            const activeAnchor =
+              n.min !== undefined && n.max === undefined
+                ? n.min
+                : n.max !== undefined && n.min === undefined
+                  ? n.max
+                  : n.value;
+            const rhsRangeCompatible =
+              econRhsRange !== undefined &&
+              (econRhsRange.min === null || activeAnchor >= econRhsRange.min - 1e-4) &&
+              (econRhsRange.max === null || activeAnchor <= econRhsRange.max + 1e-4);
             return {
               ...cleanNut,
               ...(econNut.shadowPrice !== undefined ? { shadowPrice: econNut.shadowPrice } : {}),
@@ -449,7 +503,7 @@ export async function solveFormulationWithRunner(
                 ? { shadowPriceDown: econNut.shadowPriceDown }
                 : {}),
               ...(econNut.isDegenerate !== undefined ? { isDegenerate: econNut.isDegenerate } : {}),
-              ...(econNut.rhsRange ? { rhsRange: econNut.rhsRange } : {}),
+              ...(rhsRangeCompatible ? { rhsRange: econRhsRange } : {}),
             };
           }),
           composition: result.composition.map((c) => {

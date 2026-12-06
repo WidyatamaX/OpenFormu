@@ -386,7 +386,7 @@ export function computeConstraintRubberBand(
       : 1.0;
   const tier: ConstraintTier = input.tier ?? "P3";
   const overBufferScale =
-    tier === "P1" ? 0.1 : tier === "P2" ? 0.45 : tier === "P4" ? 1.35 : tier === "P5" ? 1.75 : 1.0;
+    tier === "P1" ? 0.1 : tier === "P2" ? 0.25 : tier === "P4" ? 1.35 : tier === "P5" ? 1.75 : 1.0;
   const baseMonetaryScale =
     input.priceAnchor * input.costObjFactor * strengthMult * goalDamping * prioMult;
   let over: RubberBandSideSpec | undefined;

@@ -9,6 +9,7 @@ import type {
   BoundDualItem,
   CompositionItem,
   FormulationConfig,
+  FormulationStatus,
   Ingredient,
   Nutrient,
   NutrientResult,
@@ -28,6 +29,7 @@ import { Button } from "../ui/Button";
 import { ThemedSelect } from "../ui/ThemedSelect";
 
 export interface ShadowPriceTabProps {
+  readonly status?: FormulationStatus;
   readonly nutrients: readonly NutrientResult[];
   readonly allNutrients?: readonly Nutrient[];
   readonly composition: readonly CompositionItem[];
@@ -42,6 +44,7 @@ export interface ShadowPriceTabProps {
 }
 
 export const ShadowPriceTab = memo(function ShadowPriceTab({
+  status,
   nutrients,
   allNutrients = MOCK_NUTRIENTS,
   composition,
@@ -56,10 +59,21 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
 }: ShadowPriceTabProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
   const emptyDash = "-";
+  const isDryMatter = config?.activeBasis === "dry_matter";
+  const isRubberBandActive =
+    config !== undefined &&
+    config.optimizationMode < 5 &&
+    !config.fractionalObjective &&
+    (config.rubberBandStrength ?? "balanced") !== "off";
   const isNonPureCostMode =
-    config !== undefined && (config.optimizationMode !== 1 || config.targetInputMode === "single");
+    config !== undefined &&
+    (config.optimizationMode !== 1 || config.targetInputMode === "single" || isRubberBandActive);
   const ingMap = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);
   const nutMap = useMemo(() => new Map(allNutrients.map((n) => [n.id, n])), [allNutrients]);
+  const selectedComposition = useMemo(
+    () => composition.filter((item) => item.fraction > 1e-6),
+    [composition],
+  );
 
   const activeIngredients = useMemo(
     () => ingredients.filter((i) => i.isActive !== false),
@@ -80,7 +94,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
   useEffect(() => {
     setLadderSteps(null);
     setLadderError(null);
-  }, [effectiveTargetId, requirement?.id, config?.activeBasis, config?.optimizationMode]);
+  }, [effectiveTargetId, requirement, config, ingredients]);
 
   const handleComputeLadder = async () => {
     if (!requirement || !config || !effectiveTargetId) return;
@@ -138,8 +152,8 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
             <p className="text-[10.5px] font-medium text-[var(--text-primary)]">
               {pickLang(
                 language,
-                "Catatan Mode: Karena Anda memakai mode presisi/pendekatan (Mode 2-5 atau 1 Angka), nilai Harga Bayangan, Rentang Harga Aman, dan Tangga Harga dihitung pada basis biaya termurah (Mode 1) agar angka Rupiah/kg tetap akurat secara ekonomi.",
-                "Mode Note: Because you are using a precision/target mode (Mode 2-5 or Single Target), Shadow Prices, Safe Price Ranges, and Price Ladder are evaluated on pure Least-Cost (Mode 1) so IDR/kg values remain economically accurate.",
+                "Catatan Mode: Karena Anda memakai mode presisi/pendekatan (Mode 2-5, 1 Angka, atau Keseimbangan Nutrien / Rubber Band), nilai Harga Bayangan, Rentang Harga Aman (selain Mode 1+RB), dan Tangga Harga dihitung pada basis biaya termurah murni (Mode 1) agar angka Rupiah/kg tetap akurat secara ekonomi.",
+                "Mode Note: Because you are using a precision/target mode or Nutrient Balance Pull (Mode 2-5, Single Target, or Rubber Band), Shadow Prices and Price Ladder are evaluated on pure Least-Cost (Mode 1 without Rubber Band) so IDR/kg values remain economically accurate.",
               )}
             </p>
           )}
@@ -238,7 +252,17 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                     <div className="mt-2 grid grid-cols-2 gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px] tabular-nums">
                       <div className="min-w-0">
                         <span className="block text-[10px] font-medium text-[var(--text-muted)]">
-                          {pickLang(language, "Harga Bayangan", "Shadow Price")}
+                          {isDryMatter
+                            ? pickLang(
+                                language,
+                                "Harga Bayangan (Rp/kg BK)",
+                                "Shadow Price (Rp/kg DM)",
+                              )
+                            : pickLang(
+                                language,
+                                "Harga Bayangan (Rp/kg As-Fed)",
+                                "Shadow Price (Rp/kg As-Fed)",
+                              )}
                         </span>
                         <span className="font-bold text-[var(--text-primary)]">
                           {sp !== 0 ? formatCurrencyIdrAdaptive(sp, { unit: meta?.unit }) : "Rp 0"}
@@ -282,7 +306,13 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                       {pickLang(language, "Nutrien", "Nutrient")}
                     </th>
                     <th className="px-2.5 py-2 text-right whitespace-nowrap">
-                      {pickLang(language, "Harga Bayangan", "Shadow Price")}
+                      {isDryMatter
+                        ? pickLang(language, "Harga Bayangan (Rp/kg BK)", "Shadow Price (Rp/kg DM)")
+                        : pickLang(
+                            language,
+                            "Harga Bayangan (Rp/kg As-Fed)",
+                            "Shadow Price (Rp/kg As-Fed)",
+                          )}
                     </th>
                     <th className="px-2.5 py-2 text-right whitespace-nowrap">
                       {pickLang(language, "Rentang Batas Valid", "Valid Bound Range")}
@@ -475,11 +505,17 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
 
           {!ladderLoading && !ladderError && ladderSteps && ladderSteps.length === 0 && (
             <p className="text-[11px] text-[var(--text-secondary)]">
-              {pickLang(
-                language,
-                "Kurva tangga tidak tersedia pada kondisi target tidak terpenuhi.",
-                "Price ladder unavailable when formulation is infeasible.",
-              )}
+              {status === "optimal" || status === "near_feasible"
+                ? pickLang(
+                    language,
+                    "Kurva tangga harga tidak tersedia karena formulasi saat ini memakai relaksasi toleransi target di luar batas keras biaya murni.",
+                    "Price ladder is unavailable because this formulation relies on flexible bound relaxation outside strict pure-cost bounds.",
+                  )
+                : pickLang(
+                    language,
+                    "Kurva tangga tidak tersedia pada kondisi target tidak terpenuhi.",
+                    "Price ladder unavailable when formulation is infeasible.",
+                  )}
             </p>
           )}
 
@@ -499,13 +535,23 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                   <thead className="border-b border-[var(--border-subtle)] text-[11px] font-bold text-[var(--text-secondary)]">
                     <tr>
                       <th className="px-2.5 py-2 text-left whitespace-nowrap">
-                        {pickLang(language, "Titik Harga Bahan", "Ingredient Price")}
+                        {isDryMatter
+                          ? pickLang(
+                              language,
+                              "Titik Harga Bahan (As-Fed)",
+                              "Ingredient Price (As-Fed)",
+                            )
+                          : pickLang(language, "Titik Harga Bahan", "Ingredient Price")}
                       </th>
                       <th className="px-2.5 py-2 text-right whitespace-nowrap">
-                        {pickLang(language, "Inklusi Target", "Target Inclusion")}
+                        {isDryMatter
+                          ? pickLang(language, "Inklusi Target (% BK)", "Target Inclusion (% DM)")
+                          : pickLang(language, "Inklusi Target", "Target Inclusion")}
                       </th>
                       <th className="px-2.5 py-2 text-right whitespace-nowrap">
-                        {pickLang(language, "Biaya Ransum / kg", "Ration Cost / kg")}
+                        {isDryMatter
+                          ? pickLang(language, "Biaya Ransum / kg BK", "Ration Cost / kg DM")
+                          : pickLang(language, "Biaya Ransum / kg", "Ration Cost / kg")}
                       </th>
                     </tr>
                   </thead>
@@ -527,9 +573,18 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                             %
                           </td>
                           <td className="px-2.5 py-2 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-                            {step.costPerKg !== null
-                              ? formatCurrencyIdr(step.costPerKg)
-                              : emptyDash}
+                            <div>
+                              {step.costPerKg !== null
+                                ? formatCurrencyIdr(step.costPerKg)
+                                : emptyDash}
+                            </div>
+                            {isDryMatter &&
+                              step.costPerKgAsFed !== null &&
+                              step.costPerKgAsFed !== undefined && (
+                                <div className="text-[10px] text-[var(--text-muted)]">
+                                  As-Fed: {formatCurrencyIdr(step.costPerKgAsFed)}
+                                </div>
+                              )}
                           </td>
                         </tr>
                       );
@@ -559,7 +614,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
               "As long as market price stays within this range, the optimal ration mix stays unchanged.",
             )}
           </p>
-          {composition.length === 0 ? (
+          {selectedComposition.length === 0 ? (
             <p className="text-[11px] text-[var(--text-secondary)]">
               {pickLang(
                 language,
@@ -569,13 +624,18 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
             </p>
           ) : (
             <div className="space-y-1.5">
-              {composition.map((item) => {
+              {selectedComposition.map((item) => {
                 const ing = ingMap.get(item.ingredientId);
                 const ingLabel = ing
                   ? language === "id"
                     ? ing.name
                     : (ing.nameEn ?? ing.name)
                   : item.ingredientId;
+                const hasRange = item.priceRange !== undefined;
+                const hasUpperLimit =
+                  hasRange &&
+                  item.priceRange.maxPrice !== null &&
+                  item.priceRange.maxPrice !== undefined;
                 return (
                   <div
                     key={item.ingredientId}
@@ -586,8 +646,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                     </span>
                     <span
                       title={
-                        item.priceRange?.maxPrice === null ||
-                        item.priceRange?.maxPrice === undefined
+                        hasRange && !hasUpperLimit
                           ? pickLang(
                               language,
                               "Bahan ini wajib dipakai dalam racikan (tidak ada pengganti setara pada batas nutrien saat ini), sehingga tidak memiliki batas atas harga.",
@@ -597,13 +656,19 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                       }
                       className="shrink-0 font-medium tabular-nums text-[var(--text-secondary)]"
                     >
-                      {item.priceRange?.minPrice !== null && item.priceRange?.minPrice !== undefined
-                        ? formatCurrencyIdr(item.priceRange.minPrice)
-                        : "Rp 0"}{" "}
-                      -{" "}
-                      {item.priceRange?.maxPrice !== null && item.priceRange?.maxPrice !== undefined
-                        ? formatCurrencyIdr(item.priceRange.maxPrice)
-                        : pickLang(language, "Tanpa batas atas", "No upper limit")}
+                      {!hasRange
+                        ? emptyDash
+                        : `${
+                            item.priceRange.minPrice !== null &&
+                            item.priceRange.minPrice !== undefined
+                              ? formatCurrencyIdr(item.priceRange.minPrice)
+                              : "Rp 0"
+                          } - ${
+                            item.priceRange.maxPrice !== null &&
+                            item.priceRange.maxPrice !== undefined
+                              ? formatCurrencyIdr(item.priceRange.maxPrice)
+                              : pickLang(language, "Tanpa batas atas", "No upper limit")
+                          }`}
                     </span>
                   </div>
                 );
@@ -637,6 +702,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                     ? ing.name
                     : (ing.nameEn ?? ing.name)
                   : opp.ingredientId;
+                const isBelowZeroBreakEven = opp.reducedCost > opp.currentPrice + 1e-6;
                 return (
                   <div
                     key={opp.ingredientId}
@@ -649,17 +715,35 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-1.5 font-semibold text-[var(--text-primary)]">
                       <span className="min-w-0 truncate">{ingLabel}</span>
-                      <span className="shrink-0 tabular-nums text-[var(--status-success)]">
-                        {pickLang(language, "Layak ≤", "Break-even ≤")}{" "}
-                        {formatCurrencyIdr(opp.opportunityPrice)}/kg
+                      <span
+                        className={cn(
+                          "shrink-0 tabular-nums",
+                          isBelowZeroBreakEven
+                            ? "text-[var(--status-danger)]"
+                            : "text-[var(--status-success)]",
+                        )}
+                      >
+                        {isBelowZeroBreakEven
+                          ? pickLang(
+                              language,
+                              "Tidak ekonomis (bahkan Rp 0)",
+                              "Uneconomical (even at Rp 0)",
+                            )
+                          : `${pickLang(language, "Layak ≤", "Break-even ≤")} ${formatCurrencyIdr(opp.opportunityPrice)}/kg`}
                       </span>
                     </div>
                     <p className="mt-0.5 text-[11px] tabular-nums text-[var(--text-secondary)]">
-                      {pickLang(
-                        language,
-                        `Harga saat ini ${formatCurrencyIdr(opp.currentPrice)} (turunkan ${formatCurrencyIdr(opp.reducedCost)} agar masuk ransum)`,
-                        `Current price ${formatCurrencyIdr(opp.currentPrice)} (drop by ${formatCurrencyIdr(opp.reducedCost)} to enter ration)`,
-                      )}
+                      {isBelowZeroBreakEven
+                        ? pickLang(
+                            language,
+                            `Harga saat ini ${formatCurrencyIdr(opp.currentPrice)} (defisit nilai nutrisi ${formatCurrencyIdr(opp.reducedCost)}/kg — tetap 0% bahkan di Rp 0)`,
+                            `Current price ${formatCurrencyIdr(opp.currentPrice)} (nutritional deficit ${formatCurrencyIdr(opp.reducedCost)}/kg — stays 0% even at Rp 0)`,
+                          )
+                        : pickLang(
+                            language,
+                            `Harga saat ini ${formatCurrencyIdr(opp.currentPrice)} (turunkan ${formatCurrencyIdr(opp.reducedCost)} agar masuk ransum)`,
+                            `Current price ${formatCurrencyIdr(opp.currentPrice)} (drop by ${formatCurrencyIdr(opp.reducedCost)} to enter ration)`,
+                          )}
                     </p>
                   </div>
                 );

@@ -1,5 +1,10 @@
 import type { Requirement } from "../types";
-import { computeFatCorrectedMilk4Pct } from "./equations";
+import {
+  computeFatCorrectedMilk4Pct,
+  NRC_DMI_FCMS,
+  NRC_DMI_GRID,
+  NRC_DMI_WEIGHTS,
+} from "./equations";
 
 export type BeefPhysiologicalState =
   "growth" | "gestation_heifer" | "gestation_cow" | "work_moderate" | "work_heavy";
@@ -194,22 +199,6 @@ const NRC_MILK_PER_KG = [
   { fat: 5.5, me: 1.48, tdn: 0.385, cp: 107, ca: 3.93, p: 2.43 },
 ] as const;
 
-const NRC_DMI_WEIGHTS = [400, 500, 600, 700, 800] as const;
-const NRC_DMI_FCMS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60] as const;
-const NRC_DMI_GRID: ReadonlyArray<readonly (number | null)[]> = [
-  [2.7, 2.4, 2.2, 2.0, 1.9],
-  [3.2, 2.8, 2.6, 2.3, 2.2],
-  [3.6, 3.2, 2.9, 2.6, 2.4],
-  [4.0, 3.5, 3.2, 2.9, 2.7],
-  [4.4, 3.9, 3.5, 3.2, 2.9],
-  [5.0, 4.2, 3.7, 3.4, 3.1],
-  [5.5, 4.6, 4.0, 3.6, 3.3],
-  [null, 5.0, 4.3, 3.8, 3.5],
-  [null, 5.4, 4.7, 4.1, 3.7],
-  [null, null, 5.0, 4.4, 4.0],
-  [null, null, 5.4, 4.8, 4.3],
-];
-
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
@@ -217,6 +206,85 @@ function clamp(v: number, lo: number, hi: number): number {
 function roundTo(v: number, decimals: number): number {
   const factor = 10 ** decimals;
   return Math.round(v * factor) / factor;
+}
+
+function resolveConsistentCaPIdealTargets(
+  caMin: number,
+  caMax: number,
+  pMin: number,
+  pMax: number,
+  caOffset: number,
+  pOffset: number,
+  ratioMin = 1.2,
+  ratioMax = 2.5,
+): { readonly caIdeal: number; readonly pIdeal: number } {
+  let pIdeal = roundTo(Math.min(pMax, pMin + pOffset), 2);
+  // Beri sedikit ruang aman di atas ratioMin agar Mode 1 Angka (toleransi ±2,5%) tidak terpaksa melanggar target Ca.
+  const minCaForRatio = Math.ceil(pIdeal * (ratioMin + 0.05) * 100) / 100;
+  const caIdeal = roundTo(Math.min(caMax, Math.max(caMin + caOffset, minCaForRatio)), 2);
+
+  if (pIdeal > 0 && caIdeal / pIdeal > ratioMax) {
+    const minPForRatio = Math.ceil((caIdeal / ratioMax) * 100) / 100;
+    pIdeal = roundTo(Math.min(pMax, Math.max(pMin, minPForRatio)), 2);
+  }
+  return { caIdeal, pIdeal };
+}
+
+function formatClampedFormula(
+  baseFormula: string,
+  rawPct: number,
+  clampedPct: number,
+  unitLabel: string,
+  clampContext?: string,
+): string {
+  const rawRounded = roundTo(rawPct, 2);
+  if (Math.abs(clampedPct - rawRounded) < 0.01) {
+    return baseFormula;
+  }
+  const boundKind = clampedPct > rawPct ? "floor" : "cap";
+  return `${baseFormula} = ${rawRounded}% → ${boundKind} ${clampedPct}% ${unitLabel}${clampContext ? ` (${clampContext})` : ""}`;
+}
+
+function formatClampedSourcePct(rawPct: number, clampedPct: number, unitLabel: string): string {
+  const rawRounded = roundTo(rawPct, 2);
+  if (Math.abs(clampedPct - rawRounded) < 0.01) {
+    return `${clampedPct}% ${unitLabel}`;
+  }
+  const boundKind = clampedPct > rawPct ? "floor" : "cap";
+  return `${rawRounded}% → ${boundKind} ${clampedPct}% ${unitLabel}`;
+}
+
+/**
+ * Interpolasi linear 1D di dalam rentang tabel BB [minBw, maxBw], dan ekstrapolasi alometrik
+ * berbasis bobot badan metabolik (`BW^0.75`, atau linear `BW` untuk kunci mineral NRC tertentu)
+ * di luar rentang agar konsentrasi nutrien & DMI tetap stabil dan monoton pada BB ekstrem.
+ */
+function interpolateByBwAllometric<
+  NK extends string,
+  T extends Readonly<Record<"bw" | NK, number>>,
+>(
+  rows: readonly T[],
+  bwKg: number,
+  numericKeys: readonly NK[],
+  linearBwKeys: ReadonlySet<string> = new Set(),
+): { readonly values: Record<string, number>; readonly extrapolated: boolean } {
+  const sorted = [...rows].sort((a, b) => a.bw - b.bw);
+  const first = sorted[0]!;
+  const last = sorted[sorted.length - 1]!;
+
+  if (bwKg >= first.bw && bwKg <= last.bw) {
+    return interpolatePiecewise1D(sorted, "bw", bwKg, numericKeys);
+  }
+
+  const ref = bwKg < first.bw ? first : last;
+  const metabScale = (bwKg / ref.bw) ** 0.75;
+  const linearScale = bwKg / ref.bw;
+  const out: Record<string, number> = {};
+  for (const k of numericKeys) {
+    const scale = linearBwKeys.has(k) ? linearScale : metabScale;
+    out[k] = Math.max(0.01, ref[k] * scale);
+  }
+  return { values: out, extrapolated: true };
 }
 
 function interpolatePiecewise1D<
@@ -279,44 +347,129 @@ function interpolatePiecewise1D<
   return { values: out, extrapolated };
 }
 
+function interpolateBeefGrowthSlice(
+  rows: readonly DailyNeedsRow[],
+  adgKg: number,
+): { readonly values: Record<string, number>; readonly extrapolated: boolean } {
+  const keys = ["dmi", "me", "tdn", "cp", "ca", "p"] as const;
+  const sorted = [...rows].sort((a, b) => a.gain - b.gain);
+  const last = sorted[sorted.length - 1]!;
+
+  if (adgKg <= last.gain) {
+    return interpolatePiecewise1D(sorted, "gain", adgKg, keys);
+  }
+
+  // Ekstrapolasi di atas ADG maksimum tabel memakai gradien fisiologis stabil pada rentang [0.5, 1.0] kg/hr
+  // agar anomali pembulatan ujung (mis. penurunan DMI & separuh gradien ME pada BB 400 ADG 1.2) tidak membalik CP%/Ca:P.
+  const prev = sorted[sorted.length - 2] ?? last;
+  const r05 = sorted.find((r) => r.gain === 0.5) ?? sorted[0]!;
+  const r10 = sorted.find((r) => r.gain === 1.0) ?? last;
+  const baseSpan = Math.max(0.1, r10.gain - r05.gain);
+  const lastSpan = Math.max(0.1, last.gain - prev.gain);
+  const delta = adgKg - last.gain;
+
+  const meSlope = Math.max(0, (r10.me - r05.me) / baseSpan);
+  const tdnSlope = Math.max(0, (r10.tdn - r05.tdn) / baseSpan);
+  const cpSlope = Math.max(0, (r10.cp - r05.cp) / baseSpan, (last.cp - prev.cp) / lastSpan);
+  const pSlope = Math.max(0, (r10.p - r05.p) / baseSpan);
+  const caSlope = Math.max(pSlope, (r10.ca - r05.ca) / baseSpan, (last.ca - prev.ca) / lastSpan);
+
+  const nextP = Math.max(0.1, last.p + delta * pSlope);
+  const nextCa = Math.max(nextP, last.ca + delta * caSlope);
+
+  return {
+    values: {
+      // Pada ADG sangat tinggi di atas tabel, DMI tidak boleh menyusut mundur
+      dmi: Math.max(1.5, last.dmi),
+      me: Math.max(0.1, last.me + delta * meSlope),
+      tdn: Math.max(0.1, last.tdn + delta * tdnSlope),
+      cp: Math.max(0.1, last.cp + delta * cpSlope),
+      ca: nextCa,
+      p: nextP,
+    },
+    extrapolated: true,
+  };
+}
+
 function interpolateBeefGrowth(
   bwKg: number,
   adgKg: number,
 ): { readonly row: DailyNeedsRow; readonly extrapolated: boolean } {
   const bwLevels = [150, 200, 250, 300, 350, 400, 450] as const;
-  const keys = ["dmi", "me", "tdn", "cp", "ca", "p"] as const;
+  const minBw = bwLevels[0];
+  const maxBw = bwLevels[bwLevels.length - 1]!;
 
-  let b0: number;
-  let b1: number;
-  let bwExtrapolated = false;
-  if (bwKg < bwLevels[0]) {
-    b0 = bwLevels[0];
-    b1 = bwLevels[1];
-    bwExtrapolated = true;
-  } else if (bwKg > bwLevels[bwLevels.length - 1]!) {
-    b0 = bwLevels[bwLevels.length - 2]!;
-    b1 = bwLevels[bwLevels.length - 1]!;
-    bwExtrapolated = true;
-  } else {
-    b0 = bwLevels[0];
-    b1 = bwLevels[1];
-    for (let i = 0; i < bwLevels.length - 1; i++) {
-      if (bwKg >= bwLevels[i]! && bwKg <= bwLevels[i + 1]!) {
-        b0 = bwLevels[i]!;
-        b1 = bwLevels[i + 1]!;
-        break;
+  // Di luar rentang bobot Kearl Table 14 [150, 450] kg, skalakan alometrik memakai BW^0.75 dari batas terdekat
+  // sehingga sapi berat (500-900 kg) maupun pedet (<150 kg) tetap monoton pada CP%, TDN%, DMI, dan Ca >= P.
+  if (bwKg < minBw || bwKg > maxBw) {
+    const boundaryBw = bwKg < minBw ? minBw : maxBw;
+    const boundaryRows = KEARL_BEEF_GROWTH_ROWS.filter((r) => r.bw === boundaryBw);
+    const res = interpolateBeefGrowthSlice(boundaryRows, adgKg);
+    const scale = (bwKg / boundaryBw) ** 0.75;
+    const pVal = Math.max(0.1, res.values["p"]! * scale);
+    const caVal = Math.max(pVal, res.values["ca"]! * scale);
+    return {
+      row: {
+        bw: bwKg,
+        gain: adgKg,
+        dmi: Math.max(1.5, res.values["dmi"]! * scale),
+        me: Math.max(0.1, res.values["me"]! * scale),
+        tdn: Math.max(0.1, res.values["tdn"]! * scale),
+        cp: Math.max(0.1, res.values["cp"]! * scale),
+        ca: caVal,
+        p: pVal,
+      },
+      extrapolated: true,
+    };
+  }
+
+  let b0: number = bwLevels[0];
+  let b1: number = bwLevels[1];
+  for (let i = 0; i < bwLevels.length - 1; i++) {
+    const w0 = bwLevels[i]!;
+    const w1 = bwLevels[i + 1]!;
+    if (bwKg >= w0 && bwKg <= w1) {
+      if (bwKg === w0) {
+        b0 = w0;
+        b1 = w0;
+      } else if (bwKg === w1) {
+        b0 = w1;
+        b1 = w1;
+      } else {
+        b0 = w0;
+        b1 = w1;
       }
+      break;
     }
   }
 
   const rows0 = KEARL_BEEF_GROWTH_ROWS.filter((r) => r.bw === b0);
-  const rows1 = KEARL_BEEF_GROWTH_ROWS.filter((r) => r.bw === b1);
-  const res0 = interpolatePiecewise1D(rows0, "gain", adgKg, keys);
-  const res1 = interpolatePiecewise1D(rows1, "gain", adgKg, keys);
+  const res0 = interpolateBeefGrowthSlice(rows0, adgKg);
+  if (b0 === b1) {
+    return {
+      row: {
+        bw: bwKg,
+        gain: adgKg,
+        dmi: Math.max(1.5, res0.values["dmi"]!),
+        me: Math.max(0.1, res0.values["me"]!),
+        tdn: Math.max(0.1, res0.values["tdn"]!),
+        cp: Math.max(0.1, res0.values["cp"]!),
+        ca: Math.max(0.1, res0.values["ca"]!),
+        p: Math.max(0.1, res0.values["p"]!),
+      },
+      extrapolated: res0.extrapolated,
+    };
+  }
 
-  const tbw = b1 === b0 ? 0 : (bwKg - b0) / (b1 - b0);
-  const lerp = (k: (typeof keys)[number]) =>
+  const rows1 = KEARL_BEEF_GROWTH_ROWS.filter((r) => r.bw === b1);
+  const res1 = interpolateBeefGrowthSlice(rows1, adgKg);
+
+  const tbw = (bwKg - b0) / (b1 - b0);
+  const lerp = (k: "dmi" | "me" | "tdn" | "cp" | "ca" | "p") =>
     Math.max(0.1, res0.values[k]! + (res1.values[k]! - res0.values[k]!) * tbw);
+
+  const pVal = lerp("p");
+  const caVal = res0.extrapolated || res1.extrapolated ? Math.max(pVal, lerp("ca")) : lerp("ca");
 
   return {
     row: {
@@ -326,10 +479,10 @@ function interpolateBeefGrowth(
       me: lerp("me"),
       tdn: lerp("tdn"),
       cp: lerp("cp"),
-      ca: lerp("ca"),
-      p: lerp("p"),
+      ca: caVal,
+      p: pVal,
     },
-    extrapolated: bwExtrapolated || res0.extrapolated || res1.extrapolated,
+    extrapolated: res0.extrapolated || res1.extrapolated,
   };
 }
 
@@ -362,7 +515,7 @@ export function computeDynamicBeefRequirement(
       work_moderate: KEARL_WORK_MODERATE_ROWS,
       work_heavy: KEARL_WORK_HEAVY_ROWS,
     };
-    const res = interpolatePiecewise1D(tableMap[state], "bw", bwKg, [
+    const res = interpolateByBwAllometric(tableMap[state], bwKg, [
       "dmi",
       "me",
       "tdn",
@@ -393,10 +546,26 @@ export function computeDynamicBeefRequirement(
   }
 
   const dmiKg = roundTo(row.dmi, 2);
-  const cpPct = roundTo(clamp((row.cp / (row.dmi * 1000)) * 100, 6.0, 22.0), 2);
-  const tdnPct = roundTo(clamp((row.tdn / row.dmi) * 100, 44.0, 82.0), 2);
-  const caPct = roundTo(clamp((row.ca / (row.dmi * 1000)) * 100, 0.14, 1.2), 2);
-  const pPct = roundTo(clamp((row.p / (row.dmi * 1000)) * 100, 0.14, 0.8), 2);
+  const rawCpPct = (row.cp / (dmiKg * 1000)) * 100;
+  const rawTdnPct = (row.tdn / dmiKg) * 100;
+  const rawCaPct = (row.ca / (dmiKg * 1000)) * 100;
+  const rawPPct = (row.p / (dmiKg * 1000)) * 100;
+  const cpPct = roundTo(clamp(rawCpPct, 6.0, 22.0), 2);
+  const tdnPct = roundTo(clamp(rawTdnPct, 44.0, 82.0), 2);
+  const caPct = roundTo(clamp(rawCaPct, 0.14, 1.2), 2);
+  const pPct = roundTo(clamp(rawPPct, 0.14, 0.8), 2);
+  const caMaxPct = roundTo(Math.max(caPct * 2.2, 0.85), 2);
+  const pMaxPct = roundTo(Math.max(pPct * 2.0, 0.6), 2);
+  const { caIdeal: caIdealPct, pIdeal: pIdealPct } = resolveConsistentCaPIdealTargets(
+    caPct,
+    caMaxPct,
+    pPct,
+    pMaxPct,
+    0.05,
+    0.04,
+    1.2,
+    2.5,
+  );
 
   // LK (ee) & SK (cf) pada basis BK sesuai kepadatan energi TDN Kearl (1982):
   // - LK (ee): maks 6.5% BK (SNI 3148-2:2017 & NRC 2016 batas aman lemak rumen <=6-7% BK)
@@ -442,15 +611,15 @@ export function computeDynamicBeefRequirement(
         {
           nutrientId: "ca",
           min: caPct,
-          max: roundTo(Math.max(caPct * 2.2, 0.85), 2),
-          idealTarget: roundTo(caPct + 0.05, 2),
+          max: caMaxPct,
+          idealTarget: caIdealPct,
           enabled: true,
         },
         {
           nutrientId: "p",
           min: pPct,
-          max: roundTo(Math.max(pPct * 2.0, 0.6), 2),
-          idealTarget: roundTo(pPct + 0.04, 2),
+          max: pMaxPct,
+          idealTarget: pIdealPct,
           enabled: true,
         },
       ],
@@ -464,7 +633,7 @@ export function computeDynamicBeefRequirement(
           max: 2.5,
         },
       ],
-      source: `${modeTag} Table 14 (${phaseLabelEn}) - DMI ${dmiKg} kg BK; ME ${roundTo(row.me, 2)} Mcal; TDN ${roundTo(row.tdn, 2)} kg (${tdnPct}% BK); PK ${roundTo(row.cp, 0)} g (${cpPct}% BK); Ca ${roundTo(row.ca, 0)} g (${caPct}% BK); P ${roundTo(row.p, 0)} g (${pPct}% BK); LK ${eeMinPct}-${eeMaxPct}% BK (SNI 3148-2:2017 / NRC 2016); SK ${cfMinPct}-${cfMaxPct}% BK (Hartadi 1980 T7 / SNI 3148-2:2017)`,
+      source: `${modeTag} Table 14 (${phaseLabelEn}) - DMI ${dmiKg} kg BK; ME ${roundTo(row.me, 2)} Mcal; TDN ${roundTo(row.tdn, 2)} kg (${formatClampedSourcePct(rawTdnPct, tdnPct, "BK")}); PK ${roundTo(row.cp, 0)} g (${formatClampedSourcePct(rawCpPct, cpPct, "BK")}); Ca ${roundTo(row.ca, 0)} g (${formatClampedSourcePct(rawCaPct, caPct, "BK")}); P ${roundTo(row.p, 0)} g (${formatClampedSourcePct(rawPPct, pPct, "BK")}); LK ${eeMinPct}-${eeMaxPct}% BK (SNI 3148-2:2017 / NRC 2016); SK ${cfMinPct}-${cfMaxPct}% BK (Hartadi 1980 T7 / SNI 3148-2:2017)`,
       dynamicCalculation: {
         standardName: "Kearl (1982) Table 14",
         method: isExtrapolated ? "extrapolated" : "interpolated",
@@ -476,7 +645,7 @@ export function computeDynamicBeefRequirement(
             nutrientId: "dmi",
             labelId: "Konsumsi Bahan Kering (DMI)",
             labelEn: "Dry Matter Intake (DMI)",
-            dailyAmountLabel: `${roundTo(row.dmi, 2)} kg BK/hr`,
+            dailyAmountLabel: `${dmiKg} kg BK/hr`,
             formulaText:
               state === "growth"
                 ? `Tabel Kearl (BB ${roundTo(bwKg, 0)} kg, PBBH ${roundTo(adgKg, 2)} kg/hr)`
@@ -488,7 +657,12 @@ export function computeDynamicBeefRequirement(
             labelId: "Protein Kasar (PK)",
             labelEn: "Crude Protein (CP)",
             dailyAmountLabel: `${roundTo(row.cp, 1)} g/hr`,
-            formulaText: `(${roundTo(row.cp, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+            formulaText: formatClampedFormula(
+              `(${roundTo(row.cp, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+              rawCpPct,
+              cpPct,
+              "BK",
+            ),
             resultLabel: `Min ${cpPct}% BK`,
           },
           {
@@ -496,7 +670,12 @@ export function computeDynamicBeefRequirement(
             labelId: "Energi TDN",
             labelEn: "TDN Energy",
             dailyAmountLabel: `${roundTo(row.tdn, 2)} kg/hr`,
-            formulaText: `(${roundTo(row.tdn, 2)} kg ÷ ${dmiKg} kg) × 100%`,
+            formulaText: formatClampedFormula(
+              `(${roundTo(row.tdn, 2)} kg ÷ ${dmiKg} kg) × 100%`,
+              rawTdnPct,
+              tdnPct,
+              "BK",
+            ),
             resultLabel: `Min ${tdnPct}% BK`,
           },
           {
@@ -520,7 +699,12 @@ export function computeDynamicBeefRequirement(
             labelId: "Kalsium (Ca)",
             labelEn: "Calcium (Ca)",
             dailyAmountLabel: `${roundTo(row.ca, 1)} g/hr`,
-            formulaText: `(${roundTo(row.ca, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+            formulaText: formatClampedFormula(
+              `(${roundTo(row.ca, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+              rawCaPct,
+              caPct,
+              "BK",
+            ),
             resultLabel: `Min ${caPct}% BK`,
           },
           {
@@ -528,7 +712,12 @@ export function computeDynamicBeefRequirement(
             labelId: "Fosfor (P)",
             labelEn: "Phosphorus (P)",
             dailyAmountLabel: `${roundTo(row.p, 1)} g/hr`,
-            formulaText: `(${roundTo(row.p, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+            formulaText: formatClampedFormula(
+              `(${roundTo(row.p, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+              rawPPct,
+              pPct,
+              "BK",
+            ),
             resultLabel: `Min ${pPct}% BK`,
           },
         ],
@@ -625,15 +814,17 @@ export function computeDynamicDairyRequirement(
   let totalP: number;
   let isExtrapolated: boolean;
 
+  const nrcLinearMinerals = new Set<string>(["ca", "p"]);
+
   if (isDryPregnant) {
-    const dryRes = interpolatePiecewise1D(NRC_DRY_PREG_ROWS, "bw", bwKg, [
-      "me",
-      "tdn",
-      "cp",
-      "ca",
-      "p",
-    ] as const);
-    dmiKg = clamp(roundTo(bwKg * 0.02, 2), 4.0, 18.0);
+    const dryRes = interpolateByBwAllometric(
+      NRC_DRY_PREG_ROWS,
+      bwKg,
+      ["me", "tdn", "cp", "ca", "p"] as const,
+      nrcLinearMinerals,
+    );
+    // NRC (1988) Table 6-3 & Table 6-5 dry pregnant cow intake (~1.56-1.85% BW, scaling by BW^0.75 for ~56% TDN, 0.39% Ca, 0.24% P)
+    dmiKg = roundTo(clamp(0.0828 * bwKg ** 0.75, 4.0, 15.0), 2);
     totalMe = dryRes.values["me"]!;
     totalTdn = dryRes.values["tdn"]!;
     totalCp = dryRes.values["cp"]!;
@@ -642,7 +833,7 @@ export function computeDynamicDairyRequirement(
     isExtrapolated = dryRes.extrapolated;
   } else if (standard === "kearl_1982") {
     // Derive Kearl maintenance cleanly by subtracting the 5 kg 4% FCM baseline embedded in Table 14 First 12 Weeks
-    const lactBase = interpolatePiecewise1D(KEARL_LACT_12WK_ROWS, "bw", bwKg, [
+    const lactBase = interpolateByBwAllometric(KEARL_LACT_12WK_ROWS, bwKg, [
       "dmi",
       "me",
       "tdn",
@@ -653,8 +844,9 @@ export function computeDynamicDairyRequirement(
     const maintMe = Math.max(4, lactBase.values["me"]! - 5 * 1.14);
     const maintTdn = Math.max(1.2, lactBase.values["tdn"]! - 5 * 0.31);
     const maintCp = Math.max(180, lactBase.values["cp"]! - 5 * 79);
-    const maintCa = Math.max(7, lactBase.values["ca"]! - 5 * 2.7);
     const maintP = Math.max(7, lactBase.values["p"]! - 5 * 2.0);
+    // Jaga Ca hidup pokok >= 1.2 * P agar tidak terjadi inversi Ca < P pada produksi rendah (< 5 kg/hr)
+    const maintCa = Math.max(7, lactBase.values["ca"]! - 5 * 2.7, roundTo(maintP * 1.2, 2));
 
     const perKgMilk = interpolatePiecewise1D(KEARL_MILK_PER_KG, "fat", fatPct, [
       "me",
@@ -664,27 +856,29 @@ export function computeDynamicDairyRequirement(
       "p",
     ] as const);
 
-    const dmiEst = estimateDairyDmiPctBwWithExtrapolation(bwKg, Math.max(4, fcm4PctKg));
-    // For low-yield tropical cows (~5-12 L), blend toward Kearl's tropical DMI floor so energy density remains realistic
+    // Anchor DMI directly on Kearl Table 14 base DMI (5 kg 4% FCM) + 0.34 kg/kg FCM so base rows match exactly
+    // and TDN% stays strictly monotonic with milk yield (no 30L->40L dip) while respecting 5.5% BW physiological ceiling.
     const kearlTropicalDmi = lactBase.values["dmi"]! + 0.34 * (fcm4PctKg - 5);
-    dmiKg = roundTo(
-      clamp((bwKg * dmiEst.pctBw) / 100, Math.max(3.5, kearlTropicalDmi * 0.9), 34),
-      2,
-    );
+    const dmiEst = estimateDairyDmiPctBwWithExtrapolation(bwKg, Math.max(10, fcm4PctKg));
+    const maxPhysioDmi = Math.max(3.5, Math.min(34, (bwKg * 5.5) / 100));
+    dmiKg = roundTo(clamp(kearlTropicalDmi, 3.5, maxPhysioDmi), 2);
     totalMe = maintMe + milkKg * perKgMilk.values["me"]!;
     totalTdn = maintTdn + milkKg * perKgMilk.values["tdn"]!;
     totalCp = maintCp + milkKg * perKgMilk.values["cp"]!;
     totalCa = maintCa + milkKg * perKgMilk.values["ca"]!;
     totalP = maintP + milkKg * perKgMilk.values["p"]!;
-    isExtrapolated = lactBase.extrapolated || fcm4PctKg < 5 || fcm4PctKg > 45;
+    isExtrapolated =
+      lactBase.extrapolated ||
+      fcm4PctKg < 5 ||
+      fcm4PctKg > 45 ||
+      (fcm4PctKg >= 10 && dmiEst.extrapolated);
   } else {
-    const maint = interpolatePiecewise1D(NRC_MAINT_ROWS, "bw", bwKg, [
-      "me",
-      "tdn",
-      "cp",
-      "ca",
-      "p",
-    ] as const);
+    const maint = interpolateByBwAllometric(
+      NRC_MAINT_ROWS,
+      bwKg,
+      ["me", "tdn", "cp", "ca", "p"] as const,
+      nrcLinearMinerals,
+    );
     const perKgMilk = interpolatePiecewise1D(NRC_MILK_PER_KG, "fat", fatPct, [
       "me",
       "tdn",
@@ -702,10 +896,28 @@ export function computeDynamicDairyRequirement(
     isExtrapolated = maint.extrapolated || dmiEst.extrapolated || perKgMilk.extrapolated;
   }
 
-  const cpPct = roundTo(clamp((totalCp / (dmiKg * 1000)) * 100, 8.0, 21.0), 2);
-  const tdnPct = roundTo(clamp((totalTdn / dmiKg) * 100, 52.0, 80.0), 2);
-  const caPct = roundTo(clamp((totalCa / (dmiKg * 1000)) * 100, 0.25, 1.3), 2);
-  const pPct = roundTo(clamp((totalP / (dmiKg * 1000)) * 100, 0.2, 0.8), 2);
+  const rawCpPct = (totalCp / (dmiKg * 1000)) * 100;
+  const rawTdnPct = (totalTdn / dmiKg) * 100;
+  const rawCaPct = (totalCa / (dmiKg * 1000)) * 100;
+  const rawPPct = (totalP / (dmiKg * 1000)) * 100;
+  // NRC (1988) Table 6-5 menetapkan lantai PK 12.0% BK untuk sapi perah kering bunting
+  const cpFloor = isDryPregnant ? 12.0 : 8.0;
+  const cpPct = roundTo(clamp(rawCpPct, cpFloor, 21.0), 2);
+  const tdnPct = roundTo(clamp(rawTdnPct, 52.0, 80.0), 2);
+  const caPct = roundTo(clamp(rawCaPct, 0.25, 1.3), 2);
+  const pPct = roundTo(clamp(rawPPct, 0.2, 0.8), 2);
+  const caMaxPct = roundTo(Math.max(caPct * 2.2, 1.0), 2);
+  const pMaxPct = roundTo(Math.max(pPct * 2.0, 0.7), 2);
+  const { caIdeal: caIdealPct, pIdeal: pIdealPct } = resolveConsistentCaPIdealTargets(
+    caPct,
+    caMaxPct,
+    pPct,
+    pMaxPct,
+    0.06,
+    0.04,
+    1.2,
+    2.5,
+  );
 
   // LK (ee) & SK (cf) pada basis BK sesuai fase laktasi/kering & TDN (SNI 3148-1:2017, NRC 1988, Hartadi 1980 T7)
   const dairyEnergyRatio = clamp((tdnPct - 54) / (74 - 54), 0, 1);
@@ -716,30 +928,35 @@ export function computeDynamicDairyRequirement(
   const cfMaxPct = isDryPregnant ? 31.0 : roundTo(29.0 - 5.0 * dairyEnergyRatio, 2);
   const cfIdealPct = isDryPregnant ? 24.0 : roundTo(22.5 - 4.5 * dairyEnergyRatio, 2);
 
-  const stdLabel = standard === "kearl_1982" ? "Kearl 1982" : "NRC 1988";
+  // Saat kering bunting, perhitungan selalu merujuk NRC (1988) Table 6-3/6-5 sehingga label wajib NRC 1988
+  const stdLabel = isDryPregnant
+    ? "NRC 1988"
+    : standard === "kearl_1982"
+      ? "Kearl 1982"
+      : "NRC 1988";
   const calcTag = isExtrapolated ? `Ekstrapolasi ${stdLabel}` : `Interpolasi ${stdLabel}`;
   const phaseStr = isDryPregnant
     ? `Kering Bunting · BB ${roundTo(bwKg, 0)} kg`
-    : `Laktasi ${roundTo(milkKg, 1)} L · Lemak ${roundTo(fatPct, 1)}% (FCM 4%: ${fcm4PctKg} kg) · BB ${roundTo(bwKg, 0)} kg`;
+    : `Laktasi ${roundTo(milkKg, 1)} kg · Lemak ${roundTo(fatPct, 1)}% (FCM 4%: ${fcm4PctKg} kg) · BB ${roundTo(bwKg, 0)} kg`;
   const phaseStrEn = isDryPregnant
     ? `Dry Pregnant · BW ${roundTo(bwKg, 0)} kg`
-    : `Lactation ${roundTo(milkKg, 1)} L · Fat ${roundTo(fatPct, 1)}% (4% FCM: ${fcm4PctKg} kg) · BW ${roundTo(bwKg, 0)} kg`;
+    : `Lactation ${roundTo(milkKg, 1)} kg · Fat ${roundTo(fatPct, 1)}% (4% FCM: ${fcm4PctKg} kg) · BW ${roundTo(bwKg, 0)} kg`;
 
   return {
     dmiKg,
     fcm4PctKg,
     isExtrapolated,
     sourceLabel: isDryPregnant
-      ? `${calcTag} · DMI ≈ ${dmiKg} kg BK/hr`
+      ? `${calcTag} (Dry Pregnant) · DMI ≈ ${dmiKg} kg BK/hr`
       : `${calcTag} · FCM 4% ${fcm4PctKg} kg/hr · DMI ≈ ${dmiKg} kg BK/hr`,
     requirement: {
       id: "dynamic-dairy",
       name: isDryPregnant
-        ? `Sapi Perah Kering Bunting ${roundTo(bwKg, 0)} kg (${stdLabel})`
-        : `Sapi Perah ${roundTo(bwKg, 0)} kg · ${roundTo(milkKg, 0)} L (${roundTo(fatPct, 1)}% Lemak · ${stdLabel})`,
+        ? `Sapi Perah Kering Bunting ${roundTo(bwKg, 0)} kg (NRC (1988) Dry Pregnant)`
+        : `Sapi Perah ${roundTo(bwKg, 0)} kg · ${roundTo(milkKg, 0)} kg (${roundTo(fatPct, 1)}% Lemak · ${stdLabel})`,
       nameEn: isDryPregnant
-        ? `Dry Pregnant Cow ${roundTo(bwKg, 0)} kg (${stdLabel})`
-        : `Dairy Cow ${roundTo(bwKg, 0)} kg · ${roundTo(milkKg, 0)} L (${roundTo(fatPct, 1)}% Fat · ${stdLabel})`,
+        ? `Dry Pregnant Cow ${roundTo(bwKg, 0)} kg (NRC (1988) Dry Pregnant)`
+        : `Dairy Cow ${roundTo(bwKg, 0)} kg · ${roundTo(milkKg, 0)} kg (${roundTo(fatPct, 1)}% Fat · ${stdLabel})`,
       species: "cattle_dairy",
       phase: phaseStr,
       basis: "dry_matter",
@@ -763,15 +980,15 @@ export function computeDynamicDairyRequirement(
         {
           nutrientId: "ca",
           min: caPct,
-          max: roundTo(Math.max(caPct * 2.2, 1.0), 2),
-          idealTarget: roundTo(caPct + 0.06, 2),
+          max: caMaxPct,
+          idealTarget: caIdealPct,
           enabled: true,
         },
         {
           nutrientId: "p",
           min: pPct,
-          max: roundTo(Math.max(pPct * 2.0, 0.7), 2),
-          idealTarget: roundTo(pPct + 0.04, 2),
+          max: pMaxPct,
+          idealTarget: pIdealPct,
           enabled: true,
         },
       ],
@@ -785,7 +1002,7 @@ export function computeDynamicDairyRequirement(
           max: 2.5,
         },
       ],
-      source: `${calcTag} - ${phaseStr}; DMI ${dmiKg} kg BK; ME ${roundTo(totalMe, 2)} Mcal; TDN ${roundTo(totalTdn, 2)} kg (${tdnPct}% BK); PK ${roundTo(totalCp, 0)} g (${cpPct}% BK); Ca ${roundTo(totalCa, 0)} g (${caPct}% BK); P ${roundTo(totalP, 0)} g (${pPct}% BK); LK ${eeMinPct}-${eeMaxPct}% BK (SNI 3148-1:2017 / NRC 1988); SK ${cfMinPct}-${cfMaxPct}% BK (NRC 1988 / Hartadi 1980 T7)`,
+      source: `${isDryPregnant ? `${calcTag} (NRC (1988) Dry Pregnant Table 6-3/6-5)` : calcTag} - ${phaseStr}; DMI ${dmiKg} kg BK; ME ${roundTo(totalMe, 2)} Mcal; TDN ${roundTo(totalTdn, 2)} kg (${formatClampedSourcePct(rawTdnPct, tdnPct, "BK")}); PK ${roundTo(totalCp, 0)} g (${formatClampedSourcePct(rawCpPct, cpPct, "BK")}); Ca ${roundTo(totalCa, 0)} g (${formatClampedSourcePct(rawCaPct, caPct, "BK")}); P ${roundTo(totalP, 0)} g (${formatClampedSourcePct(rawPPct, pPct, "BK")}); LK ${eeMinPct}-${eeMaxPct}% BK (SNI 3148-1:2017 / NRC 1988); SK ${cfMinPct}-${cfMaxPct}% BK (NRC 1988 / Hartadi 1980 T7)`,
       dynamicCalculation: {
         standardName: isDryPregnant ? "NRC (1988) Dry Pregnant" : `${stdLabel} Table`,
         method: isExtrapolated ? "extrapolated" : "interpolated",
@@ -800,7 +1017,7 @@ export function computeDynamicDairyRequirement(
                   nutrientId: "fcm",
                   labelId: "Koreksi Susu FCM 4%",
                   labelEn: "4% Fat-Corrected Milk (FCM)",
-                  dailyAmountLabel: `${roundTo(milkKg, 1)} L (${roundTo(fatPct, 1)}% lemak)`,
+                  dailyAmountLabel: `${roundTo(milkKg, 1)} kg (${roundTo(fatPct, 1)}% lemak)`,
                   formulaText: `0.4×${roundTo(milkKg, 1)} + 15×${roundTo(milkKg, 1)}×(${roundTo(fatPct, 1)}÷100)`,
                   resultLabel: `${fcm4PctKg} kg/hr`,
                 },
@@ -812,8 +1029,10 @@ export function computeDynamicDairyRequirement(
             labelEn: "Estimated Dry Matter Intake (DMI)",
             dailyAmountLabel: `${roundTo(bwKg, 0)} kg BB`,
             formulaText: isDryPregnant
-              ? `2.0% × ${roundTo(bwKg, 0)} kg BB`
-              : `${stdLabel} (%BB terhadap BB ${roundTo(bwKg, 0)} kg & FCM ${fcm4PctKg} kg)`,
+              ? `0.0828 × ${roundTo(bwKg, 0)}^0.75 (${roundTo((dmiKg / bwKg) * 100, 2)}% BB · NRC 1988 Table 6-5)`
+              : standard === "kearl_1982"
+                ? `Kearl 1982 (DMI dasar 5 kg FCM + 0.34×(FCM - 5), BB ${roundTo(bwKg, 0)} kg)`
+                : `NRC 1988 (%BB terhadap BB ${roundTo(bwKg, 0)} kg & FCM ${fcm4PctKg} kg)`,
             resultLabel: `${dmiKg} kg BK/hr`,
           },
           {
@@ -821,7 +1040,13 @@ export function computeDynamicDairyRequirement(
             labelId: "Protein Kasar (PK)",
             labelEn: "Crude Protein (CP)",
             dailyAmountLabel: `${roundTo(totalCp, 1)} g/hr`,
-            formulaText: `(${roundTo(totalCp, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+            formulaText: formatClampedFormula(
+              `(${roundTo(totalCp, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+              rawCpPct,
+              cpPct,
+              "BK",
+              isDryPregnant ? "NRC 1988 Table 6-5" : undefined,
+            ),
             resultLabel: `Min ${cpPct}% BK`,
           },
           {
@@ -829,7 +1054,12 @@ export function computeDynamicDairyRequirement(
             labelId: "Energi TDN",
             labelEn: "TDN Energy",
             dailyAmountLabel: `${roundTo(totalTdn, 2)} kg/hr`,
-            formulaText: `(${roundTo(totalTdn, 2)} kg ÷ ${dmiKg} kg) × 100%`,
+            formulaText: formatClampedFormula(
+              `(${roundTo(totalTdn, 2)} kg ÷ ${dmiKg} kg) × 100%`,
+              rawTdnPct,
+              tdnPct,
+              "BK",
+            ),
             resultLabel: `Min ${tdnPct}% BK`,
           },
           {
@@ -855,7 +1085,12 @@ export function computeDynamicDairyRequirement(
             labelId: "Kalsium (Ca)",
             labelEn: "Calcium (Ca)",
             dailyAmountLabel: `${roundTo(totalCa, 1)} g/hr`,
-            formulaText: `(${roundTo(totalCa, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+            formulaText: formatClampedFormula(
+              `(${roundTo(totalCa, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+              rawCaPct,
+              caPct,
+              "BK",
+            ),
             resultLabel: `Min ${caPct}% BK`,
           },
           {
@@ -863,7 +1098,12 @@ export function computeDynamicDairyRequirement(
             labelId: "Fosfor (P)",
             labelEn: "Phosphorus (P)",
             dailyAmountLabel: `${roundTo(totalP, 1)} g/hr`,
-            formulaText: `(${roundTo(totalP, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+            formulaText: formatClampedFormula(
+              `(${roundTo(totalP, 1)} g ÷ (${dmiKg} kg × 1000)) × 100%`,
+              rawPPct,
+              pPct,
+              "BK",
+            ),
             resultLabel: `Min ${pPct}% BK`,
           },
         ],
