@@ -4,6 +4,7 @@ import { NRC_1994_POULTRY_REQUIREMENTS, SNI_REQUIREMENTS } from "./sni-requireme
 import { enrichRequirementsWithLiteratureRanges } from "./standard-nutrient-ranges";
 import {
   evaluateNutrientTargetStatus,
+  isHardZeroMaxTolerance,
   isUpperBoundOnlyNutrient,
   normalizeConstraintTier,
   resolveActiveConstraints,
@@ -382,7 +383,7 @@ export const MOCK_INGREDIENTS: readonly Ingredient[] = [
     dryMatter: 99,
     basis: "as_fed",
     isActive: true,
-    inclusion: { min: 0, max: 3 },
+    inclusion: { min: 0, max: 12 },
     nutrients: {
       cp: 0,
       me_poultry: 0,
@@ -1110,6 +1111,7 @@ export function evaluateMockFormulation(
       species: requirement.species,
       customNutrient: customNutrientMap.get(c.nutrientId),
       allowBoundTolerance: allowTol,
+      tier: c.tier,
     });
     const status = evaluated.status;
     const deviation = evaluated.deviation ?? 0;
@@ -1152,7 +1154,13 @@ export function evaluateMockFormulation(
           : forcedSum + flexShare * maxFlexVal;
 
       if (eff.max !== undefined) {
-        const maxAllowance = allowTol ? resolveMaxBoundOverAllowance(c.nutrientId, eff.max) : 0;
+        const hardZeroMax = isHardZeroMaxTolerance(
+          c.nutrientId,
+          c.tier,
+          customNutrientMap.get(c.nutrientId),
+        );
+        const maxAllowance =
+          allowTol && !hardZeroMax ? resolveMaxBoundOverAllowance(c.nutrientId, eff.max) : 0;
         if (minAchievable > eff.max + maxAllowance + 1e-6) {
           hardMaxCeilingViolated = true;
         }
@@ -1161,11 +1169,8 @@ export function evaluateMockFormulation(
         if (eff.min !== undefined && maxAchievable < eff.min - 1e-6) {
           hardP1Violated = true;
         }
-        if (eff.max !== undefined) {
-          const maxAllowance = allowTol ? resolveMaxBoundOverAllowance(c.nutrientId, eff.max) : 0;
-          if (minAchievable > eff.max + maxAllowance + 1e-6) {
-            hardP1Violated = true;
-          }
+        if (eff.max !== undefined && minAchievable > eff.max + 1e-6) {
+          hardP1Violated = true;
         }
       }
     }

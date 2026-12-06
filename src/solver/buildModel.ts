@@ -15,6 +15,7 @@ import {
   isAnfOrPhysicalMaxNutrient,
   isBroilerSpeciesId,
   isCeilingOnlyMaxNutrient,
+  isHardZeroMaxTolerance,
   isUpperBoundOnlyNutrient,
   normalizeActiveIngredients,
   normalizeConstraintTier,
@@ -44,7 +45,7 @@ const EPS = 1e-9;
 const DENOMINATOR_FLOOR = 1e-4;
 /** Lantai penyebut rasio nutrien: Σ a_den x_j >= 1e-5 (10× di atas VERIFY_TOL 1e-6) agar rasio 0/0, pembalikan tanda penyebut negatif, dan bentrok toleransi batas dicegah. */
 export const RATIO_DENOMINATOR_FLOOR = 1e-5;
-/** Batas toleransi ketat kelebihan maksimal untuk SEMUA nutrien yang memiliki batas maksimal: +2,5% di atas max. */
+/** Batas toleransi ketat kelebihan maksimal untuk nutrien non-ANF/non-P1 (P2-P5): +2,5% di atas max (ANF/fisik & P1 keras 0%). */
 export const MAX_BOUND_OVER_TOLERANCE = 0.025;
 /** Alias kompatibilitas untuk batas toleransi maksimal Serat Kasar (mengikuti aturan global +2,5%). */
 export const CRUDE_FIBER_MAX_OVER_TOLERANCE = MAX_BOUND_OVER_TOLERANCE;
@@ -255,17 +256,15 @@ export function buildLpModel(
   ) => {
     const cleaned = [...filterNonZeroTerms(baseTerms)];
     const canonicalTier = normalizeConstraintTier(tier);
-    const isP1MaxToleranceOnly =
-      elasticMode &&
-      !forceHard &&
-      canonicalTier === "P1" &&
-      sense === "<=" &&
-      elasticOverrides?.posUpperBound !== undefined;
+    const posBound = elasticOverrides?.posUpperBound;
+    const allowPosSlack = posBound === undefined || posBound > EPS;
+    const canRelaxRow = sense === "<=" ? allowPosSlack : true;
     const relaxable =
       elasticMode &&
       !forceHard &&
-      (canonicalTier !== "P1" || isP1MaxToleranceOnly) &&
-      meta.kind !== "sum_to_one";
+      canonicalTier !== "P1" &&
+      meta.kind !== "sum_to_one" &&
+      canRelaxRow;
 
     if (!relaxable) {
       rows.push({
@@ -278,13 +277,12 @@ export function buildLpModel(
       return;
     }
 
-    const penaltyBase =
-      canonicalTier === "P1" ? elasticPenaltyM * 500 : tierPenalty(canonicalTier, elasticPenaltyM);
+    const penaltyBase = tierPenalty(canonicalTier, elasticPenaltyM);
     const penalty = penaltyBase / computeScaleFactor(scaleForElastic);
     let slackNegVar: string | undefined;
     let slackPosVar: string | undefined;
 
-    if ((sense === ">=" || sense === "=") && !isP1MaxToleranceOnly) {
+    if (sense === ">=" || sense === "=") {
       slackNegVar = `ev${elasticCounter++}`;
       variables.push({
         varName: slackNegVar,
@@ -295,14 +293,14 @@ export function buildLpModel(
       });
       cleaned.push({ varName: slackNegVar, coeff: 1 });
     }
-    if (sense === "<=" || sense === "=") {
+    if ((sense === "<=" || sense === "=") && allowPosSlack) {
       slackPosVar = `ew${elasticCounter++}`;
       variables.push({
         varName: slackPosVar,
         role: "elastic_pos",
         objectiveCoeff: penalty * (elasticOverrides?.posPenaltyScale ?? 1),
         lower: 0,
-        upper: elasticOverrides?.posUpperBound ?? null,
+        upper: posBound ?? null,
       });
       cleaned.push({ varName: slackPosVar, coeff: -1 });
     }
@@ -365,9 +363,11 @@ export function buildLpModel(
     const isCf = c.nutrientId === "cf";
     const isUpperOnly = singleTargetMode && isUpperBoundOnlyNutrient(c.nutrientId, c);
     const baseTier = normalizeConstraintTier(c.tier);
+    const customMeta = customNutrientMap.get(c.nutrientId);
     // Hanya promosikan batas maksimal default (P3) ke P2; hormati P4/P5 eksplisit agar prioritas tetap lembut.
     const effectiveMaxTier: ConstraintTier =
       (isUpperOnly || isCf) && baseTier === "P3" ? "P2" : baseTier;
+    const hardZeroMax = isHardZeroMaxTolerance(c.nutrientId, effectiveMaxTier, customMeta);
     // Pada ruminansia, SK minimum penting secara fisiologis rumen (pertahankan baseTier);
     // pada non-ruminansia (unggas), kekurangan SK di bawah min boleh dilonggarkan lebih lembut.
     const effectiveMinTier: ConstraintTier =
@@ -385,11 +385,9 @@ export function buildLpModel(
         false,
         {
           ...(isCf && !isRuminant ? { negPenaltyScale: 0.35 } : {}),
-          posUpperBound: resolveMaxBoundOverAllowance(
-            c.nutrientId,
-            eff.max,
-            MAX_BOUND_OVER_TOLERANCE,
-          ),
+          posUpperBound: hardZeroMax
+            ? 0
+            : resolveMaxBoundOverAllowance(c.nutrientId, eff.max, MAX_BOUND_OVER_TOLERANCE),
         },
       );
       continue;
@@ -420,13 +418,11 @@ export function buildLpModel(
         { kind: "nutrient_max", nutrientId: c.nutrientId, boundValue: eff.max },
         eff.max,
         effectiveMaxTier,
-        hasVariance && effectiveMaxTier === "P1",
+        hardZeroMax,
         {
-          posUpperBound: resolveMaxBoundOverAllowance(
-            c.nutrientId,
-            eff.max,
-            MAX_BOUND_OVER_TOLERANCE,
-          ),
+          posUpperBound: hardZeroMax
+            ? 0
+            : resolveMaxBoundOverAllowance(c.nutrientId, eff.max, MAX_BOUND_OVER_TOLERANCE),
         },
       );
     }

@@ -71,7 +71,7 @@
     "dryMatter": 99,
     "basis": "as_fed",
     "nutrients": { "ca": 38 },
-    "inclusion": { "max": 3 },
+    "inclusion": { "max": 12 },
     "source": "NRC (1994) — nilai indikatif"
   },
   {

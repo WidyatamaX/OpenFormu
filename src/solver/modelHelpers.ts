@@ -1,7 +1,9 @@
 import type {
   Basis,
+  ConstraintTier,
   FormulationConfig,
   Ingredient,
+  LegacyConstraintTier,
   Nutrient,
   NutrientConstraint,
   NutrientStatus,
@@ -285,7 +287,7 @@ const ANF_MAX_ONLY_GOAL_EXCLUSIONS: ReadonlySet<string> = new Set([
 ]);
 
 const ANF_MAX_NAME_RE =
-  /\b(kadar\s*air|moisture|water|abu|ash|tanin|tannin|anti[-\s]?nutri|mikotoksin|mycotoxin|aflatoksin|aflatoxin|gossypol|saponin|mimosin|hcn|lemak\s*cair|liquid\s*fat)\b/i;
+  /\b(kadar\s*air|moisture|water|abu|ash|tanin|tannin|anti[-\s]?nutri|mikotoksin|mycotoxin|aflatoksin|aflatoxin|gossypol|saponin|mimosine?|hcn|lemak\s*cair|liquid\s*fat)\b/i;
 
 /** Toleransi kedekatan target nutrien ±2,5% untuk status "Terpenuhi" & plafon batas maksimal solver. */
 export const TARGET_STATUS_TOLERANCE = 0.025;
@@ -315,14 +317,32 @@ export function isAnfOrPhysicalMaxNutrient(
   customNutrient?: Pick<Nutrient, "tier" | "name" | "nameEn">,
 ): boolean {
   const idLower = nutrientId.trim().toLowerCase();
+  const idTokens = idLower.replace(/[_-]+/g, " ");
   if (ANF_MAX_ONLY_GOAL_EXCLUSIONS.has(idLower)) return true;
   if (customNutrient?.tier === "anf_physical") return true;
-  if (ANF_MAX_NAME_RE.test(idLower)) return true;
+  if (ANF_MAX_NAME_RE.test(idLower) || ANF_MAX_NAME_RE.test(idTokens)) return true;
   if (customNutrient?.name !== undefined && ANF_MAX_NAME_RE.test(customNutrient.name)) return true;
   if (customNutrient?.nameEn !== undefined && ANF_MAX_NAME_RE.test(customNutrient.nameEn)) {
     return true;
   }
   return false;
+}
+
+/**
+ * Menentukan apakah batas maksimal (`max`) suatu nutrien bersifat keras mutlak 0% over-allowance
+ * (tidak pernah boleh melampaui `max` meski Mode Toleransi Target +2,5% aktif):
+ * - Seluruh parameter ANF / toksin / batas fisik (`tannin`, `liquid_fat`, `ash`, `moisture`, mikotoksin, dll.)
+ * - Seluruh kendala prioritas `P1` (Mutlak / Wajib).
+ */
+export function isHardZeroMaxTolerance(
+  nutrientId: string,
+  tier?: ConstraintTier | LegacyConstraintTier,
+  customNutrient?: Pick<Nutrient, "tier" | "name" | "nameEn">,
+): boolean {
+  return (
+    isAnfOrPhysicalMaxNutrient(nutrientId, customNutrient) ||
+    (tier !== undefined && normalizeConstraintTier(tier) === "P1")
+  );
 }
 
 export function isBroilerSpeciesId(species: string | undefined): boolean {
@@ -388,6 +408,8 @@ export interface EvaluateNutrientTargetStatusInput {
   readonly stochasticMargin?: number | undefined;
   /** True bila Mode Toleransi Target aktif (`enableElasticFallback !== false`); false pada Mode No Toleransi (batas keras 0%). */
   readonly allowBoundTolerance?: boolean | undefined;
+  /** Prioritas kendala (P1-P5 / legacy tier0-tier2). Kendala P1 bersifat batas keras 0% tanpa toleransi elastis. */
+  readonly tier?: ConstraintTier | LegacyConstraintTier | undefined;
 }
 
 export interface EvaluatedNutrientTargetStatus {
@@ -419,6 +441,10 @@ export function evaluateNutrientTargetStatus(
       : 0;
   const singleMode = input.singleMode === true;
   const allowTol = input.allowBoundTolerance !== false;
+  const canonicalTier = input.tier !== undefined ? normalizeConstraintTier(input.tier) : undefined;
+  const isP1 = canonicalTier === "P1";
+  const allowMinTol = allowTol && !isP1;
+  const allowMaxTol = allowTol && !isHardZeroMaxTolerance(nutrientId, input.tier, customNutrient);
 
   if (singleMode) {
     const target = input.singleTarget ?? null;
@@ -443,7 +469,7 @@ export function evaluateNutrientTargetStatus(
     const denom = absT > 1e-9 ? absT : 1;
 
     if (isUpperOnly) {
-      const upperAllowed = target + (allowTol ? band : 0) + STATUS_VERIFY_TOL;
+      const upperAllowed = target + (allowMaxTol ? band : 0) + STATUS_VERIFY_TOL;
       if (actual + margin > upperAllowed) {
         const dev = actual + margin - target;
         return {
@@ -490,7 +516,7 @@ export function evaluateNutrientTargetStatus(
 
     const effTargetMin = target + margin;
     const absEffMin = Math.abs(effTargetMin);
-    const lowerBand = allowTol
+    const lowerBand = allowMinTol
       ? resolveMaxBoundOverAllowance(nutrientId, target, TARGET_STATUS_TOLERANCE)
       : 0;
     const upperBand = resolveMaxBoundOverAllowance(
@@ -544,10 +570,10 @@ export function evaluateNutrientTargetStatus(
   }
 
   if (min !== undefined && max !== undefined) {
-    const minBand = allowTol
+    const minBand = allowMinTol
       ? resolveMaxBoundOverAllowance(nutrientId, min, TARGET_STATUS_TOLERANCE)
       : 0;
-    const maxBand = allowTol
+    const maxBand = allowMaxTol
       ? resolveMaxBoundOverAllowance(nutrientId, max, TARGET_STATUS_TOLERANCE)
       : 0;
     if (actual - margin < min - minBand - STATUS_VERIFY_TOL) {
@@ -615,7 +641,7 @@ export function evaluateNutrientTargetStatus(
     const upperAnchor = validIdeal ?? effMinAnchor;
     const absUpperAnchor = Math.abs(upperAnchor);
     const upperDenom = absUpperAnchor > 1e-9 ? absUpperAnchor : 1;
-    const lowerBand = allowTol
+    const lowerBand = allowMinTol
       ? resolveMaxBoundOverAllowance(nutrientId, min, TARGET_STATUS_TOLERANCE)
       : 0;
     const upperBand = resolveMaxBoundOverAllowance(
@@ -675,7 +701,7 @@ export function evaluateNutrientTargetStatus(
     input.idealTarget,
   );
   const absMax = Math.abs(mVal);
-  const upperBand = allowTol
+  const upperBand = allowMaxTol
     ? resolveMaxBoundOverAllowance(nutrientId, mVal, TARGET_STATUS_TOLERANCE)
     : 0;
   const lowerBand = resolveMaxBoundOverAllowance(nutrientId, mVal, TARGET_STATUS_TOLERANCE);

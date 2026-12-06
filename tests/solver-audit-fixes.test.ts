@@ -160,7 +160,7 @@ describe("Solver Audit Regression Fixes (#8 & #9)", () => {
   });
 
   describe("Critical #4 & #5: PR-04 Stochastic SLP per-nutrient tolerance, disabled constraints, and independent aboveMax guard", () => {
-    it("retains +2.5% max tolerance for deterministic P1/P3 nutrients when SLP is active on another nutrient", async () => {
+    it("retains +2.5% max tolerance for deterministic P2/P3 nutrients while locking P1 max to hard 0% when SLP is active on another nutrient", async () => {
       const fA: Ingredient = {
         id: "fa",
         name: "Feed A",
@@ -194,7 +194,7 @@ describe("Solver Audit Regression Fixes (#8 & #9)", () => {
         basis: "as_fed",
         constraints: [
           { nutrientId: "cp", min: 18, tier: "P3", enabled: true },
-          { nutrientId: "ca", max: 1.0, tier: "P1", enabled: true },
+          { nutrientId: "ca", max: 1.0, tier: "P2", enabled: true },
           { nutrientId: "ee", max: 6.0, tier: "P3", enabled: true },
         ],
       };
@@ -208,6 +208,24 @@ describe("Solver Audit Regression Fixes (#8 & #9)", () => {
       expect(res.status).toBe("optimal");
       expect(res.nutrients.find((n) => n.nutrientId === "ca")?.status).toBe("met");
       expect(res.nutrients.find((n) => n.nutrientId === "ee")?.status).toBe("met");
+
+      // Upgrading deterministic Ca max to P1 locks it to hard 0% over-allowance (infeasible at ca=1.015 > 1.0)
+      const reqP1: Requirement = {
+        ...req,
+        id: "slp-det-max-p1",
+        constraints: [
+          { nutrientId: "cp", min: 18, tier: "P3", enabled: true },
+          { nutrientId: "ca", max: 1.0, tier: "P1", enabled: true },
+          { nutrientId: "ee", max: 6.0, tier: "P3", enabled: true },
+        ],
+      };
+      const resP1 = await solveFormulationWithRunner(
+        [fA, fB],
+        reqP1,
+        { ...baseNoAntiNol, enableStochasticSlp: true },
+        solveLpInNode,
+      );
+      expect(resP1.status).toBe("infeasible");
     });
 
     it("does not trigger SLP from disabled constraints or unrelated ingredient stdDev", async () => {
@@ -230,7 +248,7 @@ describe("Solver Audit Regression Fixes (#8 & #9)", () => {
         species: "cattle_beef",
         basis: "as_fed",
         constraints: [
-          { nutrientId: "ca", max: 1.0, tier: "P1", enabled: true },
+          { nutrientId: "ca", max: 1.0, tier: "P2", enabled: true },
           { nutrientId: "lys", min: 1.0, requirementStdDev: 0.2, isAdvance: true, enabled: false },
         ],
       };

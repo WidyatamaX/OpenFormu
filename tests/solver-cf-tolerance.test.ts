@@ -94,17 +94,24 @@ describe("Toleransi Batas Maksimal +2,5% Menyeluruh (SK & Semua Nutrien) + Asime
     expect(overRes.status).toBe("infeasible");
   });
 
-  it("memasang batas slackPosVar <= max * 0.025 untuk SEMUA nutrien berbatas maksimal (SK, LK, Ca, termasuk P1) dan penalti neg SK lebih rendah", () => {
+  it("memasang batas slackPosVar <= max * 0.025 untuk nutrien non-ANF P2/P3 (SK, LK, P), mengunci P1 & ANF ke keras 0% tanpa slackPosVar, dan penalti neg SK lebih rendah", () => {
     const req: Requirement = {
       ...MOCK_REQUIREMENTS[0]!,
       constraints: [
         { nutrientId: "cf", min: 10, max: 20, enabled: true },
         { nutrientId: "ee", max: 8, tier: "P3", enabled: true },
+        { nutrientId: "p", max: 0.9, tier: "P2", enabled: true },
         { nutrientId: "ca", max: 1.2, tier: "P1", enabled: true },
+        { nutrientId: "tannin", max: 0.5, tier: "P3", isAdvance: true, enabled: true },
       ],
       ratios: [],
     };
-    const model = buildLpModel(MOCK_INGREDIENTS, req, elasticConfig, { elastic: true });
+    const model = buildLpModel(
+      MOCK_INGREDIENTS,
+      req,
+      { ...elasticConfig, enableAdvanceNutrients: true },
+      { elastic: true },
+    );
     const cfMinRow = model.rows.find(
       (r) => r.meta.kind === "nutrient_min" && r.meta.nutrientId === "cf",
     );
@@ -114,21 +121,31 @@ describe("Toleransi Batas Maksimal +2,5% Menyeluruh (SK & Semua Nutrien) + Asime
     const eeMaxRow = model.rows.find(
       (r) => r.meta.kind === "nutrient_max" && r.meta.nutrientId === "ee",
     );
+    const pMaxRow = model.rows.find(
+      (r) => r.meta.kind === "nutrient_max" && r.meta.nutrientId === "p",
+    );
     const caMaxRow = model.rows.find(
       (r) => r.meta.kind === "nutrient_max" && r.meta.nutrientId === "ca",
+    );
+    const tanninMaxRow = model.rows.find(
+      (r) => r.meta.kind === "nutrient_max" && r.meta.nutrientId === "tannin",
     );
     const cfNegSlack = model.variables.find((v) => v.varName === cfMinRow?.slackNegVar);
     const cfPosSlack = model.variables.find((v) => v.varName === cfMaxRow?.slackPosVar);
     const eePosSlack = model.variables.find((v) => v.varName === eeMaxRow?.slackPosVar);
-    const caPosSlack = model.variables.find((v) => v.varName === caMaxRow?.slackPosVar);
+    const pPosSlack = model.variables.find((v) => v.varName === pMaxRow?.slackPosVar);
 
     expect(cfNegSlack).toBeDefined();
     expect(cfPosSlack).toBeDefined();
     expect(eePosSlack).toBeDefined();
-    expect(caPosSlack).toBeDefined();
+    expect(pPosSlack).toBeDefined();
+    expect(caMaxRow).toBeDefined();
+    expect(caMaxRow!.slackPosVar).toBeUndefined();
+    expect(tanninMaxRow).toBeDefined();
+    expect(tanninMaxRow!.slackPosVar).toBeUndefined();
     expect(cfPosSlack!.upper).toBeCloseTo(20 * MAX_BOUND_OVER_TOLERANCE, 6);
     expect(eePosSlack!.upper).toBeCloseTo(8 * MAX_BOUND_OVER_TOLERANCE, 6);
-    expect(caPosSlack!.upper).toBeCloseTo(1.2 * MAX_BOUND_OVER_TOLERANCE, 6);
+    expect(pPosSlack!.upper).toBeCloseTo(0.9 * MAX_BOUND_OVER_TOLERANCE, 6);
     expect(cfPosSlack!.objectiveCoeff).toBeGreaterThan(cfNegSlack!.objectiveCoeff * 10);
   });
 });

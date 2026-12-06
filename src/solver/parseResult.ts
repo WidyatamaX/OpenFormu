@@ -20,6 +20,7 @@ import {
   BETN_NUTRIENT_IDS,
   DIGESTIBLE_NUTRIENT_IDS,
   evaluateNutrientTargetStatus,
+  isHardZeroMaxTolerance,
   isUpperBoundOnlyNutrient,
   NDF_NUTRIENT_IDS,
   normalizeConstraintTier,
@@ -475,6 +476,7 @@ export function parseHighsResult(
         allowBoundTolerance:
           config.enableElasticFallback !== false &&
           !(model.stochasticActive && hasStochasticMargin),
+        tier: constraint.tier,
       });
 
       status = evaluated.status;
@@ -502,13 +504,22 @@ export function parseHighsResult(
       if (aboveMax && max !== undefined) {
         anyConstraintViolated = true;
         rowViolations.push(`${nutId} berlebih (${val.toFixed(2)} > ${max})`);
-        const maxAllowedOver = resolveMaxBoundOverAllowance(nutId, max, MAX_BOUND_OVER_TOLERANCE);
+        const hardZeroMax = isHardZeroMaxTolerance(
+          nutId,
+          constraint.tier,
+          customNutrientMap.get(nutId),
+        );
+        const maxAllowedOver = hardZeroMax
+          ? 0
+          : resolveMaxBoundOverAllowance(nutId, max, MAX_BOUND_OVER_TOLERANCE);
         const maxAllowedCap = max + maxAllowedOver;
         if (val + effectiveMargin > maxAllowedCap + VERIFY_TOL) {
           maxHardCeilingViolated = true;
           maxHardCeilingTargetId = maxHardCeilingTargetId ?? nutId;
           maxHardCeilingMessages.push(
-            `Nutrien "${nutId}" melampaui batas toleransi maksimal +2,5% (${(val + effectiveMargin).toFixed(2)} > plafon ${maxAllowedCap.toFixed(2)}).`,
+            hardZeroMax
+              ? `Nutrien batas keras "${nutId}" melampaui plafon maksimal 0% (${(val + effectiveMargin).toFixed(4)} > maks ${max.toFixed(4)}).`
+              : `Nutrien "${nutId}" melampaui batas toleransi maksimal +2,5% (${(val + effectiveMargin).toFixed(2)} > plafon ${maxAllowedCap.toFixed(2)}).`,
           );
         }
         if (evaluated.status === "above_max") {
@@ -644,7 +655,7 @@ export function parseHighsResult(
           ...(maxHardCeilingTargetId !== undefined ? { targetId: maxHardCeilingTargetId } : {}),
           message: msg,
           suggestion:
-            "Kurangi bahan penyumbang berlebih atau sesuaikan batas maksimal nutrien (toleransi maksimal adalah +2,5% di atas target).",
+            "Kurangi bahan penyumbang berlebih atau sesuaikan batas maksimal nutrien (batas ANF/fisik & P1 bersifat keras 0%; nutrien lain maksimal +2,5%).",
         },
       ],
       [msg],

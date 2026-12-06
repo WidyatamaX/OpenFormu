@@ -17,7 +17,7 @@ import { solveLpInNode } from "../src/solver/highsNodeRunner";
 import type { FormulationConfig, FormulationResult, Ingredient, Requirement } from "../src/types";
 
 describe("Perbaikan 4 Poin: Prioritas/Rubber Band, Saran Bahan > 0%, Toleransi Maks +2,5% Global & Status ±2,5%", () => {
-  it("Poin 3: Toleransi batas maksimal +2,5% berlaku menyeluruh untuk SEMUA nutrien (mis. LK/ee, Ca, PK, bukan hanya SK)", async () => {
+  it("Poin 3: Toleransi batas maksimal +2,5% berlaku untuk nutrien non-ANF P2/P3 (mis. LK/ee, Ca, PK), sedangkan P1 max bersifat keras 0%", async () => {
     const baseFeedA: Ingredient = {
       id: "feed-a",
       name: "Konsentrat Lemak Sedang",
@@ -44,7 +44,7 @@ describe("Perbaikan 4 Poin: Prioritas/Rubber Band, Saran Bahan > 0%, Toleransi M
     };
 
     // Semua bahan punya EE >= 6.1% dan Ca >= 1.02%.
-    // Kasus A: EE max = 6.0 (plafon +2,5% = 6.15 >= 6.1) dan Ca max = 1.00 (plafon +2,5% = 1.025 >= 1.02, termasuk tier P1!) -> FEASIBLE & OPTIMAL!
+    // Kasus A: EE max = 6.0 (P3, plafon +2,5% = 6.15 >= 6.1) dan Ca max = 1.00 (P2, plafon +2,5% = 1.025 >= 1.02) -> FEASIBLE & OPTIMAL!
     const reqWithin25: Requirement = {
       id: "req-all-max-25",
       name: "Uji Toleransi Maks Semua Nutrien",
@@ -53,7 +53,7 @@ describe("Perbaikan 4 Poin: Prioritas/Rubber Band, Saran Bahan > 0%, Toleransi M
       constraints: [
         { nutrientId: "cp", min: 16, enabled: true },
         { nutrientId: "ee", max: 6.0, tier: "P3", enabled: true },
-        { nutrientId: "ca", max: 1.0, tier: "P1", enabled: true },
+        { nutrientId: "ca", max: 1.0, tier: "P2", enabled: true },
       ],
     };
 
@@ -92,7 +92,7 @@ describe("Perbaikan 4 Poin: Prioritas/Rubber Band, Saran Bahan > 0%, Toleransi M
       constraints: [
         { nutrientId: "cp", min: 16, enabled: true },
         { nutrientId: "ee", max: 5.8, tier: "P3", enabled: true },
-        { nutrientId: "ca", max: 1.0, tier: "P1", enabled: true },
+        { nutrientId: "ca", max: 1.0, tier: "P2", enabled: true },
       ],
     };
     const resBeyond = await solveFormulationWithRunner(
@@ -102,6 +102,24 @@ describe("Perbaikan 4 Poin: Prioritas/Rubber Band, Saran Bahan > 0%, Toleransi M
       solveLpInNode,
     );
     expect(resBeyond.status).toBe("infeasible");
+
+    // Kasus D: Menaikkan Ca max = 1.0 ke prioritas P1 (Mutlak) mengunci batas keras 0% -> infeasible saat Ca min 1.02 > 1.0 meski Toleransi Target aktif!
+    const reqP1MaxHard: Requirement = {
+      ...reqWithin25,
+      id: "req-p1-max-hard",
+      constraints: [
+        { nutrientId: "cp", min: 16, enabled: true },
+        { nutrientId: "ee", max: 6.0, tier: "P3", enabled: true },
+        { nutrientId: "ca", max: 1.0, tier: "P1", enabled: true },
+      ],
+    };
+    const resP1Hard = await solveFormulationWithRunner(
+      [baseFeedA, baseFeedB],
+      reqP1MaxHard,
+      tolCfg,
+      solveLpInNode,
+    );
+    expect(resP1Hard.status).toBe("infeasible");
   });
 
   it("Poin 2: Saran bahan terverifikasi LP HiGHS selalu terpakai > 0% inklusi dan menolak bahan deadweight 0%", async () => {
