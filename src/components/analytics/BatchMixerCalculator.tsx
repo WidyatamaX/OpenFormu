@@ -235,7 +235,7 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
   requirement,
   language = "id",
 }: BatchMixerCalculatorProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const [printBatchOnly, setPrintBatchOnly] = useState(false);
 
   const ingMap = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);

@@ -85,7 +85,22 @@ Measured via `node scripts/profile-ui.mjs --label=before` (report: `out/phase1-a
   - `vitest run` (theme-system, ui-enhancer-and-trakteer, anti-slop-shell-and-primitives): **32/32** PASS (including 18-variant unrounded WCAG AA check).
 
 ### `v1.3.1-pra-ui-ux.2` — Fase 3: 3 Display Modes (`Biasa`, `Enhance`, `Profesional`) + Solid Glass & Anti-Slop Baseline
-- **Status:** Pending (Step 4)
+- **Status:** Built & Verified (`2026-12-07T16:37Z`, branch `UI/UX`)
+- **Local Build Output:**
+  - Web PWA: `.local-builds/v1.3.1-pra-ui-ux.2/dist-web` (32 files, 6,240.7 KB; CSS reduced to 182.18 KB)
+  - Native WebView (Capacitor/Tauri assets): `.local-builds/v1.3.1-pra-ui-ux.2/dist-native` (29 files, 6,223.4 KB)
+  - Manifest: `.local-builds/v1.3.1-pra-ui-ux.2/build-manifest.json`
+  - Android `.apk` / Tauri `.exe`: Skipped on host (JDK/Android SDK & Rust not installed).
+- **Changes:**
+  - Enforced universal anti-slop quality floor across **ALL 3 modes**: removed SVG `feTurbulence` noise overlays, removed infinite pulsing glow keyframe (`openformu-spotlight-pulse`), removed vertical glowing heading stripe & SVG blob backdrop (`WorkbenchToolbar.tsx`), replaced `Sparkles` icons (`ThemeSwitcherMenu`, `IngredientLibraryPage`, `NutrientTargetsPanel`), removed `backdrop-blur-md` from all scrollable cards & sticky table cells (`IngredientDesktopTable`, `AllIngredientsCatalogTable`, `AppShell`, `WorkbenchToolbar`), gated all `:hover` transforms in `@media (hover: hover) and (pointer: fine)`, enforced universal >= 44px mobile touch targets across ALL 3 modes.
+  - **Mode 1 `Biasa`:** Refined clean matte solid surfaces, crisp 1px borders, soft neutral elevation (`0 1px 2px`), consistent radii & 150ms feedback.
+  - **Mode 2 `Enhance`:** Built GPU-light Solid Glass (`data-glass="opaque"`) surfaces with top-edge light rim + crisp hairline + layered contact shadow (zero scroll `backdrop-filter`), added Emil Kowalski / `transitions.dev` motion tokens (`--ease-out`, `--ease-smooth`, `--ease-drawer`), and built a floating Solid Glass pill capsule mobile bottom navigation with composite-only `translate3d` sliding active indicator inspired by the 3 reference Capacitor videos.
+  - **Mode 3 `Profesional` (replaces `Anti-Slop`):** Renamed canonical mode to `"profesional"` (`src/theme/profesional.css`) with automatic backwards migration (`"anti-slop" -> "profesional"`) in `use-theme.ts`, `validators.ts`, and `index.html` pre-paint hydration. Flat scientific/SPSS-modern analytical workbench with hairline borders, technical radii, disciplined grid lines, and mandatory `font-variant-numeric: tabular-nums`.
+- **Verification:**
+  - `npm run typecheck`: PASS (0 errors)
+  - `npm run lint`: PASS (0 errors)
+  - `node scripts/verify-palettes-contrast.mjs`: **420/420** WCAG 2.1 AA/AAA pairs PASS across 6 palettes × Light/Dark/AMOLED.
+  - `vitest run` (`tests/validators.test.ts` + entire `tests/ui/`): **128/128** tests PASS across 20 test files.
 
 ### `v1.3.1-pra-ui-ux.3` — Fase 4 & 5: Extreme Performance Architecture, Mobile WebView/Haptics Polish, AFTER vs BEFORE Verification
 - **Status:** Pending (Step 5-7)

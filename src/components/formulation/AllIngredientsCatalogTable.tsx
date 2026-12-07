@@ -60,7 +60,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
   onOpenDetail,
   onResetFilter,
 }: AllIngredientsCatalogTableProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [expandNameCol, setExpandNameCol] = useState(false);
@@ -130,19 +130,9 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
       className="custom-scrollbar max-h-[240px] overflow-auto rounded-xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface))]"
     >
       <table className="w-max min-w-full border-collapse text-left text-xs">
-        <thead
-          className={cn(
-            "sticky top-0 z-10 bg-[var(--glass-sticky-bg,var(--bg-sunken))] text-[11px] font-bold text-[var(--text-secondary)]",
-            !isAntiSlop && "backdrop-blur-md",
-          )}
-        >
+        <thead className="sticky top-0 z-10 bg-[var(--glass-sticky-bg,var(--bg-sunken))] text-[11px] font-bold text-[var(--text-secondary)]">
           <tr>
-            <th
-              className={cn(
-                "w-11 border-r border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-sunken))] px-1.5 py-2 text-center md:sticky md:left-0 md:z-20 md:w-14 md:px-2",
-                !isAntiSlop && "backdrop-blur-md",
-              )}
-            >
+            <th className="w-11 border-r border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-sunken))] px-1.5 py-2 text-center md:sticky md:left-0 md:z-20 md:w-14 md:px-2">
               {pickLang(language, "Pakai", "Use")}
             </th>
             <th
@@ -151,7 +141,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
                 expandNameCol
                   ? "w-72 min-w-72 max-w-96 md:w-88 md:min-w-88 md:max-w-96"
                   : "w-44 min-w-44 max-w-56 md:w-56 md:min-w-56 md:max-w-56",
-                !isAntiSlop && "shadow-[4px_0_12px_-4px_rgba(0,0,0,0.08)] backdrop-blur-md",
+                !isAntiSlop && "shadow-[2px_0_8px_-4px_rgba(0,0,0,0.08)]",
               )}
             >
               <div className="flex items-center justify-between gap-1">
@@ -239,12 +229,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
                   isActive && "bg-[var(--glass-row-active,var(--status-success-soft))]",
                 )}
               >
-                <td
-                  className={cn(
-                    "w-11 border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface))] px-1 py-1 text-center transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface-elevated))] md:sticky md:left-0 md:z-10 md:w-14 md:px-2",
-                    !isAntiSlop && "backdrop-blur-md",
-                  )}
-                >
+                <td className="w-11 border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface))] px-1 py-1 text-center transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface-elevated))] md:sticky md:left-0 md:z-10 md:w-14 md:px-2">
                   <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center md:min-h-0 md:min-w-0">
                     <input
                       type="checkbox"
@@ -263,7 +248,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
                     expandNameCol
                       ? "w-72 min-w-72 max-w-96 md:w-88 md:min-w-88 md:max-w-96"
                       : "w-44 min-w-44 max-w-56 md:w-56 md:min-w-56 md:max-w-56",
-                    !isAntiSlop && "shadow-[4px_0_12px_-4px_rgba(0,0,0,0.08)] backdrop-blur-md",
+                    !isAntiSlop && "shadow-[2px_0_8px_-4px_rgba(0,0,0,0.08)]",
                   )}
                 >
                   <div className="flex items-center gap-1.5">

@@ -24,7 +24,7 @@ export function TrakteerSupportButton({
   language = "id",
   className,
 }: TrakteerSupportButtonProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const supportUrl = getEffectiveSupportUrl();
   const label = pickLang(language, "Dukung via Trakteer", "Support via Trakteer");
   const subtitle = pickLang(

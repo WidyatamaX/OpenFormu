@@ -50,7 +50,7 @@ export function ExportDialog({
   decimalPlaces = 0,
   language = "id",
 }: ExportDialogProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const [notice, setNotice] = useState<{
     readonly tone: "success" | "error";
     readonly text: string;

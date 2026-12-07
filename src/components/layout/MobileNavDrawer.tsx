@@ -63,7 +63,7 @@ export const MobileNavDrawer = memo(function MobileNavDrawer({
   onToggleTheme,
   onToggleLanguage,
 }: MobileNavDrawerProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const visibleItems = secondaryOnly
     ? NAV_ITEMS.filter((item) => !PRIMARY_BOTTOM_NAV_ROUTES.has(item.id))
     : NAV_ITEMS;

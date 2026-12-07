@@ -8,7 +8,6 @@ import {
   ChevronsRight,
   Plus,
   Sprout,
-  Sparkles,
   Target,
   Trash2,
   X,
@@ -173,7 +172,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
   onCollapse,
 }: NutrientTargetsPanelProps) {
   const themeCtx = useOptionalThemeContext();
-  const isAntiSlop = themeCtx?.uiMode === "anti-slop";
+  const isAntiSlop = themeCtx?.uiMode === "profesional";
   const isDark = themeCtx?.resolvedMode === "dark";
   const resolvedTier: TableViewTier = tableViewTier ?? (enableAdvance ? "advanced" : "basic");
   const defaultDecimalDetail = resolvedTier !== "basic";
@@ -1330,17 +1329,10 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
             className="mt-3 rounded-xl border border-[var(--status-info-border)] bg-[var(--status-info-soft)] p-2.5"
           >
             <div className="mb-2 flex items-start gap-2">
-              {isAntiSlop ? (
-                <Sprout
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-info)]"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Sparkles
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-info)]"
-                  aria-hidden="true"
-                />
-              )}
+              <Sprout
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-info)]"
+                aria-hidden="true"
+              />
               <div className="min-w-0">
                 <h3 className="text-[11px] font-bold text-[var(--text-primary)]">
                   {pickLang(

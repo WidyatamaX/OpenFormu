@@ -201,7 +201,7 @@ export function PrecisionEngineDialog({
   onJumpToRumenEvaluator,
   onUpdatePrecision,
 }: PrecisionEngineDialogProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const activeEnzymes = config.enzymes ?? [];
   const capPsi = config.enzymeSubAdditiveCap ?? 1;
   const rubberBandStrength: RubberBandStrength = config.rubberBandStrength ?? "balanced";

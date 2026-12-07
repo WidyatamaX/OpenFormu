@@ -28,7 +28,7 @@ export const MobileStickyActionBar = memo(function MobileStickyActionBar({
   onShowResults,
   onRecalculate,
 }: MobileStickyActionBarProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const isResultsStep = activeStep === "results";
   const isRecalculating = isResultsStep && isSolving;
 

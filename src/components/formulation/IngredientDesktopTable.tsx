@@ -158,12 +158,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
         !isActive && "opacity-55",
       )}
     >
-      <td
-        className={cn(
-          "w-11 border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface-elevated))] px-1 py-1 text-center transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface))] md:sticky md:left-0 md:z-10 md:w-10 md:px-1.5 md:py-1.5",
-          !isAntiSlop && "backdrop-blur-md",
-        )}
-      >
+      <td className="w-11 border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface-elevated))] px-1 py-1 text-center transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface))] md:sticky md:left-0 md:z-10 md:w-10 md:px-1.5 md:py-1.5">
         <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center md:min-h-0 md:min-w-0">
           <input
             type="checkbox"
@@ -184,7 +179,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
         title={displayName}
         className={cn(
           "border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface-elevated))] px-2 py-1.5 transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface))] md:sticky md:left-10 md:z-10",
-          !isAntiSlop && "shadow-[4px_0_12px_-4px_rgba(0,0,0,0.08)] backdrop-blur-md",
+          !isAntiSlop && "shadow-[2px_0_8px_-4px_rgba(0,0,0,0.08)]",
         )}
       >
         <div className="flex items-center justify-between gap-1.5">
@@ -497,7 +492,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
   onResetIngredientSessionEdit,
 }: IngredientDesktopTableProps) {
   const themeCtx = useOptionalThemeContext();
-  const isAntiSlop = themeCtx?.uiMode === "anti-slop";
+  const isAntiSlop = themeCtx?.uiMode === "profesional";
   const [pasteNotice, setPasteNotice] = useState<{
     readonly text: string;
     readonly warnings: readonly string[];
@@ -1110,19 +1105,9 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
         )}
       >
         <table className="w-max min-w-full border-collapse text-left text-xs">
-          <thead
-            className={cn(
-              "sticky top-0 z-20 bg-[var(--glass-sticky-bg,var(--bg-sunken))] text-[11px] font-bold tracking-wide text-[var(--text-secondary)]",
-              !isAntiSlop && "backdrop-blur-md",
-            )}
-          >
+          <thead className="sticky top-0 z-20 bg-[var(--glass-sticky-bg,var(--bg-sunken))] text-[11px] font-bold tracking-wide text-[var(--text-secondary)]">
             <tr>
-              <th
-                className={cn(
-                  "w-11 border-r border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-sunken))] px-1.5 py-2 text-center md:sticky md:left-0 md:z-30 md:w-10",
-                  !isAntiSlop && "backdrop-blur-md",
-                )}
-              >
+              <th className="w-11 border-r border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-sunken))] px-1.5 py-2 text-center md:sticky md:left-0 md:z-30 md:w-10">
                 {pickLang(language, "Aktif", "Active")}
               </th>
               <th
@@ -1133,7 +1118,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                 }}
                 className={cn(
                   "relative border-r border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-sunken))] py-2 pr-5 pl-2.5 md:sticky md:left-10 md:z-30",
-                  !isAntiSlop && "shadow-[4px_0_12px_-4px_rgba(0,0,0,0.1)] backdrop-blur-md",
+                  !isAntiSlop && "shadow-[2px_0_8px_-4px_rgba(0,0,0,0.1)]",
                 )}
               >
                 <div className="flex items-center justify-between gap-1">

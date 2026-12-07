@@ -57,7 +57,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
   simpleMode = true,
   language = "id",
 }: ShadowPriceTabProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const emptyDash = "-";
   const isDryMatter = config?.activeBasis === "dry_matter";
   const isRubberBandActive =

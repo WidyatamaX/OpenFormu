@@ -374,7 +374,7 @@ export type ThemePaletteId =
 
 export type ThemeModeSetting = "light" | "dark" | "system";
 export type ResolvedThemeMode = "light" | "dark";
-export type UiMode = "biasa" | "enhanced" | "anti-slop";
+export type UiMode = "biasa" | "enhanced" | "profesional";
 export type TableViewTier = "basic" | "standard" | "advanced";
 export type RenderingEngineMode = "ultra" | "balanced" | "crisp";
 export type MotionEngineMode = "gpu_flip" | "css_native";

@@ -88,7 +88,7 @@ export const ResultsPanel = memo(function ResultsPanel({
   onSetManualLock,
   onClearManualLocks,
 }: ResultsPanelProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const emptyDash = isAntiSlop ? "-" : "-";
   const [internalSubTab, setInternalSubTab] = useState<ResultSubTab>("batch");
   const subTab = activeSubTab ?? internalSubTab;

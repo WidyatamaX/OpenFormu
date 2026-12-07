@@ -60,7 +60,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
   onSelectAndUse,
   onCreateProfile,
 }: RequirementLibraryPageProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const emptyCell = isAntiSlop ? "-" : "-";
   const fieldId = useId();
   const [openCreate, setOpenCreate] = useState(false);

@@ -437,7 +437,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       themePalette: "kobalt-pesisir",
       themeModeSetting: "system",
       amoledPureBlack: true,
-      uiMode: "anti-slop",
+      uiMode: "profesional",
       defaultBasis: "as_fed",
       defaultBatchKg: 250,
       zeroInclusionDefaultPct: 2,
@@ -448,18 +448,20 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       expect(valid.data.themePalette).toBe("kobalt-pesisir");
       expect(valid.data.themeModeSetting).toBe("system");
       expect(valid.data.amoledPureBlack).toBe(true);
-      expect(valid.data.uiMode).toBe("anti-slop");
+      expect(valid.data.uiMode).toBe("profesional");
     }
 
-    // Legacy palette migration in validateUserPreferences
+    // Legacy palette & uiMode migration in validateUserPreferences
     const migrated = validateUserPreferences({
       language: "id",
       theme: "dark",
       themePalette: "template-03",
+      uiMode: "anti-slop",
     });
     expect(migrated.ok).toBe(true);
     if (migrated.ok) {
       expect(migrated.data.themePalette).toBe("terrakota-lempung");
+      expect(migrated.data.uiMode).toBe("profesional");
     }
 
     const sanitized = validateUserPreferences({
@@ -515,8 +517,8 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(batchText).toContain("0.941 0.953 0.969 rg");
   });
 
-  it("memulihkan uiMode dari localStorage, memigrasi openformu-theme-enhancer lama, dan menerapkan hidrasi pre-paint index.html", () => {
-    window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "anti-slop");
+  it("memulihkan uiMode dari localStorage, memigrasi openformu-theme-enhancer & anti-slop lama, dan menerapkan hidrasi pre-paint index.html", () => {
+    window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "profesional");
 
     const firstRender = render(
       <ThemeProvider>
@@ -524,13 +526,25 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       </ThemeProvider>,
     );
 
-    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
-    expect(screen.getByRole("radio", { name: /^Anti-Slop/i })).toHaveAttribute(
+    expect(screen.getByRole("radio", { name: /^Profesional/i })).toHaveAttribute(
       "aria-checked",
       "true",
     );
     firstRender.unmount();
+
+    // Legacy migration: openformu-ui-mode = "anti-slop" -> "profesional"
+    window.localStorage.clear();
+    window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "anti-slop");
+    const migratedUiRender = render(
+      <ThemeProvider>
+        <ThemeSwitcherMenu language="id" />
+      </ThemeProvider>,
+    );
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEYS.uiMode)).toBe("profesional");
+    migratedUiRender.unmount();
 
     // Legacy migration: openformu-theme-enhancer = "false" -> "biasa" when openformu-ui-mode is absent
     window.localStorage.clear();
@@ -546,18 +560,18 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     legacyRender.unmount();
 
     // openformu-ui-mode takes precedence over legacy openformu-theme-enhancer
-    window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "anti-slop");
+    window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "profesional");
     window.localStorage.setItem(THEME_STORAGE_KEYS.uiEnhancer, "true");
     const precedenceRender = render(
       <ThemeProvider>
         <ThemeSwitcherMenu language="id" />
       </ThemeProvider>,
     );
-    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
     precedenceRender.unmount();
 
-    // Pre-paint script in index.html sets data-ui-mode and data-ui-enhancer before React mounts
+    // Pre-paint script in index.html sets data-ui-mode and migrates legacy anti-slop -> profesional
     const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
     const scriptMatch = html.match(/<script>\s*(\(function \(\) \{[\s\S]*?\}\)\(\);)\s*<\/script>/);
     expect(scriptMatch?.[1]).toBeDefined();
@@ -571,7 +585,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       document,
       window,
     });
-    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
 
     window.localStorage.clear();
@@ -585,15 +599,15 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
   });
 
-  it("menggunakan canvasHex pada syncAndroidSystemBars untuk mode anti-slop terang dan primaryHex untuk mode biasa terang", async () => {
-    const antiSlopLight = await syncAndroidSystemBars({
+  it("menggunakan canvasHex pada syncAndroidSystemBars untuk mode profesional terang dan primaryHex untuk mode biasa terang", async () => {
+    const profLight = await syncAndroidSystemBars({
       paletteId: "original-default",
       mode: "light",
-      uiMode: "anti-slop",
+      uiMode: "profesional",
       uiEnhancer: false,
     });
-    expect(antiSlopLight.backgroundColor).toBe("#F5F4EF");
-    expect(antiSlopLight.isDarkBackground).toBe(false);
+    expect(profLight.backgroundColor).toBe("#F5F4EF");
+    expect(profLight.isDarkBackground).toBe(false);
 
     const biasaLight = await syncAndroidSystemBars({
       paletteId: "original-default",
@@ -644,8 +658,8 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       return (
         <div>
           <span data-testid="active-ui-mode">{uiMode}</span>
-          <button type="button" onClick={() => setUiMode("anti-slop")}>
-            To Anti-Slop
+          <button type="button" onClick={() => setUiMode("profesional")}>
+            To Profesional
           </button>
           <button type="button" onClick={() => setUiMode("enhanced")}>
             To Enhanced
@@ -663,7 +677,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       </ThemeProvider>,
     );
 
-    const toAntiSlopBtn = screen.getByRole("button", { name: "To Anti-Slop" });
+    const toAntiSlopBtn = screen.getByRole("button", { name: "To Profesional" });
     const toEnhancedBtn = screen.getByRole("button", { name: "To Enhanced" });
     const toBiasaBtn = screen.getByRole("button", { name: "To Biasa" });
 
@@ -681,7 +695,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       toAntiSlopBtn.click();
     });
 
-    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
     expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(false);
     expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(true);
     expect(getComputedStyleSpy).not.toHaveBeenCalled();
@@ -746,14 +760,14 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
           <button
             type="button"
             onClick={() => {
-              setUiMode("anti-slop");
+              setUiMode("profesional");
               setUiMode("enhanced");
             }}
           >
             Double Toggle
           </button>
-          <button type="button" onClick={() => setUiMode("anti-slop")}>
-            To Anti-Slop
+          <button type="button" onClick={() => setUiMode("profesional")}>
+            To Profesional
           </button>
         </div>
       );
@@ -771,7 +785,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(true);
     expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(false);
 
-    // Rapid double-toggle in a single React batch (enhanced -> anti-slop -> enhanced)
+    // Rapid double-toggle in a single React batch (enhanced -> profesional -> enhanced)
     act(() => {
       screen.getByRole("button", { name: "Double Toggle" }).click();
     });
@@ -788,7 +802,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
 
     // Unmount while raf1/raf2 are still pending
     act(() => {
-      screen.getByRole("button", { name: "To Anti-Slop" }).click();
+      screen.getByRole("button", { name: "To Profesional" }).click();
     });
     expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(true);
     expect(rafQueue.size).toBeGreaterThan(0);

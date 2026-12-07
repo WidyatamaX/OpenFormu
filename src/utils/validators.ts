@@ -955,7 +955,7 @@ const LEGACY_THEME_PALETTE_MAP: Readonly<Record<string, ThemePaletteId>> = {
   "template-05": "original-default",
 };
 const VALID_THEME_MODE_SETTINGS = new Set<ThemeModeSetting>(["light", "dark", "system"]);
-const VALID_UI_MODES = new Set<UiMode>(["biasa", "enhanced", "anti-slop"]);
+const VALID_UI_MODES = new Set<UiMode>(["biasa", "enhanced", "profesional"]);
 
 export function validateUserPreferences(raw: unknown): ValidationResult<UserPreferences> {
   if (!isPlainObject(raw)) {
@@ -979,8 +979,12 @@ export function validateUserPreferences(raw: unknown): ValidationResult<UserPref
   const amoledPureBlack =
     typeof raw.amoledPureBlack === "boolean" ? raw.amoledPureBlack : undefined;
   const uiMode: UiMode | undefined =
-    typeof raw.uiMode === "string" && VALID_UI_MODES.has(raw.uiMode as UiMode)
-      ? (raw.uiMode as UiMode)
+    typeof raw.uiMode === "string"
+      ? VALID_UI_MODES.has(raw.uiMode as UiMode)
+        ? (raw.uiMode as UiMode)
+        : raw.uiMode === "anti-slop"
+          ? "profesional"
+          : undefined
       : undefined;
   const uiEnhancer = typeof raw.uiEnhancer === "boolean" ? raw.uiEnhancer : undefined;
   const renderingEngine: RenderingEngineMode | undefined =

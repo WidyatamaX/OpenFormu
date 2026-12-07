@@ -51,7 +51,7 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
   onResetIngredientSessionEdit,
   onOpenDetail,
 }: IngredientMobileCardsProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const isRuminant = isRuminantSpecies(activeSpecies);
   const isPoultry = isPoultrySpecies(activeSpecies);
 

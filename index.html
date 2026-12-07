@@ -62,9 +62,15 @@
           var amoled =
             (localStorage.getItem("openformu-theme-amoled") ||
               localStorage.getItem("app-theme-amoled")) === "true";
-          var validUiModes = ["biasa", "enhanced", "anti-slop"];
-          var uiMode = localStorage.getItem("openformu-ui-mode");
-          if (validUiModes.indexOf(uiMode) === -1) {
+          var validUiModes = ["biasa", "enhanced", "profesional"];
+          var rawUiMode = localStorage.getItem("openformu-ui-mode");
+          var uiMode =
+            validUiModes.indexOf(rawUiMode) !== -1
+              ? rawUiMode
+              : rawUiMode === "anti-slop"
+                ? "profesional"
+                : null;
+          if (!uiMode) {
             var legacyEnhancer = localStorage.getItem("openformu-theme-enhancer");
             uiMode = legacyEnhancer === "false" ? "biasa" : "enhanced";
           }

@@ -182,7 +182,7 @@ export const AdvancedModulesPreview = memo(function AdvancedModulesPreview({
   onOpenWorkbench,
   onOpenShortcut,
 }: AdvancedModulesPreviewProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const handleSelectTool = (target: AdvancedShortcutTarget) => {
     if (onOpenShortcut) {
       onOpenShortcut(target);

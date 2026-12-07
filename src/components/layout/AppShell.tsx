@@ -62,7 +62,7 @@ export function AppShell({
   const themeCtx = useOptionalThemeContext();
   const uiMode = themeCtx?.uiMode ?? (themeCtx?.uiEnhancer === false ? "biasa" : "enhanced");
   const isEnhanced = uiMode === "enhanced";
-  const isAntiSlop = uiMode === "anti-slop";
+  const isProfesional = uiMode === "profesional";
   const reducedMotionMode = prefersReduced ? "always" : ("user" as const);
 
   return (
@@ -84,11 +84,11 @@ export function AppShell({
           <div className="workspace-canvas relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden overscroll-none">
             <header
               className={cn(
-                "safe-area-header landscape-compact-header relative z-20 flex min-h-[50px] shrink-0 items-center justify-between gap-3 lg:min-h-[54px]",
+                "safe-area-header landscape-compact-header relative z-20 flex min-h-[54px] shrink-0 items-center justify-between gap-3",
                 isEnhanced
-                  ? "border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface))] text-[var(--text-primary)] backdrop-blur-md"
-                  : isAntiSlop
-                    ? "border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]"
+                  ? "border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] shadow-[inset_0_-1px_0_var(--glass-rim-top,transparent)]"
+                  : isProfesional
+                    ? "border-b border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]"
                     : "border-b border-[var(--shell-chrome-border)] bg-[var(--shell-chrome-bg)] text-[var(--shell-chrome-fg)]",
               )}
             >
@@ -97,7 +97,7 @@ export function AppShell({
                   type="button"
                   onClick={() => setDrawerMode("tablet-all")}
                   aria-label={
-                    isAntiSlop
+                    isProfesional
                       ? language === "id"
                         ? "Menu navigasi"
                         : "Navigation menu"
@@ -106,16 +106,16 @@ export function AppShell({
                         : "Open navigation menu"
                   }
                   className={cn(
-                    "hidden cursor-pointer items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] md:inline-flex lg:hidden",
+                    "hidden cursor-pointer items-center justify-center border transition-[transform,background-color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] md:inline-flex lg:hidden",
                     isEnhanced
-                      ? "acrylic-control-capsule min-h-9 min-w-9 text-[var(--text-primary)] active:scale-95"
-                      : isAntiSlop
-                        ? "min-h-11 min-w-11 gap-1.5 border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-sunken)]"
-                        : "min-h-9 min-w-9 border-[var(--shell-chrome-border)] bg-[var(--shell-chrome-btn-bg)] text-[var(--shell-chrome-fg)] hover:bg-[var(--shell-chrome-btn-hover)] active:scale-95",
+                      ? "acrylic-control-capsule min-h-11 min-w-11 rounded-xl text-[var(--text-primary)] active:scale-95"
+                      : isProfesional
+                        ? "min-h-11 min-w-11 gap-1.5 rounded-md border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-sunken)]"
+                        : "min-h-11 min-w-11 rounded-lg border-[var(--shell-chrome-border)] bg-[var(--shell-chrome-btn-bg)] text-[var(--shell-chrome-fg)] hover:bg-[var(--shell-chrome-btn-hover)] active:scale-95",
                   )}
                 >
                   <Menu className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {isAntiSlop && <span>Menu</span>}
+                  {isProfesional && <span>Menu</span>}
                 </button>
 
                 {/* Keep brand node in header DOM across breakpoints; visually hidden on expanded desktop so sidebar holds the brand anchor */}
@@ -123,10 +123,8 @@ export function AppShell({
                   type="button"
                   onClick={() => onNavigate("formulation")}
                   className={cn(
-                    "flex min-w-0 cursor-pointer items-center gap-2 text-left transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] lg:gap-2.5",
-                    isAntiSlop
-                      ? "min-h-11 rounded-md px-1"
-                      : "active:scale-[0.99] motion-reduce:transform-none",
+                    "flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-lg px-1 text-left transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] md:min-h-9 lg:gap-2.5",
+                    !isProfesional && "active:scale-[0.98] motion-reduce:transform-none",
                     sidebarExpanded && "lg:hidden",
                   )}
                 >
@@ -140,7 +138,7 @@ export function AppShell({
                   <p className="inline-flex items-baseline gap-0 truncate text-[18px] font-extrabold tracking-tight lg:text-[20px]">
                     <span
                       className={
-                        isEnhanced || isAntiSlop
+                        isEnhanced || isProfesional
                           ? "text-[var(--text-primary)]"
                           : "text-[var(--shell-chrome-fg)]"
                       }
@@ -151,7 +149,7 @@ export function AppShell({
                       className={
                         isEnhanced
                           ? "text-[var(--status-success)]"
-                          : isAntiSlop
+                          : isProfesional
                             ? "text-[var(--color-primary)]"
                             : "text-[var(--shell-chrome-accent)]"
                       }
@@ -168,8 +166,8 @@ export function AppShell({
                     type="button"
                     onClick={onApplyUpdate}
                     className={cn(
-                      "hidden cursor-pointer items-center gap-1 border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--status-warning)] transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:inline-flex",
-                      isAntiSlop ? "min-h-11 rounded-md" : "rounded-full active:scale-95",
+                      "hidden min-h-11 cursor-pointer items-center gap-1 border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--status-warning)] transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:inline-flex md:min-h-8",
+                      isProfesional ? "rounded-md" : "rounded-full active:scale-95",
                     )}
                   >
                     <RefreshCw className="h-3 w-3" aria-hidden="true" />
@@ -179,15 +177,15 @@ export function AppShell({
 
                 <div
                   data-header-utility-capsule={
-                    isEnhanced ? "acrylic" : isAntiSlop ? "anti-slop" : "chrome"
+                    isEnhanced ? "acrylic" : isProfesional ? "profesional" : "chrome"
                   }
                   className={cn(
-                    "relative flex items-center gap-1.5 p-1",
+                    "relative flex items-center gap-1 p-0.5 md:gap-1.5 md:p-1",
                     isEnhanced
                       ? "acrylic-control-capsule rounded-full"
-                      : isAntiSlop
-                        ? "rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-                        : "rounded-full border border-[var(--shell-chrome-border)] bg-[var(--shell-chrome-btn-bg)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]",
+                      : isProfesional
+                        ? "rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                        : "rounded-full border border-[var(--shell-chrome-border)] bg-[var(--shell-chrome-btn-bg)]",
                   )}
                 >
                   <button
@@ -200,12 +198,12 @@ export function AppShell({
                     }
                     title={language === "id" ? "Bahasa: Indonesia" : "Language: English"}
                     className={cn(
-                      "elastic-size-box inline-flex cursor-pointer items-center justify-center gap-1 text-[11px] font-bold uppercase transition-[transform,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
+                      "elastic-size-box inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 px-2 text-[11px] font-bold uppercase transition-[transform,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] md:h-7 md:min-h-7 md:min-w-8 motion-reduce:transform-none",
                       isEnhanced
-                        ? "h-7 min-w-8 rounded-full px-2 text-[var(--text-primary)] hover:bg-black/5 active:scale-95 dark:hover:bg-white/10"
-                        : isAntiSlop
-                          ? "min-h-11 min-w-11 rounded-md px-2.5 text-[var(--text-primary)] hover:bg-[var(--bg-sunken)]"
-                          : "h-7 min-w-8 rounded-full px-2 text-[var(--shell-chrome-fg)] hover:bg-[var(--shell-chrome-btn-hover)] active:scale-95",
+                        ? "rounded-full text-[var(--text-primary)] hover:bg-black/5 active:scale-95 dark:hover:bg-white/10"
+                        : isProfesional
+                          ? "rounded-md px-2.5 text-[var(--text-primary)] hover:bg-[var(--bg-sunken)] md:min-h-8 md:min-w-9"
+                          : "rounded-full text-[var(--shell-chrome-fg)] hover:bg-[var(--shell-chrome-btn-hover)] active:scale-95",
                     )}
                   >
                     <Languages
@@ -214,7 +212,7 @@ export function AppShell({
                         "h-3.5 w-3.5",
                         isEnhanced
                           ? "text-[var(--status-success)]"
-                          : isAntiSlop
+                          : isProfesional
                             ? "text-[var(--color-primary)]"
                             : "text-[var(--shell-chrome-accent)]",
                       )}
@@ -246,12 +244,12 @@ export function AppShell({
                           : "Enable light mode"
                     }
                     className={cn(
-                      "inline-flex cursor-pointer items-center justify-center transition-[transform,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
+                      "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center transition-[transform,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] md:h-7 md:min-h-7 md:w-7 md:min-w-7 motion-reduce:transform-none",
                       isEnhanced
-                        ? "h-7 w-7 rounded-full text-[var(--text-primary)] hover:bg-black/5 active:scale-95 dark:hover:bg-white/10"
-                        : isAntiSlop
-                          ? "min-h-11 min-w-11 rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-sunken)]"
-                          : "h-7 w-7 rounded-full text-[var(--shell-chrome-fg)] hover:bg-[var(--shell-chrome-btn-hover)] active:scale-95",
+                        ? "rounded-full text-[var(--text-primary)] hover:bg-black/5 active:scale-95 dark:hover:bg-white/10"
+                        : isProfesional
+                          ? "rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-sunken)] md:min-h-8 md:min-w-8"
+                          : "rounded-full text-[var(--shell-chrome-fg)] hover:bg-[var(--shell-chrome-btn-hover)] active:scale-95",
                     )}
                   >
                     {theme === "light" ? (
@@ -270,16 +268,16 @@ export function AppShell({
                     aria-label={pickLang(language, "Tema & UI Enhancer", "Theme & UI Enhancer")}
                     title={pickLang(
                       language,
-                      "Buka Pengaturan Tema & Engine",
-                      "Open Theme & Engine Settings",
+                      "Buka Pengaturan Tema & Tampilan",
+                      "Open Theme & Display Settings",
                     )}
                     className={cn(
-                      "hidden cursor-pointer items-center justify-center transition-[transform,background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:inline-flex",
+                      "hidden min-h-11 min-w-11 cursor-pointer items-center justify-center transition-[transform,background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:inline-flex md:h-7 md:min-h-7 md:w-7 md:min-w-7",
                       isEnhanced
-                        ? "h-7 w-7 rounded-full text-[var(--text-secondary)] hover:bg-black/5 hover:text-[var(--text-primary)] active:scale-95 dark:hover:bg-white/10"
-                        : isAntiSlop
-                          ? "min-h-11 min-w-11 rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-sunken)]"
-                          : "h-7 w-7 rounded-full text-[var(--shell-chrome-fg)]/85 hover:bg-[var(--shell-chrome-btn-hover)] hover:text-[var(--shell-chrome-fg)] active:scale-95",
+                        ? "rounded-full text-[var(--text-secondary)] hover:bg-black/5 hover:text-[var(--text-primary)] active:scale-95 dark:hover:bg-white/10"
+                        : isProfesional
+                          ? "rounded-md text-[var(--text-primary)] hover:bg-[var(--bg-sunken)] md:min-h-8 md:min-w-8"
+                          : "rounded-full text-[var(--shell-chrome-fg)]/85 hover:bg-[var(--shell-chrome-btn-hover)] hover:text-[var(--shell-chrome-fg)] active:scale-95",
                     )}
                   >
                     <Palette className="h-3.5 w-3.5" aria-hidden="true" />

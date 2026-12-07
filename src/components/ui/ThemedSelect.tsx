@@ -104,7 +104,7 @@ export function ThemedSelect({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const listboxRef = useRef<HTMLDivElement | null>(null);
   const listboxId = useId();
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value),

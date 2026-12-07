@@ -90,7 +90,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
   const themeCtx = useOptionalThemeContext();
   const uiMode = themeCtx?.uiMode ?? (themeCtx?.uiEnhancer === false ? "biasa" : "enhanced");
   const isEnhanced = uiMode === "enhanced";
-  const isAntiSlop = uiMode === "anti-slop";
+  const isAntiSlop = uiMode === "profesional";
   const isBiasa = !isEnhanced && !isAntiSlop;
 
   return (

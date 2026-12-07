@@ -28,7 +28,7 @@ const ANTI_SLOP_TONE_CLASSES: Record<BadgeTone, string> = {
 };
 
 export function Badge({ tone = "neutral", className, ...rest }: BadgeProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
 
   return (
     <span

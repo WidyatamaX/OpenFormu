@@ -73,7 +73,7 @@ export const FeedClassIcon = memo(function FeedClassIcon({
   language = "id",
   className,
 }: FeedClassIconProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const label = getFeedClassLabel(language, code);
   return (
     <span

@@ -180,7 +180,7 @@ export function FormulationWorkbench({
   }, []);
 
   const language = store.preferences.language;
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const simpleMode = store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients;
   const showNdf = store.config.showNdf === true;
   const showBetn = store.config.showBetn === true;
@@ -341,7 +341,7 @@ export function FormulationWorkbench({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -8, scale: 0.96 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="acrylic-panel pointer-events-none fixed top-14 right-4 z-50 flex items-center gap-2.5 rounded-2xl border border-[var(--status-success-border)] px-3.5 py-2 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.28)] backdrop-blur-xl"
+              className="acrylic-panel pointer-events-none fixed top-14 right-4 z-50 flex items-center gap-2.5 rounded-2xl border border-[var(--status-success-border)] px-3.5 py-2 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.28)]"
             >
               <span
                 aria-hidden="true"

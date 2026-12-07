@@ -54,7 +54,7 @@ function SheetDialogImpl({
   footer,
   variant = "responsive",
 }: SheetDialogProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const dialogId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   // Capture trigger pre-commit so autoFocus children do not overwrite the return target.

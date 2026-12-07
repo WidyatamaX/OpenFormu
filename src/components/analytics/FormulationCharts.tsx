@@ -35,7 +35,7 @@ export const FormulationCharts = memo(function FormulationCharts({
   language = "id",
 }: FormulationChartsProps) {
   const { paletteId, resolvedMode, amoledPureBlack, uiMode } = useTheme();
-  const isAntiSlop = uiMode === "anti-slop";
+  const isAntiSlop = uiMode === "profesional";
   const themeSignature = `${paletteId}-${resolvedMode}-${amoledPureBlack ? "amoled" : "std"}`;
 
   const ingMap = new Map(ingredients.map((i) => [i.id, i]));

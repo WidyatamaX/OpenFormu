@@ -40,7 +40,7 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
   onOpenExport,
   onDeleteRecipe,
 }: SavedRecipesPageProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const [notice, setNotice] = useState<{
     readonly tone: "success" | "error";
     readonly text: string;

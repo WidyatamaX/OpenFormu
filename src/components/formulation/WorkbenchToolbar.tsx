@@ -223,97 +223,15 @@ function groupOtherRequirements(requirements: readonly Requirement[]): OtherRequ
 }
 
 /**
- * Pendaran gelombang kaca (Ambient Glassmorphism Refraction) di pojok kanan atas header
- * memudar halus ke latar belakang dengan masking gradien dan tint warna palet aktif.
+ * Subtle Solid Glass specular top rim accent (zero heavy SVG orbs or blur overhead).
  */
 function HeroAmbientGlassBackdrop() {
   return (
     <div
       aria-hidden="true"
       data-hero-glass="true"
-      className="pointer-events-none absolute inset-y-0 right-0 z-0 hidden w-[440px] overflow-hidden select-none lg:block"
-      style={{
-        maskImage:
-          "linear-gradient(to left, rgba(0,0,0,0.92) 10%, rgba(0,0,0,0.48) 56%, transparent 96%)",
-        WebkitMaskImage:
-          "linear-gradient(to left, rgba(0,0,0,0.92) 10%, rgba(0,0,0,0.48) 56%, transparent 96%)",
-      }}
-    >
-      <svg
-        viewBox="0 0 440 140"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="h-full w-full object-cover"
-      >
-        <defs>
-          <radialGradient id="heroAura" cx="76%" cy="24%" r="72%">
-            <stop offset="0%" stopColor="var(--hero-tint-secondary, #10b981)" stopOpacity="0.34" />
-            <stop offset="60%" stopColor="var(--hero-tint-primary, #14533e)" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="var(--hero-tint-primary, #14533e)" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient
-            id="heroWave1"
-            x1="0"
-            y1="52"
-            x2="440"
-            y2="140"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="var(--hero-tint-secondary, #10b981)" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="var(--hero-tint-primary, #14533e)" stopOpacity="0.06" />
-          </linearGradient>
-          <linearGradient
-            id="heroGlassSpecular"
-            x1="120"
-            y1="14"
-            x2="420"
-            y2="118"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.28" />
-            <stop offset="55%" stopColor="var(--hero-tint-secondary, #10b981)" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
-        <rect width="440" height="140" fill="url(#heroAura)" />
-        {/* Lapisan gelombang kaca organik 1 */}
-        <path
-          d="M0 96C82 68 164 114 252 82C326 56 382 36 440 52V140H0V96Z"
-          fill="url(#heroWave1)"
-        />
-        {/* Lapisan gelombang kaca organik 2 */}
-        <path
-          d="M36 116C128 84 222 126 322 88C376 68 412 72 440 82V140H36V116Z"
-          fill="var(--hero-tint-primary, #14533e)"
-          fillOpacity="0.1"
-        />
-        {/* Kapsul & prisma bias kaca akrilik murni (tanpa siluet hewan) */}
-        <circle
-          cx="346"
-          cy="34"
-          r="54"
-          fill="url(#heroGlassSpecular)"
-          stroke="white"
-          strokeOpacity="0.18"
-          strokeWidth="1"
-        />
-        <circle
-          cx="268"
-          cy="76"
-          r="38"
-          fill="url(#heroGlassSpecular)"
-          stroke="white"
-          strokeOpacity="0.14"
-          strokeWidth="1"
-        />
-        <path
-          d="M140 84C212 52 288 94 374 48C402 33 424 34 440 40"
-          stroke="url(#heroGlassSpecular)"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-      </svg>
-    </div>
+      className="pointer-events-none absolute inset-x-0 top-0 z-0 h-px bg-[var(--glass-rim-top,rgba(255,255,255,0.6))] opacity-80 select-none"
+    />
   );
 }
 
@@ -342,7 +260,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
   onResetMock,
 }: WorkbenchToolbarProps) {
   const themeCtx = useOptionalThemeContext();
-  const isAntiSlop = themeCtx?.uiMode === "anti-slop";
+  const isAntiSlop = themeCtx?.uiMode === "profesional";
   const uiEnhancer = themeCtx?.uiEnhancer ?? true;
   const [prevActiveReq, setPrevActiveReq] = useState<Requirement>(activeRequirement);
   const [commodity, setCommodity] = useState<CommodityGroup>(() =>
@@ -610,7 +528,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
       className={cn(
         "landscape-compact-toolbar relative flex shrink-0 flex-col justify-center gap-2 overflow-hidden px-3 py-2.5 lg:gap-2.5 lg:px-5 lg:py-3",
         uiEnhancer
-          ? "border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface))] backdrop-blur-md"
+          ? "border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface))]"
           : "border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]",
       )}
     >
@@ -619,13 +537,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
       <div className="relative z-10 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5 sm:gap-2 lg:contents">
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:order-1">
-            {!isAntiSlop && (
-              <span
-                aria-hidden="true"
-                className="h-6 w-1.5 shrink-0 rounded-full bg-gradient-to-b from-[var(--status-success)] via-[var(--color-accent)] to-[var(--color-primary)] shadow-[0_0_12px_var(--glow-primary-soft,rgba(16,185,129,0.4))] lg:h-7"
-              />
-            )}
-            <h1 className="whitespace-nowrap text-[13px] font-extrabold tracking-tight text-[var(--text-primary)] sm:text-base lg:text-[20px] lg:leading-tight">
+            <h1 className="whitespace-nowrap text-[14px] font-extrabold tracking-tight text-[var(--text-primary)] sm:text-base lg:text-[20px] lg:leading-tight">
               <span aria-hidden="true" className="sm:hidden">
                 <AnimatedTextSwap text={pickLang(language, "Formulasi", "Ration")} />
               </span>

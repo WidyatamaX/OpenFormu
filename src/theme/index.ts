@@ -3,6 +3,7 @@ export {
   THEME_STORAGE_KEYS,
   isAndroidPlatform,
   isUiMode,
+  normalizeUiMode,
   resolvePlatformThemeDefaults,
   useOptionalThemeContext,
   usePortableTheme,

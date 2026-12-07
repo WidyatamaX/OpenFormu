@@ -31,7 +31,7 @@ export function SegmentedTabs<T extends string>({
 }: SegmentedTabsProps<T>) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const themeCtx = useOptionalThemeContext();
-  const isAntiSlop = themeCtx?.uiMode === "anti-slop";
+  const isAntiSlop = themeCtx?.uiMode === "profesional";
 
   const handleWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
     const el = listRef.current;

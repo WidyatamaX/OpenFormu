@@ -43,8 +43,17 @@ const LEGACY_STORAGE_KEYS: Readonly<Record<keyof typeof THEME_STORAGE_KEYS, read
   glowIntensityPct: [],
 };
 
-export function isUiMode(value: string | null): value is UiMode {
-  return value === "biasa" || value === "enhanced" || value === "anti-slop";
+export function isUiMode(value: string | null | undefined): value is UiMode {
+  return value === "biasa" || value === "enhanced" || value === "profesional";
+}
+
+export function normalizeUiMode(
+  value: string | null | undefined,
+  fallback: UiMode = "enhanced",
+): UiMode {
+  if (isUiMode(value)) return value;
+  if (value === "anti-slop") return "profesional";
+  return fallback;
 }
 
 export interface PlatformThemeDefaults {
@@ -275,6 +284,10 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
   const [uiMode, setUiModeState] = useState<UiMode>(() => {
     const savedUiMode = readStoredValue(THEME_STORAGE_KEYS.uiMode, LEGACY_STORAGE_KEYS.uiMode);
     if (isUiMode(savedUiMode)) return savedUiMode;
+    if (savedUiMode === "anti-slop") {
+      writeStoredValue(THEME_STORAGE_KEYS.uiMode, "profesional");
+      return "profesional";
+    }
     const legacyEnhancer = readStoredValue(
       THEME_STORAGE_KEYS.uiEnhancer,
       LEGACY_STORAGE_KEYS.uiEnhancer,

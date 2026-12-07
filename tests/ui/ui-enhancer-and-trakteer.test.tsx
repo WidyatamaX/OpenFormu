@@ -60,12 +60,12 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
     expect(radioGroup).toBeInTheDocument();
 
     const biasaRadio = screen.getByRole("radio", { name: /^Biasa/i });
-    const enhancedRadio = screen.getByRole("radio", { name: /^Enhanced/i });
-    const antiSlopRadio = screen.getByRole("radio", { name: /^Anti-Slop/i });
+    const enhancedRadio = screen.getByRole("radio", { name: /^Enhance/i });
+    const profRadio = screen.getByRole("radio", { name: /^Profesional/i });
 
     expect(enhancedRadio).toHaveAttribute("aria-checked", "true");
     expect(biasaRadio).toHaveAttribute("aria-checked", "false");
-    expect(antiSlopRadio).toHaveAttribute("aria-checked", "false");
+    expect(profRadio).toHaveAttribute("aria-checked", "false");
 
     await user.click(biasaRadio);
     expect(document.documentElement.getAttribute("data-ui-mode")).toBe("biasa");
@@ -76,18 +76,18 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
       expect.objectContaining({ uiMode: "biasa", uiEnhancer: false }),
     );
 
-    await user.click(antiSlopRadio);
-    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    await user.click(profRadio);
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
-    expect(window.localStorage.getItem(THEME_STORAGE_KEYS.uiMode)).toBe("anti-slop");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEYS.uiMode)).toBe("profesional");
     expect(window.localStorage.getItem(THEME_STORAGE_KEYS.uiEnhancer)).toBe("false");
     expect(onUpdate).toHaveBeenLastCalledWith(
-      expect.objectContaining({ uiMode: "anti-slop", uiEnhancer: false }),
+      expect.objectContaining({ uiMode: "profesional", uiEnhancer: false }),
     );
     expect(document.querySelector(".lucide-sparkles")).toBeNull();
 
     // Navigasi keyboard ArrowLeft / ArrowRight & Space/Enter pada radiogroup
-    antiSlopRadio.focus();
+    profRadio.focus();
     await user.keyboard("{ArrowRight}");
     expect(document.documentElement.getAttribute("data-ui-mode")).toBe("biasa");
     expect(document.activeElement).toBe(biasaRadio);
@@ -101,9 +101,9 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
     expect(document.documentElement.getAttribute("data-ui-mode")).toBe("biasa");
     expect(document.activeElement).toBe(biasaRadio);
 
-    antiSlopRadio.focus();
+    profRadio.focus();
     await user.keyboard(" ");
-    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
 
     enhancedRadio.focus();
     await user.keyboard("{Enter}");
@@ -192,7 +192,7 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
     const valid = validateUserPreferences({
       language: "id",
       theme: "light",
-      uiMode: "anti-slop",
+      uiMode: "profesional",
       uiEnhancer: false,
       renderingEngine: "balanced",
       motionEngine: "gpu_flip",
@@ -201,7 +201,7 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
     });
     expect(valid.ok).toBe(true);
     if (valid.ok) {
-      expect(valid.data.uiMode).toBe("anti-slop");
+      expect(valid.data.uiMode).toBe("profesional");
       expect(valid.data.uiEnhancer).toBe(false);
       expect(valid.data.renderingEngine).toBe("balanced");
       expect(valid.data.motionEngine).toBe("gpu_flip");

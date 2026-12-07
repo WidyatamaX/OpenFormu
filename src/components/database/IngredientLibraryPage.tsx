@@ -17,7 +17,7 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Sparkles,
+  Tag,
   X,
 } from "lucide-react";
 import { FEED_CLASSES, getFeedClassLabel, resolveFeedClass } from "../../data/feed-classes";
@@ -100,7 +100,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
   onImportIngredients,
 }: IngredientLibraryPageProps) {
   const themeCtx = useOptionalThemeContext();
-  const isAntiSlop = themeCtx?.uiMode === "anti-slop";
+  const isAntiSlop = themeCtx?.uiMode === "profesional";
   const [query, setQuery] = useState("");
   const [classFilter, setClassFilter] = useState<"all" | "custom" | FeedClassCode>("all");
   const [syncingDb, setSyncingDb] = useState(false);
@@ -634,7 +634,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                   : "border-amber-400/60 bg-amber-50/90 text-amber-900 hover:bg-amber-100/90 dark:border-amber-400/35 dark:bg-amber-950/35 dark:text-amber-200 dark:hover:bg-amber-950/55",
               )}
             >
-              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{pickLang(language, "Bahan Custom", "Custom Feeds")}</span>
               <span
                 className={cn(
@@ -1147,7 +1147,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                                   "Lihat nama bahan secara penuh",
                                   "View full ingredient name",
                                 )}
-                                className="inline-flex h-5 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-1.5 text-[10px] font-bold text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)]"
+                                className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 text-[10px] font-bold text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)] md:h-6 md:min-h-6 md:min-w-0 md:px-1.5"
                               >
                                 {expandNameCol
                                   ? pickLang(language, "Ringkas", "Compact")

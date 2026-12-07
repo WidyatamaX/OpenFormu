@@ -47,7 +47,7 @@ export function Button({
   type = "button",
   ...rest
 }: ButtonProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const hasExplicitPx =
     typeof className === "string" && /(?:^|\s)(?:[a-z0-9-]+:)*px-(?:\[|\d|auto)/.test(className);
   const sizeClass = isAntiSlop ? ANTI_SLOP_SIZE_CLASSES[size] : SIZE_CLASSES[size];

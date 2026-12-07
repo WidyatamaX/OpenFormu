@@ -94,7 +94,7 @@ export const SettingsPage = memo(function SettingsPage({
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<"reset" | "clear" | null>(null);
   const themeCtx = useOptionalThemeContext();
-  const isAntiSlop = themeCtx?.uiMode === "anti-slop";
+  const isAntiSlop = themeCtx?.uiMode === "profesional";
 
   const lang = preferences.language;
   const activeTier: TableViewTier =

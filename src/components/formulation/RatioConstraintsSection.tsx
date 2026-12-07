@@ -21,7 +21,7 @@ export function RatioConstraintsSection({
   nutrientsCatalog = MOCK_NUTRIENTS,
   language = "id",
 }: RatioConstraintsSectionProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   if (ratios.length === 0) return null;
   const emptyVal = isAntiSlop ? "-" : "-";
 

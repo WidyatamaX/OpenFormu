@@ -29,7 +29,7 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
   onSetManualLock,
   onClearLocks,
 }: WhatIfManualLockProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const active = ingredients.filter((i) => i.isActive !== false);
   const compMap = new Map(composition.map((c) => [c.ingredientId, c.fraction * 100]));
   const totalLocked = active.reduce((acc, ing) => acc + (manualLocks[ing.id] ?? 0), 0);

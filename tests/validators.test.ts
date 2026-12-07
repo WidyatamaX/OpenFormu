@@ -238,8 +238,8 @@ describe("Task 1 — Validators, .feed.json Transfer, CSV Partial Merge & TSV Pa
     expect(reimported.ingredients[0]?.nutrients.custom_beta_glukan).toBe(2.35);
   });
 
-  it("memvalidasi uiMode (biasa | enhanced | anti-slop), membersihkan input tidak valid, dan menjaga kompatibilitas uiEnhancer", () => {
-    for (const mode of ["biasa", "enhanced", "anti-slop"] as const) {
+  it("memvalidasi uiMode (biasa | enhanced | profesional), memigrasi legacy anti-slop -> profesional, membersihkan input tidak valid, dan menjaga kompatibilitas uiEnhancer", () => {
+    for (const mode of ["biasa", "enhanced", "profesional"] as const) {
       const res = validateUserPreferences({
         language: "id",
         theme: "light",
@@ -249,6 +249,16 @@ describe("Task 1 — Validators, .feed.json Transfer, CSV Partial Merge & TSV Pa
       if (res.ok) {
         expect(res.data.uiMode).toBe(mode);
       }
+    }
+
+    const migrated = validateUserPreferences({
+      language: "id",
+      theme: "light",
+      uiMode: "anti-slop",
+    });
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.data.uiMode).toBe("profesional");
     }
 
     for (const badMode of ["slop", 123, null, "__proto__", "constructor"]) {

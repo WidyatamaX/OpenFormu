@@ -1,7 +1,12 @@
-/* Scoped High-Contrast Technical Palette Tokens & Surface Overrides (6 Curated Palettes × Light / Dark / AMOLED). */
+/* ============================================================================
+ * OpenFormu Mode 3: PROFESIONAL — Flat Scientific / Analytical Workbench
+ * Inspired by modern SPSS, statistical software & technical lab instruments.
+ * 6 Curated Palettes × Light / Dark / AMOLED (18 WCAG 2.1 AA/AAA variants)
+ * Attribute selector contract: [data-ui-mode="profesional"][data-theme][data-mode]
+ * ========================================================================== */
 
 /* 1A. template-04 Indigo Glasial (Light Mode) */
-[data-ui-mode="anti-slop"][data-theme="template-04"][data-mode="light"] {
+[data-ui-mode="profesional"][data-theme="template-04"][data-mode="light"] {
   --bg-canvas: #eef7f8;
   --bg-surface: #e1eef0;
   --bg-surface-elevated: #ffffff;
@@ -43,11 +48,11 @@
   --shell-active-fg: #1d2c42;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(21, 32, 48, 0.22);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(21, 32, 48, 0.22);
 }
 
 /* 1B. template-04 Indigo Glasial (Dark Mode) */
-[data-ui-mode="anti-slop"][data-theme="template-04"][data-mode="dark"] {
+[data-ui-mode="profesional"][data-theme="template-04"][data-mode="dark"] {
   --bg-canvas: #111824;
   --bg-surface: #182233;
   --bg-surface-elevated: #212f46;
@@ -89,11 +94,11 @@
   --shell-active-fg: #c8ff3c;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(0, 0, 0, 0.72);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(0, 0, 0, 0.72);
 }
 
 /* 2A. original-default Botani Emas (Light Mode) */
-[data-ui-mode="anti-slop"][data-theme="original-default"][data-mode="light"] {
+[data-ui-mode="profesional"][data-theme="original-default"][data-mode="light"] {
   --bg-canvas: #f5f4ef;
   --bg-surface: #e7ece7;
   --bg-surface-elevated: #f7f9f7;
@@ -135,11 +140,11 @@
   --shell-active-fg: #142b27;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(18, 36, 32, 0.22);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(18, 36, 32, 0.22);
 }
 
 /* 2B. original-default Botani Emas (Dark Mode) */
-[data-ui-mode="anti-slop"][data-theme="original-default"][data-mode="dark"] {
+[data-ui-mode="profesional"][data-theme="original-default"][data-mode="dark"] {
   --bg-canvas: #0e1816;
   --bg-surface: #162522;
   --bg-surface-elevated: #1f332f;
@@ -181,11 +186,11 @@
   --shell-active-fg: #d5a45c;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(0, 0, 0, 0.65);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(0, 0, 0, 0.65);
 }
 
 /* 3A. template-01 Karbon Sitrus (Light Mode) */
-[data-ui-mode="anti-slop"][data-theme="template-01"][data-mode="light"] {
+[data-ui-mode="profesional"][data-theme="template-01"][data-mode="light"] {
   --bg-canvas: #f6f6f3;
   --bg-surface: #eaeae5;
   --bg-surface-elevated: #ffffff;
@@ -227,11 +232,11 @@
   --shell-active-fg: #111111;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(17, 17, 17, 0.2);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(17, 17, 17, 0.2);
 }
 
 /* 3B. template-01 Karbon Sitrus (Dark Mode) */
-[data-ui-mode="anti-slop"][data-theme="template-01"][data-mode="dark"] {
+[data-ui-mode="profesional"][data-theme="template-01"][data-mode="dark"] {
   --bg-canvas: #111111;
   --bg-surface: #1b1b1b;
   --bg-surface-elevated: #292929;
@@ -273,11 +278,11 @@
   --shell-active-fg: #f5f378;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(0, 0, 0, 0.68);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(0, 0, 0, 0.68);
 }
 
 /* 4A. terrakota-lempung Terrakota Lempung (Light Mode) */
-[data-ui-mode="anti-slop"][data-theme="terrakota-lempung"][data-mode="light"] {
+[data-ui-mode="profesional"][data-theme="terrakota-lempung"][data-mode="light"] {
   --bg-canvas: #f9f4ee;
   --bg-surface: #efe6dc;
   --bg-surface-elevated: #fffdf9;
@@ -319,11 +324,11 @@
   --shell-active-fg: #8f3b20;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(47, 27, 19, 0.22);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(47, 27, 19, 0.22);
 }
 
 /* 4B. terrakota-lempung Terrakota Lempung (Dark Mode) */
-[data-ui-mode="anti-slop"][data-theme="terrakota-lempung"][data-mode="dark"] {
+[data-ui-mode="profesional"][data-theme="terrakota-lempung"][data-mode="dark"] {
   --bg-canvas: #171210;
   --bg-surface: #221b17;
   --bg-surface-elevated: #2f2520;
@@ -365,11 +370,11 @@
   --shell-active-fg: #f0936e;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(0, 0, 0, 0.7);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(0, 0, 0, 0.7);
 }
 
 /* 5A. kobalt-pesisir Kobalt Pesisir (Light Mode) */
-[data-ui-mode="anti-slop"][data-theme="kobalt-pesisir"][data-mode="light"] {
+[data-ui-mode="profesional"][data-theme="kobalt-pesisir"][data-mode="light"] {
   --bg-canvas: #f5f7fa;
   --bg-surface: #e8edf4;
   --bg-surface-elevated: #ffffff;
@@ -411,11 +416,11 @@
   --shell-active-fg: #1c4b8f;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(20, 29, 41, 0.22);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(20, 29, 41, 0.22);
 }
 
 /* 5B. kobalt-pesisir Kobalt Pesisir (Dark Mode) */
-[data-ui-mode="anti-slop"][data-theme="kobalt-pesisir"][data-mode="dark"] {
+[data-ui-mode="profesional"][data-theme="kobalt-pesisir"][data-mode="dark"] {
   --bg-canvas: #0e141e;
   --bg-surface: #16202f;
   --bg-surface-elevated: #202e42;
@@ -457,11 +462,11 @@
   --shell-active-fg: #6ea8fe;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(0, 0, 0, 0.72);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(0, 0, 0, 0.72);
 }
 
 /* 6A. bordeaux-arsip Bordeaux Arsip (Light Mode) */
-[data-ui-mode="anti-slop"][data-theme="bordeaux-arsip"][data-mode="light"] {
+[data-ui-mode="profesional"][data-theme="bordeaux-arsip"][data-mode="light"] {
   --bg-canvas: #faf6f6;
   --bg-surface: #efe6e8;
   --bg-surface-elevated: #ffffff;
@@ -503,11 +508,11 @@
   --shell-active-fg: #6f1d36;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(46, 18, 28, 0.22);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(46, 18, 28, 0.22);
 }
 
 /* 6B. bordeaux-arsip Bordeaux Arsip (Dark Mode) */
-[data-ui-mode="anti-slop"][data-theme="bordeaux-arsip"][data-mode="dark"] {
+[data-ui-mode="profesional"][data-theme="bordeaux-arsip"][data-mode="dark"] {
   --bg-canvas: #171014;
   --bg-surface: #23181e;
   --bg-surface-elevated: #31222a;
@@ -549,23 +554,23 @@
   --shell-active-fg: #f08aa8;
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
-  --shadow-neu-elevated: 0 12px 28px -6px rgba(0, 0, 0, 0.72);
+  --shadow-neu-elevated: 0 10px 24px -8px rgba(0, 0, 0, 0.72);
 }
 
 /* AMOLED override keeps solid calibrated border-subtle tokens so #000000 edges stay >= 3:1 */
-[data-ui-mode="anti-slop"][data-mode="dark"][data-amoled="true"] {
+[data-ui-mode="profesional"][data-mode="dark"][data-amoled="true"] {
   --bg-canvas: #000000;
   --bg-sunken: #000000;
   --shadow-dark: rgba(0, 0, 0, 0.92);
 }
 
-/* Replace translucent acrylic tokens with solid calibrated surfaces */
-[data-ui-mode="anti-slop"][data-theme][data-mode] {
+/* Flat solid calibrated surface tokens for Profesional mode */
+[data-ui-mode="profesional"][data-theme][data-mode] {
   --glass-panel-bg: var(--bg-surface-elevated);
   --glass-panel-elevated: var(--bg-surface-elevated);
   --glass-table-bg: var(--bg-surface);
   --glass-sticky-bg: var(--bg-sunken);
-  --glass-row-bg: var(--bg-sunken);
+  --glass-row-bg: var(--bg-surface-elevated);
   --glass-row-hover: var(--bg-surface);
   --glass-row-active: var(--primary-soft);
   --inclusion-col-glass: var(--primary-soft);
@@ -575,216 +580,250 @@
   --chart-series-6: var(--focus-ring);
 }
 
+/* ============================================================================
+ * Profesional Mode: Scientific / Statistical / Lab Workbench Styling
+ * ========================================================================== */
 @layer components {
-  :root[data-ui-mode="anti-slop"] .shell-frame {
+  :root[data-ui-mode="profesional"] .shell-frame,
+  :root[data-ui-mode="profesional"] .workspace-canvas {
     background-color: var(--bg-canvas);
     background-image: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .shell-frame::after,
-  :root[data-ui-mode="anti-slop"] .workspace-canvas::after {
+  :root[data-ui-mode="profesional"] .shell-frame::after,
+  :root[data-ui-mode="profesional"] .workspace-canvas::after {
     content: none;
     display: none;
     opacity: 0;
   }
 
-  :root[data-ui-mode="anti-slop"] .workspace-canvas {
-    background-color: var(--bg-canvas);
-    background-image: none;
-  }
-
-  :root[data-ui-mode="anti-slop"] .sidebar-acrylic-shell {
+  :root[data-ui-mode="profesional"] .sidebar-acrylic-shell {
     background-color: var(--bg-surface);
     background-image: none;
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .glowing-nav-pill {
+  :root[data-ui-mode="profesional"] .glowing-nav-pill {
     background: var(--primary-soft);
     border: 1px solid var(--color-primary);
+    border-radius: 0.375rem;
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .trakteer-glass-card,
-  :root[data-ui-mode="anti-slop"] .trakteer-glass-card:hover {
+  :root[data-ui-mode="profesional"] .trakteer-glass-card,
+  :root[data-ui-mode="profesional"] .trakteer-glass-card:hover {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
+    border-radius: 0.5rem;
     box-shadow: none;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
 
-  :root[data-ui-mode="anti-slop"] .glass-card,
-  :root[data-ui-mode="anti-slop"] .acrylic-panel,
-  :root[data-ui-mode="anti-slop"] .acrylic-value-pill,
-  :root[data-ui-mode="anti-slop"] .acrylic-tab-pill {
+  :root[data-ui-mode="profesional"] .glass-card,
+  :root[data-ui-mode="profesional"] .acrylic-panel,
+  :root[data-ui-mode="profesional"] .acrylic-value-pill,
+  :root[data-ui-mode="profesional"] .acrylic-tab-pill {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
+    border-radius: 0.5rem;
     box-shadow: none;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     transition:
-      border-color 150ms ease,
-      background-color 150ms ease;
+      border-color 120ms ease,
+      background-color 120ms ease;
   }
 
-  :root[data-ui-mode="anti-slop"] .acrylic-control-capsule,
-  :root[data-ui-mode="anti-slop"] .acrylic-subcard {
+  :root[data-ui-mode="profesional"] .acrylic-control-capsule,
+  :root[data-ui-mode="profesional"] .acrylic-subcard {
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
+    border-radius: 0.375rem;
     box-shadow: none;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
 
-  :root[data-ui-mode="anti-slop"] thead,
-  :root[data-ui-mode="anti-slop"] th,
-  :root[data-ui-mode="anti-slop"] td,
-  :root[data-ui-mode="anti-slop"] [class*="backdrop-blur"] {
+  /* Scientific / Statistical Data Grid Discipline (SPSS-modern hairline rules + tabular-nums) */
+  :root[data-ui-mode="profesional"] table {
+    font-variant-numeric: tabular-nums;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  :root[data-ui-mode="profesional"] thead th {
+    border-bottom: 1.5px solid var(--border-strong);
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :root[data-ui-mode="profesional"] tbody td {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :root[data-ui-mode="profesional"] input,
+  :root[data-ui-mode="profesional"] output,
+  :root[data-ui-mode="profesional"] [data-numeric="true"] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :root[data-ui-mode="profesional"] thead,
+  :root[data-ui-mode="profesional"] th,
+  :root[data-ui-mode="profesional"] td,
+  :root[data-ui-mode="profesional"] .solid-glass-chrome,
+  :root[data-ui-mode="profesional"] [class*="backdrop-blur"] {
     --tw-backdrop-blur: initial;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
 
-  :root[data-ui-mode="anti-slop"] .acrylic-subcard:hover {
+  :root[data-ui-mode="profesional"] .acrylic-subcard:hover {
     border-color: var(--border-strong);
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .glass-card-interactive:hover {
+  :root[data-ui-mode="profesional"] .glass-card-interactive:hover {
     transform: none;
     box-shadow: none;
     border-color: var(--border-strong);
   }
 
-  :root[data-ui-mode="anti-slop"] .glass-card-coral {
+  :root[data-ui-mode="profesional"] .glass-card-coral {
     border-color: var(--status-danger);
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .glass-card-emerald {
+  :root[data-ui-mode="profesional"] .glass-card-emerald {
     border-color: var(--status-success);
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .glass-card-amber {
+  :root[data-ui-mode="profesional"] .glass-card-amber {
     border-color: var(--status-warning);
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .modal-section-card,
-  :root[data-ui-mode="anti-slop"] [role="dialog"] .glass-card {
+  :root[data-ui-mode="profesional"] .modal-section-card,
+  :root[data-ui-mode="profesional"] [role="dialog"] .glass-card {
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
+    border-radius: 0.5rem;
     box-shadow: none;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
 
-  :root[data-ui-mode="anti-slop"] .elastic-size-box {
+  :root[data-ui-mode="profesional"] .elastic-size-box {
     transition:
-      background-color 150ms ease,
-      border-color 150ms ease;
+      background-color 120ms ease,
+      border-color 120ms ease;
   }
 
-  :root[data-ui-mode="anti-slop"] .online-status-orb,
-  :root[data-ui-mode="anti-slop"] .nutrient-bar-glow {
+  :root[data-ui-mode="profesional"] .online-status-orb,
+  :root[data-ui-mode="profesional"] .nutrient-bar-glow {
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .glow-pill-emerald {
+  :root[data-ui-mode="profesional"] .glow-pill-emerald {
     background: var(--status-success-soft);
     box-shadow: none;
     border-radius: 0.375rem;
   }
 
-  :root[data-ui-mode="anti-slop"] .feature-spotlight-glow {
+  :root[data-ui-mode="profesional"] .feature-spotlight-glow {
     animation: none;
     border-color: var(--color-primary) !important;
     box-shadow: 0 0 0 2px var(--color-primary) !important;
   }
 
-  :root[data-ui-mode="anti-slop"] .neu-well {
+  :root[data-ui-mode="profesional"] .neu-well {
     background-color: var(--bg-sunken);
     border: 1px solid var(--border-strong);
+    border-radius: 0.375rem;
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .neu-flat,
-  :root[data-ui-mode="anti-slop"] .neu-pressed {
+  :root[data-ui-mode="profesional"] .neu-flat,
+  :root[data-ui-mode="profesional"] .neu-pressed {
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .neu-elevated {
+  :root[data-ui-mode="profesional"] .neu-elevated {
     border-color: var(--border-strong);
     box-shadow: var(--shadow-neu-elevated);
   }
 
-  :root[data-ui-mode="anti-slop"] .neu-pill-btn,
-  :root[data-ui-mode="anti-slop"] .neu-button {
+  :root[data-ui-mode="profesional"] .neu-pill-btn,
+  :root[data-ui-mode="profesional"] .neu-button {
     background-color: var(--bg-surface-elevated);
     color: var(--text-primary);
     border: 1px solid var(--border-strong);
+    border-radius: 0.375rem;
     box-shadow: none;
     transition:
-      background-color 140ms ease,
-      border-color 140ms ease,
-      color 140ms ease;
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
   }
 
-  :root[data-ui-mode="anti-slop"] .neu-pill-btn:hover:not(:disabled),
-  :root[data-ui-mode="anti-slop"] .neu-button:hover:not(:disabled) {
-    transform: none;
-    background-color: var(--bg-sunken);
-    border-color: var(--color-primary);
-    box-shadow: none;
+  @media (hover: hover) and (pointer: fine) {
+    :root[data-ui-mode="profesional"] .neu-pill-btn:hover:not(:disabled),
+    :root[data-ui-mode="profesional"] .neu-button:hover:not(:disabled) {
+      transform: none;
+      background-color: var(--bg-sunken);
+      border-color: var(--color-primary);
+      box-shadow: none;
+    }
+
+    :root[data-ui-mode="profesional"] .neu-cta-btn:hover:not(:disabled) {
+      transform: none;
+      background-color: var(--color-primary-hover);
+      border-color: var(--color-primary-hover);
+      box-shadow: none;
+    }
   }
 
-  :root[data-ui-mode="anti-slop"] .neu-pill-btn:active:not(:disabled),
-  :root[data-ui-mode="anti-slop"] .neu-button:active:not(:disabled) {
+  :root[data-ui-mode="profesional"] .neu-pill-btn:active:not(:disabled),
+  :root[data-ui-mode="profesional"] .neu-button:active:not(:disabled) {
     transform: none;
     background-color: var(--bg-surface);
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .neu-cta-btn {
+  :root[data-ui-mode="profesional"] .neu-cta-btn {
     background-color: var(--color-primary);
     color: var(--text-on-primary);
     border: 1px solid var(--color-primary);
+    border-radius: 0.375rem;
     box-shadow: none;
     transition:
-      background-color 140ms ease,
-      border-color 140ms ease;
+      background-color 120ms ease,
+      border-color 120ms ease;
   }
 
-  :root[data-ui-mode="anti-slop"] .neu-cta-btn:hover:not(:disabled) {
-    transform: none;
-    background-color: var(--color-primary-hover);
-    border-color: var(--color-primary-hover);
-    box-shadow: none;
-  }
-
-  :root[data-ui-mode="anti-slop"] .neu-cta-btn:active:not(:disabled) {
+  :root[data-ui-mode="profesional"] .neu-cta-btn:active:not(:disabled) {
     transform: none;
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .neu-input {
+  :root[data-ui-mode="profesional"] .neu-input {
     border-color: var(--border-strong);
+    border-radius: 0.375rem;
     box-shadow: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .skeleton-shimmer::after {
+  :root[data-ui-mode="profesional"] .skeleton-shimmer::after {
     content: none;
     display: none;
     animation: none;
   }
 
-  :root[data-ui-mode="anti-slop"] .gpu-text-crossfade {
+  :root[data-ui-mode="profesional"] .gpu-text-crossfade {
     animation: none;
   }
 
-  :root[data-ui-mode="anti-slop"]
+  :root[data-ui-mode="profesional"]
     :is(
       a[href],
       button,
@@ -805,22 +844,23 @@
     outline-offset: 2px;
   }
 
-  :root[data-ui-mode="anti-slop"] :is(button, input, select, textarea):disabled,
-  :root[data-ui-mode="anti-slop"] [aria-disabled="true"] {
+  :root[data-ui-mode="profesional"] :is(button, input, select, textarea):disabled,
+  :root[data-ui-mode="profesional"] [aria-disabled="true"] {
     pointer-events: auto;
     cursor: not-allowed;
   }
 }
 
+/* Unlayered mobile touch targets */
 @media (pointer: coarse), (max-width: 767px) {
-  :root[data-ui-mode="anti-slop"]
+  :root[data-ui-mode="profesional"]
     :is(button, a[href], select, summary, [role="button"], [role="tab"], [role="radio"]):not(
       [data-compact-control="true"]
     ) {
     min-height: var(--touch-target-min);
   }
 
-  :root[data-ui-mode="anti-slop"] [role="switch"] {
+  :root[data-ui-mode="profesional"] [role="switch"] {
     position: relative;
     min-width: var(--touch-target-min);
     min-height: var(--touch-target-min);

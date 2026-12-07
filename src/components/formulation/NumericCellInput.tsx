@@ -56,7 +56,7 @@ export function NumericCellInput({
   onPaste,
   className,
 }: NumericCellInputProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const resolvedPlaceholder = placeholder ?? (isAntiSlop ? "-" : "-");
   const formatDisplay = (val: number | null | undefined) =>
     val === null || val === undefined ? "" : formatNumberLocale(val, fractionDigits);

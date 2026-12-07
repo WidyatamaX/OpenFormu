@@ -56,7 +56,7 @@ export function IngredientDetailSheet({
   language,
 }: IngredientDetailSheetProps) {
   const [tab, setTab] = useState<DetailTab>("basic");
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
 
   if (!ingredient) return null;
 

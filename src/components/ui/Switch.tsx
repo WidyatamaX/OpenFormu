@@ -22,7 +22,7 @@ export function Switch({
   className,
   ...rest
 }: SwitchProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
 
   return (
     <button

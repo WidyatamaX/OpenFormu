@@ -125,7 +125,7 @@ describe("Milestone M2 — Anti-Slop Shell, Accessibility & Core Primitives", ()
     const header = container.querySelector("header");
     expect(header?.className).not.toContain("backdrop-blur-md");
 
-    const capsule = container.querySelector('[data-header-utility-capsule="anti-slop"]');
+    const capsule = container.querySelector('[data-header-utility-capsule="profesional"]');
     expect(capsule).not.toBeNull();
 
     const tabletMenuBtn = screen.getByRole("button", { name: /Menu navigasi/i });
@@ -708,11 +708,11 @@ describe("Milestone M2 — Anti-Slop Shell, Accessibility & Core Primitives", ()
     }
   });
 
-  it("anti-slop.css passes WCAG AA unrounded contrast ratios across all 18 palette variants (6 palettes x Light/Dark/AMOLED)", () => {
-    const cssPath = resolve(process.cwd(), "src/theme/anti-slop.css");
+  it("profesional.css passes WCAG AA unrounded contrast ratios across all 18 palette variants (6 palettes x Light/Dark/AMOLED)", () => {
+    const cssPath = resolve(process.cwd(), "src/theme/profesional.css");
     const css = readFileSync(cssPath, "utf8");
     const blockRegex =
-      /\[data-ui-mode="anti-slop"\]\[data-theme="([^"]+)"\]\[data-mode="([^"]+)"\]\s*\{([^}]+)\}/g;
+      /\[data-ui-mode="profesional"\]\[data-theme="([^"]+)"\]\[data-mode="([^"]+)"\]\s*\{([^}]+)\}/g;
 
     const blocks: { theme: string; mode: string; tokens: Record<string, string> }[] = [];
     for (const match of css.matchAll(blockRegex)) {
@@ -865,14 +865,14 @@ describe("Milestone M2 — Anti-Slop Shell, Accessibility & Core Primitives", ()
     }
   });
 
-  it("anti-slop.css orders -webkit-backdrop-filter before backdrop-filter, sets solid sticky tokens, and places 767px touch targets unlayered", () => {
-    const cssPath = resolve(process.cwd(), "src/theme/anti-slop.css");
+  it("profesional.css orders -webkit-backdrop-filter before backdrop-filter, sets solid sticky tokens, and places 767px touch targets unlayered", () => {
+    const cssPath = resolve(process.cwd(), "src/theme/profesional.css");
     const css = readFileSync(cssPath, "utf8");
 
-    expect(css).toContain(':root[data-ui-mode="anti-slop"] thead');
-    expect(css).toContain(':root[data-ui-mode="anti-slop"] th');
-    expect(css).toContain(':root[data-ui-mode="anti-slop"] td');
-    expect(css).toContain(':root[data-ui-mode="anti-slop"] [class*="backdrop-blur"]');
+    expect(css).toContain(':root[data-ui-mode="profesional"] thead');
+    expect(css).toContain(':root[data-ui-mode="profesional"] th');
+    expect(css).toContain(':root[data-ui-mode="profesional"] td');
+    expect(css).toContain(':root[data-ui-mode="profesional"] [class*="backdrop-blur"]');
     expect(css).toContain("--tw-backdrop-blur: initial;");
     expect(css).toContain("backdrop-filter: none !important;");
     expect(css).toContain("-webkit-backdrop-filter: none !important;");

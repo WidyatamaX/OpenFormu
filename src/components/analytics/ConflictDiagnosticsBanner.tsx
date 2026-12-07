@@ -46,7 +46,7 @@ export function ConflictDiagnosticsBanner({
   onClearManualLocks,
   language = "id",
 }: ConflictDiagnosticsBannerProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const errors = conflicts.filter((c) => c.severity === "error");
   const warnings = conflicts.filter(
     (c) => c.severity === "warning" && c.code !== "ADVANCE_NULL_DATA",
