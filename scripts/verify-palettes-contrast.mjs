@@ -38,10 +38,11 @@ export function contrastRatio(hexA, hexB) {
 }
 
 function parseCssBlocks(cssText) {
+  const cleaned = cssText.replace(/\/\*[\s\S]*?\*\//g, "");
   const blocks = [];
   const regex = /([^{}]+)\{([^{}]+)\}/g;
   let m;
-  while ((m = regex.exec(cssText)) !== null) {
+  while ((m = regex.exec(cleaned)) !== null) {
     const selector = m[1].trim();
     const body = m[2];
     const vars = {};
@@ -165,6 +166,7 @@ function checkFile(cssPath, modeLabel, selectorFn) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const themesPath = path.join(rootDir, "src", "theme", "themes.css");
   const profPath = path.join(rootDir, "src", "theme", "profesional.css");
+  const antiSlopPath = path.join(rootDir, "src", "theme", "anti-slop.css");
   let fails = 0;
   fails += checkFile(themesPath, "themes.css (Biasa & Enhance)", (p, m) => `[data-theme="${p}"][data-mode="${m}"]`);
   if (fs.existsSync(profPath)) {
@@ -172,6 +174,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       profPath,
       "profesional.css (Profesional)",
       (p, m) => `[data-ui-mode="profesional"][data-theme="${p}"][data-mode="${m}"]`,
+    );
+  } else if (fs.existsSync(antiSlopPath)) {
+    fails += checkFile(
+      antiSlopPath,
+      "anti-slop.css (Third Mode)",
+      (p, m) => `[data-ui-mode="anti-slop"][data-theme="${p}"][data-mode="${m}"]`,
     );
   }
   if (fails > 0) {

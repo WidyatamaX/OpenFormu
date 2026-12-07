@@ -66,7 +66,23 @@ Measured via `node scripts/profile-ui.mjs --label=before` (report: `out/phase1-a
 ## Milestone Build Log
 
 ### `v1.3.1-pra-ui-ux.1` — Fase 2: 6 Color Palettes & Automated WCAG AA/AAA Verification
-- **Status:** Pending (Step 3)
+- **Status:** Built & Verified (`2026-12-07T16:18Z`, branch `UI/UX`)
+- **Local Build Output:**
+  - Web PWA: `.local-builds/v1.3.1-pra-ui-ux.1/dist-web` (32 files, 6,250.3 KB)
+  - Native WebView (Capacitor/Tauri assets): `.local-builds/v1.3.1-pra-ui-ux.1/dist-native` (29 files, 6,233.1 KB)
+  - Manifest: `.local-builds/v1.3.1-pra-ui-ux.1/build-manifest.json`
+  - Android `.apk` / Tauri `.exe`: Skipped on host (JDK/Android SDK & Rust not installed).
+- **Changes:**
+  - Refined 3 core palettes (`template-04` Indigo Glasial, `original-default` Botani Emas, `template-01` Karbon Sitrus) without losing core character.
+  - Replaced legacy `template-03` & `template-05` with 3 new distinct palettes: `terrakota-lempung` (**Terrakota Lempung**), `kobalt-pesisir` (**Kobalt Pesisir**), and `bordeaux-arsip` (**Bordeaux Arsip**).
+  - Added seamless localStorage & validator migration (`template-03 -> terrakota-lempung`, `template-05 -> original-default`, invalid/removed -> `template-04`) across `palettes.ts`, `use-theme.ts`, `pwa-theme-sync.ts`, `validators.ts`, and `index.html` pre-paint hydration.
+  - Scoped `.theme-transition-ready` out of global wildcard `*` onto shell containers only.
+  - Upgraded `ThemeSwitcherMenu.tsx` with direct 6-palette swatch grid + >= 44px mobile touch target stepper controls.
+- **Verification:**
+  - `npm run typecheck`: PASS (0 errors)
+  - `npm run lint`: PASS (0 errors)
+  - `node scripts/verify-palettes-contrast.mjs`: **420/420** WCAG 2.1 AA/AAA color contrast pairs PASS across all 6 palettes × Light/Dark/AMOLED.
+  - `vitest run` (theme-system, ui-enhancer-and-trakteer, anti-slop-shell-and-primitives): **32/32** PASS (including 18-variant unrounded WCAG AA check).
 
 ### `v1.3.1-pra-ui-ux.2` — Fase 3: 3 Display Modes (`Biasa`, `Enhance`, `Profesional`) + Solid Glass & Anti-Slop Baseline
 - **Status:** Pending (Step 4)

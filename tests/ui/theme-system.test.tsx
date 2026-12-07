@@ -87,8 +87,8 @@ function ThemeChartProbe() {
   const result = makeOptimalFormulationResult();
   return (
     <div>
-      <button type="button" onClick={() => setPaletteId("template-03")}>
-        Switch Slate
+      <button type="button" onClick={() => setPaletteId("terrakota-lempung")}>
+        Switch Terrakota
       </button>
       <button type="button" onClick={() => setModeSetting("light")}>
         Switch Light
@@ -142,7 +142,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     vi.restoreAllMocks();
   });
 
-  it("berpindah instan ke seluruh 10 kombinasi (5 palet × Terang/Gelap), sinkron class .dark & localStorage", async () => {
+  it("berpindah instan ke seluruh 12 kombinasi (6 palet × Terang/Gelap), sinkron class .dark & localStorage", async () => {
     const user = userEvent.setup();
     const onThemeChange = vi.fn();
 
@@ -180,7 +180,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       }
     }
 
-    expect(onThemeChange).toHaveBeenCalledTimes(12);
+    expect(onThemeChange).toHaveBeenCalledTimes(14);
   });
 
   it("memulihkan palet, mode, dan AMOLED dari localStorage saat ThemeProvider dipasang ulang", () => {
@@ -256,7 +256,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     const user = userEvent.setup();
 
     render(
-      <ThemeProvider defaultPalette="template-05" defaultMode="light" defaultAmoled={false}>
+      <ThemeProvider defaultPalette="kobalt-pesisir" defaultMode="light" defaultAmoled={false}>
         <ThemeSwitcherMenu language="id" />
       </ThemeProvider>,
     );
@@ -271,7 +271,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(
       document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])')
         ?.content,
-    ).toBe(PALETTE_FALLBACK_HEX["template-05"].light.canvas);
+    ).toBe(PALETTE_FALLBACK_HEX["kobalt-pesisir"].light.canvas);
 
     const darkBtn = document.querySelector<HTMLButtonElement>(
       '[data-theme-control="mode"][data-mode-value="dark"]',
@@ -325,7 +325,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     };
 
     const res = await syncAndroidSystemBars({
-      paletteId: "template-05",
+      paletteId: "bordeaux-arsip",
       mode: "dark",
       amoledPureBlack: true,
     });
@@ -344,7 +344,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     });
   });
 
-  it("menempatkan pemilih 5 palet di SettingsPage (bukan di header AppShell)", () => {
+  it("menempatkan pemilih 6 palet di SettingsPage (bukan di header AppShell)", () => {
     const onUpdate = vi.fn();
     render(
       <ThemeProvider>
@@ -365,7 +365,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(headerEl?.querySelectorAll('[data-theme-control="palette"]').length ?? 0).toBe(0);
 
     const settingsPalettes = document.querySelectorAll('[data-theme-control="palette"]');
-    expect(settingsPalettes.length).toBe(5);
+    expect(settingsPalettes.length).toBe(6);
     expect(document.querySelector('[data-theme-control="palette-prev"]')).not.toBeNull();
     expect(document.querySelector('[data-theme-control="palette-next"]')).not.toBeNull();
     expect(document.querySelectorAll('[data-theme-control="mode"]').length).toBe(3);
@@ -387,19 +387,54 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
 
     // Palet lama yg sudah dihapus ("prd-custom") jatuh aman ke default PC ("template-04" & "dark")
     expect(getSignature()).toBe("template-04-dark-std");
-    await user.click(screen.getByRole("button", { name: "Switch Slate" }));
-    expect(getSignature()).toBe("template-03-dark-std");
+    await user.click(screen.getByRole("button", { name: "Switch Terrakota" }));
+    expect(getSignature()).toBe("terrakota-lempung-dark-std");
     await user.click(screen.getByRole("button", { name: "Switch Light" }));
-    expect(getSignature()).toBe("template-03-light-std");
+    expect(getSignature()).toBe("terrakota-lempung-light-std");
     await user.click(screen.getByRole("button", { name: "Switch Dark" }));
-    expect(getSignature()).toBe("template-03-dark-std");
+    expect(getSignature()).toBe("terrakota-lempung-dark-std");
+  });
+
+  it("memigrasikan palet lama yang dihapus (template-03 -> terrakota-lempung, template-05 -> original-default) di ThemeProvider dan index.html", () => {
+    window.localStorage.setItem(THEME_STORAGE_KEYS.id, "template-03");
+    const r1 = render(
+      <ThemeProvider>
+        <ThemeSwitcherMenu language="id" />
+      </ThemeProvider>,
+    );
+    expect(document.documentElement.getAttribute("data-theme")).toBe("terrakota-lempung");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEYS.id)).toBe("terrakota-lempung");
+    r1.unmount();
+
+    window.localStorage.setItem(THEME_STORAGE_KEYS.id, "template-05");
+    const r2 = render(
+      <ThemeProvider>
+        <ThemeSwitcherMenu language="id" />
+      </ThemeProvider>,
+    );
+    expect(document.documentElement.getAttribute("data-theme")).toBe("original-default");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEYS.id)).toBe("original-default");
+    r2.unmount();
+
+    const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
+    const scriptMatch = html.match(/<script>\s*(\(function \(\) \{[\s\S]*?\}\)\(\);)\s*<\/script>/);
+    expect(scriptMatch?.[1]).toBeDefined();
+
+    window.localStorage.clear();
+    window.localStorage.setItem("openformu-theme-id", "template-03");
+    runInNewContext(scriptMatch![1]!, { localStorage: window.localStorage, document, window });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("terrakota-lempung");
+
+    window.localStorage.setItem("openformu-theme-id", "template-05");
+    runInNewContext(scriptMatch![1]!, { localStorage: window.localStorage, document, window });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("original-default");
   });
 
   it("memvalidasi field tema UserPreferences di validateUserPreferences tanpa menerima input berbahaya", () => {
     const valid = validateUserPreferences({
       language: "id",
       theme: "dark",
-      themePalette: "template-03",
+      themePalette: "kobalt-pesisir",
       themeModeSetting: "system",
       amoledPureBlack: true,
       uiMode: "anti-slop",
@@ -410,10 +445,21 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
 
     expect(valid.ok).toBe(true);
     if (valid.ok) {
-      expect(valid.data.themePalette).toBe("template-03");
+      expect(valid.data.themePalette).toBe("kobalt-pesisir");
       expect(valid.data.themeModeSetting).toBe("system");
       expect(valid.data.amoledPureBlack).toBe(true);
       expect(valid.data.uiMode).toBe("anti-slop");
+    }
+
+    // Legacy palette migration in validateUserPreferences
+    const migrated = validateUserPreferences({
+      language: "id",
+      theme: "dark",
+      themePalette: "template-03",
+    });
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.data.themePalette).toBe("terrakota-lempung");
     }
 
     const sanitized = validateUserPreferences({

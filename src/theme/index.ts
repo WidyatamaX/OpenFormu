@@ -13,10 +13,13 @@ export {
   type UsePortableThemeOptions,
 } from "./use-theme";
 export {
+  DEFAULT_THEME_PALETTE_ID,
+  LEGACY_PALETTE_MIGRATION_MAP,
   OPENFORMU_PALETTE_CATALOG,
   getPaletteLabel,
   getPaletteSubtitle,
   isThemePaletteId,
+  normalizePaletteId,
   type PaletteDescriptor,
 } from "./palettes";
 export {

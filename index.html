@@ -2,8 +2,11 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#141B26" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#111824" />
     <meta
       name="description"
       content="OpenFormu: aplikasi formulasi pakan ternak presisi offline-first berbasis optimasi Linear Programming."
@@ -28,16 +31,25 @@
             "template-04",
             "original-default",
             "template-01",
-            "template-03",
-            "template-05",
+            "terrakota-lempung",
+            "kobalt-pesisir",
+            "bordeaux-arsip",
           ];
-          var palette =
+          var legacyPaletteMap = {
+            "template-03": "terrakota-lempung",
+            "template-05": "original-default",
+            "prd-custom": "template-04",
+          };
+          var rawPalette =
             localStorage.getItem("openformu-theme-id") ||
             localStorage.getItem("app-theme-id") ||
             "template-04";
-          if (validPalettes.indexOf(palette) === -1) {
-            palette = "template-04";
-          }
+          var palette =
+            validPalettes.indexOf(rawPalette) !== -1
+              ? rawPalette
+              : Object.prototype.hasOwnProperty.call(legacyPaletteMap, rawPalette)
+                ? legacyPaletteMap[rawPalette]
+                : "template-04";
           var modeSetting =
             localStorage.getItem("openformu-theme-mode") ||
             localStorage.getItem("app-theme-mode") ||

@@ -6,7 +6,7 @@ export interface PaletteDescriptor {
   readonly labelEn: string;
   readonly subtitleId: string;
   readonly subtitleEn: string;
-  /** Warna aksen pendaran utama untuk mode UI Enhancer */
+  /** Warna aksen utama untuk pratinjau & indikator mode Enhance */
   readonly enhancerAccentHex: string;
   readonly enhancerGlowLabelId: string;
   readonly enhancerGlowLabelEn: string;
@@ -16,66 +16,90 @@ export interface PaletteDescriptor {
   readonly darkSwatches: readonly [string, string, string, string];
 }
 
+export const DEFAULT_THEME_PALETTE_ID: ThemePaletteId = "template-04";
+
+/**
+ * Pemetaan migrasi palet lama (yang dihapus pada perombakan 6 palet)
+ * ke palet aktif terdekat agar localStorage pengguna lama tidak rusak.
+ */
+export const LEGACY_PALETTE_MIGRATION_MAP: Readonly<Record<string, ThemePaletteId>> = {
+  "template-03": "terrakota-lempung",
+  "template-05": "original-default",
+  "prd-custom": "template-04",
+};
+
 export const OPENFORMU_PALETTE_CATALOG: readonly PaletteDescriptor[] = [
   {
     id: "template-04",
     labelId: "Indigo Glasial",
     labelEn: "Glacial Indigo",
-    subtitleId: "Biru glasial sejuk & kapur elektrik untuk analitik modern",
-    subtitleEn: "Cool glacial cyan-navy with electric indigo & acid lime analytics",
-    enhancerAccentHex: "#6E67FB",
+    subtitleId: "Biru glasial sejuk, navy maritim, dan aksen analitik modern",
+    subtitleEn: "Cool glacial cyan-slate, maritime navy, and crisp analytics accents",
+    enhancerAccentHex: "#4A43D8",
     enhancerGlowLabelId: "Kaca Glasial & Bias Indigo",
-    enhancerGlowLabelEn: "Glacial Prism & Indigo Aura",
-    swatches: ["#EEFEFE", "#202D41", "#6E67FB", "#C8FF3C"],
-    darkSwatches: ["#141B26", "#C8FF3C", "#6E67FB", "#C8FF3C"],
+    enhancerGlowLabelEn: "Glacial Solid Glass & Indigo Accent",
+    swatches: ["#EEF7F8", "#1D2C42", "#4A43D8", "#2A5C48"],
+    darkSwatches: ["#111824", "#C8FF3C", "#8E88FF", "#4ADE80"],
   },
   {
     id: "original-default",
     labelId: "Botani Emas",
     labelEn: "Botanical Gold",
-    subtitleId: "Palet zamrud & emas hangat untuk racikan harian",
-    subtitleEn: "Warm emerald & gold palette for daily ration balancing",
-    enhancerAccentHex: "#10B981",
-    enhancerGlowLabelId: "Kaca Zamrud & Pendar Emas Hangat",
-    enhancerGlowLabelEn: "Emerald Glass & Warm Gold Aura",
+    subtitleId: "Zamrud agraria, kertas linen hangat, dan aksen emas antik",
+    subtitleEn: "Deep agrarian emerald, warm linen paper, and antique gold accents",
+    enhancerAccentHex: "#1B6E4A",
+    enhancerGlowLabelId: "Kaca Zamrud & Aksen Emas Hangat",
+    enhancerGlowLabelEn: "Emerald Solid Glass & Warm Gold Accent",
     swatches: ["#F5F4EF", "#142B27", "#24483D", "#D5A45C"],
-    darkSwatches: ["#0F1A18", "#3A6E5E", "#24483D", "#D5A45C"],
+    darkSwatches: ["#0E1816", "#52CE96", "#2B5A4C", "#D5A45C"],
   },
   {
     id: "template-01",
     labelId: "Karbon Sitrus",
     labelEn: "Carbon Citrus",
-    subtitleId: "Kontras tinggi karbon & koral untuk audit harga dan deviasi",
-    subtitleEn: "High-contrast carbon editorial for sharp cost & deviation audits",
-    enhancerAccentHex: "#EC704B",
-    enhancerGlowLabelId: "Kaca Koral & Bias Sitrus",
-    enhancerGlowLabelEn: "Coral Acrylic & Citrus Refraction",
-    swatches: ["#F7F7F5", "#111111", "#EC704B", "#F5F378"],
-    darkSwatches: ["#111111", "#F5F378", "#DCC1FF", "#EC704B"],
+    subtitleId: "Kontras tinggi tinta karbon, koral tegas, dan kuning sitrus",
+    subtitleEn: "High-contrast carbon ink, crisp coral, and citrus highlights",
+    enhancerAccentHex: "#C74B27",
+    enhancerGlowLabelId: "Kaca Karbon & Aksen Sitrus",
+    enhancerGlowLabelEn: "Carbon Solid Glass & Citrus Accent",
+    swatches: ["#F6F6F3", "#111111", "#C74B27", "#F5F378"],
+    darkSwatches: ["#111111", "#F5F378", "#F0805E", "#D9BEFF"],
   },
   {
-    id: "template-03",
-    labelId: "Sajia Jeruk",
-    labelEn: "Tangerine Sage",
-    subtitleId: "Zaitun organik hangat & aksen jeruk untuk kerja lapangan",
-    subtitleEn: "Warm organic olive sage & tangerine for field and barn work",
-    enhancerAccentHex: "#FE813C",
-    enhancerGlowLabelId: "Kaca Zaitun & Cahaya Senja",
-    enhancerGlowLabelEn: "Sage Glass & Tangerine Sunlight",
-    swatches: ["#F8F7F4", "#0E0F0B", "#727E6E", "#FE813C"],
-    darkSwatches: ["#0E0F0B", "#FE813C", "#727E6E", "#BC656A"],
+    id: "terrakota-lempung",
+    labelId: "Terrakota Lempung",
+    labelEn: "Ochre Terracotta",
+    subtitleId: "Lempung bakar hangat, batu pasir, dan hijau zaitun alami",
+    subtitleEn: "Kiln-fired terracotta, sandstone parchment, and olive-sage cues",
+    enhancerAccentHex: "#8F3B20",
+    enhancerGlowLabelId: "Kaca Batu Pasir & Terrakota",
+    enhancerGlowLabelEn: "Sandstone Solid Glass & Terracotta Accent",
+    swatches: ["#F9F4EE", "#8F3B20", "#5D4A3A", "#C67A2B"],
+    darkSwatches: ["#171210", "#F0936E", "#C69A72", "#E5A956"],
   },
   {
-    id: "template-05",
-    labelId: "Zamrud Pistachio",
-    labelEn: "Emerald Pistachio",
-    subtitleId: "Hijau hutan agraria & krim pistachio selaras pakan hijauan",
-    subtitleEn: "Deep agrarian forest emerald & pistachio cream for forage nutrition",
-    enhancerAccentHex: "#10B981",
-    enhancerGlowLabelId: "Kaca Hutan & Pendar Pistachio",
-    enhancerGlowLabelEn: "Forest Frost & Pistachio Glow",
-    swatches: ["#F3F6EC", "#144425", "#657D6E", "#D3FA53"],
-    darkSwatches: ["#0B1F12", "#D3FA53", "#657D6E", "#D3FA53"],
+    id: "kobalt-pesisir",
+    labelId: "Kobalt Pesisir",
+    labelEn: "Coastal Cobalt",
+    subtitleId: "Biru kobalt mineral, alabaster bersih, dan kuningan teknis",
+    subtitleEn: "Architectural mineral cobalt, crisp alabaster, and weathered brass",
+    enhancerAccentHex: "#1C4B8F",
+    enhancerGlowLabelId: "Kaca Alabaster & Kobalt Mineral",
+    enhancerGlowLabelEn: "Alabaster Solid Glass & Mineral Cobalt",
+    swatches: ["#F5F7FA", "#1C4B8F", "#2C5D63", "#B87D28"],
+    darkSwatches: ["#0E141E", "#6EA8FE", "#5EBCC4", "#E2AF53"],
+  },
+  {
+    id: "bordeaux-arsip",
+    labelId: "Bordeaux Arsip",
+    labelEn: "Archival Bordeaux",
+    subtitleId: "Merah anggur arsip, gading tenang, dan teal sabak presisi",
+    subtitleEn: "Archival oxblood bordeaux, calm ivory, and precision slate-teal",
+    enhancerAccentHex: "#6F1D36",
+    enhancerGlowLabelId: "Kaca Gading & Aksen Bordeaux",
+    enhancerGlowLabelEn: "Ivory Solid Glass & Archival Bordeaux",
+    swatches: ["#FAF6F6", "#6F1D36", "#255E63", "#C9813A"],
+    darkSwatches: ["#171014", "#F08AA8", "#5EC2C8", "#E4A863"],
   },
 ];
 
@@ -83,6 +107,25 @@ const PALETTE_ID_SET = new Set<string>(OPENFORMU_PALETTE_CATALOG.map((p) => p.id
 
 export function isThemePaletteId(value: unknown): value is ThemePaletteId {
   return typeof value === "string" && PALETTE_ID_SET.has(value);
+}
+
+/**
+ * Menormalkan ID palet dari localStorage atau impor preferensi:
+ * - Palet aktif dipertahankan
+ * - Palet lama yang dihapus dimigrasikan ke pengganti terdekat
+ * - Nilai rusak/asing jatuh aman ke fallback (default: template-04)
+ */
+export function normalizePaletteId(
+  value: unknown,
+  fallback: ThemePaletteId = DEFAULT_THEME_PALETTE_ID,
+): ThemePaletteId {
+  if (isThemePaletteId(value)) {
+    return value;
+  }
+  if (typeof value === "string" && Object.hasOwn(LEGACY_PALETTE_MIGRATION_MAP, value)) {
+    return LEGACY_PALETTE_MIGRATION_MAP[value]!;
+  }
+  return fallback;
 }
 
 export function getPaletteLabel(palette: PaletteDescriptor, language: AppLanguage): string {

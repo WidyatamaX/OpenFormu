@@ -34,7 +34,7 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
       </ThemeProvider>,
     );
 
-    expect(OPENFORMU_PALETTE_CATALOG).toHaveLength(5);
+    expect(OPENFORMU_PALETTE_CATALOG).toHaveLength(6);
     expect(OPENFORMU_PALETTE_CATALOG[0]?.id).toBe("template-04");
     expect(document.documentElement.getAttribute("data-theme")).toBe("template-04");
     expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
@@ -54,7 +54,7 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
         await user.click(nextBtn);
       }
     }
-    expect(seenPalettes.size).toBe(5);
+    expect(seenPalettes.size).toBe(6);
 
     const radioGroup = screen.getByRole("radiogroup", { name: /Mode Tampilan Antarmuka/i });
     expect(radioGroup).toBeInTheDocument();

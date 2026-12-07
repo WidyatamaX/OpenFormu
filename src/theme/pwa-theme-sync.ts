@@ -5,6 +5,7 @@
  */
 
 import type { ResolvedThemeMode, ThemeModeSetting, ThemePaletteId } from "../types";
+import { normalizePaletteId } from "./palettes";
 
 export type { ResolvedThemeMode, ThemeModeSetting, ThemePaletteId };
 
@@ -22,25 +23,29 @@ interface PaletteCanvasPair {
 }
 
 export const PALETTE_FALLBACK_HEX: Readonly<Record<ThemePaletteId, PaletteCanvasPair>> = {
+  "template-04": {
+    light: { canvas: "#EEF7F8", surface: "#E1EEF0", primary: "#1D2C42" },
+    dark: { canvas: "#111824", surface: "#182233", primary: "#C8FF3C" },
+  },
   "original-default": {
-    light: { canvas: "#F5F4EF", surface: "#E7EBE6", primary: "#142B27" },
-    dark: { canvas: "#0F1A18", surface: "#172623", primary: "#3A6E5E" },
+    light: { canvas: "#F5F4EF", surface: "#E7ECE7", primary: "#142B27" },
+    dark: { canvas: "#0E1816", surface: "#162522", primary: "#52CE96" },
   },
   "template-01": {
-    light: { canvas: "#F7F7F5", surface: "#ECECE8", primary: "#111111" },
-    dark: { canvas: "#111111", surface: "#1D1D1D", primary: "#F5F378" },
+    light: { canvas: "#F6F6F3", surface: "#EAEAE5", primary: "#111111" },
+    dark: { canvas: "#111111", surface: "#1B1B1B", primary: "#F5F378" },
   },
-  "template-03": {
-    light: { canvas: "#F8F7F4", surface: "#ECEAE4", primary: "#0E0F0B" },
-    dark: { canvas: "#0E0F0B", surface: "#181A14", primary: "#FE813C" },
+  "terrakota-lempung": {
+    light: { canvas: "#F9F4EE", surface: "#EFE6DC", primary: "#8F3B20" },
+    dark: { canvas: "#171210", surface: "#221B17", primary: "#F0936E" },
   },
-  "template-04": {
-    light: { canvas: "#EEFEFE", surface: "#E0F3F5", primary: "#202D41" },
-    dark: { canvas: "#141B26", surface: "#202D41", primary: "#C8FF3C" },
+  "kobalt-pesisir": {
+    light: { canvas: "#F5F7FA", surface: "#E8EDF4", primary: "#1C4B8F" },
+    dark: { canvas: "#0E141E", surface: "#16202F", primary: "#6EA8FE" },
   },
-  "template-05": {
-    light: { canvas: "#F3F6EC", surface: "#E4E9D5", primary: "#144425" },
-    dark: { canvas: "#0B1F12", surface: "#144425", primary: "#D3FA53" },
+  "bordeaux-arsip": {
+    light: { canvas: "#FAF6F6", surface: "#EFE6E8", primary: "#6F1D36" },
+    dark: { canvas: "#171014", surface: "#23181E", primary: "#F08AA8" },
   },
 };
 
@@ -78,7 +83,7 @@ export function resolveActiveThemeColors(
   const paletteAttr = options.paletteId ?? rootEl?.getAttribute("data-theme");
   const paletteId: ThemePaletteId = isValidPaletteKey(paletteAttr)
     ? paletteAttr
-    : "original-default";
+    : normalizePaletteId(paletteAttr, "original-default");
 
   const modeAttr = options.mode ?? rootEl?.getAttribute("data-mode");
   const mode: ResolvedThemeMode = modeAttr === "dark" ? "dark" : "light";

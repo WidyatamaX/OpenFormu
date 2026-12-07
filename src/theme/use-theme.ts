@@ -16,7 +16,7 @@ import type {
   UiMode,
 } from "../types";
 import { syncAndroidSystemBars } from "./android-theme-bridge";
-import { isThemePaletteId } from "./palettes";
+import { isThemePaletteId, normalizePaletteId } from "./palettes";
 import { syncPwaThemeMeta } from "./pwa-theme-sync";
 
 export const THEME_STORAGE_KEYS = {
@@ -248,7 +248,12 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
 
   const [paletteId, setPaletteIdState] = useState<ThemePaletteId>(() => {
     const saved = readStoredValue(storageKeyId, LEGACY_STORAGE_KEYS.id);
-    return isThemePaletteId(saved) ? saved : defaultPalette;
+    if (saved === null) return defaultPalette;
+    const normalized = normalizePaletteId(saved, defaultPalette);
+    if (!isThemePaletteId(saved)) {
+      writeStoredValue(storageKeyId, normalized);
+    }
+    return normalized;
   });
 
   const [modeSetting, setModeSettingState] = useState<ThemeModeSetting>(() => {

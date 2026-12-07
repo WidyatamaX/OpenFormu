@@ -943,12 +943,17 @@ export function validateFormulationConfig(raw: unknown): ValidationResult<Formul
 }
 
 const VALID_THEME_PALETTES = new Set<ThemePaletteId>([
+  "template-04",
   "original-default",
   "template-01",
-  "template-03",
-  "template-04",
-  "template-05",
+  "terrakota-lempung",
+  "kobalt-pesisir",
+  "bordeaux-arsip",
 ]);
+const LEGACY_THEME_PALETTE_MAP: Readonly<Record<string, ThemePaletteId>> = {
+  "template-03": "terrakota-lempung",
+  "template-05": "original-default",
+};
 const VALID_THEME_MODE_SETTINGS = new Set<ThemeModeSetting>(["light", "dark", "system"]);
 const VALID_UI_MODES = new Set<UiMode>(["biasa", "enhanced", "anti-slop"]);
 
@@ -958,10 +963,13 @@ export function validateUserPreferences(raw: unknown): ValidationResult<UserPref
   }
   const language = raw.language === "en" ? "en" : "id";
   const theme = raw.theme === "dark" ? "dark" : "light";
-  const themePalette =
-    typeof raw.themePalette === "string" &&
-    VALID_THEME_PALETTES.has(raw.themePalette as ThemePaletteId)
-      ? (raw.themePalette as ThemePaletteId)
+  const themePalette: ThemePaletteId | undefined =
+    typeof raw.themePalette === "string"
+      ? VALID_THEME_PALETTES.has(raw.themePalette as ThemePaletteId)
+        ? (raw.themePalette as ThemePaletteId)
+        : Object.hasOwn(LEGACY_THEME_PALETTE_MAP, raw.themePalette)
+          ? LEGACY_THEME_PALETTE_MAP[raw.themePalette]
+          : undefined
       : undefined;
   const themeModeSetting =
     typeof raw.themeModeSetting === "string" &&

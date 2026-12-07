@@ -344,10 +344,10 @@ function ThemeSwitcherMenuView({
             aria-label={pickLang(language, "Tema sebelumnya", "Previous theme")}
             onClick={() => stepPalette(-1)}
             className={cn(
-              "inline-flex shrink-0 cursor-pointer items-center justify-center text-[var(--text-primary)] motion-reduce:transform-none",
+              "inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center text-[var(--text-primary)] motion-reduce:transform-none md:h-10 md:w-10",
               isAntiSlop
-                ? "h-11 w-11 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)] hover:bg-[var(--bg-sunken)] md:h-10 md:w-10"
-                : "neu-pill-btn h-10 w-10 rounded-xl active:scale-95",
+                ? "rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)] hover:bg-[var(--bg-sunken)]"
+                : "neu-pill-btn rounded-xl active:scale-95",
             )}
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -395,10 +395,10 @@ function ThemeSwitcherMenuView({
             aria-label={pickLang(language, "Tema berikutnya", "Next theme")}
             onClick={() => stepPalette(1)}
             className={cn(
-              "inline-flex shrink-0 cursor-pointer items-center justify-center text-[var(--text-primary)] motion-reduce:transform-none",
+              "inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center text-[var(--text-primary)] motion-reduce:transform-none md:h-10 md:w-10",
               isAntiSlop
-                ? "h-11 w-11 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)] hover:bg-[var(--bg-sunken)] md:h-10 md:w-10"
-                : "neu-pill-btn h-10 w-10 rounded-xl active:scale-95",
+                ? "rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)] hover:bg-[var(--bg-sunken)]"
+                : "neu-pill-btn rounded-xl active:scale-95",
             )}
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -409,37 +409,52 @@ function ThemeSwitcherMenuView({
           role="group"
           aria-label={pickLang(
             language,
-            "Indikator posisi palet warna",
-            "Palette position indicators",
+            "Daftar langsung 6 palet warna",
+            "Direct 6 color palette selector",
           )}
-          className="flex items-center justify-center gap-1"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-3"
         >
-          {palettes.map((palette, idx) => (
-            <button
-              key={palette.id}
-              type="button"
-              tabIndex={-1}
-              data-theme-control="palette"
-              data-palette-id={palette.id}
-              aria-label={getPaletteLabel(palette, language)}
-              aria-pressed={idx === activeIdx}
-              onClick={() => handleSelectPalette(palette.id)}
-              className={cn(
-                "inline-flex cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
-                isAntiSlop ? "min-h-11 min-w-11 md:min-h-6 md:min-w-6" : "p-1",
-              )}
-            >
-              <span
-                aria-hidden="true"
+          {palettes.map((palette, idx) => {
+            const isSelected = idx === activeIdx;
+            const palSwatches = resolvedMode === "dark" ? palette.darkSwatches : palette.swatches;
+            return (
+              <button
+                key={palette.id}
+                type="button"
+                data-theme-control="palette"
+                data-palette-id={palette.id}
+                aria-label={getPaletteLabel(palette, language)}
+                aria-pressed={isSelected}
+                onClick={() => handleSelectPalette(palette.id)}
                 className={cn(
-                  "block h-1.5 rounded-full transition-[width,background-color] duration-200",
-                  idx === activeIdx
-                    ? "w-5 bg-[var(--color-primary)]"
-                    : "w-1.5 bg-[var(--border-strong)] hover:bg-[var(--text-muted)]",
+                  "flex min-h-11 cursor-pointer items-center gap-2 border px-2.5 py-2 text-left transition-[transform,border-color,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
+                  isAntiSlop ? "rounded-lg" : "rounded-xl active:scale-[0.98]",
+                  isSelected
+                    ? "border-[var(--color-primary)] bg-[var(--primary-soft)] font-bold text-[var(--text-primary)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]",
                 )}
-              />
-            </button>
-          ))}
+              >
+                <span className="flex shrink-0 -space-x-1" aria-hidden="true">
+                  {palSwatches.slice(0, 3).map((hex, sIdx) => (
+                    <span
+                      key={`${palette.id}-chip-${sIdx}`}
+                      className="inline-block h-3.5 w-3.5 rounded-full ring-1 ring-[var(--bg-surface-elevated)]"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[11px]">
+                  {getPaletteLabel(palette, language)}
+                </span>
+                {isSelected && (
+                  <Check
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--color-primary)]"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* Pemilih 3 Mode Tampilan Antarmuka: Biasa, Enhanced, Anti-Slop */}

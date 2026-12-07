@@ -365,7 +365,12 @@ export type AppLanguage = "id" | "en";
 export type ThemeMode = "light" | "dark";
 
 export type ThemePaletteId =
-  "original-default" | "template-01" | "template-03" | "template-04" | "template-05";
+  | "template-04"
+  | "original-default"
+  | "template-01"
+  | "terrakota-lempung"
+  | "kobalt-pesisir"
+  | "bordeaux-arsip";
 
 export type ThemeModeSetting = "light" | "dark" | "system";
 export type ResolvedThemeMode = "light" | "dark";

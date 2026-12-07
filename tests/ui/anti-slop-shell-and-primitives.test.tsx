@@ -708,7 +708,7 @@ describe("Milestone M2 — Anti-Slop Shell, Accessibility & Core Primitives", ()
     }
   });
 
-  it("anti-slop.css passes WCAG AA unrounded contrast ratios across all 15 palette variants (5 palettes x Light/Dark/AMOLED)", () => {
+  it("anti-slop.css passes WCAG AA unrounded contrast ratios across all 18 palette variants (6 palettes x Light/Dark/AMOLED)", () => {
     const cssPath = resolve(process.cwd(), "src/theme/anti-slop.css");
     const css = readFileSync(cssPath, "utf8");
     const blockRegex =
@@ -722,7 +722,7 @@ describe("Milestone M2 — Anti-Slop Shell, Accessibility & Core Primitives", ()
       }
       blocks.push({ theme: match[1]!, mode: match[2]!, tokens });
     }
-    expect(blocks).toHaveLength(10);
+    expect(blocks).toHaveLength(12);
 
     const variants = blocks.flatMap((b) =>
       b.mode === "dark"
@@ -735,7 +735,7 @@ describe("Milestone M2 — Anti-Slop Shell, Accessibility & Core Primitives", ()
           ]
         : [{ name: `${b.theme}-light`, tokens: b.tokens }],
     );
-    expect(variants).toHaveLength(15);
+    expect(variants).toHaveLength(18);
 
     const failures: string[] = [];
     for (const { name, tokens: t } of variants) {
