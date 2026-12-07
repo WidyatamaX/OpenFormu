@@ -160,3 +160,6 @@ docs/anti-slop-design-direction.md
 # Local downloaded release installers (kept on the dedicated `releases` branch and GitHub Releases)
 releases/*
 !releases/README.md
+
+# Local UI/UX pre-release milestone test builds (never commit binaries or publish)
+.local-builds/

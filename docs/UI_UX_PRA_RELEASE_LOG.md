@@ -1,0 +1,75 @@
+# OpenFormu UI/UX & Performance Overhaul — Pre-Release Log
+
+**Branch:** `UI/UX` (isolated from `main`; local pre-release builds only, never published or deployed)
+**Base Version:** `1.3.1`
+**Local Build Artifacts Folder:** `.local-builds/` (gitignored)
+
+---
+
+## Fase 1 — Video Research, Code Audit, Toolchain Check & Baseline Profiling (BEFORE)
+
+### 1.1 Dissection of 3 Capacitor Reference Videos (60-120 FPS Patterns)
+Contact sheets extracted to gitignored `out/phase1-audit/contact_v1..v3.png`:
+
+1. **Video 1 (`media_1796657149990_40444ecd.mp4`, 588x1274, 30fps, 13.1s):**
+   - **Keep-Alive Horizontal Tab Viewport:** Adjacent tabs stay simultaneously mounted and translate horizontally via GPU `translate3d(x, 0, 0)` with 1:1 gesture tracking and zero white flash or scroll reset.
+   - **Expandable Stacked Cards & Foreground Sheet:** Layered cards fan out vertically via staggered `translate3d` + `scale` while the lower foreground sheet glides down smoothly on the compositor thread.
+   - **Stationary Floating Bottom Capsule Nav:** Rounded dark pill capsule fixed above bottom safe area with a crisp sliding high-contrast pill behind the active icon and generous >= 44x44px hit areas.
+2. **Video 2 (`media_1796657149990_d4ce5792.mp4`, 586x1274, 30fps, 16.1s):**
+   - **Interactive Bottom Nav Capsule Scrubbing & Sliding Pill:** Pressing/dragging across bottom nav icons moves a translucent pill lens smoothly along X with a floating label pill above the active icon and subtle scale feedback.
+   - **Instant Sub-Tab & Segmented Pill Switching (`Laporan`):** Segmented controls glide with pure `transform` and zero skeleton flash or layout shift.
+3. **Video 3 (`media_1796657149994_8f4e9735.mp4`, 588x1274, 30fps, 39.1s):**
+   - **Full-Height Sheet (`Jelajah`) & Bottom Sheet (`Kamis, 10 Des`):** Rounded opaque sheets with hairline borders, clean dim scrim, GPU `translateY` drawer easing (`cubic-bezier(0.32, 0.72, 0, 1)`), and zero scroll-container `backdrop-filter`.
+   - **Focused Center-Scale Horizontal Carousel (`Rutin & Cicilan`):** Horizontal snap carousel scaling center card (`scale(1)`) vs neighbor cards (`scale(0.92)`) with tabular-aligned detail strips updating instantly.
+
+### 1.2 OpenFormu Codebase Bottleneck & Bug Map
+| # | File & Lines | Bottleneck / Bug Found | Severity |
+|---|---|---|---|
+| B1 | `src/components/formulation/FormulationWorkbench.tsx:93-123, 359-405` + `src/theme/mobile-adaptive.css:131-158` | `onScroll` reads `scrollTop`/`offsetHeight` synchronously and sets React state `mobileScrolledCompact`, dynamically mounting a +50px bar inside `sticky top-0` (`67px -> 117px`), directly causing mid-scroll blink and `CLS = 0.0726`. | **Critical** |
+| B2 | `src/components/database/IngredientLibraryPage.tsx:1050-1445` | All 8 feed groups expanded with 355 ingredients rendered directly via `.map()` with zero virtualization -> **11,559 active DOM nodes** and **858 ms** mobile tab-switch stall. | **Critical** |
+| B3 | `src/components/formulation/IngredientDesktopTable.tsx:164, 187`, `AllIngredientsCatalogTable.tsx:136-266`, `src/index.css:424-451` | `backdrop-filter: blur(...)` applied on every sticky `<th>`/`<td>` and scrollable cards -> **108 active backdrop-blur elements** on Formulation screen! | **Critical** |
+| B4 | `src/theme/themes.css:9-18` | Global wildcard `:where(.theme-transition-ready, .theme-transition-ready *, ...)` keeps 250ms transitions armed on every DOM node permanently. | **High** |
+| B5 | `src/App.tsx:137-246` & `FormulationWorkbench.tsx:655-750` | Conditional route & mobile step mounting destroys & reconstructs full subtrees on every tab switch (`310-858 ms`). Additionally, FormulationWorkbench mounts both Desktop Table (`hidden md:block`) and Mobile Cards (`md:hidden`) simultaneously on 390px mobile (**2,297 DOM nodes**). | **High** |
+| B6 | `src/components/formulation/AllIngredientsCatalogTable.tsx:65-78` | Per-pixel `onScroll` calling `setScrollTop(...)` triggers React re-renders every scroll frame. | **High** |
+| B7 | `src/components/layout/AppShell.tsx:205,251,279`, `ThemeSwitcherMenu.tsx:350,401`, `IngredientLibraryPage.tsx:521,1150` | Mobile touch targets `< 44x44px` in `Enhanced` and `Biasa` modes (28x28px header buttons, 32px brand button, 41x20px table toggle). | **High** |
+| B8 | `src/index.css:271-279, 618-625, 665, 775-787` | Non-GPU `width`/`padding` transitions (`.elastic-size-box`), infinite `box-shadow` glow keyframe, inline SVG `feTurbulence` noise overlays, ungated hover transforms on touch devices. | **Medium** |
+| B9 | `src/components/formulation/WorkbenchToolbar.tsx:229-318, 625` & `ThemeSwitcherMenu.tsx:477` | AI-slop tells in `Enhanced` mode: colored vertical gradient heading stripe, ambient SVG orbs, decorative `Sparkles` icons, duplicate dead ternaries. | **Medium** |
+
+### 1.3 Host Toolchain Readiness Audit
+- **Node.js:** `v24.20.0` (Ready)
+- **npm:** `11.19.0` (Ready)
+- **Playwright CLI:** `@playwright/cli` + Chrome/Edge (Ready)
+- **FFmpeg / FFprobe:** `9.1-full_build` (Ready)
+- **Python:** `3.15` (Ready)
+- **JDK (`java`/`javac`) & Android SDK:** **NOT INSTALLED** on host machine (Android `.apk` compilation unavailable locally; native Capacitor web assets `dist-native` are built and packaged locally).
+- **Rust (`rustc`/`cargo`):** **NOT INSTALLED** on host machine (Tauri `.exe` compilation unavailable locally; Tauri frontend `dist-native` is built and packaged locally).
+
+### 1.4 Baseline Measurements (BEFORE — Commit `49918f7`)
+Measured via `node scripts/profile-ui.mjs --label=before` (report: `out/phase1-audit/profile-before.json`):
+
+| Metric | Mobile (`390x844`) BEFORE | Desktop (`1440x900`) BEFORE |
+|---|---|---|
+| Baseline Unit Tests (`vitest`) | 50/50 files, 373/373 tests PASS (Typecheck 0 errors) | Same |
+| Formulation Active DOM Nodes | **2,297** | **2,297** |
+| Formulation Active `backdrop-filter` Elements | **108** | **108** |
+| Ingredient DB Active DOM Nodes (`355` rows) | **11,559** | **11,559** |
+| Mobile Formulation Scroll CLS / Sticky Height Jump | **CLS = 0.0726** (`2` shifts, `67px -> 117px` jump!) | N/A |
+| Ingredient DB Scroll p50 / p95 / Max Frame (ms) | `16.7 / 16.9 / 16.9` (`60.1 fps`) | `16.7 / 33.2 / 33.4` (`56.3 fps`, **3 dropped >24ms**) |
+| Tab Switch Latency (Formulation -> DB / DB -> Form) | **858.4 ms / 310.4 ms** | **590.1 ms / 354.7 ms** |
+| Mobile Numeric Input Latency | **271.9 ms** | N/A |
+| Mobile Touch Target Violations (`< 44x44px`) | Enhanced: **3-4/screen**, Biasa: **3/screen**, Anti-Slop: **0** | N/A |
+| Horizontal Overflow (`390 / 768 / 1440`) | `0` | `0` |
+| Console / Page Errors | `0` | `0` |
+
+---
+
+## Milestone Build Log
+
+### `v1.3.1-pra-ui-ux.1` — Fase 2: 6 Color Palettes & Automated WCAG AA/AAA Verification
+- **Status:** Pending (Step 3)
+
+### `v1.3.1-pra-ui-ux.2` — Fase 3: 3 Display Modes (`Biasa`, `Enhance`, `Profesional`) + Solid Glass & Anti-Slop Baseline
+- **Status:** Pending (Step 4)
+
+### `v1.3.1-pra-ui-ux.3` — Fase 4 & 5: Extreme Performance Architecture, Mobile WebView/Haptics Polish, AFTER vs BEFORE Verification
+- **Status:** Pending (Step 5-7)
