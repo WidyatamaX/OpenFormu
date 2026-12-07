@@ -153,17 +153,27 @@ const H = {
     await H.navigateTo(page, "settings");
     await H.ensureSettingsBasicTab(page);
 
-    const exactRe = new RegExp("^" + H.escapeRe(modeLabel) + "(?:\\\\b|$)", "i");
-    const radio = page.getByRole("radio", { name: exactRe });
-    if ((await radio.count()) > 0) {
-      await radio.first().click();
+    const normalized = String(modeLabel).trim().toLowerCase();
+    const mappedValue =
+      normalized === "anti-slop" || normalized === "profesional" || normalized === "professional"
+        ? "profesional"
+        : normalized === "enhance" || normalized === "enhanced"
+          ? "enhanced"
+          : normalized === "biasa"
+            ? "biasa"
+            : normalized;
+
+    const byData = page.locator('[data-theme-control="ui-mode"][data-ui-mode-value="' + mappedValue + '"]');
+    if ((await byData.count()) > 0) {
+      await byData.first().click();
       await page.waitForTimeout(180);
       return;
     }
 
-    const byData = page.locator('[data-theme-control="ui-mode"][data-ui-mode-value="' + modeLabel.toLowerCase() + '"]');
-    if ((await byData.count()) > 0) {
-      await byData.first().click();
+    const exactRe = new RegExp("^" + H.escapeRe(modeLabel) + "(?:\\\\b|$)", "i");
+    const radio = page.getByRole("radio", { name: exactRe });
+    if ((await radio.count()) > 0) {
+      await radio.first().click();
       await page.waitForTimeout(180);
       return;
     }
@@ -192,13 +202,20 @@ const H = {
   async setPaletteId(page, paletteId) {
     const current = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
     if (current === paletteId) return;
+    const directBtn = page.locator('[data-theme-control="palette"][data-palette-id="' + paletteId + '"]');
+    if ((await directBtn.count()) > 0) {
+      await directBtn.first().click();
+      await page.waitForTimeout(160);
+      const theme = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
+      if (theme === paletteId) return;
+    }
     const nextBtn = page
       .getByRole("button", { name: /Tema berikutnya|Next theme/i })
       .or(page.locator('[data-theme-control="palette-next"]'));
     if ((await nextBtn.count()) === 0) {
       throw new Error('Palette stepper button "Next theme" not found.');
     }
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       await nextBtn.first().click();
       await page.waitForTimeout(120);
       const theme = await page.evaluate(() => document.documentElement.dataset.theme ?? null);

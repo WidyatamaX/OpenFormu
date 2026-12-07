@@ -1,8 +1,8 @@
 const PAIRWISE_MATRIX = [
   {
     id: "T3-01",
-    mode: "Anti-Slop",
-    modeKey: "anti-slop",
+    mode: "Profesional",
+    modeKey: "profesional",
     theme: "light",
     amoled: false,
     palette: "original-default",
@@ -11,8 +11,8 @@ const PAIRWISE_MATRIX = [
   },
   {
     id: "T3-02",
-    mode: "Anti-Slop",
-    modeKey: "anti-slop",
+    mode: "Profesional",
+    modeKey: "profesional",
     theme: "dark",
     amoled: false,
     palette: "template-01",
@@ -21,18 +21,18 @@ const PAIRWISE_MATRIX = [
   },
   {
     id: "T3-03",
-    mode: "Anti-Slop",
-    modeKey: "anti-slop",
+    mode: "Profesional",
+    modeKey: "profesional",
     theme: "dark",
     amoled: true,
-    palette: "template-03",
+    palette: "terrakota-lempung",
     lang: "id",
     viewport: { width: 768, height: 1024 },
   },
   {
     id: "T3-04",
-    mode: "Anti-Slop",
-    modeKey: "anti-slop",
+    mode: "Profesional",
+    modeKey: "profesional",
     theme: "light",
     amoled: false,
     palette: "template-04",
@@ -41,27 +41,27 @@ const PAIRWISE_MATRIX = [
   },
   {
     id: "T3-05",
-    mode: "Anti-Slop",
-    modeKey: "anti-slop",
+    mode: "Profesional",
+    modeKey: "profesional",
     theme: "dark",
     amoled: false,
-    palette: "template-05",
+    palette: "kobalt-pesisir",
     lang: "id",
     viewport: { width: 1440, height: 900 },
   },
   {
     id: "T3-06",
-    mode: "Anti-Slop",
-    modeKey: "anti-slop",
+    mode: "Profesional",
+    modeKey: "profesional",
     theme: "dark",
     amoled: true,
-    palette: "original-default",
+    palette: "bordeaux-arsip",
     lang: "en",
     viewport: { width: 375, height: 812 },
   },
   {
     id: "T3-07",
-    mode: "Enhanced",
+    mode: "Enhance",
     modeKey: "enhanced",
     theme: "light",
     amoled: false,
@@ -71,7 +71,7 @@ const PAIRWISE_MATRIX = [
   },
   {
     id: "T3-08",
-    mode: "Enhanced",
+    mode: "Enhance",
     modeKey: "enhanced",
     theme: "dark",
     amoled: true,
@@ -81,11 +81,11 @@ const PAIRWISE_MATRIX = [
   },
   {
     id: "T3-09",
-    mode: "Enhanced",
+    mode: "Enhance",
     modeKey: "enhanced",
     theme: "dark",
     amoled: false,
-    palette: "template-05",
+    palette: "kobalt-pesisir",
     lang: "en",
     viewport: { width: 768, height: 1024 },
   },
@@ -95,7 +95,7 @@ const PAIRWISE_MATRIX = [
     modeKey: "biasa",
     theme: "light",
     amoled: false,
-    palette: "template-03",
+    palette: "terrakota-lempung",
     lang: "id",
     viewport: { width: 375, height: 812 },
   },
@@ -115,7 +115,7 @@ const PAIRWISE_MATRIX = [
     modeKey: "biasa",
     theme: "dark",
     amoled: true,
-    palette: "template-05",
+    palette: "bordeaux-arsip",
     lang: "id",
     viewport: { width: 768, height: 1024 },
   },
@@ -141,12 +141,12 @@ export const tier3Cases = PAIRWISE_MATRIX.map((combo) => ({
       for (const r of ["settings", "formulation", "ingredients", "recipes"]) {
         await H.navigateTo(page, r);
         const layout = await H.probeLayoutAndOverflow(page);
-        const surface = arg.modeKey === "anti-slop" ? await H.probeAntiSlopSurface(page) : null;
+        const surface = arg.modeKey === "profesional" ? await H.probeAntiSlopSurface(page) : null;
         const touch =
-          arg.modeKey === "anti-slop" && arg.viewport.width < 768
+          arg.viewport.width < 768
             ? await H.probeMobileTouchTargets(page, 44)
             : null;
-        const pairs = arg.modeKey === "anti-slop" ? await H.sampleContrastPairs(page) : [];
+        const pairs = arg.modeKey === "profesional" ? await H.sampleContrastPairs(page) : [];
         routeChecks.push({ r, layout, surface, touch, pairs });
       }
 

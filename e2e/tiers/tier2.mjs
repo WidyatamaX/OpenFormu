@@ -1,9 +1,10 @@
 const ALL_PALETTES = [
+  "template-04",
   "original-default",
   "template-01",
-  "template-03",
-  "template-04",
-  "template-05",
+  "terrakota-lempung",
+  "kobalt-pesisir",
+  "bordeaux-arsip",
 ];
 
 const ALL_ROUTES = [
@@ -99,23 +100,23 @@ export const tier2Cases = [
     id: "T2-F1-05",
     tier: 2,
     feature: "F1",
-    title: "Rapid mode toggling Biasa -> Anti-Slop -> Enhanced -> Anti-Slop leaves clean state",
+    title: "Rapid mode toggling Biasa -> Profesional -> Enhance -> Profesional leaves clean state",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
         await H.selectUiMode(page, "Biasa");
-        await H.selectUiMode(page, "Anti-Slop");
-        await H.selectUiMode(page, "Enhanced");
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
+        await H.selectUiMode(page, "Enhance");
+        await H.selectUiMode(page, "Profesional");
         return await page.evaluate(() => ({
           uiMode: document.documentElement.dataset.uiMode ?? null,
           uiEnhancer: document.documentElement.dataset.uiEnhancer ?? null,
           stored: localStorage.getItem("openformu-ui-mode"),
         }));
       });
-      assert.equal(state.uiMode, "anti-slop");
+      assert.equal(state.uiMode, "profesional");
       assert.equal(state.uiEnhancer, "false");
-      assert.equal(state.stored, "anti-slop");
+      assert.equal(state.stored, "profesional");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F1-05");
     },
   },
@@ -129,11 +130,11 @@ export const tier2Cases = [
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const modeAfterNav = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.navigateTo(page, "formulation");
         return await page.evaluate(() => document.documentElement.dataset.uiMode ?? null);
       });
-      assert.equal(modeAfterNav, "anti-slop");
+      assert.equal(modeAfterNav, "profesional");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-01");
     },
   },
@@ -145,19 +146,19 @@ export const tier2Cases = [
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.ensureSettingsAdvancedTab(page);
         await H.setLanguage(page, "en");
         await H.ensureSettingsBasicTab(page);
         const checked = await page
-          .getByRole("radio", { name: /^Anti-Slop\b/i })
+          .locator('[data-theme-control="ui-mode"][data-ui-mode-value="profesional"]')
           .first()
           .getAttribute("aria-checked");
         const uiMode = await page.evaluate(() => document.documentElement.dataset.uiMode ?? null);
         return { checked, uiMode };
       });
       assert.equal(res.checked, "true");
-      assert.equal(res.uiMode, "anti-slop");
+      assert.equal(res.uiMode, "profesional");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-02");
     },
   },
@@ -165,15 +166,15 @@ export const tier2Cases = [
     id: "T2-F2-03",
     tier: 2,
     feature: "F2",
-    title: "Repeated click on already-selected Anti-Slop radio is idempotent",
+    title: "Repeated click on already-selected Profesional radio is idempotent",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
+        await H.selectUiMode(page, "Profesional");
         return await page.evaluate(() => document.documentElement.dataset.uiMode ?? null);
       });
-      assert.equal(res, "anti-slop");
+      assert.equal(res, "profesional");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-03");
     },
   },
@@ -181,11 +182,11 @@ export const tier2Cases = [
     id: "T2-F2-04",
     tier: 2,
     feature: "F2",
-    title: "Anti-Slop persists across Light -> Dark -> System -> AMOLED changes",
+    title: "Profesional persists across Light -> Dark -> System -> AMOLED changes",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.setColorMode(page, "dark");
         await H.setColorMode(page, "system");
         await H.setColorMode(page, "dark");
@@ -196,7 +197,7 @@ export const tier2Cases = [
           amoled: document.documentElement.dataset.amoled ?? null,
         }));
       });
-      assert.equal(state.uiMode, "anti-slop");
+      assert.equal(state.uiMode, "profesional");
       assert.equal(state.colorMode, "dark");
       assert.equal(state.amoled, "true");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-04");
@@ -210,7 +211,7 @@ export const tier2Cases = [
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.ensureSettingsAdvancedTab(page);
         const resetBtn = page
           .getByRole("button", { name: /Reset Data Bawaan|Reset Sample Data/i })
@@ -221,7 +222,7 @@ export const tier2Cases = [
           uiMode: document.documentElement.dataset.uiMode ?? null,
         }));
       });
-      assert.ok(["biasa", "enhanced", "anti-slop"].includes(state.uiMode));
+      assert.ok(["biasa", "enhanced", "profesional"].includes(state.uiMode));
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-05");
     },
   },
@@ -329,11 +330,13 @@ export const tier2Cases = [
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const probes = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         const out = [];
         for (const mode of ["light", "dark"]) {
           await H.setColorMode(page, mode);
-          const radio = page.getByRole("radio", { name: /^Anti-Slop\b/i }).first();
+          const radio = page
+            .locator('[data-theme-control="ui-mode"][data-ui-mode-value="profesional"]')
+            .first();
           await radio.focus();
           await page.keyboard.press("Tab");
           await page.waitForTimeout(80);
@@ -789,13 +792,13 @@ export const tier2Cases = [
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.setLanguage(page, "en");
         await H.setColorMode(page, "dark");
-        await H.setPaletteId(page, "template-03");
+        await H.setPaletteId(page, "terrakota-lempung");
         await H.setAmoled(page, true);
         await H.selectUiMode(page, "Biasa");
-        await H.selectUiMode(page, "Enhanced");
+        await H.selectUiMode(page, "Enhance");
         const currentLang = await H.getCurrentLanguage(page);
         return await page.evaluate(
           (langVal) => ({
@@ -809,7 +812,7 @@ export const tier2Cases = [
         );
       });
       assert.equal(state.uiMode, "enhanced");
-      assert.equal(state.theme, "template-03");
+      assert.equal(state.theme, "terrakota-lempung");
       assert.equal(state.mode, "dark");
       assert.equal(state.amoled, "true");
       assert.equal(state.lang, "en");

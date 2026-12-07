@@ -23,20 +23,20 @@ export const tier1Cases = [
     id: "T1-F1-02",
     tier: 1,
     feature: "F1",
-    title: "Switching to Anti-Slop writes openformu-ui-mode and sets data-ui-mode",
+    title: "Switching to Profesional writes openformu-ui-mode and sets data-ui-mode",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         return await page.evaluate(() => ({
           uiMode: document.documentElement.dataset.uiMode ?? null,
           uiEnhancer: document.documentElement.dataset.uiEnhancer ?? null,
           storedUiMode: localStorage.getItem("openformu-ui-mode"),
         }));
       });
-      assert.equal(state.uiMode, "anti-slop", "data-ui-mode should become anti-slop");
+      assert.equal(state.uiMode, "profesional", "data-ui-mode should become profesional");
       assert.equal(state.uiEnhancer, "false", "data-ui-enhancer compatibility mirror");
-      assert.equal(state.storedUiMode, "anti-slop", "localStorage openformu-ui-mode");
+      assert.equal(state.storedUiMode, "profesional", "localStorage openformu-ui-mode");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F1-02");
     },
   },
@@ -44,11 +44,11 @@ export const tier1Cases = [
     id: "T1-F1-03",
     tier: 1,
     feature: "F1",
-    title: "Full page reload preserves Anti-Slop selection",
+    title: "Full page reload preserves Profesional selection",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await page.reload({ waitUntil: "domcontentloaded" });
         const prePaintMode = await page.evaluate(
           () => document.documentElement.dataset.uiMode ?? null,
@@ -60,9 +60,9 @@ export const tier1Cases = [
         }));
         return { prePaintMode, ...postMount };
       });
-      assert.equal(state.prePaintMode, "anti-slop", "Pre-paint hydration mode");
-      assert.equal(state.uiMode, "anti-slop", "Post-mount data-ui-mode");
-      assert.equal(state.stored, "anti-slop", "Persisted openformu-ui-mode");
+      assert.equal(state.prePaintMode, "profesional", "Pre-paint hydration mode");
+      assert.equal(state.uiMode, "profesional", "Post-mount data-ui-mode");
+      assert.equal(state.stored, "profesional", "Persisted openformu-ui-mode");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F1-03");
     },
   },
@@ -106,13 +106,56 @@ export const tier1Cases = [
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F1-05");
     },
   },
+  {
+    id: "T1-F1-06",
+    tier: 1,
+    feature: "F1",
+    title: "Legacy anti-slop uiMode & template-03/template-05 palettes migrate seamlessly",
+    run: async ({ session, assert }) => {
+      await session.resetToFreshApp({
+        localStorageSeed: {
+          "openformu-ui-mode": "anti-slop",
+          "openformu-theme-id": "template-03",
+        },
+      });
+      const stateA = await session.runScript(async (page) => {
+        return await page.evaluate(() => ({
+          uiMode: document.documentElement.dataset.uiMode ?? null,
+          theme: document.documentElement.dataset.theme ?? null,
+        }));
+      });
+      assert.equal(stateA.uiMode, "profesional", "Legacy anti-slop must migrate to profesional");
+      assert.equal(
+        stateA.theme,
+        "terrakota-lempung",
+        "Legacy template-03 must migrate to terrakota-lempung",
+      );
+
+      await session.resetToFreshApp({
+        localStorageSeed: {
+          "openformu-theme-id": "template-05",
+        },
+      });
+      const stateB = await session.runScript(async (page) => {
+        return await page.evaluate(() => ({
+          theme: document.documentElement.dataset.theme ?? null,
+        }));
+      });
+      assert.equal(
+        stateB.theme,
+        "original-default",
+        "Legacy template-05 must migrate to original-default",
+      );
+      assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F1-06");
+    },
+  },
 
   // F2: Three-Mode Selector UI
   {
     id: "T1-F2-01",
     tier: 1,
     feature: "F2",
-    title: "Settings renders 3-mode selector replacing 2-state UI Enhancer switch",
+    title: "Settings renders 3-mode selector (Biasa, Enhance, Profesional)",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
@@ -122,14 +165,16 @@ export const tier1Cases = [
           .locator('button[role="switch"][aria-label="UI Enhancer"]')
           .count();
         const biasaCount = await page.getByRole("radio", { name: /^Biasa\b/i }).count();
-        const enhancedCount = await page.getByRole("radio", { name: /^Enhanced\b/i }).count();
-        const antiSlopCount = await page.getByRole("radio", { name: /^Anti-Slop\b/i }).count();
-        return { legacySwitchCount, biasaCount, enhancedCount, antiSlopCount };
+        const enhancedCount = await page.getByRole("radio", { name: /^Enhance(d)?\b/i }).count();
+        const profesionalCount = await page
+          .getByRole("radio", { name: /^Profesional\b|^Professional\b/i })
+          .count();
+        return { legacySwitchCount, biasaCount, enhancedCount, profesionalCount };
       });
       assert.equal(res.legacySwitchCount, 0, "Old 2-state UI Enhancer switch must be replaced");
       assert.ok(res.biasaCount >= 1, "Biasa radio option missing");
-      assert.ok(res.enhancedCount >= 1, "Enhanced radio option missing");
-      assert.ok(res.antiSlopCount >= 1, "Anti-Slop radio option missing");
+      assert.ok(res.enhancedCount >= 1, "Enhance radio option missing");
+      assert.ok(res.profesionalCount >= 1, "Profesional radio option missing");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F2-01");
     },
   },
@@ -158,20 +203,20 @@ export const tier1Cases = [
     id: "T1-F2-03",
     tier: 1,
     feature: "F2",
-    title: "Clicking Anti-Slop activates Anti-Slop radio and DOM mode",
+    title: "Clicking Profesional activates Profesional radio and DOM mode",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         const checked = await page
-          .getByRole("radio", { name: /^Anti-Slop\b/i })
+          .getByRole("radio", { name: /^Profesional\b|^Professional\b/i })
           .first()
           .getAttribute("aria-checked");
         const uiMode = await page.evaluate(() => document.documentElement.dataset.uiMode ?? null);
         return { checked, uiMode };
       });
-      assert.equal(res.checked, "true", "Anti-Slop radio aria-checked");
-      assert.equal(res.uiMode, "anti-slop", "DOM data-ui-mode");
+      assert.equal(res.checked, "true", "Profesional radio aria-checked");
+      assert.equal(res.uiMode, "profesional", "DOM data-ui-mode");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F2-03");
     },
   },
@@ -179,20 +224,20 @@ export const tier1Cases = [
     id: "T1-F2-04",
     tier: 1,
     feature: "F2",
-    title: "Clicking Enhanced restores Enhanced radio and DOM mode",
+    title: "Clicking Enhance restores Enhance radio and DOM mode",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
-        await H.selectUiMode(page, "Enhanced");
+        await H.selectUiMode(page, "Profesional");
+        await H.selectUiMode(page, "Enhance");
         const checked = await page
-          .getByRole("radio", { name: /^Enhanced\b/i })
+          .getByRole("radio", { name: /^Enhance(d)?\b/i })
           .first()
           .getAttribute("aria-checked");
         const uiMode = await page.evaluate(() => document.documentElement.dataset.uiMode ?? null);
         return { checked, uiMode };
       });
-      assert.equal(res.checked, "true", "Enhanced radio aria-checked");
+      assert.equal(res.checked, "true", "Enhance radio aria-checked");
       assert.equal(res.uiMode, "enhanced", "DOM data-ui-mode");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F2-04");
     },
@@ -217,14 +262,16 @@ export const tier1Cases = [
         }));
         const biasaChecked = await biasaRadio.getAttribute("aria-checked");
 
-        const antiSlopRadio = page.getByRole("radio", { name: /^Anti-Slop\b/i }).first();
-        await antiSlopRadio.focus();
+        const profRadio = page
+          .getByRole("radio", { name: /^Profesional\b|^Professional\b/i })
+          .first();
+        await profRadio.focus();
         await page.keyboard.press("Enter");
         await page.waitForTimeout(120);
         const afterEnter = await page.evaluate(() => ({
           uiMode: document.documentElement.dataset.uiMode ?? null,
         }));
-        const antiSlopChecked = await antiSlopRadio.getAttribute("aria-checked");
+        const profChecked = await profRadio.getAttribute("aria-checked");
 
         await page.keyboard.press("ArrowLeft");
         await page.waitForTimeout(120);
@@ -244,7 +291,7 @@ export const tier1Cases = [
           afterSpace,
           biasaChecked,
           afterEnter,
-          antiSlopChecked,
+          profChecked,
           afterLeft,
           afterRight,
         };
@@ -257,34 +304,34 @@ export const tier1Cases = [
       assert.equal(res.biasaChecked, "true", "Biasa radio aria-checked after Space");
       assert.equal(
         res.afterEnter.uiMode,
-        "anti-slop",
-        "Enter on focused Anti-Slop radio must select anti-slop",
+        "profesional",
+        "Enter on focused Profesional radio must select profesional",
       );
-      assert.equal(res.antiSlopChecked, "true", "Anti-Slop radio aria-checked after Enter");
+      assert.equal(res.profChecked, "true", "Profesional radio aria-checked after Enter");
       assert.equal(res.afterLeft.uiMode, "enhanced", "ArrowLeft must select enhanced");
       assert.ok(
-        /Enhanced/i.test(res.afterLeft.activeText),
-        "ArrowLeft must move focus to Enhanced radio",
+        /Enhance/i.test(res.afterLeft.activeText),
+        "ArrowLeft must move focus to Enhance radio",
       );
-      assert.equal(res.afterRight.uiMode, "anti-slop", "ArrowRight must select anti-slop");
+      assert.equal(res.afterRight.uiMode, "profesional", "ArrowRight must select profesional");
       assert.ok(
-        /Anti-Slop/i.test(res.afterRight.activeText),
-        "ArrowRight must move focus to Anti-Slop radio",
+        /Profesional|Professional/i.test(res.afterRight.activeText),
+        "ArrowRight must move focus to Profesional radio",
       );
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F2-05");
     },
   },
 
-  // F3: Anti-Slop Design & WCAG AA Contrast
+  // F3: Profesional Design & WCAG AA Contrast
   {
     id: "T1-F3-01",
     tier: 1,
     feature: "F3",
-    title: "Anti-Slop renders cleanly in Light mode",
+    title: "Profesional renders cleanly in Light mode",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.setColorMode(page, "light");
         await H.navigateTo(page, "formulation");
         const layout = await H.probeLayoutAndOverflow(page);
@@ -295,7 +342,7 @@ export const tier1Cases = [
         }));
         return { layout, mode };
       });
-      assert.equal(state.mode.uiMode, "anti-slop");
+      assert.equal(state.mode.uiMode, "profesional");
       assert.equal(state.mode.colorMode, "light");
       assert.equal(state.mode.hasDarkClass, false);
       assert.noHorizontalOverflow(state.layout, "T1-F3-01");
@@ -306,11 +353,11 @@ export const tier1Cases = [
     id: "T1-F3-02",
     tier: 1,
     feature: "F3",
-    title: "Anti-Slop renders cleanly in Dark mode",
+    title: "Profesional renders cleanly in Dark mode",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.setColorMode(page, "dark");
         await H.navigateTo(page, "formulation");
         const layout = await H.probeLayoutAndOverflow(page);
@@ -321,7 +368,7 @@ export const tier1Cases = [
         }));
         return { layout, mode };
       });
-      assert.equal(state.mode.uiMode, "anti-slop");
+      assert.equal(state.mode.uiMode, "profesional");
       assert.equal(state.mode.colorMode, "dark");
       assert.equal(state.mode.hasDarkClass, true);
       assert.noHorizontalOverflow(state.layout, "T1-F3-02");
@@ -585,7 +632,7 @@ export const tier1Cases = [
       const res = await session.runScript(async (page, _arg, H) => {
         await H.selectUiMode(page, "Anti-Slop");
         await H.navigateTo(page, "ingredients");
-        const search = page.locator('input[type="search"]').first();
+        const search = page.locator('input[type="search"]:visible').first();
         await search.fill("zzzznonexistentfeed12345");
         await page.waitForTimeout(150);
         const resetBtn = page.getByRole("button", { name: /Reset Pencarian|Reset Search/i });
@@ -813,14 +860,14 @@ export const tier1Cases = [
     id: "T1-F7-02",
     tier: 1,
     feature: "F7",
-    title: "Palette stepper < / > cycles all 5 palettes cleanly in Anti-Slop",
+    title: "Palette stepper < / > cycles all 6 palettes cleanly in Profesional",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const visited = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         const nextBtn = page.locator('[data-theme-control="palette-next"]').first();
         const ids = [];
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 6; i++) {
           const id = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
           ids.push(id);
           await nextBtn.click();
@@ -830,8 +877,8 @@ export const tier1Cases = [
       });
       assert.equal(
         new Set(visited).size,
-        5,
-        `Expected 5 distinct palettes, got ${visited.join(",")}`,
+        6,
+        `Expected 6 distinct palettes, got ${visited.join(",")}`,
       );
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F7-02");
     },
@@ -1027,7 +1074,7 @@ export const tier1Cases = [
           .getByRole("tab", { name: /^4\./ });
         await tab4.first().click();
         await page.waitForTimeout(150);
-        const search = page.locator('input[type="search"]').first();
+        const search = page.locator('input[type="search"]:visible').first();
         await search.fill("Jagung");
         await page.waitForTimeout(150);
         const mainText = await page.locator("main").innerText();
@@ -1073,8 +1120,34 @@ export const tier1Cases = [
         };
       });
       assert.ok(res.hasSaved, "Saved recipe project should appear in SavedRecipesPage");
-      assert.ok(/Ekspor Laporan PDF|Export PDF Report/i.test(res.exportTitle));
+      assert.ok(/Ekspor (Hasil Formulasi|Laporan PDF)|Export (Formulation|PDF) Report/i.test(res.exportTitle));
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F8-05");
+    },
+  },
+  {
+    id: "T1-F8-06",
+    tier: 1,
+    feature: "F8",
+    title: "Keep-alive tab round-trip (formulation -> ingredients -> recipes -> ingredients) restores virtualized rows",
+    run: async ({ session, assert }) => {
+      await session.resetToFreshApp();
+      const res = await session.runScript(async (page, _arg, H) => {
+        await H.navigateTo(page, "ingredients");
+        await page.waitForTimeout(200);
+        const rowsInitial = await page.locator("tbody tr:visible").count();
+        await H.navigateTo(page, "recipes");
+        await page.waitForTimeout(180);
+        await H.navigateTo(page, "ingredients");
+        await page.waitForTimeout(250);
+        const rowsAfterReturn = await page.locator("tbody tr:visible").count();
+        return { rowsInitial, rowsAfterReturn };
+      });
+      assert.ok(res.rowsInitial >= 10, `Expected >= 10 visible ingredient rows initially, got ${res.rowsInitial}`);
+      assert.ok(
+        res.rowsAfterReturn >= 10,
+        `Expected >= 10 visible ingredient rows after keep-alive return, got ${res.rowsAfterReturn}`,
+      );
+      assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F8-06");
     },
   },
 ];

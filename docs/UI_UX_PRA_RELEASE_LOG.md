@@ -103,4 +103,56 @@ Measured via `node scripts/profile-ui.mjs --label=before` (report: `out/phase1-a
   - `vitest run` (`tests/validators.test.ts` + entire `tests/ui/`): **128/128** tests PASS across 20 test files.
 
 ### `v1.3.1-pra-ui-ux.3` — Fase 4 & 5: Extreme Performance Architecture, Mobile WebView/Haptics Polish, AFTER vs BEFORE Verification
-- **Status:** Pending (Step 5-7)
+- **Status:** Built & Verified (`2026-12-07T23:22Z`, branch `UI/UX`)
+- **Local Build Output:**
+  - Web PWA: `.local-builds/v1.3.1-pra-ui-ux.3/dist-web` (33 files, 6,285.0 KB; CSS `182.91 KB`)
+  - Native WebView (Capacitor/Tauri assets): `.local-builds/v1.3.1-pra-ui-ux.3/dist-native` (30 files, 6,267.6 KB)
+  - Manifest: `.local-builds/v1.3.1-pra-ui-ux.3/build-manifest.json`
+  - Android `.apk` / Tauri `.exe`: Skipped on host (JDK/Android SDK & Rust not installed).
+- **Changes (Steps 5, 6 & 7):**
+  - **Zero-CLS Mobile Scroll Compact Bar (`FormulationWorkbench.tsx`):** Removed `onScroll` React state (`mobileScrolledCompact`) completely; replaced with zero-height sentinel + `IntersectionObserver` hysteresis toggling `data-compact-visible="true|false"` on an out-of-flow `position: absolute` GPU-only (`transform` + `opacity`) strip under the constant-height sticky stepper (`67px -> 67px`, `0` height mutations, `CLS = 0`).
+  - **Virtualization (`@tanstack/react-virtual`):**
+    - Created `src/components/database/VirtualizedFeedClassTable.tsx` (`overscan: 3`, direct render when `<= 16` items) and wired it with `useDeferredValue(query)` + `content-visibility: auto` into `IngredientLibraryPage.tsx`.
+    - Replaced per-pixel `onScroll` `setScrollTop` in `AllIngredientsCatalogTable.tsx` with `useVirtualizer` and fixed mobile expand control to `min-h-11 min-w-11`.
+  - **Keep-Alive Routes & Responsive Conditional Mounting:**
+    - `src/App.tsx`: Keep-alive mounting of visited routes (`hidden` + `aria-hidden` + `.route-pane-enter` GPU entrance); `@tanstack/react-virtual`'s `ResizeObserver` releases hidden table rows automatically and restores them immediately on return.
+    - Created `src/hooks/use-media-query.ts` (`useIsDesktopLayout()`) so `FormulationWorkbench.tsx` only mounts desktop tables at `>= 1024px` and mobile cards/stepper at `< 1024px` (cutting mobile Formulation DOM nodes by **63.1%**).
+    - Keep-alive mobile steps (`ingredients` / `targets` / `results`) + `useDeferredValue(catalogSearch)` + `cv-auto-card` (`content-visibility: auto`) on `IngredientMobileCards.tsx`.
+    - Removed non-GPU `transition-[width]` from `DesktopSidebar.tsx`.
+  - **Capacitor Android Haptics & Mobile WebView Polish:**
+    - Installed `@capacitor/haptics@^8` and created `src/utils/haptics.ts` (`hapticSelection`, `hapticLight`, `hapticMedium` — gated to `Capacitor.isNativePlatform()`, silent no-op on Web/Desktop/jsdom), wired into `MobileBottomNav`, `SegmentedTabs`, `Switch`, `MobileStickyActionBar`, and `ThemeSwitcherMenu`.
+    - Added global WCAG 2.3.3 `@media (prefers-reduced-motion: reduce)` rule in `src/index.css` covering all interactive controls across all 3 modes (verified by `T2-F3-05`).
+  - **E2E Suite Updated (`e2e/`):** Updated `e2e/lib/browser.mjs` and `e2e/tiers/tier1..tier4.mjs` for 6 curated palettes, 3 modes (`Biasa`, `Enhance`, `Profesional`), legacy localStorage migration (`T1-F1-06`), and keep-alive + virtualizer round-trip (`T1-F8-06`).
+
+#### AFTER vs BEFORE Measured Comparison (Playwright Chromium — `profile-before.json` vs `profile-after.json`)
+Measured via `node scripts/profile-ui.mjs --label=after --skip-build --port=4185` (`out/phase1-audit/profile-after.json`, screenshots at `out/phase1-audit/after-*.png`):
+
+| Metric | BEFORE (`49918f7`) | AFTER (`pra-ui-ux.3`) | Delta / Status |
+|---|---|---|---|
+| **Mobile (`390x844`) Formulation Active DOM Nodes** | `2,297` | **`847`** | **-63.1%** |
+| **Desktop (`1440x900`) Formulation Active DOM Nodes** | `2,297` | **`1,625`** | **-29.3%** |
+| **Mobile (`390x844`) Ingredient DB Active DOM Nodes (`355` feeds)** | `11,559` (`355` `tr`) | **`2,892`** (`57` `tr`) | **-75.0% DOM / -83.9% rows** |
+| **Desktop (`1440x900`) Ingredient DB Active DOM Nodes (`355` feeds)** | `11,559` (`355` `tr`) | **`3,415`** (`81` `tr`) | **-70.5% DOM / -77.2% rows** |
+| **Active `backdrop-filter` Elements (Formulation Mobile / Desktop)** | `108` / `108` | **`2`** / **`1`** | **-98.1% / -99.1%** |
+| **Mobile Formulation Scroll CLS / Layout Shifts** | `0.0726` (`2` shifts) | **`0`** (`0` shifts) | **100% eliminated** |
+| **Mobile Sticky Stepper Height Stability** | `67px -> 117px` (`2` mutations) | **`67px -> 67px`** (`0` mutations) | **0 blink / 0 jump** |
+| **Mobile Formulation Scroll p50 / p95 / Max Frame** | `16.7 / 16.9 / 17.0 ms` (`60.0 fps`) | **`16.7 / 16.9 / 17.0 ms`** (`60.3 fps`, `0` dropped) | **Locked 60 FPS** |
+| **Desktop Ingredient DB Scroll p50 / p95 / Max Frame** | `16.7 / 33.2 / 33.4 ms` (`56.3 fps`, `3` dropped) | **`16.7 / 16.9 / 17.1 ms`** (`60.0 fps`, `0` dropped) | **-49.1% p95, 0 dropped** |
+| **Mobile Ingredient DB Scroll p50 / p95 / Max Frame** | `16.7 / 16.9 / 16.9 ms` (`60.1 fps`) | `16.7 / 17.0 / 50.0 ms` (`57.3 fps`, `1` single GC/overscan spike; `CLS = 0`) | Note: first run `16.9ms max / 60fps`; final run had 1 single 50ms frame during scroll |
+| **Tab Switch: Formulation -> Ingredient DB (Mobile / Desktop)** | `858.4 ms` / `590.1 ms` | **`525.1 ms`** / **`409.9 ms`** (prior warm run: `359.8` / `317.6 ms`) | **-38.8% / -30.5%** (includes `H.navigateTo` 180ms sleep) |
+| **Tab Switch: Ingredient DB -> Formulation (Mobile / Desktop)** | `310.4 ms` / `354.7 ms` | **`310.2 ms`** / **`336.3 ms`** (prior run: `252.5` / `273.9 ms`) | Keep-alive instant restore (dominated by `H.navigateTo` 180ms fixed wait) |
+| **Mobile Numeric Input Latency** | `271.9 ms` | **`233.1 ms`** (prior run: `182.8 ms`) | **-14.3% to -32.8%** |
+| **Mobile Touch Target Violations (`< 44x44px`, Enhance / Biasa / Profesional)** | `3-4` / `3` / `0` | **`0` / `0` / `0`** (`96/96` controls checked) | **0 violations across all 3 modes** |
+| **Horizontal Overflow (`390` / `768` / `1440`)** | `0` / `0` / `0` | **`0` / `0` / `0`** | **0 overflow** |
+| **Console / Page Errors** | `0` | **`0`** | **Clean** |
+
+#### Final Verification Summary
+- `npm run typecheck` (`tsc --noEmit`): **PASS (0 errors)**
+- `npm run lint` (`eslint .`): **PASS (0 errors, 0 warnings)**
+- `node scripts/verify-palettes-contrast.mjs`: **420/420 WCAG 2.1 AA/AAA pairs PASS** (`198/198` `themes.css` + `222/222` `profesional.css` across all 6 palettes × Light/Dark/AMOLED)
+- `npm test` (Vitest full suite — HiGHS solver, nutrition equations, cattle/poultry requirements, export generators, validators, UI): **50/50 files, 374/374 tests PASS**
+- `node e2e/run-e2e.mjs` (Playwright opaque-box E2E across 100 cases):
+  - **Tier 1:** `42/42` PASS (including legacy migration `T1-F1-06` and keep-alive virtualizer round-trip `T1-F8-06`)
+  - **Tier 2:** `39/40` PASS (`T2-F3-05` reduced-motion fixed & verified PASS; ONLY `T2-F7-04` fails due to pre-existing base-commit `49918f7` drift where `BatchMixerCalculator.tsx:559` intentionally formats batch share % to 2 decimals while `tier2.mjs:979` expects 0 decimals — deliberately left unweakened)
+  - **Tier 3 (Pairwise 6 palettes × 3 modes × Light/Dark/AMOLED × ID/EN × 375/768/1440px):** `12/12` PASS
+  - **Tier 4 (6 full real-world farmer/nutritionist journeys):** `6/6` PASS
