@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { resolveFeedClass } from "../../data/feed-classes";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
@@ -35,15 +36,13 @@ const BASIC_NUTRIENT_IDS = new Set(["cp", "me_poultry", "tdn", "ee", "cf", "ca",
 const NDF_NUTRIENT_IDS = new Set(["ndf", "adf"]);
 const BETN_NUTRIENT_IDS = new Set(["betn"]);
 
-const ROW_HEIGHT = 36;
+const ROW_HEIGHT = 38;
 const VIEWPORT_HEIGHT = 240;
-const OVERSCAN = 6;
-const VIRTUAL_THRESHOLD = 40;
+const OVERSCAN = 5;
+const VIRTUAL_THRESHOLD = 28;
 
 /**
- * Tabel terpisah "Daftar Semua Bahan" dengan virtualisasi murni 60fps:
- * - Menghapus kolom teks Klasifikasi dan menggantinya dengan ikon mini 8 kelas di samping Nama Bahan
- * - Selaras dengan tier Dasar / Standar / Lanjutan & filter energi Unggas (EM) vs Ruminansia (TDN)
+ * Tabel terpisah "Daftar Semua Bahan" tervirtualisasi dengan @tanstack/react-virtual (0 scroll React state per piksel).
  */
 export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTable({
   items,
@@ -62,20 +61,22 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
 }: AllIngredientsCatalogTableProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [scrollTop, setScrollTop] = useState(0);
   const [expandNameCol, setExpandNameCol] = useState(false);
 
+  const useVirtual = items.length > VIRTUAL_THRESHOLD;
+  const rowVirtualizer = useVirtualizer({
+    count: useVirtual ? items.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: OVERSCAN,
+    initialRect: { width: 920, height: VIEWPORT_HEIGHT },
+  });
+
   useEffect(() => {
-    setScrollTop(0);
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
     }
   }, [items.length, searchQuery]);
-
-  const handleScroll = useCallback(() => {
-    if (!scrollRef.current) return;
-    setScrollTop(scrollRef.current.scrollTop);
-  }, []);
 
   const isPoultry = isPoultrySpecies(activeSpecies);
   const isRuminant = isRuminantSpecies(activeSpecies);
@@ -114,18 +115,20 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
     );
   }
 
-  const useVirtual = items.length > VIRTUAL_THRESHOLD;
-  const startIdx = useVirtual ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN) : 0;
-  const visibleCount = Math.ceil(VIEWPORT_HEIGHT / ROW_HEIGHT) + OVERSCAN * 2;
-  const endIdx = useVirtual ? Math.min(items.length, startIdx + visibleCount) : items.length;
-  const visibleSlice = items.slice(startIdx, endIdx);
-  const topPad = useVirtual ? startIdx * ROW_HEIGHT : 0;
-  const bottomPad = useVirtual ? Math.max(0, (items.length - endIdx) * ROW_HEIGHT) : 0;
+  const virtualItems = useVirtual ? rowVirtualizer.getVirtualItems() : [];
+  const totalVirtualSize = useVirtual ? rowVirtualizer.getTotalSize() : 0;
+  const visibleSlice: readonly Ingredient[] = useVirtual
+    ? virtualItems.map((vi) => items[vi.index]!).filter(Boolean)
+    : items;
+  const topPad = useVirtual && virtualItems.length > 0 ? virtualItems[0]!.start : 0;
+  const bottomPad =
+    useVirtual && virtualItems.length > 0
+      ? Math.max(0, totalVirtualSize - virtualItems[virtualItems.length - 1]!.end)
+      : 0;
 
   return (
     <div
       ref={scrollRef}
-      onScroll={useVirtual ? handleScroll : undefined}
       style={{ touchAction: "pan-x pan-y" }}
       className="custom-scrollbar max-h-[240px] overflow-auto rounded-xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface))]"
     >
@@ -160,7 +163,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
                     "Tampilkan nama bahan secara penuh",
                     "Show full ingredient name",
                   )}
-                  className="inline-flex h-5 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-1.5 text-[10px] font-bold text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)]"
+                  className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 text-[10px] font-bold text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)] md:h-6 md:min-h-6 md:min-w-0 md:px-1.5"
                 >
                   {expandNameCol ? "→←" : "↔"}
                 </button>

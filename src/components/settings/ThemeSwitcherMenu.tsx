@@ -30,6 +30,7 @@ import type {
   UiMode,
 } from "../../types";
 import { cn } from "../../utils/cn";
+import { hapticSelection } from "../../utils/haptics";
 
 export interface ThemeChangePayload {
   readonly paletteId: ThemePaletteId;
@@ -109,6 +110,7 @@ function ThemeSwitcherMenuView({
 
   const handleSelectPalette = useCallback(
     (nextId: ThemePaletteId) => {
+      hapticSelection();
       setPaletteId(nextId);
       onThemeChange?.({
         paletteId: nextId,
@@ -137,6 +139,7 @@ function ThemeSwitcherMenuView({
 
   const handleSelectUiMode = useCallback(
     (nextUiMode: UiMode) => {
+      hapticSelection();
       setUiMode(nextUiMode);
       onThemeChange?.({
         paletteId,

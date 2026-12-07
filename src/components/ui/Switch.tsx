@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes } from "react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
+import { hapticLight } from "../../utils/haptics";
 
 export interface SwitchProps extends Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
@@ -32,7 +33,10 @@ export function Switch({
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
-      onClick={() => onCheckedChange(!checked)}
+      onClick={() => {
+        hapticLight();
+        onCheckedChange(!checked);
+      }}
       className={cn(
         "inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transform-none",
         isAntiSlop ? "md:min-h-9 md:min-w-11" : "active:scale-[0.96] md:min-h-6 md:min-w-9",

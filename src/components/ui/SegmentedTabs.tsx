@@ -1,6 +1,7 @@
 import { useCallback, useRef, type KeyboardEvent, type WheelEvent } from "react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
+import { hapticSelection } from "../../utils/haptics";
 import { AnimatedTextSwap } from "./AnimatedText";
 
 export interface TabOption<T extends string> {
@@ -99,6 +100,7 @@ export function SegmentedTabs<T extends string>({
             aria-controls={opt.panelId}
             onKeyDown={(e) => handleKeyDown(idx, e)}
             onClick={(e) => {
+              hapticSelection();
               onChange(opt.value);
               const el = listRef.current;
               if (

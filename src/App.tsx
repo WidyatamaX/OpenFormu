@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { ResultSpotlightTarget, ResultSubTab } from "./components/analytics/ResultsPanel";
 import { AddEditIngredientModal } from "./components/database/AddEditIngredientModal";
 import { IngredientLibraryPage } from "./components/database/IngredientLibraryPage";
@@ -20,7 +20,7 @@ import { ExportDialog } from "./components/recipes/ExportDialog";
 import { SaveRecipeDialog } from "./components/recipes/SaveRecipeDialog";
 import { SavedRecipesPage } from "./components/recipes/SavedRecipesPage";
 import { SettingsPage } from "./components/settings/SettingsPage";
-import { usePrototypeStore } from "./hooks/use-prototype-store";
+import { usePrototypeStore, type AppRoute } from "./hooks/use-prototype-store";
 import { usePwaStatus } from "./hooks/use-pwa-status";
 import { FEED_JSON_MIME } from "./storage";
 import { ThemeProvider, useTheme } from "./theme";
@@ -43,6 +43,17 @@ function AppContent() {
   const [resultSubTab, setResultSubTab] = useState<ResultSubTab>("batch");
   const [resultSpotlight, setResultSpotlight] = useState<ResultSpotlightTarget>(null);
   const [mobileStep, setMobileStep] = useState<MobileStep>("ingredients");
+  const [visitedRoutes, setVisitedRoutes] = useState<readonly AppRoute[]>(["formulation"]);
+
+  const handleNavigate = useCallback(
+    (nextRoute: AppRoute) => {
+      setVisitedRoutes((prev) => (prev.includes(nextRoute) ? prev : [...prev, nextRoute]));
+      store.setRoute(nextRoute);
+    },
+    [store],
+  );
+
+  const isRouteMounted = (r: AppRoute) => store.route === r || visitedRoutes.includes(r);
 
   const decimalPlaces = store.preferences.decimalPlaces ?? 0;
   const hasRumenEvaluation = isRuminantSpecies(store.activeRequirement.species);
@@ -96,7 +107,7 @@ function AppContent() {
     setResultSubTab("batch");
     setResultSpotlight("rumen");
     setMobileStep("results");
-    store.setRoute("formulation");
+    handleNavigate("formulation");
   };
 
   const handleToggleLightDark = () => {
@@ -119,7 +130,7 @@ function AppContent() {
   return (
     <AppShell
       route={store.route}
-      onNavigate={store.setRoute}
+      onNavigate={handleNavigate}
       language={store.preferences.language}
       theme={themeCtx.resolvedMode}
       onToggleTheme={handleToggleLightDark}
@@ -134,115 +145,160 @@ function AppContent() {
         void pwa.installApp();
       }}
     >
-      {store.route === "formulation" && (
-        <FormulationWorkbench
-          store={store}
-          resultSubTab={resultSubTab}
-          onResultSubTabChange={setResultSubTab}
-          mobileStep={mobileStep}
-          onMobileStepChange={setMobileStep}
-          spotlightTarget={resultSpotlight}
-          onClearSpotlight={() => setResultSpotlight(null)}
-          onOpenSaveDialog={() => setSaveOpen(true)}
-          onOpenExportDialog={() => setExportOpen(true)}
-          onOpenAddIngredient={() => {
-            setEditingDbIngredient(null);
-            setAddIngredientOpen(true);
-          }}
-        />
-      )}
-
-      {store.route === "ingredients" && (
-        <IngredientLibraryPage
-          ingredients={libraryIngredients}
-          allNutrients={store.allNutrients}
-          customNutrients={store.config.customNutrients ?? []}
-          language={store.preferences.language}
-          decimalPlaces={decimalPlaces}
-          simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
-          tableViewTier={
-            store.preferences.tableViewTier ??
-            (store.config.enableAdvanceNutrients ? "advanced" : "basic")
+      {/* Keep-alive primary routes: lazy-mount on first visit, preserve DOM & scroll state across tab switches */}
+      {isRouteMounted("formulation") && (
+        <div
+          data-route-pane="formulation"
+          hidden={store.route !== "formulation"}
+          aria-hidden={store.route !== "formulation" || undefined}
+          className={
+            store.route === "formulation" ? "route-pane-enter flex h-full min-h-0 flex-col" : "hidden"
           }
-          onChangeTableViewTier={store.setTableViewTier}
-          showNdf={store.config.showNdf === true}
-          showBetn={store.config.showBetn === true}
-          onToggleActive={store.toggleIngredientActive}
-          onOpenAdd={() => {
-            setEditingDbIngredient(null);
-            setAddIngredientOpen(true);
-          }}
-          onEditIngredient={(ing) => {
-            const dbIng = store.databaseIngredients.find((item) => item.id === ing.id) ?? ing;
-            setEditingDbIngredient(dbIng);
-            setAddIngredientOpen(true);
-          }}
-          onImportIngredients={store.importIngredients}
-        />
+        >
+          <FormulationWorkbench
+            store={store}
+            resultSubTab={resultSubTab}
+            onResultSubTabChange={setResultSubTab}
+            mobileStep={mobileStep}
+            onMobileStepChange={setMobileStep}
+            spotlightTarget={resultSpotlight}
+            onClearSpotlight={() => setResultSpotlight(null)}
+            onOpenSaveDialog={() => setSaveOpen(true)}
+            onOpenExportDialog={() => setExportOpen(true)}
+            onOpenAddIngredient={() => {
+              setEditingDbIngredient(null);
+              setAddIngredientOpen(true);
+            }}
+          />
+        </div>
       )}
 
-      {store.route === "requirements" && (
-        <RequirementLibraryPage
-          requirements={store.requirements}
-          activeRequirementId={store.activeRequirement.id}
-          language={store.preferences.language}
-          decimalPlaces={decimalPlaces}
-          simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
-          onSelectAndUse={(id) => {
-            store.selectPreset(id);
-            store.setRoute("formulation");
-          }}
-          onCreateProfile={(req) => {
-            store.addRequirement(req);
-            store.setRoute("formulation");
-          }}
-        />
+      {isRouteMounted("ingredients") && (
+        <div
+          data-route-pane="ingredients"
+          hidden={store.route !== "ingredients"}
+          aria-hidden={store.route !== "ingredients" || undefined}
+          className={store.route === "ingredients" ? "route-pane-enter" : "hidden"}
+        >
+          <IngredientLibraryPage
+            ingredients={libraryIngredients}
+            allNutrients={store.allNutrients}
+            customNutrients={store.config.customNutrients ?? []}
+            language={store.preferences.language}
+            decimalPlaces={decimalPlaces}
+            simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
+            tableViewTier={
+              store.preferences.tableViewTier ??
+              (store.config.enableAdvanceNutrients ? "advanced" : "basic")
+            }
+            onChangeTableViewTier={store.setTableViewTier}
+            showNdf={store.config.showNdf === true}
+            showBetn={store.config.showBetn === true}
+            onToggleActive={store.toggleIngredientActive}
+            onOpenAdd={() => {
+              setEditingDbIngredient(null);
+              setAddIngredientOpen(true);
+            }}
+            onEditIngredient={(ing) => {
+              const dbIng = store.databaseIngredients.find((item) => item.id === ing.id) ?? ing;
+              setEditingDbIngredient(dbIng);
+              setAddIngredientOpen(true);
+            }}
+            onImportIngredients={store.importIngredients}
+          />
+        </div>
       )}
 
-      {store.route === "recipes" && (
-        <SavedRecipesPage
-          recipes={store.recipes}
-          nutrientsCatalog={store.allNutrients}
-          language={store.preferences.language}
-          decimalPlaces={decimalPlaces}
-          onLoadRecipe={store.loadRecipe}
-          onOpenSaveCurrent={() => setSaveOpen(true)}
-          onOpenExport={() => setExportOpen(true)}
-          onImportFeedJson={store.importFeedJson}
-          onDeleteRecipe={store.deleteRecipe}
-        />
+      {isRouteMounted("requirements") && (
+        <div
+          data-route-pane="requirements"
+          hidden={store.route !== "requirements"}
+          aria-hidden={store.route !== "requirements" || undefined}
+          className={store.route === "requirements" ? "route-pane-enter" : "hidden"}
+        >
+          <RequirementLibraryPage
+            requirements={store.requirements}
+            activeRequirementId={store.activeRequirement.id}
+            language={store.preferences.language}
+            decimalPlaces={decimalPlaces}
+            simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
+            onSelectAndUse={(id) => {
+              store.selectPreset(id);
+              handleNavigate("formulation");
+            }}
+            onCreateProfile={(req) => {
+              store.addRequirement(req);
+              handleNavigate("formulation");
+            }}
+          />
+        </div>
       )}
 
-      {store.route === "advanced" && (
-        <AdvancedModulesPreview
-          language={store.preferences.language}
-          onOpenWorkbench={() => store.setRoute("formulation")}
-          onOpenShortcut={handleAdvancedShortcut}
-        />
+      {isRouteMounted("recipes") && (
+        <div
+          data-route-pane="recipes"
+          hidden={store.route !== "recipes"}
+          aria-hidden={store.route !== "recipes" || undefined}
+          className={store.route === "recipes" ? "route-pane-enter" : "hidden"}
+        >
+          <SavedRecipesPage
+            recipes={store.recipes}
+            nutrientsCatalog={store.allNutrients}
+            language={store.preferences.language}
+            decimalPlaces={decimalPlaces}
+            onLoadRecipe={store.loadRecipe}
+            onOpenSaveCurrent={() => setSaveOpen(true)}
+            onOpenExport={() => setExportOpen(true)}
+            onImportFeedJson={store.importFeedJson}
+            onDeleteRecipe={store.deleteRecipe}
+          />
+        </div>
       )}
 
-      {store.route === "settings" && (
-        <SettingsPage
-          preferences={store.preferences}
-          onUpdate={store.updatePreferences}
-          config={store.config}
-          onToggleAdvance={store.toggleAdvanceNutrients}
-          onToggleShowNdf={store.toggleShowNdf}
-          onToggleShowBetn={store.toggleShowBetn}
-          onSetDecimalPlaces={store.setDecimalPlaces}
-          onSetTableViewTier={store.setTableViewTier}
-          onSetGlobalZeroInclusion={store.setGlobalZeroInclusion}
-          onOpenPrecisionDialog={() => {
-            setPrecisionFocusSection(null);
-            setPrecisionOpen(true);
-          }}
-          storageStats={store.storageStats}
-          storageWarnings={store.storageWarnings}
-          pwaStatus={pwa}
-          onExportAllBackup={handleExportAllBackup}
-          onResetSampleData={store.resetAllSampleData}
-          onClearAllUserData={store.clearAllUserData}
-        />
+      {isRouteMounted("advanced") && (
+        <div
+          data-route-pane="advanced"
+          hidden={store.route !== "advanced"}
+          aria-hidden={store.route !== "advanced" || undefined}
+          className={store.route === "advanced" ? "route-pane-enter" : "hidden"}
+        >
+          <AdvancedModulesPreview
+            language={store.preferences.language}
+            onOpenWorkbench={() => handleNavigate("formulation")}
+            onOpenShortcut={handleAdvancedShortcut}
+          />
+        </div>
+      )}
+
+      {isRouteMounted("settings") && (
+        <div
+          data-route-pane="settings"
+          hidden={store.route !== "settings"}
+          aria-hidden={store.route !== "settings" || undefined}
+          className={store.route === "settings" ? "route-pane-enter" : "hidden"}
+        >
+          <SettingsPage
+            preferences={store.preferences}
+            onUpdate={store.updatePreferences}
+            config={store.config}
+            onToggleAdvance={store.toggleAdvanceNutrients}
+            onToggleShowNdf={store.toggleShowNdf}
+            onToggleShowBetn={store.toggleShowBetn}
+            onSetDecimalPlaces={store.setDecimalPlaces}
+            onSetTableViewTier={store.setTableViewTier}
+            onSetGlobalZeroInclusion={store.setGlobalZeroInclusion}
+            onOpenPrecisionDialog={() => {
+              setPrecisionFocusSection(null);
+              setPrecisionOpen(true);
+            }}
+            storageStats={store.storageStats}
+            storageWarnings={store.storageWarnings}
+            pwaStatus={pwa}
+            onExportAllBackup={handleExportAllBackup}
+            onResetSampleData={store.resetAllSampleData}
+            onClearAllUserData={store.clearAllUserData}
+          />
+        </div>
       )}
 
       <SaveRecipeDialog

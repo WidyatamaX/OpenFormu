@@ -97,7 +97,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
     <aside
       aria-label="Navigasi utama desktop"
       className={cn(
-        "relative z-30 hidden shrink-0 flex-col justify-between pb-3 transition-[width] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] lg:flex",
+        "relative z-30 hidden shrink-0 flex-col justify-between pb-3 lg:flex",
         isEnhanced
           ? "sidebar-acrylic-shell border-r border-white/10 text-[var(--shell-chrome-fg)]"
           : isAntiSlop

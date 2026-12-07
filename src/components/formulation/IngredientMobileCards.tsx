@@ -155,7 +155,7 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
             highlight={
               invalidBounds ? "coral" : isSessionModified || hasOverride ? "amber" : "none"
             }
-            className={cn("p-3.5", !isActive && "opacity-60")}
+            className={cn("cv-auto-card p-3.5", !isActive && "opacity-60")}
           >
             {/* Baris 1A: Checkbox + Ikon Kelas Kontekstual + Judul Nama Bahan Penuh (max 2 baris) */}
             <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-2.5 md:min-h-9">

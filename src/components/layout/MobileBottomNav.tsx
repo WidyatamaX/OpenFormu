@@ -4,6 +4,7 @@ import type { AppRoute } from "../../hooks/use-prototype-store";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage } from "../../types";
 import { cn } from "../../utils/cn";
+import { hapticSelection } from "../../utils/haptics";
 import { NAV_ITEMS, getNavLabel } from "./navigation-config";
 
 export interface MobileBottomNavProps {
@@ -73,7 +74,10 @@ export const MobileBottomNav = memo(function MobileBottomNav({
               <button
                 key={id}
                 type="button"
-                onClick={() => onNavigate(id)}
+                onClick={() => {
+                  hapticSelection();
+                  onNavigate(id);
+                }}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "landscape-bottom-nav-btn relative z-10 flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-1 text-[11px] transition-[transform,color] duration-160 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
@@ -90,7 +94,10 @@ export const MobileBottomNav = memo(function MobileBottomNav({
 
           <button
             type="button"
-            onClick={onOpenDrawer}
+            onClick={() => {
+              hapticSelection();
+              onOpenDrawer();
+            }}
             aria-label={language === "id" ? "Menu lainnya" : "Menu options"}
             className={cn(
               "landscape-bottom-nav-btn relative z-10 flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-1 text-[11px] transition-[transform,color] duration-160 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",

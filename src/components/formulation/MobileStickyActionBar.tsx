@@ -4,6 +4,7 @@ import { getFormulationStatusLabel, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, FormulationStatus } from "../../types";
 import { cn } from "../../utils/cn";
+import { hapticMedium } from "../../utils/haptics";
 import { formatCurrencyIdr } from "../../utils/locale-number";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -33,6 +34,7 @@ export const MobileStickyActionBar = memo(function MobileStickyActionBar({
   const isRecalculating = isResultsStep && isSolving;
 
   const handlePrimaryAction = () => {
+    hapticMedium();
     if (isResultsStep) {
       if (onRecalculate) {
         onRecalculate();
