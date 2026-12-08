@@ -193,7 +193,7 @@ export async function syncAndroidSystemBars(
   }
 
   const navBgColor = mode === "dark" && options.amoledPureBlack ? "#000000" : canvasHex;
-  // Biasa light mode renders a dark --shell-chrome-bg header; Enhanced and Anti-Slop sit on canvasHex
+  // Biasa light mode renders a dark --shell-chrome-bg header; Enhance and Profesional sit on canvasHex
   const isBiasaMode =
     options.uiMode !== undefined ? options.uiMode === "biasa" : options.uiEnhancer === false;
   const statusBgColor = isBiasaMode && mode === "light" ? primaryHex : navBgColor;

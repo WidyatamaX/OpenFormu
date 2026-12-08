@@ -78,7 +78,7 @@ function renderNavIcon(id: AppRoute, emphasized = false) {
 }
 
 /**
- * Desktop sidebar supporting Enhanced (acrylic + glow), Biasa (liquid cutout), and Anti-Slop (flat ledger).
+ * Desktop sidebar supporting Enhance (Solid Glass), Biasa (matte chrome), and Profesional (flat analytical ledger).
  */
 export const DesktopSidebar = memo(function DesktopSidebar({
   route,
