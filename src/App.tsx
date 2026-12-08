@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { ResultSpotlightTarget, ResultSubTab } from "./components/analytics/ResultsPanel";
 import { AddEditIngredientModal } from "./components/database/AddEditIngredientModal";
 import { IngredientLibraryPage } from "./components/database/IngredientLibraryPage";
@@ -28,6 +36,29 @@ import type { Ingredient } from "./types";
 import { downloadTextFile } from "./utils/download";
 import { isRuminantSpecies } from "./utils/species";
 
+const KEEP_ALIVE_ROUTES: ReadonlySet<AppRoute> = new Set(["formulation", "ingredients", "recipes"]);
+
+/**
+ * Prevents hidden keep-alive route subtrees from re-rendering in the background
+ * while another tab is active, then immediately syncs them upon reactivation.
+ */
+const KeepAliveRouteFreeze = memo(
+  function KeepAliveRouteFreeze({
+    children,
+  }: {
+    readonly active: boolean;
+    readonly children: ReactNode;
+  }) {
+    return <>{children}</>;
+  },
+  (_prev, next) => !next.active,
+);
+
+interface SavedScrollPosition {
+  readonly top: number;
+  readonly left: number;
+}
+
 function AppContent() {
   const store = usePrototypeStore();
   const pwa = usePwaStatus();
@@ -43,17 +74,109 @@ function AppContent() {
   const [resultSubTab, setResultSubTab] = useState<ResultSubTab>("batch");
   const [resultSpotlight, setResultSpotlight] = useState<ResultSpotlightTarget>(null);
   const [mobileStep, setMobileStep] = useState<MobileStep>("ingredients");
-  const [visitedRoutes, setVisitedRoutes] = useState<readonly AppRoute[]>(["formulation"]);
+  const [visitedKeepAliveRoutes, setVisitedKeepAliveRoutes] = useState<readonly AppRoute[]>([
+    "formulation",
+  ]);
+  const savedRouteScrollsRef = useRef<Map<AppRoute, Map<HTMLElement, SavedScrollPosition>>>(
+    new Map(),
+  );
+  const currentRouteRef = useRef<AppRoute>(store.route);
+
+  const captureRouteScroll = useCallback((routeToCapture: AppRoute) => {
+    if (typeof document === "undefined" || !KEEP_ALIVE_ROUTES.has(routeToCapture)) return;
+    const pane = document.querySelector<HTMLElement>(`[data-route-pane="${routeToCapture}"]`);
+    if (!pane || pane.hidden) return;
+    const map = new Map<HTMLElement, SavedScrollPosition>();
+    const candidates: HTMLElement[] = [
+      pane,
+      ...Array.from(pane.querySelectorAll<HTMLElement>("*")),
+    ];
+    for (const el of candidates) {
+      if (el.scrollTop > 0 || el.scrollLeft > 0) {
+        map.set(el, { top: el.scrollTop, left: el.scrollLeft });
+      }
+    }
+    savedRouteScrollsRef.current.set(routeToCapture, map);
+  }, []);
+
+  useLayoutEffect(() => {
+    currentRouteRef.current = store.route;
+    if (!KEEP_ALIVE_ROUTES.has(store.route)) return;
+    const saved = savedRouteScrollsRef.current.get(store.route);
+    if (!saved || saved.size === 0) return;
+
+    let cancelled = false;
+    let rafId = 0;
+
+    const restore = (attemptsLeft: number) => {
+      if (cancelled) return;
+      let needsRetry = false;
+      for (const [el, pos] of saved.entries()) {
+        if (!el.isConnected) continue;
+        if (pos.top > 0) {
+          el.scrollTop = pos.top;
+          if (Math.abs(el.scrollTop - pos.top) > 4 && attemptsLeft > 0) {
+            needsRetry = true;
+          }
+        }
+        if (pos.left > 0) {
+          el.scrollLeft = pos.left;
+        }
+      }
+      if (needsRetry && typeof requestAnimationFrame === "function") {
+        rafId = requestAnimationFrame(() => restore(attemptsLeft - 1));
+      }
+    };
+
+    restore(4);
+    return () => {
+      cancelled = true;
+      if (rafId && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [store.route]);
 
   const handleNavigate = useCallback(
     (nextRoute: AppRoute) => {
-      setVisitedRoutes((prev) => (prev.includes(nextRoute) ? prev : [...prev, nextRoute]));
+      if (nextRoute !== currentRouteRef.current) {
+        captureRouteScroll(currentRouteRef.current);
+      }
+      if (KEEP_ALIVE_ROUTES.has(nextRoute)) {
+        setVisitedKeepAliveRoutes((prev) =>
+          prev.includes(nextRoute) ? prev : [...prev, nextRoute],
+        );
+      }
       store.setRoute(nextRoute);
     },
-    [store],
+    [captureRouteScroll, store],
   );
 
-  const isRouteMounted = (r: AppRoute) => store.route === r || visitedRoutes.includes(r);
+  const isKeepAliveMounted = (r: AppRoute) =>
+    store.route === r || visitedKeepAliveRoutes.includes(r);
+
+  const handleOpenSaveDialog = useCallback(() => setSaveOpen(true), []);
+  const handleOpenExportDialog = useCallback(() => setExportOpen(true), []);
+  const handleClearSpotlight = useCallback(() => setResultSpotlight(null), []);
+  const handleOpenAddIngredient = useCallback(() => {
+    setEditingDbIngredient(null);
+    setAddIngredientOpen(true);
+  }, []);
+  const handleEditDbIngredient = useCallback(
+    (ing: Ingredient) => {
+      const dbIng = store.databaseIngredients.find((item) => item.id === ing.id) ?? ing;
+      setEditingDbIngredient(dbIng);
+      setAddIngredientOpen(true);
+    },
+    [store.databaseIngredients],
+  );
+  const handleLoadRecipe = useCallback(
+    (recipeId: string) => {
+      captureRouteScroll(currentRouteRef.current);
+      store.loadRecipe(recipeId);
+    },
+    [captureRouteScroll, store],
+  );
 
   const decimalPlaces = store.preferences.decimalPlaces ?? 0;
   const hasRumenEvaluation = isRuminantSpecies(store.activeRequirement.species);
@@ -80,24 +203,24 @@ function AppContent() {
       setResultSubTab("dual");
       setResultSpotlight("dual");
       setMobileStep("results");
-      store.setRoute("formulation");
+      handleNavigate("formulation");
     } else if (target === "what_if") {
       setResultSubTab("whatif");
       setResultSpotlight("whatif");
       setMobileStep("results");
-      store.setRoute("formulation");
+      handleNavigate("formulation");
     } else if (target === "fractional_objective") {
       setPrecisionFocusSection("fractional");
       setPrecisionOpen(true);
-      store.setRoute("formulation");
+      handleNavigate("formulation");
     } else if (target === "stochastic_slp") {
       setPrecisionFocusSection("stochastic");
       setPrecisionOpen(true);
-      store.setRoute("formulation");
+      handleNavigate("formulation");
     } else if (target === "enzyme_rumen") {
       setPrecisionFocusSection("enzyme");
       setPrecisionOpen(true);
-      store.setRoute("formulation");
+      handleNavigate("formulation");
     }
   };
 
@@ -145,77 +268,68 @@ function AppContent() {
         void pwa.installApp();
       }}
     >
-      {/* Keep-alive primary routes: lazy-mount on first visit, preserve DOM & scroll state across tab switches */}
-      {isRouteMounted("formulation") && (
+      {/* Keep-alive primary tabs (Formulation, Ingredients, Recipes): preserve DOM & scroll with zero background re-renders */}
+      {isKeepAliveMounted("formulation") && (
         <div
           data-route-pane="formulation"
           hidden={store.route !== "formulation"}
           aria-hidden={store.route !== "formulation" || undefined}
           className={
-            store.route === "formulation" ? "route-pane-enter flex h-full min-h-0 flex-col" : "hidden"
+            store.route === "formulation"
+              ? "route-pane-enter flex h-full min-h-0 flex-col"
+              : "hidden"
           }
         >
-          <FormulationWorkbench
-            store={store}
-            resultSubTab={resultSubTab}
-            onResultSubTabChange={setResultSubTab}
-            mobileStep={mobileStep}
-            onMobileStepChange={setMobileStep}
-            spotlightTarget={resultSpotlight}
-            onClearSpotlight={() => setResultSpotlight(null)}
-            onOpenSaveDialog={() => setSaveOpen(true)}
-            onOpenExportDialog={() => setExportOpen(true)}
-            onOpenAddIngredient={() => {
-              setEditingDbIngredient(null);
-              setAddIngredientOpen(true);
-            }}
-          />
+          <KeepAliveRouteFreeze active={store.route === "formulation"}>
+            <FormulationWorkbench
+              store={store}
+              resultSubTab={resultSubTab}
+              onResultSubTabChange={setResultSubTab}
+              mobileStep={mobileStep}
+              onMobileStepChange={setMobileStep}
+              spotlightTarget={resultSpotlight}
+              onClearSpotlight={handleClearSpotlight}
+              onOpenSaveDialog={handleOpenSaveDialog}
+              onOpenExportDialog={handleOpenExportDialog}
+              onOpenAddIngredient={handleOpenAddIngredient}
+            />
+          </KeepAliveRouteFreeze>
         </div>
       )}
 
-      {isRouteMounted("ingredients") && (
+      {isKeepAliveMounted("ingredients") && (
         <div
           data-route-pane="ingredients"
           hidden={store.route !== "ingredients"}
           aria-hidden={store.route !== "ingredients" || undefined}
           className={store.route === "ingredients" ? "route-pane-enter" : "hidden"}
         >
-          <IngredientLibraryPage
-            ingredients={libraryIngredients}
-            allNutrients={store.allNutrients}
-            customNutrients={store.config.customNutrients ?? []}
-            language={store.preferences.language}
-            decimalPlaces={decimalPlaces}
-            simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
-            tableViewTier={
-              store.preferences.tableViewTier ??
-              (store.config.enableAdvanceNutrients ? "advanced" : "basic")
-            }
-            onChangeTableViewTier={store.setTableViewTier}
-            showNdf={store.config.showNdf === true}
-            showBetn={store.config.showBetn === true}
-            onToggleActive={store.toggleIngredientActive}
-            onOpenAdd={() => {
-              setEditingDbIngredient(null);
-              setAddIngredientOpen(true);
-            }}
-            onEditIngredient={(ing) => {
-              const dbIng = store.databaseIngredients.find((item) => item.id === ing.id) ?? ing;
-              setEditingDbIngredient(dbIng);
-              setAddIngredientOpen(true);
-            }}
-            onImportIngredients={store.importIngredients}
-          />
+          <KeepAliveRouteFreeze active={store.route === "ingredients"}>
+            <IngredientLibraryPage
+              ingredients={libraryIngredients}
+              allNutrients={store.allNutrients}
+              customNutrients={store.config.customNutrients ?? []}
+              language={store.preferences.language}
+              decimalPlaces={decimalPlaces}
+              simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
+              tableViewTier={
+                store.preferences.tableViewTier ??
+                (store.config.enableAdvanceNutrients ? "advanced" : "basic")
+              }
+              onChangeTableViewTier={store.setTableViewTier}
+              showNdf={store.config.showNdf === true}
+              showBetn={store.config.showBetn === true}
+              onToggleActive={store.toggleIngredientActive}
+              onOpenAdd={handleOpenAddIngredient}
+              onEditIngredient={handleEditDbIngredient}
+              onImportIngredients={store.importIngredients}
+            />
+          </KeepAliveRouteFreeze>
         </div>
       )}
 
-      {isRouteMounted("requirements") && (
-        <div
-          data-route-pane="requirements"
-          hidden={store.route !== "requirements"}
-          aria-hidden={store.route !== "requirements" || undefined}
-          className={store.route === "requirements" ? "route-pane-enter" : "hidden"}
-        >
+      {store.route === "requirements" && (
+        <div data-route-pane="requirements" className="route-pane-enter">
           <RequirementLibraryPage
             requirements={store.requirements}
             activeRequirementId={store.activeRequirement.id}
@@ -234,34 +348,31 @@ function AppContent() {
         </div>
       )}
 
-      {isRouteMounted("recipes") && (
+      {isKeepAliveMounted("recipes") && (
         <div
           data-route-pane="recipes"
           hidden={store.route !== "recipes"}
           aria-hidden={store.route !== "recipes" || undefined}
           className={store.route === "recipes" ? "route-pane-enter" : "hidden"}
         >
-          <SavedRecipesPage
-            recipes={store.recipes}
-            nutrientsCatalog={store.allNutrients}
-            language={store.preferences.language}
-            decimalPlaces={decimalPlaces}
-            onLoadRecipe={store.loadRecipe}
-            onOpenSaveCurrent={() => setSaveOpen(true)}
-            onOpenExport={() => setExportOpen(true)}
-            onImportFeedJson={store.importFeedJson}
-            onDeleteRecipe={store.deleteRecipe}
-          />
+          <KeepAliveRouteFreeze active={store.route === "recipes"}>
+            <SavedRecipesPage
+              recipes={store.recipes}
+              nutrientsCatalog={store.allNutrients}
+              language={store.preferences.language}
+              decimalPlaces={decimalPlaces}
+              onLoadRecipe={handleLoadRecipe}
+              onOpenSaveCurrent={handleOpenSaveDialog}
+              onOpenExport={handleOpenExportDialog}
+              onImportFeedJson={store.importFeedJson}
+              onDeleteRecipe={store.deleteRecipe}
+            />
+          </KeepAliveRouteFreeze>
         </div>
       )}
 
-      {isRouteMounted("advanced") && (
-        <div
-          data-route-pane="advanced"
-          hidden={store.route !== "advanced"}
-          aria-hidden={store.route !== "advanced" || undefined}
-          className={store.route === "advanced" ? "route-pane-enter" : "hidden"}
-        >
+      {store.route === "advanced" && (
+        <div data-route-pane="advanced" className="route-pane-enter">
           <AdvancedModulesPreview
             language={store.preferences.language}
             onOpenWorkbench={() => handleNavigate("formulation")}
@@ -270,13 +381,8 @@ function AppContent() {
         </div>
       )}
 
-      {isRouteMounted("settings") && (
-        <div
-          data-route-pane="settings"
-          hidden={store.route !== "settings"}
-          aria-hidden={store.route !== "settings" || undefined}
-          className={store.route === "settings" ? "route-pane-enter" : "hidden"}
-        >
+      {store.route === "settings" && (
+        <div data-route-pane="settings" className="route-pane-enter">
           <SettingsPage
             preferences={store.preferences}
             onUpdate={store.updatePreferences}

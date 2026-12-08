@@ -1,4 +1,13 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -70,6 +79,19 @@ const WORKBENCH_PANEL_ITEM = {
   },
 } as const;
 
+/** Freezes hidden keep-alive mobile step subtrees so background tabs skip React re-renders. */
+const KeepAliveStepFreeze = memo(
+  function KeepAliveStepFreeze({
+    children,
+  }: {
+    readonly active: boolean;
+    readonly children: ReactNode;
+  }) {
+    return <>{children}</>;
+  },
+  (_prev, next) => !next.active,
+);
+
 export function FormulationWorkbench({
   store,
   resultSubTab,
@@ -85,8 +107,11 @@ export function FormulationWorkbench({
   const [localMobileStep, setLocalMobileStep] = useState<MobileStep>("ingredients");
   const activeMobileStep = controlledMobileStep ?? localMobileStep;
   const [visitedMobileSteps, setVisitedMobileSteps] = useState<readonly MobileStep[]>([
-    "ingredients",
+    activeMobileStep,
   ]);
+  if (!visitedMobileSteps.includes(activeMobileStep)) {
+    setVisitedMobileSteps([...visitedMobileSteps, activeMobileStep]);
+  }
   const [catalogSearch, setCatalogSearch] = useState("");
   const deferredCatalogSearch = useDeferredValue(catalogSearch);
   const [catalogClassFilter, setCatalogClassFilter] = useState<"all" | FeedClassCode>("all");
@@ -101,8 +126,10 @@ export function FormulationWorkbench({
   const toolbarWrapRef = useRef<HTMLDivElement | null>(null);
   const toolbarSentinelRef = useRef<HTMLDivElement | null>(null);
   const compactOverlayRef = useRef<HTMLDivElement | null>(null);
+  const compactControlsBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  // Zero-CLS, Zero-React-Re-Render compact summary overlay via IntersectionObserver + hysteresis
+  // Zero-CLS, Zero-React-Re-Render compact summary overlay via Two-Observer Hysteresis (24px deadband).
+  // Works reliably for both 1px/frame slow finger drag and fast flicks without scroll listeners.
   useEffect(() => {
     if (isDesktopLayout) return undefined;
     const scroller = mobileScrollRef.current;
@@ -110,38 +137,62 @@ export function FormulationWorkbench({
     const overlay = compactOverlayRef.current;
     if (!scroller || !sentinel || !overlay) return undefined;
 
-    overlay.dataset.compactVisible = "false";
+    let isVisible = false;
+    const applyCompactState = (visible: boolean) => {
+      isVisible = visible;
+      overlay.dataset.compactVisible = visible ? "true" : "false";
+      overlay.setAttribute("aria-hidden", visible ? "false" : "true");
+      (overlay as HTMLDivElement & { inert?: boolean }).inert = !visible;
+      if (compactControlsBtnRef.current) {
+        compactControlsBtnRef.current.tabIndex = visible ? 0 : -1;
+      }
+    };
+
+    applyCompactState(false);
 
     if (typeof IntersectionObserver !== "function") {
       return undefined;
     }
 
-    let isVisible = false;
-    const observer = new IntersectionObserver(
+    // Show once sentinel has scrolled >= 24px past scroller top (rootMargin +24px expands top edge upward)
+    const showObserver = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
-        if (!entry) return;
+        if (!entry || isVisible) return;
         const rootTop = entry.rootBounds?.top ?? 0;
-        const sentinelTop = entry.boundingClientRect.top;
-        // Hysteresis deadband prevents oscillation near threshold
-        if (!isVisible && !entry.isIntersecting && sentinelTop < rootTop - 10) {
-          isVisible = true;
-          overlay.dataset.compactVisible = "true";
-        } else if (isVisible && (entry.isIntersecting || sentinelTop >= rootTop + 14)) {
-          isVisible = false;
-          overlay.dataset.compactVisible = "false";
+        if (!entry.isIntersecting && entry.boundingClientRect.top <= rootTop + 1) {
+          applyCompactState(true);
         }
       },
       {
         root: scroller,
-        rootMargin: "-12px 0px 0px 0px",
-        threshold: [0, 1],
+        rootMargin: "24px 0px 0px 0px",
+        threshold: 0,
       },
     );
 
-    observer.observe(sentinel);
+    // Hide once sentinel returns into view at scroller top (24px hysteresis prevents oscillation/blink)
+    const hideObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry || !isVisible) return;
+        const rootTop = entry.rootBounds?.top ?? 0;
+        if (entry.isIntersecting || entry.boundingClientRect.top > rootTop) {
+          applyCompactState(false);
+        }
+      },
+      {
+        root: scroller,
+        rootMargin: "0px 0px 0px 0px",
+        threshold: 0,
+      },
+    );
+
+    showObserver.observe(sentinel);
+    hideObserver.observe(sentinel);
     return () => {
-      observer.disconnect();
+      showObserver.disconnect();
+      hideObserver.disconnect();
     };
   }, [isDesktopLayout]);
 
@@ -410,15 +461,16 @@ export function FormulationWorkbench({
             ]}
           />
 
-          {/* Out-of-flow GPU-only compact status & controls pill (toggled via IntersectionObserver -> 0 CLS, 0 re-renders) */}
+          {/* Out-of-flow GPU-only opaque Solid Glass status & controls pill (0 CLS, 0 scroll blur, 0 re-renders) */}
           <div
             ref={compactOverlayRef}
             data-compact-visible="false"
+            aria-hidden="true"
             className={cn(
               "pointer-events-none absolute top-full right-3 left-3 z-20 flex items-center justify-between gap-2 border px-3 py-1 text-[11px] opacity-0 -translate-y-2 transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] data-[compact-visible=true]:pointer-events-auto data-[compact-visible=true]:translate-y-1.5 data-[compact-visible=true]:opacity-100 motion-reduce:transition-none",
               isAntiSlop
-                ? "rounded-md border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]"
-                : "solid-glass-chrome rounded-full",
+                ? "rounded-md border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] shadow-[0_6px_16px_-6px_rgba(0,0,0,0.22)]"
+                : "acrylic-control-capsule rounded-full shadow-[0_8px_20px_-8px_rgba(0,0,0,0.26)]",
             )}
           >
             <div className="flex min-w-0 items-center gap-1.5 truncate">
@@ -440,7 +492,9 @@ export function FormulationWorkbench({
               </Badge>
             </div>
             <button
+              ref={compactControlsBtnRef}
               type="button"
+              tabIndex={-1}
               onClick={handleOpenMobileControls}
               className={cn(
                 "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-[var(--text-primary)] md:min-h-7",
@@ -474,223 +528,223 @@ export function FormulationWorkbench({
             inspectorOpen ? "lg:grid-cols-[minmax(0,2.7fr)_352px]" : "lg:grid-cols-[minmax(0,1fr)]",
           )}
         >
-        {/* Area Kerja Utama dengan scrollbar lebar khusus (.workspace-main-scrollbar) agar jelas dibedakan dari tabel */}
-        <div className="workspace-main-scrollbar flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-2">
-          <motion.div
-            {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
-            className="shrink-0"
-          >
-            <Card
-              interactive={false}
-              aria-label={pickLang(language, "Panel Bahan Pakan", "Feed Ingredients Panel")}
-              className={cn(
-                "selectable-panel flex flex-col overflow-hidden p-3.5",
-                !isAntiSlop && "acrylic-panel",
-              )}
+          {/* Area Kerja Utama dengan scrollbar lebar khusus (.workspace-main-scrollbar) agar jelas dibedakan dari tabel */}
+          <div className="workspace-main-scrollbar flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-2">
+            <motion.div
+              {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
+              className="shrink-0"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "inline-flex h-7 w-7 shrink-0 items-center justify-center border border-[var(--status-success-border)] bg-[var(--status-success-soft)] text-[var(--status-success)]",
-                      isAntiSlop
-                        ? "rounded-lg"
-                        : "rounded-xl shadow-[0_0_12px_var(--glow-success-pill,transparent)]",
-                    )}
+              <Card
+                interactive={false}
+                aria-label={pickLang(language, "Panel Bahan Pakan", "Feed Ingredients Panel")}
+                className={cn(
+                  "selectable-panel flex flex-col overflow-hidden p-3.5",
+                  !isAntiSlop && "acrylic-panel",
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "inline-flex h-7 w-7 shrink-0 items-center justify-center border border-[var(--status-success-border)] bg-[var(--status-success-soft)] text-[var(--status-success)]",
+                        isAntiSlop
+                          ? "rounded-lg"
+                          : "rounded-xl shadow-[0_0_12px_var(--glow-success-pill,transparent)]",
+                      )}
+                    >
+                      <Layers className="h-4 w-4" />
+                    </span>
+                    <h2 className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
+                      {pickLang(language, "Pakan yang Digunakan", "Used Feed Ingredients")}
+                    </h2>
+                    <Badge tone="emerald">
+                      {usedIngredients.length} {pickLang(language, "bahan", "feeds")}
+                    </Badge>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={onOpenAddIngredient}
+                    className={cn(!isAntiSlop && "acrylic-control-capsule rounded-xl")}
                   >
-                    <Layers className="h-4 w-4" />
-                  </span>
-                  <h2 className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
-                    {pickLang(language, "Pakan yang Digunakan", "Used Feed Ingredients")}
-                  </h2>
-                  <Badge tone="emerald">
-                    {usedIngredients.length} {pickLang(language, "bahan", "feeds")}
-                  </Badge>
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={onOpenAddIngredient}
-                  className={cn(!isAntiSlop && "acrylic-control-capsule rounded-xl")}
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
-                </Button>
-              </div>
-
-              {usedIngredients.length === 0 ? (
-                <div className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-4 py-8 text-center text-xs text-[var(--text-secondary)]">
-                  <p>
-                    {pickLang(
-                      language,
-                      'Belum ada bahan aktif. Centang bahan pada tabel "Daftar Semua Bahan" di bawah atau tambahkan bahan baru.',
-                      'No active ingredients yet. Check feeds in the "All Ingredients" table below or add a new feed.',
-                    )}
-                  </p>
-                  <Button variant="primary" size="sm" onClick={onOpenAddIngredient}>
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
                   </Button>
                 </div>
-              ) : (
-                <IngredientDesktopTable
-                  ingredients={usedIngredients}
-                  allIngredients={store.ingredients}
-                  allNutrients={store.allNutrients}
-                  composition={store.result.composition}
-                  activeSpecies={activeSpecies}
-                  activeBasis={store.config.activeBasis}
-                  showAdvanceColumns={store.config.enableAdvanceNutrients}
-                  showNdf={showNdf}
-                  showBetn={showBetn}
-                  tableViewTier={tableViewTier}
-                  onChangeTableViewTier={store.setTableViewTier}
-                  decimalPlaces={decimalPlaces}
-                  simpleMode={simpleMode}
-                  scrollMaxHeightClass="max-h-[296px]"
-                  language={language}
-                  sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
-                  onUpdateIngredient={store.updateIngredient}
-                  onResetPriceOverride={store.resetPriceOverride}
-                  onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
-                  onOpenDetail={handleOpenDetail}
-                  onBatchIngredientsUpdate={store.batchUpdateSessionIngredients}
-                />
-              )}
-            </Card>
-          </motion.div>
 
-          <motion.div
-            {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
-            className="shrink-0"
-          >
-            <Card
-              interactive={false}
-              aria-label={pickLang(
-                language,
-                "Tabel Semua Bahan Pakan",
-                "All Feed Ingredients Table",
-              )}
-              className={cn(
-                "selectable-panel flex flex-col overflow-hidden p-3.5",
-                !isAntiSlop && "acrylic-panel",
-              )}
+                {usedIngredients.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-4 py-8 text-center text-xs text-[var(--text-secondary)]">
+                    <p>
+                      {pickLang(
+                        language,
+                        'Belum ada bahan aktif. Centang bahan pada tabel "Daftar Semua Bahan" di bawah atau tambahkan bahan baru.',
+                        'No active ingredients yet. Check feeds in the "All Ingredients" table below or add a new feed.',
+                      )}
+                    </p>
+                    <Button variant="primary" size="sm" onClick={onOpenAddIngredient}>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <IngredientDesktopTable
+                    ingredients={usedIngredients}
+                    allIngredients={store.ingredients}
+                    allNutrients={store.allNutrients}
+                    composition={store.result.composition}
+                    activeSpecies={activeSpecies}
+                    activeBasis={store.config.activeBasis}
+                    showAdvanceColumns={store.config.enableAdvanceNutrients}
+                    showNdf={showNdf}
+                    showBetn={showBetn}
+                    tableViewTier={tableViewTier}
+                    onChangeTableViewTier={store.setTableViewTier}
+                    decimalPlaces={decimalPlaces}
+                    simpleMode={simpleMode}
+                    scrollMaxHeightClass="max-h-[296px]"
+                    language={language}
+                    sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
+                    onUpdateIngredient={store.updateIngredient}
+                    onResetPriceOverride={store.resetPriceOverride}
+                    onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
+                    onOpenDetail={handleOpenDetail}
+                    onBatchIngredientsUpdate={store.batchUpdateSessionIngredients}
+                  />
+                )}
+              </Card>
+            </motion.div>
+
+            <motion.div
+              {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
+              className="shrink-0"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
-                    {pickLang(language, "Daftar Semua Bahan", "All Ingredients Catalog")}
-                  </h2>
-                  <Badge tone="neutral">
-                    {allCatalogFiltered.length} {pickLang(language, "bahan", "feeds")}
-                  </Badge>
+              <Card
+                interactive={false}
+                aria-label={pickLang(
+                  language,
+                  "Tabel Semua Bahan Pakan",
+                  "All Feed Ingredients Table",
+                )}
+                className={cn(
+                  "selectable-panel flex flex-col overflow-hidden p-3.5",
+                  !isAntiSlop && "acrylic-panel",
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
+                      {pickLang(language, "Daftar Semua Bahan", "All Ingredients Catalog")}
+                    </h2>
+                    <Badge tone="neutral">
+                      {allCatalogFiltered.length} {pickLang(language, "bahan", "feeds")}
+                    </Badge>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative w-48">
+                      <Search
+                        className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                        aria-hidden="true"
+                      />
+                      <Input
+                        type="search"
+                        value={catalogSearch}
+                        onChange={(e) => setCatalogSearch(e.target.value)}
+                        placeholder={pickLang(language, "Cari semua bahan…", "Search all feeds…")}
+                        aria-label={pickLang(
+                          language,
+                          "Cari semua bahan pakan",
+                          "Search all feed ingredients",
+                        )}
+                        className="min-h-11 pl-8 text-xs md:h-8 md:min-h-8"
+                      />
+                    </div>
+                    <div className="w-52">
+                      <ThemedSelect
+                        ariaLabel={pickLang(
+                          language,
+                          "Filter kelas bahan pakan",
+                          "Filter feed classification",
+                        )}
+                        modalTitle={pickLang(
+                          language,
+                          "Filter Kelas Bahan Pakan",
+                          "Filter Feed Class",
+                        )}
+                        value={String(catalogClassFilter)}
+                        options={catalogClassOptions}
+                        language={language}
+                        popoverMinWidthPx={250}
+                        onChange={(val) => {
+                          setCatalogClassFilter(
+                            val === "all" ? "all" : (Number(val) as FeedClassCode),
+                          );
+                        }}
+                        className="min-h-11 py-0 text-[11px] md:h-8 md:min-h-8"
+                      />
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setCatalogExpanded((prev) => !prev)}
+                      aria-expanded={catalogExpanded}
+                      className="min-h-11 px-2.5 text-xs md:min-h-8 md:px-2"
+                    >
+                      {catalogExpanded ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{pickLang(language, "Tutup", "Hide")}</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{pickLang(language, "Buka", "Show")}</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative w-48">
-                    <Search
-                      className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
-                      aria-hidden="true"
-                    />
-                    <Input
-                      type="search"
-                      value={catalogSearch}
-                      onChange={(e) => setCatalogSearch(e.target.value)}
-                      placeholder={pickLang(language, "Cari semua bahan…", "Search all feeds…")}
-                      aria-label={pickLang(
-                        language,
-                        "Cari semua bahan pakan",
-                        "Search all feed ingredients",
-                      )}
-                      className="min-h-11 pl-8 text-xs md:h-8 md:min-h-8"
-                    />
-                  </div>
-                  <div className="w-52">
-                    <ThemedSelect
-                      ariaLabel={pickLang(
-                        language,
-                        "Filter kelas bahan pakan",
-                        "Filter feed classification",
-                      )}
-                      modalTitle={pickLang(
-                        language,
-                        "Filter Kelas Bahan Pakan",
-                        "Filter Feed Class",
-                      )}
-                      value={String(catalogClassFilter)}
-                      options={catalogClassOptions}
-                      language={language}
-                      popoverMinWidthPx={250}
-                      onChange={(val) => {
-                        setCatalogClassFilter(
-                          val === "all" ? "all" : (Number(val) as FeedClassCode),
-                        );
-                      }}
-                      className="min-h-11 py-0 text-[11px] md:h-8 md:min-h-8"
-                    />
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setCatalogExpanded((prev) => !prev)}
-                    aria-expanded={catalogExpanded}
-                    className="min-h-11 px-2.5 text-xs md:min-h-8 md:px-2"
-                  >
-                    {catalogExpanded ? (
-                      <>
-                        <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{pickLang(language, "Tutup", "Hide")}</span>
-                      </>
-                    ) : (
-                      <>
-                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{pickLang(language, "Buka", "Show")}</span>
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
+                {catalogExpanded && (
+                  <AllIngredientsCatalogTable
+                    items={allCatalogFiltered}
+                    allNutrients={store.allNutrients}
+                    language={language}
+                    activeSpecies={activeSpecies}
+                    tableViewTier={tableViewTier}
+                    showNdf={showNdf}
+                    showBetn={showBetn}
+                    decimalPlaces={decimalPlaces}
+                    simpleMode={simpleMode}
+                    searchQuery={catalogSearch}
+                    onToggleActive={handleToggleCatalogActive}
+                    onOpenDetail={handleOpenDetail}
+                    onResetFilter={handleResetCatalogFilter}
+                  />
+                )}
+              </Card>
+            </motion.div>
 
-              {catalogExpanded && (
-                <AllIngredientsCatalogTable
-                  items={allCatalogFiltered}
-                  allNutrients={store.allNutrients}
-                  language={language}
-                  activeSpecies={activeSpecies}
-                  tableViewTier={tableViewTier}
-                  showNdf={showNdf}
-                  showBetn={showBetn}
-                  decimalPlaces={decimalPlaces}
-                  simpleMode={simpleMode}
-                  searchQuery={catalogSearch}
-                  onToggleActive={handleToggleCatalogActive}
-                  onOpenDetail={handleOpenDetail}
-                  onResetFilter={handleResetCatalogFilter}
-                />
-              )}
-            </Card>
-          </motion.div>
+            <motion.section
+              {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
+              aria-label={pickLang(language, "Panel Hasil Formulasi", "Formulation Results Panel")}
+              className="min-h-[260px] shrink-0"
+            >
+              {resultsPanel}
+            </motion.section>
+          </div>
 
-          <motion.section
-            {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
-            aria-label={pickLang(language, "Panel Hasil Formulasi", "Formulation Results Panel")}
-            className="min-h-[260px] shrink-0"
-          >
-            {resultsPanel}
-          </motion.section>
-        </div>
-
-        {inspectorOpen && (
-          <motion.section
-            {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
-            aria-label={pickLang(language, "Panel Target Nutrien", "Nutrient Targets Panel")}
-            className="min-h-0 w-[352px]"
-          >
-            {targetPanel}
-          </motion.section>
-        )}
-      </motion.div>
+          {inspectorOpen && (
+            <motion.section
+              {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
+              aria-label={pickLang(language, "Panel Target Nutrien", "Nutrient Targets Panel")}
+              className="min-h-0 w-[352px]"
+            >
+              {targetPanel}
+            </motion.section>
+          )}
+        </motion.div>
       )}
 
       {/* Mobile & Tablet Stepper Content (< 1024px ONLY — keep-alive steps for instant GPU switches) */}
@@ -751,7 +805,12 @@ export function FormulationWorkbench({
                       "No active feeds in this formulation yet. Add a new feed or enable feeds from the Ingredient Database.",
                     )}
                   </p>
-                  <Button variant="primary" size="sm" onClick={onOpenAddIngredient} className="mt-3">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={onOpenAddIngredient}
+                    className="mt-3"
+                  >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
                   </Button>
@@ -806,7 +865,9 @@ export function FormulationWorkbench({
               aria-hidden={activeMobileStep !== "targets" || undefined}
               className={activeMobileStep === "targets" ? "route-pane-enter" : "hidden"}
             >
-              {targetPanel}
+              <KeepAliveStepFreeze active={activeMobileStep === "targets"}>
+                {targetPanel}
+              </KeepAliveStepFreeze>
             </div>
           )}
 
@@ -817,7 +878,9 @@ export function FormulationWorkbench({
               aria-hidden={activeMobileStep !== "results" || undefined}
               className={activeMobileStep === "results" ? "route-pane-enter" : "hidden"}
             >
-              {resultsPanel}
+              <KeepAliveStepFreeze active={activeMobileStep === "results"}>
+                {resultsPanel}
+              </KeepAliveStepFreeze>
             </div>
           )}
         </div>

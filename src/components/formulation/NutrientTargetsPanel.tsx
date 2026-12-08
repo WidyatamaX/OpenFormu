@@ -370,7 +370,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                 "2-decimal detail (0.00) for nutrient targets and actuals",
               )}
               className={cn(
-                "min-h-11 px-2.5 text-[10px] font-bold tabular-nums md:min-h-7 md:px-2",
+                "min-h-11 min-w-11 px-2.5 text-[10px] font-bold tabular-nums md:min-h-7 md:min-w-0 md:px-2",
                 !isAntiSlop && "rounded-xl",
                 !showDecimalDetail && !isAntiSlop && "acrylic-control-capsule",
               )}
@@ -980,7 +980,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                             />
                             <span
                               className={cn(
-                                "absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/80 transition-[left,background-color] duration-220",
+                                "absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/80 transition-colors duration-220",
                                 !isAntiSlop && "shadow-xs",
                                 !colors && "bg-[var(--text-muted)]",
                               )}

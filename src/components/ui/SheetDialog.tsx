@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
+import { hapticLight } from "../../utils/haptics";
 
 export interface SheetDialogProps {
   readonly open: boolean;
@@ -67,6 +68,7 @@ function SheetDialogImpl({
 
   useEffect(() => {
     openDialogStack.push(dialogId);
+    hapticLight();
 
     const panel = panelRef.current;
     if (panel && !panel.contains(document.activeElement)) {
@@ -151,7 +153,7 @@ function SheetDialogImpl({
     <div
       data-sheet-dialog="true"
       className={cn(
-        "safe-area-dialog-backdrop fixed inset-0 z-[90] flex bg-black/50",
+        "safe-area-dialog-backdrop sheet-backdrop-enter fixed inset-0 z-[90] flex bg-black/50",
         containerMode,
       )}
       role="dialog"
@@ -166,7 +168,7 @@ function SheetDialogImpl({
         ref={panelRef}
         tabIndex={-1}
         className={cn(
-          "landscape-dialog-panel flex w-full flex-col overflow-hidden overscroll-contain border bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] focus:outline-none",
+          "landscape-dialog-panel sheet-panel-enter flex w-full flex-col overflow-hidden overscroll-contain border bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] focus:outline-none",
           isAntiSlop
             ? "border-[var(--border-strong)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.28)]"
             : "border-[var(--border-subtle)] shadow-[0_24px_54px_-14px_rgba(0,0,0,0.34),0_4px_16px_-4px_rgba(0,0,0,0.14)]",

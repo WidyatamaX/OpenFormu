@@ -272,7 +272,11 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                   )}
                 >
                   <div className="flex items-start gap-2">
-                    <FeedClassIcon code={meta.code} language={language} className="mt-0.5 shrink-0" />
+                    <FeedClassIcon
+                      code={meta.code}
+                      language={language}
+                      className="mt-0.5 shrink-0"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span

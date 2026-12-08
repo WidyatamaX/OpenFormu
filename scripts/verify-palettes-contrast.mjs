@@ -11,7 +11,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 
 function parseHex(raw) {
-  const hex = String(raw ?? "").trim().replace(/^#/, "");
+  const hex = String(raw ?? "")
+    .trim()
+    .replace(/^#/, "");
   if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null;
   return [
     Number.parseInt(hex.slice(0, 2), 16),
@@ -29,12 +31,29 @@ function relativeLuminance([r, g, b]) {
 }
 
 export function contrastRatio(hexA, hexB) {
-  const a = parseHex(hexA);
-  const b = parseHex(hexB);
+  const a = Array.isArray(hexA) ? hexA : parseHex(hexA);
+  const b = Array.isArray(hexB) ? hexB : parseHex(hexB);
   if (!a || !b) return null;
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function mixHexSrgb(fgHex, fgPct, bgHex) {
+  const a = parseHex(fgHex);
+  const b = parseHex(bgHex);
+  if (!a || !b) return null;
+  const p = fgPct / 100;
+  return [
+    Math.round(a[0] * p + b[0] * (1 - p)),
+    Math.round(a[1] * p + b[1] * (1 - p)),
+    Math.round(a[2] * p + b[2] * (1 - p)),
+  ];
+}
+
+function firstHexInValue(val) {
+  const m = /#[0-9a-fA-F]{6}/.exec(String(val ?? ""));
+  return m ? m[0] : null;
 }
 
 function parseCssBlocks(cssText) {
@@ -97,25 +116,173 @@ function checkFile(cssPath, modeLabel, selectorFn) {
       const pairs = [
         ["text-primary / bg-canvas (AAA>=7)", "--text-primary", "--bg-canvas", 7.0],
         ["text-primary / bg-surface (AAA>=7)", "--text-primary", "--bg-surface", 7.0],
-        ["text-primary / bg-surface-elevated (AAA>=7)", "--text-primary", "--bg-surface-elevated", 7.0],
+        [
+          "text-primary / bg-surface-elevated (AAA>=7)",
+          "--text-primary",
+          "--bg-surface-elevated",
+          7.0,
+        ],
         ["text-secondary / bg-surface (AA>=4.5)", "--text-secondary", "--bg-surface", 4.5],
         ["text-muted / bg-surface (AA>=4.5)", "--text-muted", "--bg-surface", 4.5],
-        ["text-muted / bg-surface-elevated (AA>=4.5)", "--text-muted", "--bg-surface-elevated", 4.5],
+        [
+          "text-muted / bg-surface-elevated (AA>=4.5)",
+          "--text-muted",
+          "--bg-surface-elevated",
+          4.5,
+        ],
+        ["text-muted / bg-sunken (AA>=4.5)", "--text-muted", "--bg-sunken", 4.5],
         ["text-on-primary / color-primary (AA>=4.5)", "--text-on-primary", "--color-primary", 4.5],
+        [
+          "color-accent-contrast / color-accent (AA>=4.5)",
+          "--color-accent-contrast",
+          "--color-accent",
+          4.5,
+        ],
         ["color-primary / bg-surface (UI>=3.0)", "--color-primary", "--bg-surface", 3.0],
         ["status-success / bg-surface (AA>=4.5)", "--status-success", "--bg-surface", 4.5],
         ["status-warning / bg-surface (AA>=4.5)", "--status-warning", "--bg-surface", 4.5],
         ["status-danger / bg-surface (AA>=4.5)", "--status-danger", "--bg-surface", 4.5],
         ["status-info / bg-surface (AA>=4.5)", "--status-info", "--bg-surface", 4.5],
+        [
+          "status-success / bg-surface-elevated (AA>=4.5)",
+          "--status-success",
+          "--bg-surface-elevated",
+          4.5,
+        ],
+        [
+          "status-warning / bg-surface-elevated (AA>=4.5)",
+          "--status-warning",
+          "--bg-surface-elevated",
+          4.5,
+        ],
+        [
+          "status-danger / bg-surface-elevated (AA>=4.5)",
+          "--status-danger",
+          "--bg-surface-elevated",
+          4.5,
+        ],
+        [
+          "status-info / bg-surface-elevated (AA>=4.5)",
+          "--status-info",
+          "--bg-surface-elevated",
+          4.5,
+        ],
       ];
 
       // Optional profesional strict border & shell checks
       if (merged["--border-strong"] && parseHex(merged["--border-strong"])) {
-        pairs.push(["border-strong / bg-surface (UI>=3.0)", "--border-strong", "--bg-surface", 3.0]);
+        pairs.push([
+          "border-strong / bg-surface (UI>=3.0)",
+          "--border-strong",
+          "--bg-surface",
+          3.0,
+        ]);
       }
       if (merged["--shell-chrome-fg"] && merged["--shell-chrome-bg"]) {
-        pairs.push(["shell-chrome-fg / shell-chrome-bg (AAA>=7)", "--shell-chrome-fg", "--shell-chrome-bg", 7.0]);
-        pairs.push(["shell-chrome-muted / shell-chrome-bg (AA>=4.5)", "--shell-chrome-muted", "--shell-chrome-bg", 4.5]);
+        pairs.push([
+          "shell-chrome-fg / shell-chrome-bg (AAA>=7)",
+          "--shell-chrome-fg",
+          "--shell-chrome-bg",
+          7.0,
+        ]);
+        pairs.push([
+          "shell-chrome-muted / shell-chrome-bg (AA>=4.5)",
+          "--shell-chrome-muted",
+          "--shell-chrome-bg",
+          4.5,
+        ]);
+        if (merged["--shell-chrome-accent"] && parseHex(merged["--shell-chrome-accent"])) {
+          pairs.push([
+            "shell-chrome-accent / shell-chrome-bg (AA>=4.5)",
+            "--shell-chrome-accent",
+            "--shell-chrome-bg",
+            4.5,
+          ]);
+        }
+      }
+
+      const resolveToken = (tokenOrVal) => {
+        if (typeof tokenOrVal !== "string") return tokenOrVal;
+        if (!tokenOrVal.startsWith("var(")) return tokenOrVal;
+        const inner = tokenOrVal.slice(4, -1).trim();
+        return merged[inner] ?? tokenOrVal;
+      };
+
+      const directChecks = [];
+      // Verify text-on-danger on status-danger
+      const textOnDanger = merged["--text-on-danger"] || (mode === "light" ? "#ffffff" : "#111111");
+      directChecks.push([
+        "text-on-danger / status-danger (AA>=4.5)",
+        textOnDanger,
+        merged["--status-danger"],
+        4.5,
+      ]);
+
+      // Verify derived shell-chrome-accent on shell-chrome-bg in themes.css
+      if (!merged["--shell-chrome-bg"]) {
+        const chromeBg = mode === "light" ? merged["--color-primary"] : merged["--bg-surface"];
+        const chromeAccentRaw =
+          merged["--shell-chrome-accent"] ||
+          (mode === "dark" &&
+          ["template-01", "terrakota-lempung", "kobalt-pesisir", "bordeaux-arsip"].includes(palette)
+            ? merged["--color-primary"]
+            : merged["--color-accent"]);
+        const chromeAccent = resolveToken(chromeAccentRaw);
+        directChecks.push([
+          "derived shell-chrome-accent / shell-chrome-bg (AA>=4.5)",
+          chromeAccent,
+          chromeBg,
+          4.5,
+        ]);
+      }
+
+      // Verify Solid Glass elevated surface top stop vs text-muted
+      if (merged["--glass-panel-elevated"]) {
+        const glassElevTop = firstHexInValue(merged["--glass-panel-elevated"]);
+        if (glassElevTop) {
+          directChecks.push([
+            "text-muted / glass-panel-elevated-top (AA>=4.5)",
+            merged["--text-muted"],
+            glassElevTop,
+            4.5,
+          ]);
+        }
+      }
+
+      // Verify status badge foreground on status-*-soft background (direct hex in profesional.css, sRGB mix in themes.css)
+      const softBase = mode === "light" ? merged["--bg-surface-elevated"] : merged["--bg-sunken"];
+      const softSpecs = [
+        [
+          "status-success / status-success-soft (AA>=4.5)",
+          "--status-success",
+          "--status-success-soft",
+          mode === "light" ? 13 : 15,
+        ],
+        [
+          "status-warning / status-warning-soft (AA>=4.5)",
+          "--status-warning",
+          "--status-warning-soft",
+          mode === "light" ? 14 : 16,
+        ],
+        [
+          "status-danger / status-danger-soft (AA>=4.5)",
+          "--status-danger",
+          "--status-danger-soft",
+          mode === "light" ? 13 : 15,
+        ],
+        [
+          "status-info / status-info-soft (AA>=4.5)",
+          "--status-info",
+          "--status-info-soft",
+          mode === "light" ? 13 : 15,
+        ],
+      ];
+      for (const [lbl, fgVar, softVar, pct] of softSpecs) {
+        const softBg =
+          merged[softVar] && parseHex(merged[softVar])
+            ? merged[softVar]
+            : mixHexSrgb(merged[fgVar], pct, softBase);
+        directChecks.push([lbl, merged[fgVar], softBg, 4.5]);
       }
 
       for (const [label, fgVar, bgVar, minRatio] of pairs) {
@@ -124,11 +291,24 @@ function checkFile(cssPath, modeLabel, selectorFn) {
         const ratio = contrastRatio(fg, bg);
         totalChecks += 1;
         if (ratio === null) {
-          console.error(`[FAIL] ${modeLabel} ${palette}/${mode} ${label}: non-hex (${fgVar}=${fg}, ${bgVar}=${bg})`);
+          console.error(
+            `[FAIL] ${modeLabel} ${palette}/${mode} ${label}: non-hex (${fgVar}=${fg}, ${bgVar}=${bg})`,
+          );
           failures += 1;
         } else if (ratio < minRatio) {
           console.error(
             `[FAIL] ${modeLabel} ${palette}/${mode} ${label}: ${fg} on ${bg} = ${ratio.toFixed(2)}:1 < ${minRatio}:1`,
+          );
+          failures += 1;
+        }
+      }
+
+      for (const [label, fg, bg, minRatio] of directChecks) {
+        const ratio = contrastRatio(fg, bg);
+        totalChecks += 1;
+        if (ratio === null || ratio < minRatio) {
+          console.error(
+            `[FAIL] ${modeLabel} ${palette}/${mode} ${label}: ${fg} on ${JSON.stringify(bg)} = ${ratio?.toFixed(2) ?? "invalid"}:1 < ${minRatio}:1`,
           );
           failures += 1;
         }
@@ -159,7 +339,9 @@ function checkFile(cssPath, modeLabel, selectorFn) {
     }
   }
 
-  console.log(`[contrast-check] ${modeLabel}: ${totalChecks - failures}/${totalChecks} pairs passed (${failures} failures)`);
+  console.log(
+    `[contrast-check] ${modeLabel}: ${totalChecks - failures}/${totalChecks} pairs passed (${failures} failures)`,
+  );
   return failures;
 }
 
@@ -168,7 +350,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const profPath = path.join(rootDir, "src", "theme", "profesional.css");
   const antiSlopPath = path.join(rootDir, "src", "theme", "anti-slop.css");
   let fails = 0;
-  fails += checkFile(themesPath, "themes.css (Biasa & Enhance)", (p, m) => `[data-theme="${p}"][data-mode="${m}"]`);
+  fails += checkFile(
+    themesPath,
+    "themes.css (Biasa & Enhance)",
+    (p, m) => `[data-theme="${p}"][data-mode="${m}"]`,
+  );
   if (fs.existsSync(profPath)) {
     fails += checkFile(
       profPath,

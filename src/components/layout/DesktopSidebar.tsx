@@ -196,7 +196,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
                     !isAntiSlop && (isEnhanced || !active) && "active:scale-[0.98]",
                     isEnhanced
                       ? isPrimaryHub
-                        ? "h-[60px] rounded-2xl border border-white/15 bg-white/6 shadow-[0_6px_20px_-6px_rgba(16,185,129,0.28)]"
+                        ? "h-[60px] rounded-2xl border border-white/15 bg-white/6 shadow-[0_6px_20px_-6px_var(--glow-primary-soft,rgba(16,185,129,0.28))]"
                         : "h-10 rounded-xl"
                       : isAntiSlop
                         ? isPrimaryHub

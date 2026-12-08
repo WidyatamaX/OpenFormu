@@ -75,13 +75,17 @@ async function run() {
         };
 
         // Helper to measure scroll performance & CLS inside a scroll container
-        async function profileScrollContainer(selectorFnStr, steps = 28, deltaPerStep = 95, bounceThreshold = false) {
+        async function profileScrollContainer(
+          selectorFnStr,
+          steps = 28,
+          deltaPerStep = 95,
+          bounceThreshold = false,
+        ) {
           return await page.evaluate(
             async ({ fnStr, stepsCount, stepPx, doBounce }) => {
               const findContainer = new Function("return (" + fnStr + ")()")();
               const target = findContainer || document.scrollingElement || document.documentElement;
-              const isDoc =
-                target === document.documentElement || target === document.body;
+              const isDoc = target === document.documentElement || target === document.body;
 
               const getTop = () => (isDoc ? window.scrollY : target.scrollTop);
               const setTop = (y) => {
@@ -107,7 +111,9 @@ async function run() {
               }
 
               // Track sticky top bar height mutations during scroll
-              const stickyEl = document.querySelector("main .sticky.top-0") || document.querySelector(".sticky.top-0");
+              const stickyEl =
+                document.querySelector("main .sticky.top-0") ||
+                document.querySelector(".sticky.top-0");
               const stickyHeights = [];
               const recordSticky = () => {
                 if (stickyEl) {
@@ -124,12 +130,21 @@ async function run() {
 
               const scrollTargets = [];
               if (doBounce) {
-                // Sweep down across compact threshold, oscillate around threshold, then return to top
+                // Dynamically measure toolbar height so bounce genuinely stresses the compact bar threshold
+                const firstChild = target.firstElementChild;
+                const thresholdY = firstChild
+                  ? Math.round(firstChild.getBoundingClientRect().height)
+                  : 320;
                 for (let i = 1; i <= 14; i++) scrollTargets.push(i * 42);
                 for (let k = 0; k < 4; k++) {
-                  scrollTargets.push(180, 320, 140, 290);
+                  scrollTargets.push(
+                    Math.max(0, thresholdY - 30),
+                    thresholdY + 45,
+                    Math.max(0, thresholdY - 10),
+                    thresholdY + 60,
+                  );
                 }
-                for (let i = 10; i >= 0; i--) scrollTargets.push(i * 30);
+                for (let i = 10; i >= 0; i--) scrollTargets.push(i * 45);
               } else {
                 for (let i = 1; i <= stepsCount; i++) scrollTargets.push(i * stepPx);
                 for (let i = stepsCount - 1; i >= 0; i -= 2) scrollTargets.push(i * stepPx);
@@ -154,7 +169,9 @@ async function run() {
               const pct = (p) =>
                 sorted.length === 0
                   ? 0
-                  : Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] * 100) / 100;
+                  : Math.round(
+                      sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] * 100,
+                    ) / 100;
               const sum = frameDeltas.reduce((a, b) => a + b, 0);
               const avgMs = frameDeltas.length ? sum / frameDeltas.length : 16.67;
 
@@ -181,7 +198,12 @@ async function run() {
                 stickyHeightMutations: stickyMutations,
               };
             },
-            { fnStr: selectorFnStr, stepsCount: steps, stepPx: deltaPerStep, doBounce: bounceThreshold },
+            {
+              fnStr: selectorFnStr,
+              stepsCount: steps,
+              stepPx: deltaPerStep,
+              doBounce: bounceThreshold,
+            },
           );
         }
 
@@ -229,25 +251,37 @@ async function run() {
           }
           return document.scrollingElement;
         }`;
-        result.mobileFormulationScroll = await profileScrollContainer(mobFormScrollFn, 24, 65, true);
+        result.mobileFormulationScroll = await profileScrollContainer(
+          mobFormScrollFn,
+          24,
+          65,
+          true,
+        );
 
-        // Scroll mid-way down and capture scrolled screenshot
+        // Scroll past toolbar so compact overlay is visibly active in scrolled screenshot
         await page.evaluate(() => {
-          const candidates = Array.from(document.querySelectorAll("main, main > div, main [class*='overflow-y-auto']"));
+          const candidates = Array.from(
+            document.querySelectorAll("main, main > div, main [class*='overflow-y-auto']"),
+          );
           for (const el of candidates) {
             if (el.scrollHeight > el.clientHeight + 40) {
-              el.scrollTop = 320;
+              const firstH = el.firstElementChild
+                ? el.firstElementChild.getBoundingClientRect().height
+                : 360;
+              el.scrollTop = Math.round(firstH + 120);
               return;
             }
           }
-          window.scrollTo(0, 320);
+          window.scrollTo(0, 480);
         });
         await page.waitForTimeout(200);
         await page.screenshot({ path: arg.shots.mobileFormulationScrolled });
 
         // Reset scroll to top before input test
         await page.evaluate(() => {
-          const candidates = Array.from(document.querySelectorAll("main, main > div, main [class*='overflow-y-auto']"));
+          const candidates = Array.from(
+            document.querySelectorAll("main, main > div, main [class*='overflow-y-auto']"),
+          );
           for (const el of candidates) {
             if (el.scrollHeight > el.clientHeight + 40) el.scrollTop = 0;
           }
@@ -274,7 +308,8 @@ async function run() {
         const tDbEnd = await page.evaluate(
           () => new Promise((r) => requestAnimationFrame(() => r(performance.now()))),
         );
-        result.tabSwitchLatencyMs.formulationToIngredients = Math.round((tDbEnd - tDbStart) * 100) / 100;
+        result.tabSwitchLatencyMs.formulationToIngredients =
+          Math.round((tDbEnd - tDbStart) * 100) / 100;
 
         result.routes.ingredients = {
           ...(await collectDomSnapshot()),
@@ -303,7 +338,8 @@ async function run() {
         const tBackEnd = await page.evaluate(
           () => new Promise((r) => requestAnimationFrame(() => r(performance.now()))),
         );
-        result.tabSwitchLatencyMs.ingredientsToFormulation = Math.round((tBackEnd - tBackStart) * 100) / 100;
+        result.tabSwitchLatencyMs.ingredientsToFormulation =
+          Math.round((tBackEnd - tBackStart) * 100) / 100;
 
         // Check Recipes & Settings mobile layout + touch targets in Biasa and Profesional/Anti-Slop
         await H.navigateTo(page, "recipes");
@@ -332,13 +368,18 @@ async function run() {
         try {
           await H.navigateTo(page, "settings");
           await H.ensureSettingsBasicTab(page);
-          const profRadio = page.getByRole("radio", { name: /^(Profesional|Professional|Anti-Slop)/i });
+          const profRadio = page.getByRole("radio", {
+            name: /^(Profesional|Professional|Anti-Slop)/i,
+          });
           if ((await profRadio.count()) > 0) {
             await profRadio.first().click();
             await page.waitForTimeout(180);
           }
           await H.navigateTo(page, "formulation");
-          result.touchTargetsByMode.thirdMode_formulation = await H.probeMobileTouchTargets(page, 44);
+          result.touchTargetsByMode.thirdMode_formulation = await H.probeMobileTouchTargets(
+            page,
+            44,
+          );
         } catch (err) {
           result.touchTargetsByMode.thirdMode_error = String(err);
         }
@@ -348,7 +389,10 @@ async function run() {
       {
         shots: {
           mobileFormulation: path.join(outDir, `${opts.label}-mobile-formulation-enhanced.png`),
-          mobileFormulationScrolled: path.join(outDir, `${opts.label}-mobile-formulation-scrolled.png`),
+          mobileFormulationScrolled: path.join(
+            outDir,
+            `${opts.label}-mobile-formulation-scrolled.png`,
+          ),
           mobileDb: path.join(outDir, `${opts.label}-mobile-db.png`),
         },
       },
@@ -414,7 +458,8 @@ async function run() {
             return {
               domNodes: all.length,
               backdropBlurElements: backdropBlurCount,
-              emDashCount: ((document.body ? document.body.innerText : "").match(/\u2014/g) || []).length,
+              emDashCount: ((document.body ? document.body.innerText : "").match(/\u2014/g) || [])
+                .length,
             };
           });
         }
@@ -442,7 +487,9 @@ async function run() {
 
         // Scroll Ingredient DB on Desktop
         result.desktopDbScroll = await page.evaluate(async () => {
-          const candidates = Array.from(document.querySelectorAll("main [class*='overflow-y-auto'], main"));
+          const candidates = Array.from(
+            document.querySelectorAll("main [class*='overflow-y-auto'], main"),
+          );
           let target = document.scrollingElement;
           let maxDelta = 0;
           for (const el of candidates) {
@@ -503,7 +550,9 @@ async function run() {
           const sorted = [...deltas].sort((a, b) => a - b);
           const pct = (p) =>
             sorted.length
-              ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] * 100) / 100
+              ? Math.round(
+                  sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] * 100,
+                ) / 100
               : 0;
           const avg = deltas.length ? deltas.reduce((a, b) => a + b, 0) / deltas.length : 16.67;
           return {

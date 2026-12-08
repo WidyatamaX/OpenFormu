@@ -36,7 +36,8 @@ const BASIC_NUTRIENT_IDS = new Set(["cp", "me_poultry", "tdn", "ee", "cf", "ca",
 const NDF_NUTRIENT_IDS = new Set(["ndf", "adf"]);
 const BETN_NUTRIENT_IDS = new Set(["betn"]);
 
-const ROW_HEIGHT = 38;
+const ROW_HEIGHT_DESKTOP = 38;
+const ROW_HEIGHT_TOUCH = 52;
 const VIEWPORT_HEIGHT = 240;
 const OVERSCAN = 5;
 const VIRTUAL_THRESHOLD = 28;
@@ -64,10 +65,14 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
   const [expandNameCol, setExpandNameCol] = useState(false);
 
   const useVirtual = items.length > VIRTUAL_THRESHOLD;
+  const estimateRowHeight = () =>
+    typeof window !== "undefined" && window.innerWidth < 768
+      ? ROW_HEIGHT_TOUCH
+      : ROW_HEIGHT_DESKTOP;
   const rowVirtualizer = useVirtualizer({
     count: useVirtual ? items.length : 0,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: estimateRowHeight,
     overscan: OVERSCAN,
     initialRect: { width: 920, height: VIEWPORT_HEIGHT },
   });
@@ -226,9 +231,8 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
             return (
               <tr
                 key={ing.id}
-                style={{ height: `${ROW_HEIGHT}px` }}
                 className={cn(
-                  "group bg-[var(--glass-row-bg,transparent)] transition-colors duration-120 hover:bg-[var(--glass-row-hover,var(--bg-surface-elevated))]",
+                  "group min-h-[52px] bg-[var(--glass-row-bg,transparent)] transition-colors duration-120 hover:bg-[var(--glass-row-hover,var(--bg-surface-elevated))] md:h-[38px] md:min-h-[38px]",
                   isActive && "bg-[var(--glass-row-active,var(--status-success-soft))]",
                 )}
               >

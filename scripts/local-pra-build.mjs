@@ -80,8 +80,17 @@ function collectBundleStats(dir) {
         totalBytes += stat.size;
         fileCount += 1;
         const rel = path.relative(dir, full).replace(/\\/g, "/");
-        if (rel.endsWith(".js") || rel.endsWith(".css") || rel.endsWith(".html") || rel.endsWith(".wasm")) {
-          const sha256 = crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex").slice(0, 16);
+        if (
+          rel.endsWith(".js") ||
+          rel.endsWith(".css") ||
+          rel.endsWith(".html") ||
+          rel.endsWith(".wasm")
+        ) {
+          const sha256 = crypto
+            .createHash("sha256")
+            .update(fs.readFileSync(full))
+            .digest("hex")
+            .slice(0, 16);
           assets.push({ file: rel, bytes: stat.size, sha256Prefix: sha256 });
         }
       }
@@ -105,7 +114,9 @@ function main() {
   }).trim();
 
   if (branch === "main" || branch === "master") {
-    throw new Error(`Safety guard: refusing to run local pra-ui-ux build on protected branch "${branch}".`);
+    throw new Error(
+      `Safety guard: refusing to run local pra-ui-ux build on protected branch "${branch}".`,
+    );
   }
 
   const commitSha = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
@@ -148,8 +159,8 @@ function main() {
   const cargoCheck = checkCmdAvailable("cargo", ["--version"]);
   const androidSdkPresent = Boolean(
     process.env.ANDROID_HOME ||
-      process.env.ANDROID_SDK_ROOT ||
-      fs.existsSync(path.join(process.env.LOCALAPPDATA || "", "Android", "Sdk")),
+    process.env.ANDROID_SDK_ROOT ||
+    fs.existsSync(path.join(process.env.LOCALAPPDATA || "", "Android", "Sdk")),
   );
 
   const nativeOutputs = {
@@ -201,8 +212,12 @@ function main() {
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
 
   console.log(`\n[local-pra-build] SUCCESS: ${versionTag}`);
-  console.log(`  - Web PWA bundle    : ${webDest} (${webStats.fileCount} files, ${(webStats.totalBytes / 1024).toFixed(1)} KB)`);
-  console.log(`  - Native bundle     : ${nativeDest} (${nativeStats.fileCount} files, ${(nativeStats.totalBytes / 1024).toFixed(1)} KB)`);
+  console.log(
+    `  - Web PWA bundle    : ${webDest} (${webStats.fileCount} files, ${(webStats.totalBytes / 1024).toFixed(1)} KB)`,
+  );
+  console.log(
+    `  - Native bundle     : ${nativeDest} (${nativeStats.fileCount} files, ${(nativeStats.totalBytes / 1024).toFixed(1)} KB)`,
+  );
   console.log(`  - Manifest          : ${manifestPath}`);
   console.log(`  - Android APK       : ${nativeOutputs.androidApk.reason}`);
   console.log(`  - Desktop Tauri EXE : ${nativeOutputs.tauriDesktopExe.reason}\n`);

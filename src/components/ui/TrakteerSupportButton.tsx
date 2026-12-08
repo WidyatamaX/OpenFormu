@@ -94,7 +94,7 @@ export function TrakteerSupportButton({
               "inline-flex w-full shrink-0 items-center justify-center gap-2 px-4 py-2 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:w-auto",
               isAntiSlop
                 ? "min-h-11 rounded-lg border border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--text-on-primary)] transition-colors duration-150 hover:bg-[var(--color-primary-hover)]"
-                : "min-h-10 rounded-xl border border-amber-300/55 bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow-[0_6px_22px_-4px_rgba(245,158,11,0.45)] transition-[transform,box-shadow,filter] duration-150 hover:-translate-y-0.5 hover:brightness-105 active:scale-[0.97] motion-reduce:transform-none",
+                : "min-h-11 rounded-xl border border-amber-700/40 bg-gradient-to-r from-amber-700 to-rose-700 text-white shadow-[0_6px_22px_-4px_rgba(180,83,9,0.35)] transition-[transform,box-shadow,filter] duration-150 [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:brightness-105 active:scale-[0.97] motion-reduce:transform-none",
             )}
           >
             <Coffee className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -119,7 +119,7 @@ export function TrakteerSupportButton({
           "group relative inline-flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
           isAntiSlop
             ? "h-11 w-11 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-sunken)]"
-            : "trakteer-glass-card h-10 w-10 rounded-xl text-amber-200 transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 active:scale-95 motion-reduce:transform-none",
+            : "trakteer-glass-card h-11 w-11 rounded-xl text-amber-200 transition-[transform,box-shadow] duration-150 [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-95 motion-reduce:transform-none",
           className,
         )}
       >
@@ -161,7 +161,7 @@ export function TrakteerSupportButton({
         "group flex w-full items-center gap-2.5 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
         isAntiSlop
           ? "min-h-11 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] transition-colors duration-150 hover:bg-[var(--bg-sunken)]"
-          : "trakteer-glass-card rounded-xl transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transform-none",
+          : "trakteer-glass-card min-h-11 rounded-xl transition-[transform,box-shadow,border-color] duration-150 [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transform-none",
         !isAntiSlop &&
           isAdaptive &&
           "!border-amber-600/35 !bg-gradient-to-r !from-amber-100/95 !to-orange-100/90 dark:!border-amber-300/35 dark:!from-amber-400/20 dark:!to-rose-500/20",

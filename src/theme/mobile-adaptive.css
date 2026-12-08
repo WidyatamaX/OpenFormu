@@ -49,15 +49,19 @@
 }
 
 .safe-area-bottom-nav {
-  padding-right: max(0.5rem, var(--safe-area-right));
+  padding-right: max(0.75rem, var(--safe-area-right));
   padding-bottom: calc(var(--safe-area-bottom) + 0.35rem);
-  padding-left: max(0.5rem, var(--safe-area-left));
+  padding-left: max(0.75rem, var(--safe-area-left));
 }
 
 .safe-area-sticky-bar {
   bottom: calc(4.25rem + var(--safe-area-bottom));
   padding-right: max(0.875rem, var(--safe-area-right));
   padding-left: max(0.875rem, var(--safe-area-left));
+}
+
+[data-ui-mode="enhanced"] .safe-area-sticky-bar {
+  bottom: calc(4.55rem + var(--safe-area-bottom));
 }
 
 .safe-area-dialog-backdrop {
@@ -70,8 +74,8 @@
 /* Universal WCAG / Material 44px Touch Target Floor across ALL 3 Modes on Mobile & Coarse Pointers */
 @media (pointer: coarse), (max-width: 767px) {
   :is(button, a[href], select, summary, [role="button"], [role="tab"], [role="radio"]):not(
-      [data-compact-control="true"]
-    ) {
+    [data-compact-control="true"]
+  ) {
     min-height: var(--touch-target-min);
   }
 

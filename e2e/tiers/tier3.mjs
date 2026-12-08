@@ -142,10 +142,7 @@ export const tier3Cases = PAIRWISE_MATRIX.map((combo) => ({
         await H.navigateTo(page, r);
         const layout = await H.probeLayoutAndOverflow(page);
         const surface = arg.modeKey === "profesional" ? await H.probeAntiSlopSurface(page) : null;
-        const touch =
-          arg.viewport.width < 768
-            ? await H.probeMobileTouchTargets(page, 44)
-            : null;
+        const touch = arg.viewport.width < 768 ? await H.probeMobileTouchTargets(page, 44) : null;
         const pairs = arg.modeKey === "profesional" ? await H.sampleContrastPairs(page) : [];
         routeChecks.push({ r, layout, surface, touch, pairs });
       }

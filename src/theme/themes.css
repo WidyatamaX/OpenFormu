@@ -91,7 +91,11 @@ html.ui-mode-switching *::after {
   --glow-ambient-shadow: 0 1px 2px rgba(21, 32, 48, 0.06), 0 10px 24px -14px rgba(21, 32, 48, 0.16);
   --glow-primary-soft: rgba(74, 67, 216, 0.22);
   --glow-success-pill: rgba(22, 107, 71, 0.2);
-  --glow-active-nav: linear-gradient(90deg, rgba(74, 67, 216, 0.88) 0%, rgba(52, 46, 166, 0.76) 100%);
+  --glow-active-nav: linear-gradient(
+    90deg,
+    rgba(74, 67, 216, 0.88) 0%,
+    rgba(52, 46, 166, 0.76) 100%
+  );
   --hero-tint-primary: #1d2c42;
   --hero-tint-secondary: #4a43d8;
 }
@@ -144,7 +148,11 @@ html.ui-mode-switching *::after {
   --glow-ambient-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 26px -14px rgba(0, 0, 0, 0.65);
   --glow-primary-soft: rgba(200, 255, 60, 0.2);
   --glow-success-pill: rgba(74, 222, 128, 0.2);
-  --glow-active-nav: linear-gradient(90deg, rgba(110, 103, 251, 0.78) 0%, rgba(68, 63, 174, 0.66) 100%);
+  --glow-active-nav: linear-gradient(
+    90deg,
+    rgba(110, 103, 251, 0.78) 0%,
+    rgba(68, 63, 174, 0.66) 100%
+  );
   --hero-tint-primary: #9b96ff;
   --hero-tint-secondary: #c8ff3c;
 }
@@ -304,7 +312,11 @@ html.ui-mode-switching *::after {
   --glow-ambient-shadow: 0 1px 2px rgba(17, 17, 17, 0.06), 0 10px 24px -14px rgba(17, 17, 17, 0.15);
   --glow-primary-soft: rgba(199, 75, 39, 0.2);
   --glow-success-pill: rgba(24, 111, 68, 0.2);
-  --glow-active-nav: linear-gradient(90deg, rgba(199, 75, 39, 0.88) 0%, rgba(154, 56, 28, 0.76) 100%);
+  --glow-active-nav: linear-gradient(
+    90deg,
+    rgba(199, 75, 39, 0.88) 0%,
+    rgba(154, 56, 28, 0.76) 100%
+  );
   --hero-tint-primary: #111111;
   --hero-tint-secondary: #c74b27;
 }
@@ -357,7 +369,11 @@ html.ui-mode-switching *::after {
   --glow-ambient-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 26px -14px rgba(0, 0, 0, 0.72);
   --glow-primary-soft: rgba(245, 243, 120, 0.18);
   --glow-success-pill: rgba(76, 224, 147, 0.2);
-  --glow-active-nav: linear-gradient(90deg, rgba(212, 92, 54, 0.82) 0%, rgba(158, 66, 38, 0.7) 100%);
+  --glow-active-nav: linear-gradient(
+    90deg,
+    rgba(212, 92, 54, 0.82) 0%,
+    rgba(158, 66, 38, 0.7) 100%
+  );
   --hero-tint-primary: #f5f378;
   --hero-tint-secondary: #f0805e;
 }
@@ -410,7 +426,11 @@ html.ui-mode-switching *::after {
   --glow-ambient-shadow: 0 1px 2px rgba(54, 34, 22, 0.06), 0 10px 24px -14px rgba(54, 34, 22, 0.16);
   --glow-primary-soft: rgba(143, 59, 32, 0.2);
   --glow-success-pill: rgba(38, 107, 68, 0.2);
-  --glow-active-nav: linear-gradient(90deg, rgba(143, 59, 32, 0.88) 0%, rgba(112, 46, 24, 0.76) 100%);
+  --glow-active-nav: linear-gradient(
+    90deg,
+    rgba(143, 59, 32, 0.88) 0%,
+    rgba(112, 46, 24, 0.76) 100%
+  );
   --hero-tint-primary: #8f3b20;
   --hero-tint-secondary: #c67a2b;
 }
@@ -463,7 +483,11 @@ html.ui-mode-switching *::after {
   --glow-ambient-shadow: 0 1px 2px rgba(0, 0, 0, 0.38), 0 12px 26px -14px rgba(0, 0, 0, 0.7);
   --glow-primary-soft: rgba(240, 147, 110, 0.2);
   --glow-success-pill: rgba(88, 214, 141, 0.2);
-  --glow-active-nav: linear-gradient(90deg, rgba(186, 94, 58, 0.8) 0%, rgba(138, 66, 40, 0.68) 100%);
+  --glow-active-nav: linear-gradient(
+    90deg,
+    rgba(186, 94, 58, 0.8) 0%,
+    rgba(138, 66, 40, 0.68) 100%
+  );
   --hero-tint-primary: #f0936e;
   --hero-tint-secondary: #e5a956;
 }
@@ -516,7 +540,11 @@ html.ui-mode-switching *::after {
   --glow-ambient-shadow: 0 1px 2px rgba(20, 29, 41, 0.06), 0 10px 24px -14px rgba(20, 29, 41, 0.16);
   --glow-primary-soft: rgba(28, 75, 143, 0.2);
   --glow-success-pill: rgba(23, 109, 71, 0.2);
-  --glow-active-nav: linear-gradient(90deg, rgba(28, 75, 143, 0.88) 0%, rgba(20, 56, 110, 0.76) 100%);
+  --glow-active-nav: linear-gradient(
+    90deg,
+    rgba(28, 75, 143, 0.88) 0%,
+    rgba(20, 56, 110, 0.76) 100%
+  );
   --hero-tint-primary: #1c4b8f;
   --hero-tint-secondary: #2c5d63;
 }
@@ -569,7 +597,11 @@ html.ui-mode-switching *::after {
   --glow-ambient-shadow: 0 1px 2px rgba(0, 0, 0, 0.36), 0 12px 26px -14px rgba(0, 0, 0, 0.68);
   --glow-primary-soft: rgba(110, 168, 254, 0.22);
   --glow-success-pill: rgba(73, 216, 145, 0.2);
-  --glow-active-nav: linear-gradient(90deg, rgba(48, 108, 196, 0.82) 0%, rgba(32, 76, 144, 0.7) 100%);
+  --glow-active-nav: linear-gradient(
+    90deg,
+    rgba(48, 108, 196, 0.82) 0%,
+    rgba(32, 76, 144, 0.7) 100%
+  );
   --hero-tint-primary: #6ea8fe;
   --hero-tint-secondary: #e2af53;
 }
@@ -622,7 +654,11 @@ html.ui-mode-switching *::after {
   --glow-ambient-shadow: 0 1px 2px rgba(54, 22, 34, 0.06), 0 10px 24px -14px rgba(54, 22, 34, 0.16);
   --glow-primary-soft: rgba(111, 29, 54, 0.2);
   --glow-success-pill: rgba(28, 109, 75, 0.2);
-  --glow-active-nav: linear-gradient(90deg, rgba(111, 29, 54, 0.88) 0%, rgba(84, 20, 40, 0.76) 100%);
+  --glow-active-nav: linear-gradient(
+    90deg,
+    rgba(111, 29, 54, 0.88) 0%,
+    rgba(84, 20, 40, 0.76) 100%
+  );
   --hero-tint-primary: #6f1d36;
   --hero-tint-secondary: #255e63;
 }
@@ -675,7 +711,11 @@ html.ui-mode-switching *::after {
   --glow-ambient-shadow: 0 1px 2px rgba(0, 0, 0, 0.38), 0 12px 26px -14px rgba(0, 0, 0, 0.72);
   --glow-primary-soft: rgba(240, 138, 168, 0.2);
   --glow-success-pill: rgba(80, 217, 149, 0.2);
-  --glow-active-nav: linear-gradient(90deg, rgba(166, 52, 90, 0.8) 0%, rgba(120, 34, 64, 0.68) 100%);
+  --glow-active-nav: linear-gradient(
+    90deg,
+    rgba(166, 52, 90, 0.8) 0%,
+    rgba(120, 34, 64, 0.68) 100%
+  );
   --hero-tint-primary: #f08aa8;
   --hero-tint-secondary: #5ec2c8;
 }
@@ -740,6 +780,12 @@ html.ui-mode-switching *::after {
   }
 
   [data-mode="dark"] {
+    --status-success-soft: color-mix(in srgb, var(--status-success) 15%, var(--bg-sunken));
+    --status-warning-soft: color-mix(in srgb, var(--status-warning) 16%, var(--bg-sunken));
+    --status-danger-soft: color-mix(in srgb, var(--status-danger) 15%, var(--bg-sunken));
+    --status-info-soft: color-mix(in srgb, var(--status-info) 15%, var(--bg-sunken));
+    --primary-soft: color-mix(in srgb, var(--color-primary) 15%, var(--bg-sunken));
+    --accent-soft: color-mix(in srgb, var(--color-accent) 16%, var(--bg-sunken));
     --text-on-danger: #111111;
     --shell-chrome-bg: var(--bg-surface);
     --shell-chrome-fg: var(--text-primary);
@@ -749,6 +795,19 @@ html.ui-mode-switching *::after {
     --shell-chrome-btn-bg: color-mix(in srgb, var(--text-primary) 10%, transparent);
     --shell-chrome-btn-hover: color-mix(in srgb, var(--text-primary) 18%, transparent);
     --shell-active-fg: var(--shell-chrome-accent);
+  }
+
+  /* High-contrast light-mode shell chrome accents (>= 4.5:1 AA on each palette's dark chrome bar) */
+  [data-theme="terrakota-lempung"][data-mode="light"] {
+    --shell-chrome-accent: #ffe0a3;
+  }
+
+  [data-theme="kobalt-pesisir"][data-mode="light"] {
+    --shell-chrome-accent: #ffd980;
+  }
+
+  [data-theme="bordeaux-arsip"][data-mode="light"] {
+    --shell-chrome-accent: #f6c478;
   }
 
   [data-theme="template-01"][data-mode="dark"],

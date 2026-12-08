@@ -29,7 +29,9 @@ export const MobileStickyActionBar = memo(function MobileStickyActionBar({
   onShowResults,
   onRecalculate,
 }: MobileStickyActionBarProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
+  const uiMode = useOptionalThemeContext()?.uiMode ?? "enhanced";
+  const isAntiSlop = uiMode === "profesional";
+  const isEnhanced = uiMode === "enhanced";
   const isResultsStep = activeStep === "results";
   const isRecalculating = isResultsStep && isSolving;
 
@@ -58,8 +60,12 @@ export const MobileStickyActionBar = memo(function MobileStickyActionBar({
   return (
     <div
       className={cn(
-        "safe-area-sticky-bar fixed inset-x-0 z-30 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] py-2 md:hidden",
-        !isAntiSlop && "shadow-[0_-4px_12px_rgba(0,0,0,0.08)]",
+        "safe-area-sticky-bar fixed z-30 flex items-center justify-between gap-3 py-2 md:hidden",
+        isEnhanced
+          ? "inset-x-3 rounded-2xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--bg-surface-elevated)] px-3.5 shadow-[inset_0_1px_0_var(--glass-rim-top,rgba(255,255,255,0.24)),0_8px_24px_-10px_rgba(0,0,0,0.32)]"
+          : isAntiSlop
+            ? "inset-x-0 border-t border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]"
+            : "inset-x-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-[0_-4px_12px_rgba(0,0,0,0.08)]",
       )}
     >
       <div className="landscape-sticky-meta min-w-0">

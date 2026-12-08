@@ -36,16 +36,17 @@ Every display mode (`Biasa`, `Enhance`, `Profesional`) inherits a strict non-neg
 
 Each palette occupies a distinct region of the color wheel with calm neutral surfaces, separated semantic roles (`bg-canvas`, `bg-surface`, `bg-surface-elevated`, `bg-sunken`, `border-subtle`, `border-strong`, `color-primary`, `color-secondary`, `color-accent`, `status-success/warning/danger/info`), and distinct personality:
 
-| # | Palette ID | Name (ID / EN) | Hue Spectrum & Character | Light Primary / Canvas | Dark Primary / Canvas |
-|---|---|---|---|---|---|
-| 1 | `template-04` | **Indigo Glasial** / Glacial Indigo | Cool glacial cyan-slate + maritime navy + electric indigo + acid lime analytics *(Kept & Refined)* | `#1D2C42` on `#EEF7F8` | `#C8FF3C` on `#111824` |
-| 2 | `original-default` | **Botani Emas** / Botanical Gold | Deep agronomic emerald + warm linen parchment + antique gold *(Kept & Refined)* | `#142B27` on `#F5F4EF` | `#52CE96` on `#0E1816` |
-| 3 | `template-01` | **Karbon Sitrus** / Carbon Citrus | High-contrast editorial carbon ink + newsprint + coral & citrus highlights *(Kept & Refined)* | `#111111` on `#F6F6F3` | `#F5F378` on `#111111` |
-| 4 | `terrakota-lempung` | **Terrakota Lempung** / Ochre Terracotta | Warm kiln-fired terracotta + sandstone parchment + olive-sage status *(New)* | `#8F3B20` on `#F9F4EE` | `#F0936E` on `#171210` |
-| 5 | `kobalt-pesisir` | **Kobalt Pesisir** / Coastal Cobalt | Architectural mineral cobalt + crisp alabaster + weathered brass *(New)* | `#1C4B8F` on `#F5F7FA` | `#6EA8FE` on `#0E141E` |
-| 6 | `bordeaux-arsip` | **Bordeaux Arsip** / Archival Bordeaux | Deep archival oxblood/burgundy + bone ivory + cool slate-teal accents *(New)* | `#6F1D36` on `#FAF6F6` | `#F08AA8` on `#171014` |
+| #   | Palette ID          | Name (ID / EN)                           | Hue Spectrum & Character                                                                           | Light Primary / Canvas | Dark Primary / Canvas  |
+| --- | ------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------- | ---------------------- |
+| 1   | `template-04`       | **Indigo Glasial** / Glacial Indigo      | Cool glacial cyan-slate + maritime navy + electric indigo + acid lime analytics _(Kept & Refined)_ | `#1D2C42` on `#EEF7F8` | `#C8FF3C` on `#111824` |
+| 2   | `original-default`  | **Botani Emas** / Botanical Gold         | Deep agronomic emerald + warm linen parchment + antique gold _(Kept & Refined)_                    | `#142B27` on `#F5F4EF` | `#52CE96` on `#0E1816` |
+| 3   | `template-01`       | **Karbon Sitrus** / Carbon Citrus        | High-contrast editorial carbon ink + newsprint + coral & citrus highlights _(Kept & Refined)_      | `#111111` on `#F6F6F3` | `#F5F378` on `#111111` |
+| 4   | `terrakota-lempung` | **Terrakota Lempung** / Ochre Terracotta | Warm kiln-fired terracotta + sandstone parchment + olive-sage status _(New)_                       | `#8F3B20` on `#F9F4EE` | `#F0936E` on `#171210` |
+| 5   | `kobalt-pesisir`    | **Kobalt Pesisir** / Coastal Cobalt      | Architectural mineral cobalt + crisp alabaster + weathered brass _(New)_                           | `#1C4B8F` on `#F5F7FA` | `#6EA8FE` on `#0E141E` |
+| 6   | `bordeaux-arsip`    | **Bordeaux Arsip** / Archival Bordeaux   | Deep archival oxblood/burgundy + bone ivory + cool slate-teal accents _(New)_                      | `#6F1D36` on `#FAF6F6` | `#F08AA8` on `#171014` |
 
 ### Legacy LocalStorage Migration Contract
+
 - `template-03` (removed Sajia Jeruk) -> migrates seamlessly to `terrakota-lempung`
 - `template-05` (removed Zamrud Pistachio) -> migrates seamlessly to `original-default`
 - `prd-custom` or unknown/corrupt IDs -> fallback safely to `template-04` (Indigo Glasial)
@@ -56,12 +57,14 @@ Each palette occupies a distinct region of the color wheel with calm neutral sur
 ## 3. Three Distinct Display Modes (`Biasa`, `Enhance`, `Profesional`)
 
 ### Mode 1: `Biasa` (`data-ui-mode="biasa"`)
+
 - **Purpose:** Clean, familiar, approachable daily ration workhorse.
 - **Surfaces:** Solid opaque matte surfaces (`--bg-surface`, `--bg-surface-elevated`), crisp 1px borders (`--border-subtle`), gentle neutral elevation shadows (`0 1px 2px`), comfortable rounded corners (`10px-14px`).
 - **Motion:** Fast, crisp transitions (`150ms cubic-bezier(0.23, 1, 0.32, 1)`), subtle `:active` press feedback (`scale(0.98)`), zero decorative ambiance.
 - **Performance:** Zero `backdrop-filter`, zero SVG noise filters, ultra-low GPU overhead.
 
 ### Mode 2: `Enhance` (`data-ui-mode="enhanced"`, Default)
+
 - **Purpose:** Modern, refined, tactile interface inspired by native Capacitor apps (60-120 FPS fluid feel) and Solid Glass materiality without GPU lag.
 - **Surfaces (Solid Glass `data-glass="opaque"` Architecture):**
   - Scrollable cards, panels, tables, and list items NEVER use `backdrop-filter: blur(...)`. Instead, they render crisp **Solid Glass opaque elevation**: subtle vertical tonal gradient, `1px` crisp hairline border (`--glass-edge`), `inset 0 1px 0 var(--glass-rim)` top light rim, and tight layered contact shadow (`0 1px 2px, 0 8px 20px -10px`).
@@ -77,6 +80,7 @@ Each palette occupies a distinct region of the color wheel with calm neutral sur
   - Origin-aware popovers & sheets (`transform` + `opacity` only).
 
 ### Mode 3: `Profesional` (`data-ui-mode="profesional"`, replaces `anti-slop`)
+
 - **Purpose:** Flat, utilitarian, information-dense scientific/statistical laboratory workbench (inspired by modern SPSS, statistical software, and technical precision instruments) while retaining OpenFormu's identity.
 - **Surfaces:** 100% flat opaque surfaces with disciplined `1px` high-contrast hairline borders (`--border-subtle` / `--border-strong`), tight technical radii (`4px-6px` controls, `8px` panels), zero decorative shadows (only subtle shadow on floating dialogs/popovers), zero `backdrop-filter`.
 - **Information Density & Typography:**

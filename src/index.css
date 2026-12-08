@@ -135,21 +135,21 @@
 
   /* Universal Keyboard Focus Indicator & Pointer Cursor Hygiene (ALL 3 modes) */
   :is(
-      a[href],
-      button,
-      input,
-      select,
-      textarea,
-      summary,
-      [tabindex]:not([tabindex="-1"]),
-      [role="button"],
-      [role="link"],
-      [role="tab"],
-      [role="radio"],
-      [role="switch"],
-      [role="option"],
-      [role="menuitem"]
-    ):focus-visible {
+    a[href],
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]:not([tabindex="-1"]),
+    [role="button"],
+    [role="link"],
+    [role="tab"],
+    [role="radio"],
+    [role="switch"],
+    [role="option"],
+    [role="menuitem"]
+  ):focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
@@ -651,8 +651,25 @@
     animation: openformu-pane-enter var(--duration-quick) var(--ease-out) both;
   }
 
+  /* Drawer & Sheet GPU Entrance (Emil Kowalski / transitions.dev drawer curve) */
+  .sheet-backdrop-enter {
+    animation: openformu-backdrop-enter var(--duration-quick) var(--ease-out) both;
+  }
+
+  .sheet-panel-enter {
+    animation: openformu-sheet-enter var(--duration-sheet) var(--ease-drawer) both;
+  }
+
+  [data-ui-mode="biasa"] .sheet-panel-enter {
+    animation-duration: var(--duration-quick);
+  }
+
   [data-ui-mode="profesional"] .route-pane-enter,
-  [data-motion-engine="css_native"] .route-pane-enter {
+  [data-ui-mode="profesional"] .sheet-backdrop-enter,
+  [data-ui-mode="profesional"] .sheet-panel-enter,
+  [data-motion-engine="css_native"] .route-pane-enter,
+  [data-motion-engine="css_native"] .sheet-backdrop-enter,
+  [data-motion-engine="css_native"] .sheet-panel-enter {
     animation: none;
   }
 
@@ -699,6 +716,26 @@
   }
 }
 
+@keyframes openformu-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes openformu-sheet-enter {
+  from {
+    opacity: 0.01;
+    transform: translate3d(0, 14px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 @keyframes openformu-text-crossfade {
   from {
     opacity: 0.35;
@@ -739,6 +776,8 @@
   .neu-cta-btn,
   .neu-button,
   .route-pane-enter,
+  .sheet-backdrop-enter,
+  .sheet-panel-enter,
   .gpu-text-crossfade {
     transition: none !important;
     animation: none !important;

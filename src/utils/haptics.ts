@@ -10,10 +10,23 @@ function canTriggerNativeHaptics(): boolean {
   }
 }
 
-/** Subtle selection tick on Android / iOS Capacitor for tab & option switches (no-op on Web/Desktop). */
+/**
+ * Subtle selection tick on Android / iOS Capacitor for tab & option switches (no-op on Web/Desktop).
+ * Calls selectionStart -> selectionChanged -> selectionEnd because Android Haptics.java ignores
+ * selectionChanged() unless selectionStarted is true, and iOS requires selectionEnd() to release
+ * the Taptic Engine generator cleanly.
+ */
 export function hapticSelection(): void {
   if (!canTriggerNativeHaptics()) return;
-  void Haptics.selectionChanged().catch(() => {});
+  void (async () => {
+    try {
+      await Haptics.selectionStart();
+      await Haptics.selectionChanged();
+      await Haptics.selectionEnd();
+    } catch {
+      // Ignore unavailable native haptics bridge errors
+    }
+  })();
 }
 
 /** Light impact tap on Android / iOS Capacitor for switches & secondary controls (no-op on Web/Desktop). */

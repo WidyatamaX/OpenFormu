@@ -1120,7 +1120,11 @@ export const tier1Cases = [
         };
       });
       assert.ok(res.hasSaved, "Saved recipe project should appear in SavedRecipesPage");
-      assert.ok(/Ekspor (Hasil Formulasi|Laporan PDF)|Export (Formulation|PDF) Report/i.test(res.exportTitle));
+      assert.ok(
+        /Ekspor (Hasil Formulasi|Laporan PDF)|Export (Formulation|PDF) Report/i.test(
+          res.exportTitle,
+        ),
+      );
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F8-05");
     },
   },
@@ -1128,7 +1132,8 @@ export const tier1Cases = [
     id: "T1-F8-06",
     tier: 1,
     feature: "F8",
-    title: "Keep-alive tab round-trip (formulation -> ingredients -> recipes -> ingredients) restores virtualized rows",
+    title:
+      "Keep-alive tab round-trip (formulation -> ingredients -> recipes -> ingredients) restores virtualized rows",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
@@ -1142,7 +1147,10 @@ export const tier1Cases = [
         const rowsAfterReturn = await page.locator("tbody tr:visible").count();
         return { rowsInitial, rowsAfterReturn };
       });
-      assert.ok(res.rowsInitial >= 10, `Expected >= 10 visible ingredient rows initially, got ${res.rowsInitial}`);
+      assert.ok(
+        res.rowsInitial >= 10,
+        `Expected >= 10 visible ingredient rows initially, got ${res.rowsInitial}`,
+      );
       assert.ok(
         res.rowsAfterReturn >= 10,
         `Expected >= 10 visible ingredient rows after keep-alive return, got ${res.rowsAfterReturn}`,
