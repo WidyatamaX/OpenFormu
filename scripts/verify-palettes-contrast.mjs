@@ -314,6 +314,44 @@ function checkFile(cssPath, modeLabel, selectorFn) {
         }
       }
 
+      // Verify Light Mode tonal surfaces: ZERO pure white (#ffffff) and distinct tonal hierarchy
+      if (mode === "light") {
+        const nonPureWhiteTokens = [
+          "--bg-canvas",
+          "--bg-surface",
+          "--bg-surface-elevated",
+          "--bg-sunken",
+          "--glass-row-bg",
+          "--glass-table-bg",
+          "--glass-sticky-bg",
+          "--glass-panel-bg",
+          "--glass-panel-elevated",
+        ];
+        for (const tok of nonPureWhiteTokens) {
+          const val = merged[tok];
+          if (!val) continue;
+          totalChecks += 1;
+          if (/#ffffff\b/i.test(val)) {
+            console.error(
+              `[FAIL] ${modeLabel} ${palette}/light ${tok} uses pure #ffffff (${val}) — must use low-glare palette-tinted tonal neutral`,
+            );
+            failures += 1;
+          }
+        }
+        // Verify tonal steps are distinct (sunken < surface < canvas < elevated in luminance)
+        const lumSunken = relativeLuminance(parseHex(merged["--bg-sunken"]) ?? [0, 0, 0]);
+        const lumSurface = relativeLuminance(parseHex(merged["--bg-surface"]) ?? [0, 0, 0]);
+        const lumCanvas = relativeLuminance(parseHex(merged["--bg-canvas"]) ?? [0, 0, 0]);
+        const lumElev = relativeLuminance(parseHex(merged["--bg-surface-elevated"]) ?? [0, 0, 0]);
+        totalChecks += 1;
+        if (!(lumSunken < lumSurface && lumSurface < lumCanvas && lumCanvas < lumElev)) {
+          console.error(
+            `[FAIL] ${modeLabel} ${palette}/light tonal hierarchy broken: sunken=${lumSunken.toFixed(3)}, surface=${lumSurface.toFixed(3)}, canvas=${lumCanvas.toFixed(3)}, elev=${lumElev.toFixed(3)}`,
+          );
+          failures += 1;
+        }
+      }
+
       // Also verify AMOLED dark pairing (#000000 canvas, #0B0B0B surface)
       if (mode === "dark") {
         const amoledPairs = [

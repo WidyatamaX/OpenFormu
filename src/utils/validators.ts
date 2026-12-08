@@ -1,5 +1,6 @@
 import { isValidRawConstraintTier, normalizeConstraintTier } from "./priorityTier";
 import type {
+  AppLanguage,
   Basis,
   BoundDualItem,
   Bounds,
@@ -954,6 +955,16 @@ const LEGACY_THEME_PALETTE_MAP: Readonly<Record<string, ThemePaletteId>> = {
   "template-03": "terrakota-lempung",
   "template-05": "original-default",
 };
+const VALID_APP_LANGUAGES = new Set<AppLanguage>([
+  "id",
+  "en",
+  "es",
+  "fr",
+  "de",
+  "zh-CN",
+  "ja",
+  "ko",
+]);
 const VALID_THEME_MODE_SETTINGS = new Set<ThemeModeSetting>(["light", "dark", "system"]);
 const VALID_UI_MODES = new Set<UiMode>(["biasa", "enhanced", "profesional"]);
 
@@ -961,7 +972,10 @@ export function validateUserPreferences(raw: unknown): ValidationResult<UserPref
   if (!isPlainObject(raw)) {
     return { ok: false, errors: ["Preferensi harus berupa objek."] };
   }
-  const language = raw.language === "en" ? "en" : "id";
+  const language: AppLanguage =
+    typeof raw.language === "string" && VALID_APP_LANGUAGES.has(raw.language as AppLanguage)
+      ? (raw.language as AppLanguage)
+      : "id";
   const theme = raw.theme === "dark" ? "dark" : "light";
   const themePalette: ThemePaletteId | undefined =
     typeof raw.themePalette === "string"

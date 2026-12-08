@@ -1,4 +1,5 @@
 import type { AppRoute } from "../../hooks/use-prototype-store";
+import { pickLang } from "../../i18n";
 import type { AppLanguage } from "../../types";
 
 export interface NavItemConfig {
@@ -56,7 +57,7 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
 
 export function getNavLabel(item: NavItemConfig, lang: AppLanguage, short = false): string {
   if (short) {
-    return lang === "id" ? item.shortId : item.shortEn;
+    return pickLang(lang, item.shortId, item.shortEn);
   }
-  return lang === "id" ? item.labelId : item.labelEn;
+  return pickLang(lang, item.labelId, item.labelEn);
 }

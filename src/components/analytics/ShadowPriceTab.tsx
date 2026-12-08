@@ -793,7 +793,8 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                     className="flex justify-between gap-2 text-[11px] tabular-nums text-[var(--text-secondary)]"
                   >
                     <span className="min-w-0 truncate">
-                      {ingLabel} ({bd.boundHit === "min" ? "Min" : "Maks"})
+                      {ingLabel} (
+                      {bd.boundHit === "min" ? "Min" : pickLang(language, "Maks", "Max")})
                     </span>
                     <span className="shrink-0">
                       {formatNumberLocale(bd.dualValue, resolveIdrFractionDigits(bd.dualValue))}{" "}

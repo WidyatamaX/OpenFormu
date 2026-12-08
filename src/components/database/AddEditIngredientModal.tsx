@@ -529,7 +529,7 @@ export function AddEditIngredientModal({
                   htmlFor={`${fieldId}-${nutId}`}
                   className="mb-1 block font-medium text-[var(--text-primary)]"
                 >
-                  {language === "id" ? meta.labelId : meta.labelEn}
+                  {pickLang(language, meta.labelId, meta.labelEn)}
                 </label>
                 <Input
                   id={`${fieldId}-${nutId}`}

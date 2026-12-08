@@ -104,7 +104,9 @@ export function ThemedSelect({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const listboxRef = useRef<HTMLDivElement | null>(null);
   const listboxId = useId();
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
+  const uiMode = useOptionalThemeContext()?.uiMode ?? "enhanced";
+  const isAntiSlop = uiMode === "profesional";
+  const isEnhanced = uiMode === "enhanced";
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value),
@@ -547,10 +549,12 @@ export function ThemedSelect({
                     }
               }
               className={cn(
-                "fixed z-[110] flex flex-col overflow-hidden rounded-xl border bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]",
+                "fixed z-[110] flex flex-col overflow-hidden rounded-xl border text-[var(--text-primary)]",
                 isAntiSlop
-                  ? "border-[var(--border-strong)] shadow-[0_12px_28px_-6px_rgba(0,0,0,0.28)]"
-                  : "border-[var(--border-subtle)] shadow-[0_20px_44px_-12px_rgba(0,0,0,0.34),0_4px_14px_-4px_rgba(0,0,0,0.16)]",
+                  ? "border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] shadow-[0_12px_28px_-6px_rgba(0,0,0,0.28)]"
+                  : isEnhanced
+                    ? "liquid-glass-popover"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-[0_20px_44px_-12px_rgba(0,0,0,0.34),0_4px_14px_-4px_rgba(0,0,0,0.16)]",
               )}
             >
               {renderOptionsBody()}

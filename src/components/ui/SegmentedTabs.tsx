@@ -1,5 +1,12 @@
-import { useCallback, useRef, type KeyboardEvent, type WheelEvent } from "react";
-import { useOptionalThemeContext } from "../../theme";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type WheelEvent,
+} from "react";
+import { engageDynamicWillChange, useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
 import { hapticSelection } from "../../utils/haptics";
 import { AnimatedTextSwap } from "./AnimatedText";
@@ -31,8 +38,90 @@ export function SegmentedTabs<T extends string>({
   className,
 }: SegmentedTabsProps<T>) {
   const listRef = useRef<HTMLDivElement | null>(null);
+  const lensRef = useRef<HTMLSpanElement | null>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const hasMeasuredRef = useRef(false);
+
   const themeCtx = useOptionalThemeContext();
-  const isAntiSlop = themeCtx?.uiMode === "profesional";
+  const uiMode = themeCtx?.uiMode ?? "enhanced";
+  const isAntiSlop = uiMode === "profesional";
+  const isEnhanced = uiMode === "enhanced";
+  const activeIdx = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
+
+  // Measure active tab geometry asynchronously (mount / value / resize only — NEVER on scroll)
+  // and move the travelling Liquid Glass lens strictly via GPU translate3d with ZERO extra React re-renders.
+  const syncLensGeometry = useCallback(
+    (animate: boolean) => {
+      const list = listRef.current;
+      if (!isEnhanced) {
+        hasMeasuredRef.current = false;
+        if (list) delete list.dataset.lensReady;
+        return;
+      }
+      const lens = lensRef.current;
+      const activeBtn = tabRefs.current[activeIdx];
+      if (!lens || !activeBtn || !list) return;
+
+      const width = activeBtn.offsetWidth;
+      const left = activeBtn.offsetLeft;
+      if (width <= 0) {
+        hasMeasuredRef.current = false;
+        delete list.dataset.lensReady;
+        lens.style.opacity = "0";
+        return;
+      }
+
+      if (!animate || !hasMeasuredRef.current) {
+        lens.style.transition = "none";
+      } else {
+        lens.style.transition = "";
+        engageDynamicWillChange(lens, 420);
+      }
+
+      lens.style.width = `${width}px`;
+      lens.style.transform = `translate3d(${left}px, 0, 0)`;
+      lens.style.opacity = "1";
+      list.dataset.lensReady = "true";
+
+      if (!hasMeasuredRef.current) {
+        hasMeasuredRef.current = true;
+        if (typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(() => {
+            if (lensRef.current) {
+              lensRef.current.style.transition = "";
+            }
+          });
+        }
+      }
+    },
+    [activeIdx, isEnhanced],
+  );
+
+  useLayoutEffect(() => {
+    syncLensGeometry(hasMeasuredRef.current);
+  }, [syncLensGeometry, options]);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!isEnhanced) {
+      hasMeasuredRef.current = false;
+      if (list) delete list.dataset.lensReady;
+      return undefined;
+    }
+    if (!list || typeof ResizeObserver !== "function") return undefined;
+
+    const ro = new ResizeObserver(() => {
+      syncLensGeometry(false);
+    });
+    ro.observe(list);
+    for (const btn of tabRefs.current) {
+      if (btn) ro.observe(btn);
+    }
+    return () => ro.disconnect();
+  }, [isEnhanced, options.length, syncLensGeometry]);
 
   const handleWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
     const el = listRef.current;
@@ -78,7 +167,7 @@ export function SegmentedTabs<T extends string>({
       aria-label={ariaLabel}
       onWheel={handleWheel}
       className={cn(
-        "p-1",
+        "relative p-1",
         isAntiSlop
           ? "rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sunken)]"
           : "acrylic-control-capsule rounded-xl",
@@ -88,11 +177,25 @@ export function SegmentedTabs<T extends string>({
         className,
       )}
     >
+      {/* Continuous travelling Liquid Glass tab indicator (GPU translate3d + damped spring) */}
+      {isEnhanced && (
+        <span
+          ref={lensRef}
+          aria-hidden="true"
+          data-liquid-tab-lens="true"
+          style={{ opacity: 0 }}
+          className="liquid-tab-lens pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg"
+        />
+      )}
+
       {options.map((opt, idx) => {
         const active = opt.value === value;
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              tabRefs.current[idx] = el;
+            }}
             type="button"
             role="tab"
             tabIndex={active ? 0 : -1}
@@ -137,6 +240,7 @@ export function SegmentedTabs<T extends string>({
                 aria-hidden="true"
                 className={cn(
                   "pointer-events-none absolute inset-0",
+                  isEnhanced && "liquid-tab-fallback",
                   isAntiSlop
                     ? "rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]"
                     : "acrylic-tab-pill rounded-lg",

@@ -276,7 +276,7 @@ function ThemeSwitcherMenuView({
         <div
           role="radiogroup"
           aria-label={pickLang(language, "Mode tampilan warna", "Color Mode")}
-          className="neu-pressed inline-flex gap-1 rounded-xl p-1"
+          className="neu-pressed inline-flex max-w-full flex-wrap gap-1 rounded-xl p-1"
         >
           {modeOptions.map((opt) => {
             const active = modeSetting === opt.value;
@@ -291,7 +291,7 @@ function ThemeSwitcherMenuView({
                 data-mode-value={opt.value}
                 onClick={() => handleSelectMode(opt.value)}
                 className={cn(
-                  "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-[transform,background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] md:min-h-8 motion-reduce:transform-none",
+                  "inline-flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition-[transform,background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:px-3 md:min-h-8 motion-reduce:transform-none",
                   !isProfesional && "active:scale-[0.97]",
                   active
                     ? isProfesional
@@ -301,7 +301,7 @@ function ThemeSwitcherMenuView({
                 )}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{opt.label}</span>
+                <span className="truncate">{opt.label}</span>
               </button>
             );
           })}
@@ -450,7 +450,9 @@ function ThemeSwitcherMenuView({
                       : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]",
                   )}
                 >
-                  <span className="text-xs font-bold text-[var(--text-primary)]">{opt.title}</span>
+                  <span className="min-w-0 truncate text-xs font-bold text-[var(--text-primary)]">
+                    {opt.title}
+                  </span>
                   {selected ? (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-sunken)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">
                       <Check className="h-3 w-3 shrink-0" aria-hidden="true" />

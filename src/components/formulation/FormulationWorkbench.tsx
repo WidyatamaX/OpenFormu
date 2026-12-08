@@ -8,17 +8,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  ChevronDown,
-  ChevronUp,
-  Layers,
-  Plus,
-  Search,
-  SlidersHorizontal,
-  Table,
-} from "lucide-react";
+import { ChevronDown, Layers, Plus, Search, SlidersHorizontal, Table } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { FEED_CLASSES, getFeedClassLabel, resolveFeedClass } from "../../data/feed-classes";
+import { useLiquidScrollSource } from "../../hooks/use-liquid-scroll";
 import { useIsDesktopLayout } from "../../hooks/use-media-query";
 import type { PrototypeStore } from "../../hooks/use-prototype-store";
 import { getFormulationStatusLabel, pickLang } from "../../i18n";
@@ -59,25 +52,6 @@ export interface FormulationWorkbenchProps {
   readonly onOpenExportDialog: () => void;
   readonly onOpenAddIngredient: () => void;
 }
-
-const WORKBENCH_STAGGER = {
-  hidden: {},
-  visible: {
-    transition: {
-      delayChildren: 0.06,
-      staggerChildren: 0.03,
-    },
-  },
-} as const;
-
-const WORKBENCH_PANEL_ITEM = {
-  hidden: { opacity: 0, y: 8 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const },
-  },
-} as const;
 
 /** Freezes hidden keep-alive mobile step subtrees so background tabs skip React re-renders. */
 const KeepAliveStepFreeze = memo(
@@ -123,6 +97,7 @@ export function FormulationWorkbench({
   const isDesktopLayout = useIsDesktopLayout();
 
   const mobileScrollRef = useRef<HTMLDivElement | null>(null);
+  const desktopMainScrollRef = useRef<HTMLDivElement | null>(null);
   const toolbarWrapRef = useRef<HTMLDivElement | null>(null);
   const toolbarSentinelRef = useRef<HTMLDivElement | null>(null);
   const compactOverlayRef = useRef<HTMLDivElement | null>(null);
@@ -257,7 +232,22 @@ export function FormulationWorkbench({
   }, []);
 
   const language = store.preferences.language;
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
+  const themeCtx = useOptionalThemeContext();
+  const uiMode = themeCtx?.uiMode ?? "enhanced";
+  const isAntiSlop = uiMode === "profesional";
+  const isEnhanced = uiMode === "enhanced";
+  const isInstantMode = themeCtx?.motionEngine === "css_native";
+
+  useLiquidScrollSource(
+    mobileScrollRef,
+    isEnhanced && !isInstantMode && !isDesktopLayout,
+    activeMobileStep,
+  );
+  useLiquidScrollSource(
+    desktopMainScrollRef,
+    isEnhanced && !isInstantMode && isDesktopLayout,
+    catalogExpanded ? 1 : 0,
+  );
   const simpleMode = store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients;
   const showNdf = store.config.showNdf === true;
   const showBetn = store.config.showBetn === true;
@@ -366,7 +356,7 @@ export function FormulationWorkbench({
   return (
     <div
       ref={mobileScrollRef}
-      className="custom-scrollbar mobile-scroll-y flex h-full flex-col overflow-y-auto overscroll-contain lg:overflow-hidden"
+      className="custom-scrollbar mobile-scroll-y flex h-full flex-col overflow-y-auto overscroll-contain will-change-scroll lg:overflow-hidden"
     >
       <div ref={toolbarWrapRef} className="shrink-0">
         <WorkbenchToolbar
@@ -515,30 +505,24 @@ export function FormulationWorkbench({
 
       {/* Desktop Workspace (>= 1024px ONLY — avoids mounting hidden desktop tables on mobile) */}
       {isDesktopLayout && (
-        <motion.div
-          {...(isAntiSlop
-            ? {}
-            : {
-                variants: WORKBENCH_STAGGER,
-                initial: "hidden",
-                animate: "visible",
-              })}
+        <div
           className={cn(
             "grid min-h-0 flex-1 gap-3.5 p-3 lg:px-4",
+            !isAntiSlop && "route-pane-enter",
             inspectorOpen ? "lg:grid-cols-[minmax(0,2.7fr)_352px]" : "lg:grid-cols-[minmax(0,1fr)]",
           )}
         >
           {/* Area Kerja Utama dengan scrollbar lebar khusus (.workspace-main-scrollbar) agar jelas dibedakan dari tabel */}
-          <div className="workspace-main-scrollbar flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-2">
-            <motion.div
-              {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
-              className="shrink-0"
-            >
+          <div
+            ref={desktopMainScrollRef}
+            className="workspace-main-scrollbar flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-2 will-change-scroll"
+          >
+            <div className="shrink-0">
               <Card
                 interactive={false}
                 aria-label={pickLang(language, "Panel Bahan Pakan", "Feed Ingredients Panel")}
                 className={cn(
-                  "selectable-panel flex flex-col overflow-hidden p-3.5",
+                  "contain-panel selectable-panel flex flex-col overflow-hidden p-3.5",
                   !isAntiSlop && "acrylic-panel",
                 )}
               >
@@ -613,12 +597,9 @@ export function FormulationWorkbench({
                   />
                 )}
               </Card>
-            </motion.div>
+            </div>
 
-            <motion.div
-              {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
-              className="shrink-0"
-            >
+            <div className="shrink-0">
               <Card
                 interactive={false}
                 aria-label={pickLang(
@@ -627,7 +608,7 @@ export function FormulationWorkbench({
                   "All Feed Ingredients Table",
                 )}
                 className={cn(
-                  "selectable-panel flex flex-col overflow-hidden p-3.5",
+                  "contain-panel selectable-panel flex flex-col overflow-hidden p-3.5",
                   !isAntiSlop && "acrylic-panel",
                 )}
               >
@@ -691,17 +672,16 @@ export function FormulationWorkbench({
                       aria-expanded={catalogExpanded}
                       className="min-h-11 px-2.5 text-xs md:min-h-8 md:px-2"
                     >
-                      {catalogExpanded ? (
-                        <>
-                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{pickLang(language, "Tutup", "Hide")}</span>
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{pickLang(language, "Buka", "Show")}</span>
-                        </>
-                      )}
+                      <ChevronDown
+                        data-open={catalogExpanded ? "true" : "false"}
+                        className="mi-accordion-chevron h-3.5 w-3.5"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {catalogExpanded
+                          ? pickLang(language, "Tutup", "Hide")
+                          : pickLang(language, "Buka", "Show")}
+                      </span>
                     </Button>
                   </div>
                 </div>
@@ -724,27 +704,25 @@ export function FormulationWorkbench({
                   />
                 )}
               </Card>
-            </motion.div>
+            </div>
 
-            <motion.section
-              {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
+            <section
               aria-label={pickLang(language, "Panel Hasil Formulasi", "Formulation Results Panel")}
               className="min-h-[260px] shrink-0"
             >
               {resultsPanel}
-            </motion.section>
+            </section>
           </div>
 
           {inspectorOpen && (
-            <motion.section
-              {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
+            <section
               aria-label={pickLang(language, "Panel Target Nutrien", "Nutrient Targets Panel")}
               className="min-h-0 w-[352px]"
             >
               {targetPanel}
-            </motion.section>
+            </section>
           )}
-        </motion.div>
+        </div>
       )}
 
       {/* Mobile & Tablet Stepper Content (< 1024px ONLY — keep-alive steps for instant GPU switches) */}

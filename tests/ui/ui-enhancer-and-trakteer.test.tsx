@@ -110,7 +110,7 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
     expect(document.documentElement.getAttribute("data-ui-mode")).toBe("enhanced");
   });
 
-  it("menyederhanakan Performa & Animasi Tampilan menjadi Smooth dan Ringan dengan keterangan hover", async () => {
+  it("menyederhanakan pengaturan animasi menjadi satu toggle Efek Visual & Animasi tanpa teks deskripsi", async () => {
     const user = userEvent.setup();
     const onUpdate = vi.fn();
 
@@ -122,27 +122,34 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
 
     expect(screen.queryByLabelText("Intensitas Blur Kaca")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Intensitas Glow")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: /Performa & Animasi Tampilan/i }),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Pilih tampilan animasi halus/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /^Smooth$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /^Ringan$/i })).not.toBeInTheDocument();
 
-    const ringanRadio = screen.getByRole("radio", { name: /^Ringan$/i });
-    const smoothRadio = screen.getByRole("radio", { name: /^Smooth$/i });
-    expect(smoothRadio).toHaveAttribute("aria-checked", "true");
-    expect(smoothRadio).toHaveAttribute("title", expect.stringMatching(/kaca akrilik mulus/i));
-    expect(ringanRadio).toHaveAttribute("title", expect.stringMatching(/Rendering ringan/i));
+    const heading = screen.getByRole("heading", { name: /^Efek Visual & Animasi$/i });
+    expect(heading).toBeInTheDocument();
+    const card =
+      heading.closest("div.glass-card, div[class*='rounded']") ??
+      heading.parentElement?.parentElement;
+    expect(card?.querySelector("p")).toBeNull();
 
-    await user.click(ringanRadio);
+    const toggle = screen.getByRole("switch", { name: /^Efek Visual & Animasi$/i });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(document.documentElement.getAttribute("data-engine-mode")).toBe("crisp");
     expect(document.documentElement.getAttribute("data-motion-engine")).toBe("css_native");
     expect(document.documentElement.style.getPropertyValue("--ui-blur-px")).toBe("0px");
 
-    await user.click(smoothRadio);
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
     expect(document.documentElement.getAttribute("data-engine-mode")).toBe("ultra");
     expect(document.documentElement.getAttribute("data-motion-engine")).toBe("gpu_flip");
+    expect(document.documentElement.style.getPropertyValue("--ui-blur-px")).toBe("14px");
   });
 
-  it("menerapkan default Android (Indigo Glasial, Terang, Enhanced, Ringan) secara otomatis pada platform Android", () => {
+  it("mempertahankan penuh Efek Visual & Animasi (Liquid Glass + GPU motion) pada platform Android", () => {
     const uaSpy = vi
       .spyOn(window.navigator, "userAgent", "get")
       .mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36");
@@ -157,10 +164,10 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
       expect(document.documentElement.getAttribute("data-theme")).toBe("template-04");
       expect(document.documentElement.getAttribute("data-mode")).toBe("light");
       expect(document.documentElement.getAttribute("data-ui-mode")).toBe("enhanced");
-      expect(document.documentElement.getAttribute("data-engine-mode")).toBe("crisp");
-      expect(document.documentElement.getAttribute("data-motion-engine")).toBe("css_native");
-      expect(document.documentElement.style.getPropertyValue("--ui-blur-px")).toBe("0px");
-      expect(screen.getByRole("radio", { name: /^Ringan$/i })).toHaveAttribute(
+      expect(document.documentElement.getAttribute("data-engine-mode")).toBe("ultra");
+      expect(document.documentElement.getAttribute("data-motion-engine")).toBe("gpu_flip");
+      expect(document.documentElement.style.getPropertyValue("--ui-blur-px")).toBe("14px");
+      expect(screen.getByRole("switch", { name: /^Efek Visual & Animasi$/i })).toHaveAttribute(
         "aria-checked",
         "true",
       );

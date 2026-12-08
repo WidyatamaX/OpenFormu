@@ -863,7 +863,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
               <div
                 key={nut.id}
                 className={cn(
-                  "rounded-xl border transition-[border-color,box-shadow,background-color] duration-150",
+                  "rounded-xl border transition-[border-color,background-color] duration-150",
                   isAlert || invalidRange
                     ? "border-[var(--status-danger-border)] bg-[var(--status-danger-soft)]"
                     : isAntiSlop

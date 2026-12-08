@@ -1,13 +1,20 @@
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
-import { Languages, Menu, Moon, Palette, RefreshCw, Sun } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Languages, Menu, Moon, Palette, RefreshCw, Sun } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import appLogo from "../../assets/logo-squircle.png";
+import {
+  resetLiquidScrollProgress,
+  useLiquidScrollSource,
+  useLiquidScrollTarget,
+  type LiquidScrollFrame,
+} from "../../hooks/use-liquid-scroll";
 import type { AppRoute } from "../../hooks/use-prototype-store";
-import { pickLang } from "../../i18n";
+import { SUPPORTED_LANGUAGES, getLanguageMeta, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, ThemeMode } from "../../types";
 import { cn } from "../../utils/cn";
+import { hapticSelection } from "../../utils/haptics";
 import { AnimatedTextSwap } from "../ui/AnimatedText";
 import { DesktopSidebar } from "./DesktopSidebar";
 import { MobileBottomNav } from "./MobileBottomNav";
@@ -20,6 +27,7 @@ export interface AppShellProps {
   readonly theme: ThemeMode;
   readonly onToggleTheme: () => void;
   readonly onToggleLanguage: () => void;
+  readonly onSelectLanguage?: ((language: AppLanguage) => void) | undefined;
   readonly isOnline?: boolean;
   readonly offlineReady?: boolean;
   readonly needRefresh?: boolean;
@@ -45,6 +53,7 @@ export function AppShell({
   theme,
   onToggleTheme,
   onToggleLanguage,
+  onSelectLanguage,
   isOnline = true,
   needRefresh = false,
   onApplyUpdate,
@@ -54,11 +63,16 @@ export function AppShell({
     "closed",
   );
   const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(resolveDefaultSidebarExpanded);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [prefersReduced, setPrefersReduced] = useState<boolean>(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
       : false,
   );
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const scrollBarRef = useRef<HTMLDivElement | null>(null);
+  const langMenuContainerRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
       return undefined;
@@ -71,11 +85,70 @@ export function AppShell({
     }
     return undefined;
   }, []);
+
+  useEffect(() => {
+    if (!langMenuOpen) return undefined;
+    const handleOutside = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (target && langMenuContainerRef.current?.contains(target)) return;
+      setLangMenuOpen(false);
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setLangMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [langMenuOpen]);
+
   const themeCtx = useOptionalThemeContext();
   const uiMode = themeCtx?.uiMode ?? (themeCtx?.uiEnhancer === false ? "biasa" : "enhanced");
   const isEnhanced = uiMode === "enhanced";
   const isProfesional = uiMode === "profesional";
-  const reducedMotionMode = prefersReduced ? "always" : ("user" as const);
+  const isInstantMode = themeCtx?.motionEngine === "css_native";
+  const reducedMotionMode = prefersReduced || isInstantMode ? "always" : ("user" as const);
+  const activeLangMeta = getLanguageMeta(language);
+
+  useLiquidScrollSource(
+    mainScrollRef,
+    isEnhanced && !isInstantMode && route !== "formulation",
+    route,
+  );
+
+  useEffect(() => {
+    resetLiquidScrollProgress(0);
+  }, [route]);
+
+  const handleLiquidScrollFrame = useCallback((frame: LiquidScrollFrame) => {
+    const bar = scrollBarRef.current;
+    if (!bar) return;
+    if (frame.active) {
+      if (bar.style.willChange !== "transform") {
+        bar.style.willChange = "transform";
+      }
+    } else if (bar.style.willChange !== "") {
+      bar.style.willChange = "";
+    }
+    const clamped = Math.max(0, Math.min(1, frame.progress));
+    bar.style.transform = `scale3d(${clamped.toFixed(4)}, 1, 1)`;
+    bar.style.opacity = clamped > 0.004 ? "1" : "0";
+  }, []);
+
+  useLiquidScrollTarget(handleLiquidScrollFrame, isEnhanced && !isInstantMode);
+
+  const handleLanguageTriggerClick = () => {
+    hapticSelection();
+    if (onSelectLanguage) {
+      setLangMenuOpen((prev) => !prev);
+    } else {
+      onToggleLanguage();
+    }
+  };
 
   return (
     <MotionConfig reducedMotion={reducedMotionMode}>
@@ -96,7 +169,7 @@ export function AppShell({
           <div className="workspace-canvas relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden overscroll-none">
             <header
               className={cn(
-                "safe-area-header landscape-compact-header relative z-20 flex min-h-[54px] shrink-0 items-center justify-between gap-3",
+                "safe-area-header landscape-compact-header relative z-20 flex min-h-[54px] shrink-0 items-center justify-between gap-2 sm:gap-3",
                 isEnhanced
                   ? "border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] shadow-[inset_0_-1px_0_var(--glass-rim-top,transparent)]"
                   : isProfesional
@@ -104,18 +177,15 @@ export function AppShell({
                     : "border-b border-[var(--shell-chrome-border)] bg-[var(--shell-chrome-bg)] text-[var(--shell-chrome-fg)]",
               )}
             >
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
                 <button
                   type="button"
+                  data-tablet-nav-trigger="true"
                   onClick={() => setDrawerMode("tablet-all")}
                   aria-label={
                     isProfesional
-                      ? language === "id"
-                        ? "Menu navigasi"
-                        : "Navigation menu"
-                      : language === "id"
-                        ? "Buka menu navigasi"
-                        : "Open navigation menu"
+                      ? pickLang(language, "Menu navigasi", "Navigation menu")
+                      : pickLang(language, "Buka menu navigasi", "Open navigation menu")
                   }
                   className={cn(
                     "hidden cursor-pointer items-center justify-center border transition-[transform,background-color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] md:inline-flex lg:hidden",
@@ -127,7 +197,7 @@ export function AppShell({
                   )}
                 >
                   <Menu className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {isProfesional && <span>Menu</span>}
+                  {isProfesional && <span>{pickLang(language, "Menu", "Menu")}</span>}
                 </button>
 
                 {/* Keep brand node in header DOM across breakpoints; visually hidden on expanded desktop so sidebar holds the brand anchor */}
@@ -172,7 +242,7 @@ export function AppShell({
                 </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 {needRefresh && onApplyUpdate && (
                   <button
                     type="button"
@@ -182,8 +252,10 @@ export function AppShell({
                       isProfesional ? "rounded-md" : "rounded-full active:scale-95",
                     )}
                   >
-                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                    <span>{language === "id" ? "Update Tersedia" : "Update Ready"}</span>
+                    <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="whitespace-nowrap">
+                      {pickLang(language, "Update Tersedia", "Update Ready")}
+                    </span>
                   </button>
                 )}
 
@@ -200,60 +272,108 @@ export function AppShell({
                         : "rounded-full border border-[var(--shell-chrome-border)] bg-[var(--shell-chrome-btn-bg)]",
                   )}
                 >
-                  <button
-                    type="button"
-                    onClick={onToggleLanguage}
-                    aria-label={
-                      language === "id"
-                        ? "Ganti bahasa ke English"
-                        : "Switch language to Indonesian"
-                    }
-                    title={language === "id" ? "Bahasa: Indonesia" : "Language: English"}
-                    className={cn(
-                      "elastic-size-box inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 px-2 text-[11px] font-bold uppercase transition-[transform,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] md:h-7 md:min-h-7 md:min-w-8 motion-reduce:transform-none",
-                      isEnhanced
-                        ? "rounded-full text-[var(--text-primary)] hover:bg-black/5 active:scale-95 dark:hover:bg-white/10"
-                        : isProfesional
-                          ? "rounded-md px-2.5 text-[var(--text-primary)] hover:bg-[var(--bg-sunken)] md:min-h-8 md:min-w-9"
-                          : "rounded-full text-[var(--shell-chrome-fg)] hover:bg-[var(--shell-chrome-btn-hover)] active:scale-95",
-                    )}
-                  >
-                    <Languages
-                      aria-hidden="true"
+                  <div ref={langMenuContainerRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={handleLanguageTriggerClick}
+                      data-header-control="language"
+                      aria-haspopup={onSelectLanguage ? "menu" : undefined}
+                      aria-expanded={onSelectLanguage ? langMenuOpen : undefined}
+                      aria-label={pickLang(language, "Pilih bahasa", "Select language")}
+                      title={`${pickLang(language, "Bahasa", "Language")}: ${activeLangMeta.nativeName}`}
                       className={cn(
-                        "h-3.5 w-3.5",
+                        "elastic-size-box inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 px-2 text-[11px] font-bold uppercase transition-[transform,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] md:h-7 md:min-h-7 md:min-w-8 motion-reduce:transform-none",
                         isEnhanced
-                          ? "text-[var(--status-success)]"
+                          ? "rounded-full text-[var(--text-primary)] hover:bg-black/5 active:scale-95 dark:hover:bg-white/10"
                           : isProfesional
-                            ? "text-[var(--color-primary)]"
-                            : "text-[var(--shell-chrome-accent)]",
+                            ? "rounded-md px-2.5 text-[var(--text-primary)] hover:bg-[var(--bg-sunken)] md:min-h-8 md:min-w-9"
+                            : "rounded-full text-[var(--shell-chrome-fg)] hover:bg-[var(--shell-chrome-btn-hover)] active:scale-95",
                       )}
-                    />
-                    <span className="hidden sm:inline">
-                      <AnimatedTextSwap text={language.toUpperCase()} />
-                    </span>
-                  </button>
+                    >
+                      <Languages
+                        aria-hidden="true"
+                        className={cn(
+                          "h-3.5 w-3.5 shrink-0",
+                          isEnhanced
+                            ? "text-[var(--status-success)]"
+                            : isProfesional
+                              ? "text-[var(--color-primary)]"
+                              : "text-[var(--shell-chrome-accent)]",
+                        )}
+                      />
+                      <span className="hidden sm:inline">
+                        <AnimatedTextSwap text={activeLangMeta.shortCode} />
+                      </span>
+                    </button>
+
+                    {langMenuOpen && onSelectLanguage && (
+                      <div
+                        role="menu"
+                        aria-label={pickLang(
+                          language,
+                          "Pilih Bahasa Antarmuka",
+                          "Select Interface Language",
+                        )}
+                        data-language-menu="true"
+                        className={cn(
+                          "absolute top-full right-0 z-50 mt-2 w-52 overflow-hidden p-1.5 text-[var(--text-primary)]",
+                          isEnhanced
+                            ? "liquid-glass-popover rounded-2xl"
+                            : isProfesional
+                              ? "rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] shadow-lg"
+                              : "rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-xl",
+                        )}
+                      >
+                        {SUPPORTED_LANGUAGES.map((item) => {
+                          const selected = item.code === language;
+                          return (
+                            <button
+                              key={item.code}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={selected}
+                              data-lang-option={item.code}
+                              onClick={() => {
+                                hapticSelection();
+                                onSelectLanguage(item.code);
+                                setLangMenuOpen(false);
+                              }}
+                              className={cn(
+                                "flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs transition-colors md:min-h-8",
+                                isProfesional ? "rounded-md" : "rounded-lg",
+                                selected
+                                  ? "bg-[var(--primary-soft)] font-bold text-[var(--color-primary)]"
+                                  : "font-medium text-[var(--text-primary)] hover:bg-[var(--bg-sunken)]",
+                              )}
+                            >
+                              <span className="min-w-0 truncate">{item.nativeName}</span>
+                              <span className="flex shrink-0 items-center gap-1.5">
+                                <span className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                                  {item.shortCode}
+                                </span>
+                                {selected && (
+                                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
 
                   <button
                     type="button"
                     onClick={onToggleTheme}
                     aria-label={
                       theme === "light"
-                        ? language === "id"
-                          ? "Mode gelap"
-                          : "Dark mode"
-                        : language === "id"
-                          ? "Mode terang"
-                          : "Light mode"
+                        ? pickLang(language, "Mode gelap", "Dark mode")
+                        : pickLang(language, "Mode terang", "Light mode")
                     }
                     title={
                       theme === "light"
-                        ? language === "id"
-                          ? "Aktifkan mode gelap"
-                          : "Enable dark mode"
-                        : language === "id"
-                          ? "Aktifkan mode terang"
-                          : "Enable light mode"
+                        ? pickLang(language, "Aktifkan mode gelap", "Enable dark mode")
+                        : pickLang(language, "Aktifkan mode terang", "Enable light mode")
                     }
                     className={cn(
                       "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center transition-[transform,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] md:h-7 md:min-h-7 md:w-7 md:min-w-7 motion-reduce:transform-none",
@@ -296,9 +416,16 @@ export function AppShell({
                   </button>
                 </div>
               </div>
+
+              {isEnhanced && (
+                <div aria-hidden="true" className="liquid-scroll-track">
+                  <div ref={scrollBarRef} className="liquid-scroll-bar" />
+                </div>
+              )}
             </header>
 
             <main
+              ref={mainScrollRef}
               id="main-content"
               tabIndex={-1}
               className={cn(
@@ -330,6 +457,7 @@ export function AppShell({
           theme={theme}
           onToggleTheme={onToggleTheme}
           onToggleLanguage={onToggleLanguage}
+          onSelectLanguage={onSelectLanguage}
         />
       </div>
     </MotionConfig>

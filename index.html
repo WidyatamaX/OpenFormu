@@ -74,11 +74,8 @@
             var legacyEnhancer = localStorage.getItem("openformu-theme-enhancer");
             uiMode = legacyEnhancer === "false" ? "biasa" : "enhanced";
           }
-          var engineMode =
-            localStorage.getItem("openformu-engine-mode") || (isAndroid ? "crisp" : "ultra");
-          var motionEngine =
-            localStorage.getItem("openformu-motion-engine") ||
-            (isAndroid ? "css_native" : "gpu_flip");
+          var engineMode = localStorage.getItem("openformu-engine-mode") || "ultra";
+          var motionEngine = localStorage.getItem("openformu-motion-engine") || "gpu_flip";
 
           var root = document.documentElement;
           root.setAttribute("data-theme", palette);

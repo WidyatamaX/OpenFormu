@@ -164,7 +164,7 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
                     {pickLang(language, "Bahan", "Feeds")}
                   </th>
                   <th className="border-b border-[var(--border-subtle)] px-2.5 py-2.5 text-center">
-                    Basis
+                    {pickLang(language, "Basis", "Basis")}
                   </th>
                   <th className="border-b border-[var(--border-subtle)] px-3.5 py-2.5 text-right">
                     {pickLang(language, "Aksi", "Actions")}

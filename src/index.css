@@ -12,14 +12,19 @@
     --ui-blur-px: 12px;
     --ui-glow-scale: 1;
 
-    /* Precision Motion Tokens (Emil Kowalski / transitions.dev) */
-    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    /* Precision Motion Tokens (Liquid Glass + Atheros 20 Micro-Interactions + Emil Kowalski)
+     * `--ease-spring` and `--ease-spring-soft` are upgraded at boot to real damped-spring
+     * CSS `linear(...)` curves where supported, retaining crisp cubic-bezier fallbacks here. */
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+    --ease-spring: cubic-bezier(0.3, 1.22, 0.5, 1);
+    --ease-spring-soft: cubic-bezier(0.3, 1.06, 0.5, 1);
     --duration-instant: 120ms;
     --duration-quick: 160ms;
-    --duration-fast: 220ms;
+    --duration-fast: 240ms;
     --duration-sheet: 280ms;
+    --duration-spring: 420ms;
 
     --font-sans:
       "Plus Jakarta Sans Variable", "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui,
@@ -352,6 +357,15 @@
       0 2px 10px -4px color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
 
+  /* Dark sidebar chrome keeps a calibrated dark translucent glass fill in BOTH Light and Dark modes */
+  aside .trakteer-glass-card {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.16) 0%, rgba(244, 63, 94, 0.14) 100%);
+    border-color: rgba(251, 191, 36, 0.34);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 4px 14px -6px rgba(0, 0, 0, 0.34);
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .trakteer-glass-card:hover {
       border-color: color-mix(in srgb, var(--color-accent) 68%, var(--border-subtle));
@@ -395,9 +409,9 @@
   }
 
   /* ==========================================================================
-   * Mode 2 (Enhance): Solid Glass `data-glass="opaque"` Surface Architecture
-   * ZERO backdrop-filter on scrollable surfaces -> 60-120 FPS on Android WebView!
-   * Top-edge light rim + crisp hairline border + tight layered contact shadow.
+   * Mode 2 (Enhance): Liquid Glass Surface & Continuous Micro-Interaction System
+   * Combines bilalgursen/liquid-glass specular rim/bevel + Atheros 20 micro-interactions
+   * spring physics, with ZERO backdrop-filter on scrolling rows/cards (60-120 FPS GPU).
    * ======================================================================== */
   .glass-workspace-pane {
     background-color: var(--bg-canvas);
@@ -409,19 +423,24 @@
     border: 1px solid var(--glass-border-tint, var(--border-subtle));
     box-shadow:
       inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.72)),
+      inset 0 0 0 1px var(--glass-rim-inner, transparent),
+      inset 0 -1px 0 0 var(--glass-rim-bottom, transparent),
       var(--glow-ambient-shadow, var(--shadow-neu-flat));
     transition:
-      transform var(--duration-quick) var(--ease-out),
+      transform var(--duration-fast) var(--ease-spring-soft),
       border-color var(--duration-quick) var(--ease-out),
       background-color var(--duration-quick) var(--ease-out);
   }
 
   .acrylic-control-capsule {
-    background: var(--glass-panel-elevated, var(--bg-surface-elevated));
+    position: relative;
+    isolation: isolate;
+    background: color-mix(in srgb, var(--bg-surface-elevated) 88%, var(--bg-surface));
     border: 1px solid var(--glass-border-tint, var(--border-subtle));
     box-shadow:
       inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.8)),
-      0 2px 8px -4px rgba(0, 0, 0, 0.14);
+      inset 0 0 0 1px var(--glass-rim-inner, transparent),
+      0 2px 10px -4px rgba(0, 0, 0, 0.14);
   }
 
   .acrylic-subcard {
@@ -429,8 +448,10 @@
     border: 1px solid var(--glass-border-tint, var(--border-subtle));
     box-shadow:
       inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.78)),
+      inset 0 -1px 0 0 var(--glass-rim-bottom, transparent),
       0 1px 3px rgba(0, 0, 0, 0.06);
     transition:
+      transform var(--duration-fast) var(--ease-spring-soft),
       border-color var(--duration-quick) var(--ease-out),
       background-color var(--duration-quick) var(--ease-out);
   }
@@ -438,7 +459,9 @@
   .acrylic-value-pill {
     background: var(--glass-panel-elevated, var(--bg-surface-elevated));
     border: 1px solid var(--glass-border-tint, var(--border-subtle));
-    box-shadow: inset 0 1px 0 var(--glass-rim-top, transparent);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim-top, transparent),
+      inset 0 -1px 0 var(--glass-rim-bottom, transparent);
   }
 
   .acrylic-tab-pill {
@@ -446,30 +469,184 @@
     border: 1px solid var(--glass-border-tint, var(--border-subtle));
     box-shadow:
       inset 0 1px 0 var(--glass-rim-top, transparent),
-      0 1px 4px -1px rgba(0, 0, 0, 0.12);
+      inset 0 0 0 1px var(--glass-rim-inner, transparent),
+      0 2px 8px -2px rgba(0, 0, 0, 0.14);
   }
 
-  /* Dedicated stationary chrome capsule (capped to <= 2 elements on screen, disabled in crisp/biasa/profesional) */
+  /* Travelling Liquid Glass Lens (SegmentedTabs + MobileBottomNav active indicator) */
+  .liquid-tab-lens {
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--bg-surface-elevated) 98%, white) 0%,
+      var(--bg-surface-elevated) 100%
+    );
+    border: 1px solid var(--glass-border-tint, var(--border-subtle));
+    box-shadow:
+      inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.85)),
+      inset 0 -1px 0 0 var(--glass-rim-bottom, transparent),
+      0 2px 8px -2px rgba(0, 0, 0, 0.16);
+    transition: transform var(--duration-spring) var(--ease-spring-soft);
+  }
+
+  [data-lens-ready="true"] .liquid-tab-fallback {
+    display: none;
+  }
+
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]) .liquid-nav-lens {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 92%, white 10%) 0%,
+      var(--color-primary) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
+      inset 0 -1px 0 0 rgba(0, 0, 0, 0.18),
+      0 4px 14px -3px var(--glow-primary-soft, rgba(0, 0, 0, 0.3));
+    transition:
+      transform var(--duration-spring) var(--ease-spring-soft),
+      opacity var(--duration-quick) var(--ease-out);
+  }
+
+  /* When user scrubs/drags across the floating nav capsule: refracting clear liquid lens state */
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"])
+    [data-scrubbing="true"]
+    .liquid-nav-lens {
+    transition: none;
+    background: color-mix(in srgb, var(--color-primary) 72%, transparent);
+    border: 1px solid rgba(255, 255, 255, 0.52);
+    box-shadow:
+      inset 0 1.5px 0 0 rgba(255, 255, 255, 0.65),
+      inset 0 -1px 0 0 rgba(255, 255, 255, 0.24),
+      0 6px 18px -4px var(--glow-primary-soft, rgba(0, 0, 0, 0.34));
+  }
+
+  /* Dedicated stationary Liquid Glass chrome (selectively isolated; <= 3 active layers max) */
   .solid-glass-chrome {
+    position: relative;
+    isolation: isolate;
+    background: color-mix(in srgb, var(--bg-surface-elevated) 84%, transparent);
+    border: 1px solid var(--glass-border-tint, var(--border-subtle));
+    box-shadow:
+      inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.65)),
+      inset 0 0 0 1px var(--glass-rim-inner, transparent),
+      inset 0 -1px 0 0 var(--glass-rim-bottom, transparent),
+      0 10px 28px -10px rgba(0, 0, 0, 0.28);
+  }
+
+  .liquid-glass-popover {
+    isolation: isolate;
     background: color-mix(in srgb, var(--bg-surface-elevated) 92%, transparent);
     border: 1px solid var(--glass-border-tint, var(--border-subtle));
     box-shadow:
-      inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.45)),
-      0 8px 24px -8px rgba(0, 0, 0, 0.28);
+      inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.72)),
+      inset 0 0 0 1px var(--glass-rim-inner, transparent),
+      0 18px 42px -12px rgba(0, 0, 0, 0.28);
   }
 
-  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]) .solid-glass-chrome {
-    -webkit-backdrop-filter: blur(12px) saturate(140%);
-    backdrop-filter: blur(12px) saturate(140%);
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]) .solid-glass-chrome,
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]) .liquid-glass-popover {
+    -webkit-backdrop-filter: blur(var(--ui-blur-px, 14px)) saturate(165%);
+    backdrop-filter: blur(var(--ui-blur-px, 14px)) saturate(165%);
   }
 
   [data-engine-mode="crisp"] .solid-glass-chrome,
+  [data-engine-mode="crisp"] .liquid-glass-popover,
   [data-engine-mode="crisp"] [class*="backdrop-blur"],
   [data-ui-mode="biasa"] .solid-glass-chrome,
+  [data-ui-mode="biasa"] .liquid-glass-popover,
   [data-ui-mode="biasa"] [class*="backdrop-blur"] {
     --tw-backdrop-blur: initial;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+  }
+
+  /* Continuous GPU Liquid Scroll Progress Hairline (scaleX on compositor thread only) */
+  .liquid-scroll-track {
+    position: absolute;
+    inset-inline: 0;
+    bottom: -1px;
+    height: 2px;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .liquid-scroll-bar {
+    height: 100%;
+    width: 100%;
+    transform-origin: 0% 50%;
+    transform: scale3d(0, 1, 1);
+    opacity: 0;
+    background: linear-gradient(
+      90deg,
+      var(--color-secondary) 0%,
+      var(--color-primary) 55%,
+      var(--status-success) 100%
+    );
+    transition: opacity var(--duration-quick) var(--ease-out);
+  }
+
+  /* Atheros 20-Micro-Interactions #1: Smooth CSS Accordion (grid-template-rows 0fr -> 1fr) */
+  .mi-accordion-body {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--duration-fast) var(--ease-out);
+  }
+
+  .mi-accordion-body[data-open="true"] {
+    grid-template-rows: 1fr;
+  }
+
+  .mi-accordion-body > div {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .mi-accordion-chevron {
+    transition: transform var(--duration-fast) var(--ease-spring-soft);
+  }
+
+  .mi-accordion-chevron[data-open="true"] {
+    transform: rotate(180deg);
+  }
+
+  /* Atheros 20-Micro-Interactions #2 & #7: Badge / Counter Spring Pop */
+  .mi-badge-pop {
+    animation: openformu-badge-pop 340ms var(--ease-spring) backwards;
+  }
+
+  /* Liquid Glass Switch Knob (bilalgursen/liquid-glass Flip + Atheros damped spring) */
+  [data-ui-mode="enhanced"]:not([data-motion-engine="css_native"]) .liquid-switch-track {
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.2),
+      inset 0 -1px 0 var(--glass-rim-top, rgba(255, 255, 255, 0.2));
+  }
+
+  [data-ui-mode="enhanced"]:not([data-motion-engine="css_native"]) .liquid-switch-thumb {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.7),
+      0 1px 3px rgba(0, 0, 0, 0.28);
+    transition: transform var(--duration-spring) var(--ease-spring);
+  }
+
+  [data-ui-mode="enhanced"]:not([data-motion-engine="css_native"])
+    button[role="switch"]:active:not(:disabled)
+    .liquid-switch-thumb {
+    transform: var(--switch-thumb-active-transform, scale3d(1.18, 0.94, 1));
+  }
+
+  /* Strict CSS Containment Helpers (Section 5 DOM/Paint Isolation) */
+  .contain-panel {
+    contain: layout style;
+  }
+
+  .contain-card {
+    contain: layout style paint;
+  }
+
+  .cv-auto-section {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
   }
 
   /* ==========================================================================
@@ -613,31 +790,39 @@
     background-color: var(--bg-surface);
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
-    box-shadow: var(--shadow-neu-flat);
+    box-shadow:
+      inset 0 1px 0 0 var(--glass-rim-top, transparent),
+      var(--shadow-neu-flat);
     transition:
-      transform var(--duration-instant) var(--ease-out),
+      transform var(--duration-fast) var(--ease-spring-soft),
       background-color var(--duration-quick) var(--ease-out),
       border-color var(--duration-quick) var(--ease-out),
       color var(--duration-quick) var(--ease-out);
   }
 
   .neu-pill-btn:active:not(:disabled) {
-    transform: scale3d(0.97, 0.97, 1);
+    transform: scale3d(0.96, 0.96, 1);
+    transition-duration: 90ms;
+    transition-timing-function: var(--ease-out);
   }
 
   .neu-cta-btn {
     background-color: var(--color-primary);
     color: var(--text-on-primary);
-    border: 1px solid transparent;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+    border: 1px solid color-mix(in srgb, var(--color-primary) 85%, white 15%);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+      0 2px 6px -2px rgba(0, 0, 0, 0.2);
     transition:
-      transform var(--duration-instant) var(--ease-out),
+      transform var(--duration-fast) var(--ease-spring-soft),
       background-color var(--duration-quick) var(--ease-out),
       opacity var(--duration-instant) var(--ease-out);
   }
 
   .neu-cta-btn:active:not(:disabled) {
-    transform: scale3d(0.97, 0.97, 1);
+    transform: scale3d(0.96, 0.96, 1);
+    transition-duration: 90ms;
+    transition-timing-function: var(--ease-out);
   }
 
   .neu-active-sidebar-tile {
@@ -668,8 +853,47 @@
   [data-ui-mode="profesional"] .sheet-panel-enter,
   [data-motion-engine="css_native"] .route-pane-enter,
   [data-motion-engine="css_native"] .sheet-backdrop-enter,
-  [data-motion-engine="css_native"] .sheet-panel-enter {
-    animation: none;
+  [data-motion-engine="css_native"] .sheet-panel-enter,
+  [data-motion-engine="css_native"] .mi-badge-pop {
+    animation: none !important;
+  }
+
+  /* Instant Performance Mode (Visual Effects & Animations Toggle = OFF) */
+  [data-motion-engine="css_native"] button,
+  [data-motion-engine="css_native"] a,
+  [data-motion-engine="css_native"] [role="tab"],
+  [data-motion-engine="css_native"] [role="radio"],
+  [data-motion-engine="css_native"] [role="switch"],
+  [data-motion-engine="css_native"] .liquid-tab-lens,
+  [data-motion-engine="css_native"] .liquid-nav-lens,
+  [data-motion-engine="css_native"] .mi-accordion-body,
+  [data-motion-engine="css_native"] .mi-accordion-chevron,
+  [data-motion-engine="css_native"] .liquid-switch-thumb,
+  [data-motion-engine="css_native"] .glass-card,
+  [data-motion-engine="css_native"] .acrylic-panel,
+  [data-motion-engine="css_native"] .acrylic-subcard,
+  [data-motion-engine="css_native"] .neu-pill-btn,
+  [data-motion-engine="css_native"] .neu-cta-btn,
+  [data-motion-engine="css_native"] .neu-button {
+    transition-duration: 0.01ms !important;
+  }
+
+  [data-motion-engine="css_native"] .liquid-scroll-bar {
+    display: none;
+  }
+
+  [data-motion-engine="css_native"] .glass-card-interactive:hover,
+  [data-motion-engine="css_native"] .neu-pill-btn:hover:not(:disabled),
+  [data-motion-engine="css_native"] .neu-pill-btn:active:not(:disabled),
+  [data-motion-engine="css_native"] .neu-cta-btn:hover:not(:disabled),
+  [data-motion-engine="css_native"] .neu-cta-btn:active:not(:disabled),
+  [data-motion-engine="css_native"] .neu-button:hover:not(:disabled),
+  [data-motion-engine="css_native"] .neu-button:active:not(:disabled) {
+    transform: none !important;
+  }
+
+  [data-motion-engine="css_native"] .skeleton-shimmer::after {
+    animation: none !important;
   }
 
   /* Scrollable content-visibility helper for large lists & cards */
@@ -681,6 +905,7 @@
   .cv-auto-card {
     content-visibility: auto;
     contain-intrinsic-size: auto 136px;
+    contain: layout style paint;
   }
 
   .skeleton-shimmer {
@@ -757,6 +982,17 @@
 @keyframes openformu-shimmer {
   100% {
     transform: translateX(100%);
+  }
+}
+
+@keyframes openformu-badge-pop {
+  from {
+    opacity: 0.35;
+    transform: translate3d(0, -3px, 0) scale3d(0.88, 0.88, 1);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
   }
 }
 

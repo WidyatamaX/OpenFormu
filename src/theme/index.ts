@@ -31,6 +31,14 @@ export {
   type PwaThemeSyncOptions,
 } from "./pwa-theme-sync";
 export {
+  buildSpringLinearCurve,
+  engageDynamicWillChange,
+  initLiquidSpringCurves,
+  isLiquidMotionActive,
+  stepSpring,
+  type SpringState,
+} from "./liquid-motion";
+export {
   applyAndroidSystemInsets,
   computeRelativeLuminance,
   resolveSystemBarAppearance,

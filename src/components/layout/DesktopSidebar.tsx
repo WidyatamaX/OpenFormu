@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import appLogo from "../../assets/logo-squircle.png";
 import type { AppRoute } from "../../hooks/use-prototype-store";
+import { pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage } from "../../types";
 import { cn } from "../../utils/cn";
@@ -95,7 +96,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
 
   return (
     <aside
-      aria-label="Navigasi utama desktop"
+      aria-label={pickLang(language, "Navigasi utama desktop", "Desktop main navigation")}
       className={cn(
         "relative z-30 hidden shrink-0 flex-col justify-between pb-3 lg:flex",
         isEnhanced
@@ -117,9 +118,11 @@ export const DesktopSidebar = memo(function DesktopSidebar({
           <button
             type="button"
             onClick={() => onNavigate("formulation")}
-            aria-label={
-              language === "id" ? "OpenFormu: Beranda Formulasi" : "OpenFormu: Formulation Home"
-            }
+            aria-label={pickLang(
+              language,
+              "OpenFormu: Beranda Formulasi",
+              "OpenFormu: Formulation Home",
+            )}
             title="OpenFormu"
             className={cn(
               "inline-flex cursor-pointer items-center gap-2.5 rounded-xl transition-transform duration-150 hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
@@ -163,7 +166,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
             "mt-3 flex w-full flex-col gap-1",
             isEnhanced ? "px-2" : isAntiSlop ? "px-2.5" : "px-0",
           )}
-          aria-label="Menu modul"
+          aria-label={pickLang(language, "Menu modul", "Module menu")}
         >
           {NAV_ITEMS.map((item) => {
             const active = item.id === route;
@@ -176,7 +179,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
                   item.id === "advanced" &&
                   (expanded ? (
                     <p className="px-2.5 pt-2.5 pb-1 text-[11px] font-semibold text-[var(--text-muted)]">
-                      {language === "id" ? "Sistem" : "System"}
+                      {pickLang(language, "Sistem", "System")}
                     </p>
                   ) : (
                     <div
@@ -189,10 +192,11 @@ export const DesktopSidebar = memo(function DesktopSidebar({
                   onClick={() => onNavigate(item.id)}
                   aria-label={fullLabel}
                   aria-current={active ? "page" : undefined}
-                  title={expanded ? undefined : fullLabel}
+                  title={fullLabel}
+                  data-nav-route={item.id}
                   data-primary-hub={isPrimaryHub ? "true" : undefined}
                   className={cn(
-                    "group relative flex w-full cursor-pointer items-center transition-[transform,color,background-color,box-shadow,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
+                    "group relative flex w-full cursor-pointer items-center transition-[transform,color,background-color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
                     !isAntiSlop && (isEnhanced || !active) && "active:scale-[0.98]",
                     isEnhanced
                       ? isPrimaryHub
@@ -322,7 +326,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
                     />
                     {isAntiSlop && expanded && (
                       <p className="px-2.5 pt-1 pb-1 text-[11px] font-semibold text-[var(--text-muted)]">
-                        {language === "id" ? "Pustaka & Resep" : "Library & Recipes"}
+                        {pickLang(language, "Pustaka & Resep", "Library & Recipes")}
                       </p>
                     )}
                   </>
@@ -342,21 +346,13 @@ export const DesktopSidebar = memo(function DesktopSidebar({
           aria-expanded={expanded}
           aria-label={
             expanded
-              ? language === "id"
-                ? "Perkecil sidebar navigasi"
-                : "Collapse navigation sidebar"
-              : language === "id"
-                ? "Perbesar sidebar navigasi"
-                : "Expand navigation sidebar"
+              ? pickLang(language, "Perkecil sidebar navigasi", "Collapse navigation sidebar")
+              : pickLang(language, "Perbesar sidebar navigasi", "Expand navigation sidebar")
           }
           title={
             expanded
-              ? language === "id"
-                ? "Perkecil sidebar"
-                : "Collapse sidebar"
-              : language === "id"
-                ? "Perbesar sidebar"
-                : "Expand sidebar"
+              ? pickLang(language, "Perkecil sidebar", "Collapse sidebar")
+              : pickLang(language, "Perbesar sidebar", "Expand sidebar")
           }
           className={cn(
             "elastic-size-box inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-[transform,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
@@ -375,7 +371,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
             <>
               <ChevronsLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="truncate">
-                <AnimatedTextSwap text={language === "id" ? "Perkecil Menu" : "Collapse"} />
+                <AnimatedTextSwap text={pickLang(language, "Perkecil Menu", "Collapse")} />
               </span>
             </>
           ) : (

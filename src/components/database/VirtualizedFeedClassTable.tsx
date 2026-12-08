@@ -174,7 +174,7 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
             </th>
             {coreCols.basis && (
               <th className="border-b border-[var(--border-subtle)] px-2 py-2 text-center">
-                Basis
+                {pickLang(language, "Basis", "Basis")}
               </th>
             )}
             {coreCols.price && (
@@ -342,7 +342,7 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                 {coreCols.basis && (
                   <td className="px-2 py-1.5 text-center">
                     <Badge tone={ing.basis === "as_fed" ? "sky" : "emerald"}>
-                      {ing.basis === "as_fed" ? "AF" : "BK"}
+                      {ing.basis === "as_fed" ? "AF" : pickLang(language, "BK", "DM")}
                     </Badge>
                   </td>
                 )}

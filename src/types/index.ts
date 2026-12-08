@@ -361,7 +361,7 @@ export interface Recipe {
   readonly updatedAt: string;
 }
 
-export type AppLanguage = "id" | "en";
+export type AppLanguage = "id" | "en" | "es" | "fr" | "de" | "zh-CN" | "ja" | "ko";
 export type ThemeMode = "light" | "dark";
 
 export type ThemePaletteId =

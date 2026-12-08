@@ -16,6 +16,7 @@ import type {
   UiMode,
 } from "../types";
 import { syncAndroidSystemBars } from "./android-theme-bridge";
+import { initLiquidSpringCurves } from "./liquid-motion";
 import { isThemePaletteId, normalizePaletteId } from "./palettes";
 import { syncPwaThemeMeta } from "./pwa-theme-sync";
 
@@ -96,10 +97,10 @@ export function resolvePlatformThemeDefaults(
       palette: "template-04",
       mode: "light",
       uiMode: "enhanced",
-      renderingEngine: "crisp",
-      motionEngine: "css_native",
-      glassBlurPx: 0,
-      glowIntensityPct: 60,
+      renderingEngine: "ultra",
+      motionEngine: "gpu_flip",
+      glassBlurPx: 14,
+      glowIntensityPct: 100,
     };
   }
   return {
@@ -108,7 +109,7 @@ export function resolvePlatformThemeDefaults(
     uiMode: "enhanced",
     renderingEngine: "ultra",
     motionEngine: "gpu_flip",
-    glassBlurPx: 20,
+    glassBlurPx: 14,
     glowIntensityPct: 100,
   };
 }
@@ -203,6 +204,7 @@ function applyThemeToDocument(
   glowIntensityPct: number,
 ): void {
   if (typeof document === "undefined") return;
+  initLiquidSpringCurves();
   const root = document.documentElement;
   const isEnhanced = uiMode === "enhanced";
   root.setAttribute("data-theme", paletteId);
@@ -556,11 +558,11 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     setRenderingEngineState(mode);
     writeStoredValue(THEME_STORAGE_KEYS.renderingEngine, mode);
     if (mode === "ultra") {
-      setGlassBlurPxState(20);
-      writeStoredValue(THEME_STORAGE_KEYS.glassBlurPx, "20");
+      setGlassBlurPxState(14);
+      writeStoredValue(THEME_STORAGE_KEYS.glassBlurPx, "14");
     } else if (mode === "balanced") {
-      setGlassBlurPxState(12);
-      writeStoredValue(THEME_STORAGE_KEYS.glassBlurPx, "12");
+      setGlassBlurPxState(10);
+      writeStoredValue(THEME_STORAGE_KEYS.glassBlurPx, "10");
     }
   }, []);
 
@@ -621,7 +623,7 @@ const FALLBACK_THEME_STATE: PortableThemeState = {
   uiEnhancer: true,
   renderingEngine: "ultra",
   motionEngine: "gpu_flip",
-  glassBlurPx: 20,
+  glassBlurPx: 14,
   glowIntensityPct: 100,
   setPaletteId: () => {},
   setModeSetting: () => {},

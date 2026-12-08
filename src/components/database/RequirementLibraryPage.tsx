@@ -274,7 +274,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
                   {pickLang(language, "Standar / Tahun", "Standard / Year")}
                 </th>
                 <th className="border-b border-[var(--border-subtle)] px-2 py-2.5 text-center">
-                  Basis
+                  {pickLang(language, "Basis", "Basis")}
                 </th>
                 <th className="border-b border-[var(--border-subtle)] px-2.5 py-2.5 text-right">
                   {simpleMode

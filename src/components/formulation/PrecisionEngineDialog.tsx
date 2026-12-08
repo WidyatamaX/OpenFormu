@@ -10,7 +10,7 @@ import {
   Scale,
   Sliders,
 } from "lucide-react";
-import { pickLang } from "../../i18n";
+import { getNutrientFullName, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type {
   AppLanguage,
@@ -547,7 +547,7 @@ export function PrecisionEngineDialog({
               },
               ...allNutrients.map((nut) => ({
                 value: nut.id,
-                label: `${pickLang(language, "Biaya /", "Cost /")} ${language === "id" ? nut.name : (nut.nameEn ?? nut.name)} (${nut.unit})`,
+                label: `${pickLang(language, "Biaya /", "Cost /")} ${getNutrientFullName(nut, language)} (${nut.unit})`,
                 group: pickLang(language, "Biaya per Unit Nutrien", "Cost per Nutrient Unit"),
               })),
             ]}
@@ -822,7 +822,7 @@ export function PrecisionEngineDialog({
                       onChange={() => toggleEnzymePreset(preset)}
                       className="h-4 w-4 cursor-pointer rounded border-[var(--border-subtle)] accent-[var(--color-primary)]"
                     />
-                    <span>{language === "id" ? preset.labelId : preset.labelEn}</span>
+                    <span>{pickLang(language, preset.labelId, preset.labelEn)}</span>
                   </label>
 
                   {active && (

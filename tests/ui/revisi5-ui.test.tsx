@@ -131,13 +131,13 @@ describe("Revisi 5 — Android Mobile/Landscape UX, Table Scroll, Mobile Nutrien
     expect(document.documentElement.style.getPropertyValue("--android-inset-top")).toBe("32px");
     expect(document.documentElement.style.getPropertyValue("--android-inset-bottom")).toBe("20px");
 
-    // Standard mode (uiEnhancer: false) in light mode has dark header (#142B27) -> light icons (isDarkBackground=true)
+    // Standard mode (uiEnhancer: false) in light mode has dark header (#132A25) -> light icons (isDarkBackground=true)
     const stdLight = await syncAndroidSystemBars({
       paletteId: "original-default",
       mode: "light",
       uiEnhancer: false,
     });
-    expect(stdLight.backgroundColor).toBe("#142B27");
+    expect(stdLight.backgroundColor).toBe("#132A25");
     expect(stdLight.isDarkBackground).toBe(true);
 
     expect(applyAndroidSystemInsets({ top: 24, right: 44, bottom: 16, left: 44 })).toBe(true);

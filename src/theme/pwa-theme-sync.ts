@@ -24,27 +24,27 @@ interface PaletteCanvasPair {
 
 export const PALETTE_FALLBACK_HEX: Readonly<Record<ThemePaletteId, PaletteCanvasPair>> = {
   "template-04": {
-    light: { canvas: "#EEF7F8", surface: "#E1EEF0", primary: "#1D2C42" },
+    light: { canvas: "#DFECEF", surface: "#D1E3E8", primary: "#1A2B44" },
     dark: { canvas: "#111824", surface: "#182233", primary: "#C8FF3C" },
   },
   "original-default": {
-    light: { canvas: "#F5F4EF", surface: "#E7ECE7", primary: "#142B27" },
+    light: { canvas: "#E5EBE2", surface: "#D7E1D4", primary: "#132A25" },
     dark: { canvas: "#0E1816", surface: "#162522", primary: "#52CE96" },
   },
   "template-01": {
-    light: { canvas: "#F6F6F3", surface: "#EAEAE5", primary: "#111111" },
+    light: { canvas: "#EAE8DE", surface: "#DEDBD0", primary: "#141412" },
     dark: { canvas: "#111111", surface: "#1B1B1B", primary: "#F5F378" },
   },
   "terrakota-lempung": {
-    light: { canvas: "#F9F4EE", surface: "#EFE6DC", primary: "#8F3B20" },
+    light: { canvas: "#EFE4D6", surface: "#E4D4C2", primary: "#86341A" },
     dark: { canvas: "#171210", surface: "#221B17", primary: "#F0936E" },
   },
   "kobalt-pesisir": {
-    light: { canvas: "#F5F7FA", surface: "#E8EDF4", primary: "#1C4B8F" },
+    light: { canvas: "#E2EAF4", surface: "#D3DFEE", primary: "#184484" },
     dark: { canvas: "#0E141E", surface: "#16202F", primary: "#6EA8FE" },
   },
   "bordeaux-arsip": {
-    light: { canvas: "#FAF6F6", surface: "#EFE6E8", primary: "#6F1D36" },
+    light: { canvas: "#EFE3E6", surface: "#E4D4D9", primary: "#691932" },
     dark: { canvas: "#171014", surface: "#23181E", primary: "#F08AA8" },
   },
 };

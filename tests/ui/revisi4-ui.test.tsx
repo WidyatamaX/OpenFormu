@@ -58,7 +58,7 @@ describe("Revisi 4 — Cutout Sidebar Flush, Kontras Header Light/Dark, Progress
     expect(chromeCapsule?.className).toContain("bg-[var(--shell-chrome-btn-bg)]");
 
     const langBtn = within(chromeCapsule as HTMLElement).getByRole("button", {
-      name: /Ganti bahasa ke English/i,
+      name: /Pilih bahasa/i,
     });
     const themeBtn = within(chromeCapsule as HTMLElement).getByRole("button", {
       name: /Mode gelap/i,

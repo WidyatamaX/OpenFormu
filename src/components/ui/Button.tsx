@@ -56,7 +56,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex cursor-pointer items-center justify-center gap-1.5 font-semibold transition-[transform,background-color,border-color,box-shadow,opacity] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transform-none",
+        "inline-flex cursor-pointer items-center justify-center gap-1.5 font-semibold transition-[transform,background-color,border-color,opacity] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transform-none",
         isAntiSlop ? "rounded-md" : "rounded-lg",
         isAntiSlop ? ANTI_SLOP_VARIANT_CLASSES[variant] : VARIANT_CLASSES[variant],
         hasExplicitPx ? sizeClass.replace(/\b(?:[a-z0-9-]+:)*px-[^\s]+/g, "") : sizeClass,

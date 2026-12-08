@@ -78,7 +78,13 @@ const H = {
     const vp = page.viewportSize() || { width: 1440, height: 900 };
 
     if (vp.width >= 1024) {
-      const sidebar = page.locator('aside nav[aria-label="Menu modul"]');
+      const byData = page.locator('aside nav button[data-nav-route="' + routeKey + '"]');
+      if ((await byData.count()) > 0) {
+        await byData.first().click();
+        await page.waitForTimeout(180);
+        return;
+      }
+      const sidebar = page.locator("aside nav");
       const btn = sidebar.locator("button").filter({
         hasText: new RegExp("^(" + H.escapeRe(meta.id) + "|" + H.escapeRe(meta.en) + ")$"),
       });
@@ -95,7 +101,13 @@ const H = {
     }
 
     if (vp.width < 768 && (routeKey === "formulation" || routeKey === "ingredients" || routeKey === "recipes")) {
-      const bottomNav = page.locator('nav[aria-label="Navigasi bawah mobile"]');
+      const bottomNav = page.locator("nav[data-mobile-nav-style]");
+      const byData = bottomNav.locator('button[data-nav-route="' + routeKey + '"]');
+      if ((await byData.count()) > 0) {
+        await byData.first().click();
+        await page.waitForTimeout(180);
+        return;
+      }
       const btn = bottomNav.locator("button").filter({
         hasText: new RegExp("^(" + H.escapeRe(meta.shortId) + "|" + H.escapeRe(meta.shortEn) + ")$"),
       });
@@ -105,19 +117,21 @@ const H = {
     }
 
     if (vp.width < 768) {
-      const moreBtn = page
-        .locator('nav[aria-label="Navigasi bawah mobile"]')
-        .getByRole("button", { name: /Menu/i });
+      const moreBtn = page.locator('nav[data-mobile-nav-style] button[data-nav-drawer-trigger="true"]');
       await moreBtn.first().click();
     } else {
-      const tabletBtn = page
-        .locator("header")
-        .getByRole("button", { name: /menu navigasi|navigation menu/i });
+      const tabletBtn = page.locator('header button[data-tablet-nav-trigger="true"]');
       await tabletBtn.first().click();
     }
 
     const dialog = page.locator('[role="dialog"]');
     await dialog.first().waitFor({ state: "visible", timeout: 5000 });
+    const byData = dialog.locator('button[data-nav-route="' + routeKey + '"]');
+    if ((await byData.count()) > 0) {
+      await byData.first().click();
+      await page.waitForTimeout(200);
+      return;
+    }
     const routeBtn = dialog.locator("button").filter({
       hasText: new RegExp("^(" + H.escapeRe(meta.id) + "|" + H.escapeRe(meta.en) + ")$"),
     });
@@ -243,28 +257,29 @@ const H = {
 
   async getCurrentLanguage(page) {
     return await page.evaluate(() => {
-      const btn = document.querySelector(
-        'header button[aria-label="Ganti bahasa ke English"], header button[aria-label="Switch language to Indonesian"]',
-      );
-      if (btn) {
-        return btn.getAttribute("aria-label") === "Switch language to Indonesian" ? "en" : "id";
-      }
-      return document.documentElement.lang || "id";
+      const lang = document.documentElement.lang;
+      if (lang) return lang;
+      return "id";
     });
   },
 
   async setLanguage(page, lang) {
     const currentLang = await H.getCurrentLanguage(page);
     if (currentLang === lang) return;
-    const toggle = page.locator(
-      'header button[aria-label="Ganti bahasa ke English"], header button[aria-label="Switch language to Indonesian"]',
-    );
-    if ((await toggle.count()) > 0) {
-      await toggle.first().click();
-      await page.waitForTimeout(180);
-      return;
+    const trigger = page.locator('header button[data-header-control="language"]');
+    if ((await trigger.count()) > 0) {
+      await trigger.first().click();
+      await page.waitForTimeout(120);
+      const option = page.locator(
+        '[data-language-menu="true"] [data-lang-option="' + lang + '"]',
+      );
+      if ((await option.count()) > 0) {
+        await option.first().click();
+        await page.waitForTimeout(180);
+        return;
+      }
     }
-    throw new Error("Header language toggle button not found.");
+    throw new Error('Header language selector or option "' + lang + '" not found.');
   },
 
   async selectThemedOption(page, comboboxSelectorOrAria, optionTextRe) {

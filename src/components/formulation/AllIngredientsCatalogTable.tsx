@@ -179,7 +179,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
             </th>
             {showStandardCols && (
               <th className="w-16 min-w-16 border-b border-[var(--border-subtle)] px-2 py-2 text-center">
-                Basis
+                {pickLang(language, "Basis", "Basis")}
               </th>
             )}
             <th className="w-24 min-w-24 border-b border-[var(--border-subtle)] px-2 py-2 text-right">
@@ -215,7 +215,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
               );
             })}
             <th className="w-16 min-w-16 border-b border-[var(--border-subtle)] px-2 py-2 text-center">
-              Detail
+              {pickLang(language, "Detail", "Detail")}
             </th>
           </tr>
         </thead>
@@ -284,7 +284,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
                           : "border-[var(--status-success-border)] bg-[var(--status-success-soft)] text-[var(--status-success)]",
                       )}
                     >
-                      {ing.basis === "as_fed" ? "AF" : "BK"}
+                      {ing.basis === "as_fed" ? "AF" : pickLang(language, "BK", "DM")}
                     </span>
                   </td>
                 )}
@@ -334,7 +334,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
                         : "neu-pill-btn",
                     )}
                   >
-                    Detail
+                    {pickLang(language, "Detail", "Detail")}
                   </button>
                 </td>
               </tr>

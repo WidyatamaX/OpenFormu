@@ -823,28 +823,35 @@ export const tier2Cases = [
     id: "T2-F6-04",
     tier: 2,
     feature: "F6",
-    title: "Rendering & Motion Engine Smooth/Standard works cleanly alongside Biasa and Enhanced",
+    title: "Visual Effects & Animations single toggle works cleanly alongside Biasa and Enhanced",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
         await H.selectUiMode(page, "Biasa");
-        await page.locator('[data-engine-preset="standard"]').first().click();
-        await page.waitForTimeout(100);
-        const stdChecked = await page
-          .locator('[data-engine-preset="standard"]')
-          .first()
-          .getAttribute("aria-checked");
+        const toggle = page.locator('[data-setting-control="visual-effects"]').first();
+        await toggle.click();
+        await page.waitForTimeout(120);
+        const offChecked = await toggle.getAttribute("aria-checked");
+        const offEngine = await page.evaluate(() => ({
+          engine: document.documentElement.getAttribute("data-engine-mode"),
+          motion: document.documentElement.getAttribute("data-motion-engine"),
+        }));
         await H.selectUiMode(page, "Enhanced");
-        await page.locator('[data-engine-preset="smooth"]').first().click();
-        await page.waitForTimeout(100);
-        const smoothChecked = await page
-          .locator('[data-engine-preset="smooth"]')
-          .first()
-          .getAttribute("aria-checked");
-        return { stdChecked, smoothChecked };
+        await toggle.click();
+        await page.waitForTimeout(120);
+        const onChecked = await toggle.getAttribute("aria-checked");
+        const onEngine = await page.evaluate(() => ({
+          engine: document.documentElement.getAttribute("data-engine-mode"),
+          motion: document.documentElement.getAttribute("data-motion-engine"),
+        }));
+        return { offChecked, offEngine, onChecked, onEngine };
       });
-      assert.equal(res.stdChecked, "true");
-      assert.equal(res.smoothChecked, "true");
+      assert.equal(res.offChecked, "false");
+      assert.equal(res.offEngine.engine, "crisp");
+      assert.equal(res.offEngine.motion, "css_native");
+      assert.equal(res.onChecked, "true");
+      assert.equal(res.onEngine.engine, "ultra");
+      assert.equal(res.onEngine.motion, "gpu_flip");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F6-04");
     },
   },

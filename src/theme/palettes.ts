@@ -1,3 +1,4 @@
+import { pickLang } from "../i18n";
 import type { AppLanguage, ThemePaletteId } from "../types";
 
 export interface PaletteDescriptor {
@@ -38,7 +39,7 @@ export const OPENFORMU_PALETTE_CATALOG: readonly PaletteDescriptor[] = [
     enhancerAccentHex: "#4A43D8",
     enhancerGlowLabelId: "Kaca Glasial & Bias Indigo",
     enhancerGlowLabelEn: "Glacial Solid Glass & Indigo Accent",
-    swatches: ["#EEF7F8", "#1D2C42", "#4A43D8", "#2A5C48"],
+    swatches: ["#DFECEF", "#1A2B44", "#433CD0", "#115E3E"],
     darkSwatches: ["#111824", "#C8FF3C", "#8E88FF", "#4ADE80"],
   },
   {
@@ -50,7 +51,7 @@ export const OPENFORMU_PALETTE_CATALOG: readonly PaletteDescriptor[] = [
     enhancerAccentHex: "#1B6E4A",
     enhancerGlowLabelId: "Kaca Zamrud & Aksen Emas Hangat",
     enhancerGlowLabelEn: "Emerald Solid Glass & Warm Gold Accent",
-    swatches: ["#F5F4EF", "#142B27", "#24483D", "#D5A45C"],
+    swatches: ["#E5EBE2", "#132A25", "#22463B", "#D5A45C"],
     darkSwatches: ["#0E1816", "#52CE96", "#2B5A4C", "#D5A45C"],
   },
   {
@@ -62,7 +63,7 @@ export const OPENFORMU_PALETTE_CATALOG: readonly PaletteDescriptor[] = [
     enhancerAccentHex: "#C74B27",
     enhancerGlowLabelId: "Kaca Karbon & Aksen Sitrus",
     enhancerGlowLabelEn: "Carbon Solid Glass & Citrus Accent",
-    swatches: ["#F6F6F3", "#111111", "#C74B27", "#F5F378"],
+    swatches: ["#EAE8DE", "#141412", "#BA4320", "#F5F378"],
     darkSwatches: ["#111111", "#F5F378", "#F0805E", "#D9BEFF"],
   },
   {
@@ -74,7 +75,7 @@ export const OPENFORMU_PALETTE_CATALOG: readonly PaletteDescriptor[] = [
     enhancerAccentHex: "#8F3B20",
     enhancerGlowLabelId: "Kaca Batu Pasir & Terrakota",
     enhancerGlowLabelEn: "Sandstone Solid Glass & Terracotta Accent",
-    swatches: ["#F9F4EE", "#8F3B20", "#5D4A3A", "#C67A2B"],
+    swatches: ["#EFE4D6", "#86341A", "#534031", "#C67A2B"],
     darkSwatches: ["#171210", "#F0936E", "#C69A72", "#E5A956"],
   },
   {
@@ -86,7 +87,7 @@ export const OPENFORMU_PALETTE_CATALOG: readonly PaletteDescriptor[] = [
     enhancerAccentHex: "#1C4B8F",
     enhancerGlowLabelId: "Kaca Alabaster & Kobalt Mineral",
     enhancerGlowLabelEn: "Alabaster Solid Glass & Mineral Cobalt",
-    swatches: ["#F5F7FA", "#1C4B8F", "#2C5D63", "#B87D28"],
+    swatches: ["#E2EAF4", "#184484", "#255359", "#B87D28"],
     darkSwatches: ["#0E141E", "#6EA8FE", "#5EBCC4", "#E2AF53"],
   },
   {
@@ -98,7 +99,7 @@ export const OPENFORMU_PALETTE_CATALOG: readonly PaletteDescriptor[] = [
     enhancerAccentHex: "#6F1D36",
     enhancerGlowLabelId: "Kaca Gading & Aksen Bordeaux",
     enhancerGlowLabelEn: "Ivory Solid Glass & Archival Bordeaux",
-    swatches: ["#FAF6F6", "#6F1D36", "#255E63", "#C9813A"],
+    swatches: ["#EFE3E6", "#691932", "#1F5358", "#C9813A"],
     darkSwatches: ["#171014", "#F08AA8", "#5EC2C8", "#E4A863"],
   },
 ];
@@ -129,9 +130,9 @@ export function normalizePaletteId(
 }
 
 export function getPaletteLabel(palette: PaletteDescriptor, language: AppLanguage): string {
-  return language === "id" ? palette.labelId : palette.labelEn;
+  return pickLang(language, palette.labelId, palette.labelEn);
 }
 
 export function getPaletteSubtitle(palette: PaletteDescriptor, language: AppLanguage): string {
-  return language === "id" ? palette.subtitleId : palette.subtitleEn;
+  return pickLang(language, palette.subtitleId, palette.subtitleEn);
 }

@@ -309,7 +309,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(appleMeta?.content).toBe("black-translucent");
 
     const lightSync = syncPwaThemeMeta({ paletteId: "original-default", mode: "light" });
-    expect(lightSync.canvasHex).toBe("#F5F4EF");
+    expect(lightSync.canvasHex).toBe("#E5EBE2");
     expect(
       document.head.querySelector<HTMLMetaElement>(
         'meta[name="apple-mobile-web-app-status-bar-style"]',
@@ -629,7 +629,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       uiMode: "profesional",
       uiEnhancer: false,
     });
-    expect(profLight.backgroundColor).toBe("#F5F4EF");
+    expect(profLight.backgroundColor).toBe("#E5EBE2");
     expect(profLight.isDarkBackground).toBe(false);
 
     const biasaLight = await syncAndroidSystemBars({
@@ -638,7 +638,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       uiMode: "biasa",
       uiEnhancer: false,
     });
-    expect(biasaLight.backgroundColor).toBe("#142B27");
+    expect(biasaLight.backgroundColor).toBe("#132A25");
     expect(biasaLight.isDarkBackground).toBe(true);
   });
 

@@ -1,6 +1,7 @@
 import {
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -82,6 +83,12 @@ function AppContent() {
   );
   const savedMainScrollRef = useRef<Map<AppRoute, number>>(new Map());
   const currentRouteRef = useRef<AppRoute>(store.route);
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = store.preferences.language;
+    }
+  }, [store.preferences.language]);
 
   const captureRouteScroll = useCallback((routeToCapture: AppRoute) => {
     if (typeof document === "undefined" || !KEEP_ALIVE_ROUTES.has(routeToCapture)) return;
@@ -288,6 +295,7 @@ function AppContent() {
       theme={themeCtx.resolvedMode}
       onToggleTheme={handleToggleLightDark}
       onToggleLanguage={() => store.setLanguage(store.preferences.language === "id" ? "en" : "id")}
+      onSelectLanguage={store.setLanguage}
       isOnline={pwa.isOnline}
       offlineReady={pwa.offlineReady}
       needRefresh={pwa.needRefresh}

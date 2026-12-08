@@ -194,7 +194,7 @@ export function NumericCellInput({
       }}
       onKeyDown={handleKeyDown}
       className={cn(
-        "min-h-11 min-w-0 border px-1.5 py-1 text-right font-sans text-xs font-semibold tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-[border-color,background-color,box-shadow] duration-150 focus-visible:border-[var(--color-primary)] focus-visible:bg-[var(--bg-surface-elevated)] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-55 md:min-h-7 md:py-0.5 md:text-xs",
+        "min-h-11 min-w-0 border px-1.5 py-1 text-right font-sans text-xs font-semibold tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-[border-color,background-color] duration-150 focus-visible:border-[var(--color-primary)] focus-visible:bg-[var(--bg-surface-elevated)] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-55 md:min-h-7 md:py-0.5 md:text-xs",
         !hasExplicitWidth && "w-full",
         isAntiSlop
           ? "rounded-md border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)]"

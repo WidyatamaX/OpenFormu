@@ -1031,7 +1031,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                       return (
                         <div key={groupKey} className="border-t border-[var(--border-subtle)] pt-2">
                           <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
-                            {language === "id" ? groupMeta.id : groupMeta.en}
+                            {pickLang(language, groupMeta.id, groupMeta.en)}
                           </p>
                           <div className="grid grid-cols-2 gap-1.5">
                             {nuts.map((nut) => {

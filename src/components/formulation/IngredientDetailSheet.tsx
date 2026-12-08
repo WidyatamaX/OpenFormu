@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
-import { pickLang } from "../../i18n";
+import { getNutrientFullName, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type {
   AppLanguage,
@@ -83,7 +83,7 @@ export function IngredientDetailSheet({
     return (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {list.map((nut) => {
-          const nutName = language === "id" ? nut.name : (nut.nameEn ?? nut.name);
+          const nutName = getNutrientFullName(nut, language);
           const derived = isDerivedNutrient(nut.id);
           const val = ingredient.nutrients[nut.id];
           const digits = resolveDisplayDigits(nut.unit, nut.id, decimalPlaces, val);

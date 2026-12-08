@@ -320,7 +320,7 @@ export const ResultsPanel = memo(function ResultsPanel({
     <Card
       interactive={false}
       highlight={isBlockingFailure ? "coral" : "none"}
-      className={cn("selectable-panel flex flex-col", !isAntiSlop && "acrylic-panel")}
+      className={cn("contain-panel selectable-panel flex flex-col", !isAntiSlop && "acrylic-panel")}
     >
       {!hideKpiStrip && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-2.5">
@@ -482,7 +482,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                       "Ringkasan Capaian Nutrien Hasil Formulasi",
                       "Formulation Nutrient Achievement Summary",
                     )}
-                    className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
+                    className="contain-card cv-auto-section overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-3 py-2">
                       <div className="flex items-center gap-1.5">
@@ -720,7 +720,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                     onPointerDown={onClearSpotlight}
                     onClick={onClearSpotlight}
                     className={cn(
-                      "rounded-xl p-3 text-xs transition-shadow",
+                      "contain-card cv-auto-section rounded-xl p-3 text-xs",
                       isAntiSlop
                         ? "border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
                         : "glass-card",
@@ -857,7 +857,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                 onPointerDown={onClearSpotlight}
                 onClick={onClearSpotlight}
                 className={cn(
-                  "rounded-xl transition-shadow",
+                  "rounded-xl",
                   spotlightTarget === "dual" && "feature-spotlight-glow p-1.5",
                 )}
               >
@@ -884,7 +884,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                 onPointerDown={onClearSpotlight}
                 onClick={onClearSpotlight}
                 className={cn(
-                  "rounded-xl transition-shadow",
+                  "rounded-xl",
                   spotlightTarget === "whatif" && "feature-spotlight-glow p-1.5",
                 )}
               >

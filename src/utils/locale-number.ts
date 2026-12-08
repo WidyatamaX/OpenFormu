@@ -3,6 +3,24 @@
  * serta mata uang IDR. Pembulatan hanya dilakukan di fungsi format tampilan.
  */
 
+import type { AppLanguage } from "../types";
+
+const INTL_LOCALE_MAP: Readonly<Record<AppLanguage, string>> = {
+  id: "id-ID",
+  en: "en-US",
+  es: "es-ES",
+  fr: "fr-FR",
+  de: "de-DE",
+  "zh-CN": "zh-CN",
+  ja: "ja-JP",
+  ko: "ko-KR",
+};
+
+/** Memetakan kode bahasa aplikasi ke BCP-47 Intl locale untuk pemformatan angka. */
+export function getIntlLocaleForLanguage(language: AppLanguage): string {
+  return INTL_LOCALE_MAP[language] ?? "id-ID";
+}
+
 export interface ParseLocaleOptions {
   /**
    * Perlakukan pola satu pemisah ribuan seperti "5.500" atau "5,500" sebagai 5500
@@ -204,7 +222,7 @@ export function resolveIdrFractionDigits(value: number, unit?: string): number {
 export function formatCurrencyIdrAdaptive(
   value: number,
   options: {
-    readonly locale?: "id-ID" | "en-US" | undefined;
+    readonly locale?: string | undefined;
     readonly unit?: string | undefined;
     readonly showSign?: boolean | undefined;
   } = {},
@@ -229,11 +247,7 @@ export function formatCurrencyIdrAdaptive(
   return absFormatted;
 }
 
-export function formatNumberLocale(
-  value: number,
-  fractionDigits = 2,
-  locale: "id-ID" | "en-US" = "id-ID",
-): string {
+export function formatNumberLocale(value: number, fractionDigits = 2, locale = "id-ID"): string {
   if (!Number.isFinite(value)) {
     return "-";
   }
@@ -243,7 +257,7 @@ export function formatNumberLocale(
   }).format(value);
 }
 
-export function formatCurrencyIdr(value: number, locale: "id-ID" | "en-US" = "id-ID"): string {
+export function formatCurrencyIdr(value: number, locale = "id-ID"): string {
   if (!Number.isFinite(value)) {
     return "-";
   }
