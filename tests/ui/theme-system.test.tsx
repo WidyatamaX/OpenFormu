@@ -160,24 +160,39 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       expect(modeBtn).not.toBeNull();
       await user.click(modeBtn!);
 
-      for (const palette of OPENFORMU_PALETTE_CATALOG) {
-        const paletteBtn = document.querySelector<HTMLButtonElement>(
-          `[data-theme-control="palette"][data-palette-id="${palette.id}"]`,
-        );
-        expect(paletteBtn).not.toBeNull();
-        await user.click(paletteBtn!);
+      const nextPaletteBtn = document.querySelector<HTMLButtonElement>(
+        '[data-theme-control="palette-next"]',
+      );
+      expect(nextPaletteBtn).not.toBeNull();
+      const visitedInMode = new Set<string>();
 
-        expect(document.documentElement.getAttribute("data-theme")).toBe(palette.id);
+      for (let i = 0; i < OPENFORMU_PALETTE_CATALOG.length; i++) {
+        await user.click(nextPaletteBtn!);
+        const expectedPalette =
+          OPENFORMU_PALETTE_CATALOG[(i + 1) % OPENFORMU_PALETTE_CATALOG.length]!;
+        visitedInMode.add(expectedPalette.id);
+
+        const currentEl = document.querySelector<HTMLElement>(
+          '[data-theme-control="palette-current"]',
+        );
+        expect(currentEl?.getAttribute("data-palette-id")).toBe(expectedPalette.id);
+        expect(
+          document.querySelector('[data-theme-control="palette-name"]')?.textContent?.trim(),
+        ).toBeTruthy();
+
+        expect(document.documentElement.getAttribute("data-theme")).toBe(expectedPalette.id);
         expect(document.documentElement.getAttribute("data-mode")).toBe(mode);
         expect(document.documentElement.classList.contains("dark")).toBe(mode === "dark");
-        expect(window.localStorage.getItem(THEME_STORAGE_KEYS.id)).toBe(palette.id);
+        expect(window.localStorage.getItem(THEME_STORAGE_KEYS.id)).toBe(expectedPalette.id);
         expect(window.localStorage.getItem(THEME_STORAGE_KEYS.mode)).toBe(mode);
 
         const metaTheme = document.head.querySelector<HTMLMetaElement>(
           'meta[name="theme-color"]:not([media])',
         );
-        expect(metaTheme?.content).toBe(PALETTE_FALLBACK_HEX[palette.id][mode].canvas);
+        expect(metaTheme?.content).toBe(PALETTE_FALLBACK_HEX[expectedPalette.id][mode].canvas);
       }
+
+      expect(visitedInMode.size).toBe(OPENFORMU_PALETTE_CATALOG.length);
     }
 
     expect(onThemeChange).toHaveBeenCalledTimes(14);
@@ -199,10 +214,13 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(document.documentElement.getAttribute("data-amoled")).toBe("true");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
 
-    const activePaletteDot = document.querySelector<HTMLButtonElement>(
-      '[data-theme-control="palette"][data-palette-id="template-04"]',
+    const activePaletteCard = document.querySelector<HTMLElement>(
+      '[data-theme-control="palette-current"][data-palette-id="template-04"]',
     );
-    expect(activePaletteDot?.getAttribute("aria-pressed")).toBe("true");
+    expect(activePaletteCard).not.toBeNull();
+    expect(
+      document.querySelector('[data-theme-control="palette-name"]')?.textContent?.trim(),
+    ).toBeTruthy();
   });
 
   it("mendukung mode Sistem via matchMedia dan merespons perubahan preferensi OS", async () => {
@@ -365,9 +383,11 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(headerEl?.querySelectorAll('[data-theme-control="palette"]').length ?? 0).toBe(0);
 
     const settingsPalettes = document.querySelectorAll('[data-theme-control="palette"]');
-    expect(settingsPalettes.length).toBe(6);
+    expect(settingsPalettes.length).toBe(0);
     expect(document.querySelector('[data-theme-control="palette-prev"]')).not.toBeNull();
     expect(document.querySelector('[data-theme-control="palette-next"]')).not.toBeNull();
+    expect(document.querySelector('[data-theme-control="palette-current"]')).not.toBeNull();
+    expect(document.querySelector('[data-theme-control="palette-name"]')).not.toBeNull();
     expect(document.querySelectorAll('[data-theme-control="mode"]').length).toBe(3);
     expect(headerEl?.querySelectorAll('[data-theme-control="ui-mode"]').length ?? 0).toBe(0);
     expect(document.querySelectorAll('[data-theme-control="ui-mode"]').length).toBe(3);
@@ -556,7 +576,10 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     );
     expect(document.documentElement.getAttribute("data-ui-mode")).toBe("biasa");
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
-    expect(screen.getByRole("radio", { name: /^Biasa/i })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /^Standar/i })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     legacyRender.unmount();
 
     // openformu-ui-mode takes precedence over legacy openformu-theme-enhancer

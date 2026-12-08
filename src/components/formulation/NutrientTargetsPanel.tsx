@@ -175,7 +175,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
   const isAntiSlop = themeCtx?.uiMode === "profesional";
   const isDark = themeCtx?.resolvedMode === "dark";
   const resolvedTier: TableViewTier = tableViewTier ?? (enableAdvance ? "advanced" : "basic");
-  const defaultDecimalDetail = resolvedTier !== "basic";
+  const defaultDecimalDetail = decimalPlaces > 0 || resolvedTier !== "basic";
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [manualDecimalDetail, setManualDecimalDetail] = useState<boolean | null>(null);
   const showDecimalDetail = manualDecimalDetail ?? defaultDecimalDetail;
@@ -212,7 +212,16 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
     setDismissedSuggestions(new Set());
   }, [suggestionResetKey]);
 
-  const effectiveDecimalPlaces: 0 | 1 | 2 = showDecimalDetail ? 2 : decimalPlaces;
+  const effectiveDecimalPlaces: 0 | 1 | 2 =
+    manualDecimalDetail === null
+      ? showDecimalDetail
+        ? decimalPlaces > 0
+          ? decimalPlaces
+          : 2
+        : 0
+      : manualDecimalDetail
+        ? 2
+        : 0;
 
   const singleMode = targetInputMode === "single";
 
@@ -361,21 +370,21 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
               onClick={() => setManualDecimalDetail((prev) => !(prev ?? defaultDecimalDetail))}
               aria-label={pickLang(
                 language,
-                "Tampilkan detail 2 angka di belakang koma pada target nutrien",
-                "Toggle 2-decimal precision on nutrient targets",
+                "Desimal: tampilkan detail 2 angka di belakang koma pada target nutrien",
+                "Decimal: toggle 2-decimal precision on nutrient targets",
               )}
               title={pickLang(
                 language,
-                "Detail 2 desimal (0,00) untuk target & aktual nutrien",
-                "2-decimal detail (0.00) for nutrient targets and actuals",
+                "Tampilkan 2 angka desimal untuk target & aktual nutrien",
+                "Show 2 decimal places for nutrient targets and actuals",
               )}
               className={cn(
-                "min-h-11 min-w-11 px-2.5 text-[10px] font-bold tabular-nums md:min-h-7 md:min-w-0 md:px-2",
+                "min-h-11 min-w-11 px-2.5 text-[10px] font-bold md:min-h-7 md:min-w-0 md:px-2",
                 !isAntiSlop && "rounded-xl",
                 !showDecimalDetail && !isAntiSlop && "acrylic-control-capsule",
               )}
             >
-              0,00
+              {pickLang(language, "Desimal", "Decimal")}
             </Button>
             {requirement.dynamicCalculation && (
               <Button
@@ -564,7 +573,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
       </div>
 
       {/* Pada mobile (< lg), menyatu ke scroll view utama halaman agar tidak terjepit */}
-      <div className="custom-scrollbar p-2.5 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
+      <div className="custom-scrollbar p-2.5 lg:flex-1 lg:overflow-y-auto">
         {showCalcBreakdown && requirement.dynamicCalculation && (
           <section
             aria-label={pickLang(
@@ -660,6 +669,8 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               <Input
+                numeric
+                data-compact-input="true"
                 value={customMinRaw}
                 onChange={(e) => setCustomMinRaw(e.target.value)}
                 placeholder={pickLang(language, "Min (opsional)", "Min (optional)")}
@@ -668,8 +679,11 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                   "Target Min Nutrien Kustom",
                   "Custom Nutrient Min Target",
                 )}
+                className="font-sans text-xs font-semibold tabular-nums"
               />
               <Input
+                numeric
+                data-compact-input="true"
                 value={customMaxRaw}
                 onChange={(e) => setCustomMaxRaw(e.target.value)}
                 placeholder={pickLang(language, "Max (opsional)", "Max (optional)")}
@@ -678,6 +692,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                   "Target Max Nutrien Kustom",
                   "Custom Nutrient Max Target",
                 )}
+                className="font-sans text-xs font-semibold tabular-nums"
               />
             </div>
             <Button variant="primary" size="sm" onClick={handleSaveCustom} className="w-full">

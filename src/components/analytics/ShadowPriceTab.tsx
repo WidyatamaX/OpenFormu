@@ -298,7 +298,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
             </div>
 
             {/* Desktop Table (>= md) */}
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto overflow-y-hidden overscroll-y-auto md:block">
               <table className="w-full border-collapse">
                 <thead className="border-b border-[var(--border-subtle)] text-[11px] font-bold text-[var(--text-secondary)]">
                   <tr>
@@ -530,7 +530,10 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                   )}
                 </p>
               )}
-              <div style={{ touchAction: "pan-x pan-y" }} className="overflow-x-auto">
+              <div
+                style={{ touchAction: "pan-x pan-y" }}
+                className="overflow-x-auto overflow-y-hidden overscroll-y-auto"
+              >
                 <table className="w-full border-collapse">
                   <thead className="border-b border-[var(--border-subtle)] text-[11px] font-bold text-[var(--text-secondary)]">
                     <tr>

@@ -1100,7 +1100,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
       <div
         style={{ touchAction: "pan-x pan-y" }}
         className={cn(
-          "custom-scrollbar relative min-h-0 overflow-auto rounded-xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface-elevated))]",
+          "custom-scrollbar relative min-h-0 overflow-auto overscroll-y-auto rounded-xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface-elevated))]",
           scrollMaxHeightClass ?? "flex-1",
         )}
       >

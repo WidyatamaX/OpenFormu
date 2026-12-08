@@ -305,7 +305,7 @@ export function AppShell({
                 "safe-area-main-x min-h-0 min-w-0 flex-1 overflow-x-hidden overscroll-contain focus:outline-none",
                 route === "formulation"
                   ? "overflow-hidden"
-                  : "workspace-main-scrollbar overflow-y-auto pb-24 will-change-scroll md:pb-4 lg:pb-0",
+                  : "workspace-main-scrollbar overflow-y-auto pb-[calc(5.5rem+var(--safe-area-bottom))] will-change-scroll md:pb-4 lg:pb-0",
               )}
             >
               {children}

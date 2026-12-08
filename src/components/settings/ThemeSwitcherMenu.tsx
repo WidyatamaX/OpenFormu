@@ -15,7 +15,6 @@ import { pickLang } from "../../i18n";
 import {
   OPENFORMU_PALETTE_CATALOG,
   getPaletteLabel,
-  getPaletteSubtitle,
   useOptionalThemeContext,
   usePortableTheme,
   type PaletteDescriptor,
@@ -210,35 +209,19 @@ function ThemeSwitcherMenuView({
     readonly value: UiMode;
     readonly title: string;
     readonly defaultTag?: string;
-    readonly description: string;
   }> = [
     {
       value: "biasa",
-      title: "Biasa",
-      description: pickLang(
-        language,
-        "Tampilan solid, bersih, dan familiar untuk racikan harian yang ringan.",
-        "Clean, matte, familiar interface built for fast everyday ration work.",
-      ),
+      title: pickLang(language, "Standar", "Standard"),
     },
     {
       value: "enhanced",
       title: "Enhance",
       defaultTag: "Default",
-      description: pickLang(
-        language,
-        "Permukaan Solid Glass ringan GPU, kurva gerak presisi, dan respon taktil.",
-        "GPU-light Solid Glass depth, tuned motion curves, and tactile micro-interactions.",
-      ),
     },
     {
       value: "profesional",
       title: pickLang(language, "Profesional", "Professional"),
-      description: pickLang(
-        language,
-        "Tata letak datar analitik & statistik, garis rambut tajam, angka tabular presisi.",
-        "Flat scientific & statistical workbench, crisp hairlines, and tabular precision.",
-      ),
     },
   ];
 
@@ -335,7 +318,7 @@ function ThemeSwitcherMenuView({
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
           className={cn(
-            "flex items-center gap-2 p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
+            "flex items-center gap-1.5 p-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:gap-2 sm:p-2",
             isProfesional
               ? "rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
               : "acrylic-subcard rounded-2xl",
@@ -359,32 +342,30 @@ function ThemeSwitcherMenuView({
           <div
             data-theme-control="palette-current"
             data-palette-id={activePaletteMeta.id}
-            className="flex min-w-0 flex-1 items-center justify-between gap-3 px-1.5 py-1"
+            className="grid min-w-0 flex-1 grid-cols-[auto_auto] items-center justify-center gap-x-2 gap-y-1.5 px-1 py-0.5 sm:flex sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-1.5 sm:py-1"
           >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex shrink-0 -space-x-1.5" aria-hidden="true">
+            <div className="contents sm:flex sm:min-w-0 sm:items-center sm:gap-2.5">
+              <p
+                data-theme-control="palette-name"
+                className="col-span-2 text-center text-xs font-bold leading-snug text-[var(--text-primary)] sm:order-2 sm:text-left sm:whitespace-nowrap"
+              >
+                {getPaletteLabel(activePaletteMeta, language)}
+              </p>
+              <span className="flex shrink-0 -space-x-1.5 sm:order-1" aria-hidden="true">
                 {activeSwatches.slice(0, 4).map((hex, idx) => (
                   <span
                     key={`${activePaletteMeta.id}-sw-${idx}`}
                     title={hex}
-                    className="inline-block h-5 w-5 rounded-full ring-2 ring-[var(--bg-surface-elevated)]"
+                    className="inline-block h-4 w-4 rounded-full ring-2 ring-[var(--bg-surface-elevated)] sm:h-5 sm:w-5"
                     style={{ backgroundColor: hex }}
                   />
                 ))}
               </span>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-[var(--text-primary)]">
-                  {getPaletteLabel(activePaletteMeta, language)}
-                </p>
-                <p className="truncate text-[11px] text-[var(--text-muted)]">
-                  {getPaletteSubtitle(activePaletteMeta, language)}
-                </p>
-              </div>
             </div>
 
             <span
               className={cn(
-                "shrink-0 border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 text-[10px] font-bold tabular-nums text-[var(--text-secondary)]",
+                "shrink-0 justify-self-start border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 text-[10px] font-bold tabular-nums text-[var(--text-secondary)]",
                 isProfesional ? "rounded-md" : "rounded-full",
               )}
             >
@@ -408,59 +389,7 @@ function ThemeSwitcherMenuView({
           </button>
         </div>
 
-        <div
-          role="group"
-          aria-label={pickLang(
-            language,
-            "Daftar langsung 6 palet warna",
-            "Direct 6 color palette selector",
-          )}
-          className="grid grid-cols-2 gap-2 sm:grid-cols-3"
-        >
-          {palettes.map((palette, idx) => {
-            const isSelected = idx === activeIdx;
-            const palSwatches = resolvedMode === "dark" ? palette.darkSwatches : palette.swatches;
-            return (
-              <button
-                key={palette.id}
-                type="button"
-                data-theme-control="palette"
-                data-palette-id={palette.id}
-                aria-label={getPaletteLabel(palette, language)}
-                aria-pressed={isSelected}
-                onClick={() => handleSelectPalette(palette.id)}
-                className={cn(
-                  "flex min-h-11 cursor-pointer items-center gap-2 border px-2.5 py-2 text-left transition-[transform,border-color,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
-                  isProfesional ? "rounded-md" : "rounded-xl active:scale-[0.98]",
-                  isSelected
-                    ? "border-[var(--color-primary)] bg-[var(--primary-soft)] font-bold text-[var(--text-primary)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]",
-                )}
-              >
-                <span className="flex shrink-0 -space-x-1" aria-hidden="true">
-                  {palSwatches.slice(0, 3).map((hex, sIdx) => (
-                    <span
-                      key={`${palette.id}-chip-${sIdx}`}
-                      className="inline-block h-3.5 w-3.5 rounded-full ring-1 ring-[var(--bg-surface-elevated)]"
-                      style={{ backgroundColor: hex }}
-                    />
-                  ))}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[11px]">
-                  {getPaletteLabel(palette, language)}
-                </span>
-                {isSelected && (
-                  <Check
-                    className="h-3.5 w-3.5 shrink-0 text-[var(--color-primary)]"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Pemilih 3 Mode Tampilan Antarmuka: Biasa, Enhance, Profesional */}
+        {/* Pemilih 3 Mode Tampilan Antarmuka: Standar, Enhance, Profesional */}
         <div
           className={cn(
             "space-y-3 border p-3.5 transition-[border-color,background-color] duration-150",
@@ -471,41 +400,30 @@ function ThemeSwitcherMenuView({
                 : "rounded-xl border-[var(--border-subtle)] bg-[var(--bg-surface)]",
           )}
         >
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-[var(--color-primary)]",
-                  isProfesional ? "rounded-md" : "rounded-xl",
-                )}
-              >
-                {isProfesional ? (
-                  <SlidersHorizontal className="h-4 w-4" />
-                ) : (
-                  <Layers className="h-4 w-4" />
-                )}
-              </span>
-              <div className="min-w-0">
-                <h3 className="text-xs font-bold text-[var(--text-primary)]">
-                  {pickLang(language, "Mode Tampilan Antarmuka", "Interface Display Mode")}
-                </h3>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  {pickLang(
-                    language,
-                    "Semua mode memenuhi standar kontras WCAG AA & anti-slop. Pilih karakter permukaan yang paling nyaman.",
-                    "All modes meet WCAG AA clarity standards. Pick the surface character that fits your workflow.",
-                  )}
-                </p>
-              </div>
-            </div>
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-[var(--color-primary)]",
+                isProfesional ? "rounded-md" : "rounded-xl",
+              )}
+            >
+              {isProfesional ? (
+                <SlidersHorizontal className="h-4 w-4" />
+              ) : (
+                <Layers className="h-4 w-4" />
+              )}
+            </span>
+            <h3 className="text-xs font-bold text-[var(--text-primary)]">
+              {pickLang(language, "Mode Tampilan Antarmuka", "Interface Display Mode")}
+            </h3>
           </div>
 
           <div
             role="radiogroup"
             aria-label={pickLang(language, "Mode Tampilan Antarmuka", "Interface Display Mode")}
             data-theme-control="ui-mode-group"
-            className="grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-3"
           >
             {uiModeOptions.map((opt, idx) => {
               const selected = uiMode === opt.value;
@@ -523,7 +441,7 @@ function ThemeSwitcherMenuView({
                   onClick={() => handleSelectUiMode(opt.value)}
                   onKeyDown={(e) => handleUiModeKeyDown(e, idx)}
                   className={cn(
-                    "flex min-h-[44px] w-full cursor-pointer flex-col justify-between gap-1.5 border p-3 text-left transition-[transform,border-color,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
+                    "flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 border px-3 py-2.5 text-left transition-[transform,border-color,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
                     isProfesional ? "rounded-md" : "rounded-xl active:scale-[0.98]",
                     selected
                       ? uiMode === "profesional"
@@ -532,24 +450,17 @@ function ThemeSwitcherMenuView({
                       : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]",
                   )}
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[var(--text-primary)]">
-                      {opt.title}
+                  <span className="text-xs font-bold text-[var(--text-primary)]">{opt.title}</span>
+                  {selected ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-sunken)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">
+                      <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{pickLang(language, "Aktif", "Active")}</span>
                     </span>
-                    {selected ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-sunken)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">
-                        <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>{pickLang(language, "Aktif", "Active")}</span>
-                      </span>
-                    ) : opt.defaultTag ? (
-                      <span className="shrink-0 text-[11px] font-medium text-[var(--text-muted)]">
-                        ({opt.defaultTag})
-                      </span>
-                    ) : null}
-                  </div>
-                  <span className="text-[11px] leading-snug text-[var(--text-secondary)]">
-                    {opt.description}
-                  </span>
+                  ) : opt.defaultTag ? (
+                    <span className="shrink-0 text-[11px] font-medium text-[var(--text-muted)]">
+                      ({opt.defaultTag})
+                    </span>
+                  ) : null}
                 </button>
               );
             })}

@@ -46,7 +46,7 @@ export function OptimizationModeSelector({
         }
       }}
       className={
-        className ?? "min-h-11 w-full py-0 text-[11px] md:h-7 md:min-h-7 md:w-auto md:min-w-40"
+        className ?? "min-h-11 w-full py-0 text-[11px] md:h-7 md:min-h-7 md:w-auto md:min-w-44"
       }
     />
   );

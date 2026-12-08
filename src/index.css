@@ -213,7 +213,6 @@
 
   .custom-scrollbar {
     scrollbar-gutter: auto;
-    overscroll-behavior: contain;
   }
 
   @supports not selector(::-webkit-scrollbar) {

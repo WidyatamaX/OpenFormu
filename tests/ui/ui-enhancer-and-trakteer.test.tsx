@@ -24,7 +24,7 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
     vi.restoreAllMocks();
   });
 
-  it("mengaktifkan mode Enhanced secara default pada seluruh 5 palet dan menyediakan pemilih 3 mode (Biasa, Enhanced, Anti-Slop)", async () => {
+  it("mengaktifkan mode Enhanced secara default pada seluruh 6 palet dan menyediakan pemilih 3 mode (Standar, Enhance, Profesional)", async () => {
     const user = userEvent.setup();
     const onUpdate = vi.fn();
 
@@ -59,7 +59,7 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
     const radioGroup = screen.getByRole("radiogroup", { name: /Mode Tampilan Antarmuka/i });
     expect(radioGroup).toBeInTheDocument();
 
-    const biasaRadio = screen.getByRole("radio", { name: /^Biasa/i });
+    const biasaRadio = screen.getByRole("radio", { name: /^Standar/i });
     const enhancedRadio = screen.getByRole("radio", { name: /^Enhance/i });
     const profRadio = screen.getByRole("radio", { name: /^Profesional/i });
 

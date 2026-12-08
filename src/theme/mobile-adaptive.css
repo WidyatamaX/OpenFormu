@@ -15,6 +15,7 @@
   --safe-area-bottom: max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px));
   --safe-area-left: max(env(safe-area-inset-left, 0px), var(--android-inset-left, 0px));
   --mobile-gutter: 16px;
+  --mobile-dock-nav-h: 3.75rem;
 }
 
 /* Safe-Area Aware Shell Helpers */
@@ -54,14 +55,40 @@
   padding-left: max(0.75rem, var(--safe-area-left));
 }
 
+/* Exact-height docked mobile bottom nav (Standar & Profesional) so sticky action bar docks 0px flush above it */
+.safe-area-bottom-nav-dock {
+  height: calc(var(--mobile-dock-nav-h) + var(--safe-area-bottom));
+  padding-top: 0.25rem;
+  padding-right: max(0.375rem, var(--safe-area-right));
+  padding-bottom: calc(var(--safe-area-bottom) + 0.25rem);
+  padding-left: max(0.375rem, var(--safe-area-left));
+}
+
 .safe-area-sticky-bar {
-  bottom: calc(4.25rem + var(--safe-area-bottom));
+  bottom: calc(var(--mobile-dock-nav-h) + var(--safe-area-bottom));
   padding-right: max(0.875rem, var(--safe-area-right));
   padding-left: max(0.875rem, var(--safe-area-left));
 }
 
 [data-ui-mode="enhanced"] .safe-area-sticky-bar {
   bottom: calc(4.55rem + var(--safe-area-bottom));
+}
+
+/* Guarantee hidden keep-alive mobile steps and route panes never bleed through */
+[data-mobile-step-pane][hidden],
+[data-route-pane][hidden] {
+  display: none !important;
+}
+
+/* Mobile Formulation workbench bottom scroll clearance above sticky bar + bottom nav */
+.mobile-workbench-scroll {
+  padding-bottom: calc(9.5rem + var(--safe-area-bottom));
+}
+
+@media (min-width: 768px) {
+  .mobile-workbench-scroll {
+    padding-bottom: 2rem;
+  }
 }
 
 .safe-area-dialog-backdrop {
@@ -150,6 +177,10 @@ a,
 
 /* Phone Landscape Mode (compact ergonomics WITHOUT scroll-triggered height collapse / CLS) */
 @media (orientation: landscape) and (max-height: 540px) {
+  :root {
+    --mobile-dock-nav-h: 3.125rem;
+  }
+
   .landscape-compact-header {
     min-height: calc(46px + var(--safe-area-top));
     padding-top: calc(var(--safe-area-top) + 0.2rem);
@@ -172,6 +203,11 @@ a,
     padding-bottom: calc(var(--safe-area-bottom) + 2px);
   }
 
+  .safe-area-bottom-nav-dock {
+    padding-top: 2px;
+    padding-bottom: calc(var(--safe-area-bottom) + 2px);
+  }
+
   .landscape-bottom-nav-btn {
     flex-direction: row !important;
     gap: 0.375rem;
@@ -181,7 +217,7 @@ a,
   }
 
   .safe-area-sticky-bar {
-    bottom: calc(3.25rem + var(--safe-area-bottom));
+    bottom: calc(var(--mobile-dock-nav-h) + var(--safe-area-bottom));
     padding-top: 0.25rem;
     padding-bottom: 0.25rem;
   }
@@ -203,10 +239,6 @@ a,
     font-size: 0.75rem !important;
   }
 
-  .landscape-workbench-scroll {
-    padding-bottom: 6.25rem;
-  }
-
   .landscape-table-box {
     height: max(210px, 58dvh);
   }
@@ -225,5 +257,11 @@ a,
 
   .landscape-dialog-foot {
     padding: 0.5rem 1rem;
+  }
+}
+
+@media (max-width: 767px) and (orientation: landscape) and (max-height: 540px) {
+  .landscape-workbench-scroll {
+    padding-bottom: calc(8rem + var(--safe-area-bottom));
   }
 }

@@ -764,34 +764,34 @@ export const OPTIMIZATION_MODE_META: Record<
   }
 > = {
   1: {
-    name: "Hemat",
+    name: "Biaya Minimum",
     nameEn: "Least-Cost",
-    hint: "Biaya serendah mungkin, penuhi batas minimal",
-    hintEn: "Lowest possible cost while meeting minimum bounds",
+    hint: "Biaya serendah mungkin sesuai batas minimal nutrisi",
+    hintEn: "Lowest ration cost while meeting minimum nutrient bounds",
   },
   2: {
-    name: "Agak Hemat",
-    nameEn: "Cost-Aware",
-    hint: "Biaya rendah + ruang aman di atas minimal",
-    hintEn: "Low cost with a safety cushion above minimum bounds",
+    name: "Efisien",
+    nameEn: "Cost-Efficient",
+    hint: "Biaya rendah dengan margin aman di atas batas minimal",
+    hintEn: "Low cost with a safety margin above minimum bounds",
   },
   3: {
     name: "Seimbang",
     nameEn: "Balanced",
-    hint: "Kompromi seimbang efisiensi biaya & kualitas",
-    hintEn: "Balanced trade-off between cost efficiency and quality",
+    hint: "Keseimbangan efisiensi biaya dan kualitas nutrisi",
+    hintEn: "Optimal balance between cost efficiency and nutrient quality",
   },
   4: {
     name: "Presisi",
     nameEn: "Precision",
-    hint: "Prioritaskan akurasi target nutrisi",
-    hintEn: "Prioritize nutrient target accuracy",
+    hint: "Prioritas akurasi komposisi mendekati target nutrisi",
+    hintEn: "Prioritize composition accuracy toward nutrient targets",
   },
   5: {
     name: "Presisi Tinggi",
     nameEn: "High Precision",
-    hint: "Fokus kedekatan target midpoint, abaikan harga",
-    hintEn: "Focus on midpoint target precision regardless of price",
+    hint: "Fokus titik tengah target nutrisi tanpa batas biaya",
+    hintEn: "Strict midpoint target accuracy regardless of cost",
   },
 };
 
@@ -885,7 +885,7 @@ export function evaluateMockFormulation(
       code: "ANTI_NOL_CONFLICT",
       severity: "warning",
       message: `Aturan Anti-Nol global mengunci ${antiNolCount} bahan makro = ${sumAntiNolMin.toFixed(1)}% (> 50%) komposisi.`,
-      suggestion: "Gunakan pengaturan Anti-Nol per-bahan agar Mode Hemat tetap leluasa.",
+      suggestion: "Gunakan pengaturan Anti-Nol per-bahan agar Mode Biaya Minimum tetap leluasa.",
     });
   }
 

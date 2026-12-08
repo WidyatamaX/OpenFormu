@@ -966,20 +966,23 @@ export const tier2Cases = [
     id: "T2-F7-04",
     tier: 2,
     feature: "F7",
-    title: "Display decimal places (0, 1, 2) update formatting without breaking LP optimality",
+    title:
+      "Display decimal places switch (OFF=0 / ON=2) updates formatting without breaking LP optimality",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
-        async function readMacroShareCells() {
+        async function readMacroInclusionCells() {
           await H.navigateTo(page, "formulation");
           await H.waitForSolverIdle(page);
           return await page.evaluate(() => {
-            const resultsPanel = document.querySelector(
-              'section[aria-label="Panel Hasil Formulasi"], section[aria-label="Formulation Results Panel"]',
+            const feedPanel = document.querySelector(
+              '[aria-label="Panel Bahan Pakan"], [aria-label="Feed Ingredients Panel"]',
             );
             const main = document.querySelector("main");
             const shareCells = Array.from(
-              (resultsPanel || document).querySelectorAll("table tbody tr td:nth-child(2)"),
+              (feedPanel || document).querySelectorAll(
+                'table tbody tr td[title*="dalam total ransum"], table tbody tr td[title*="share in the total 100% ration"]',
+              ),
             )
               .map((td) => (td.textContent || "").trim())
               .filter((txt) => {
@@ -994,28 +997,38 @@ export const tier2Cases = [
         }
 
         await H.selectUiMode(page, "Anti-Slop");
-        const dec0 = await readMacroShareCells();
+        const decimalSwitch = page.locator('[data-setting-control="decimal-places"]').first();
+        const initialChecked = await decimalSwitch.getAttribute("aria-checked");
+        const dec0 = await readMacroInclusionCells();
 
         await H.navigateTo(page, "settings");
         await H.ensureSettingsBasicTab(page);
-        await H.selectThemedOption(
-          page,
-          /Desimal Tampilan Angka|Display Decimal Places/i,
-          /1 desimal|1 decimal/i,
-        );
-        const dec1 = await readMacroShareCells();
+        await decimalSwitch.click();
+        await page.waitForTimeout(160);
+        const onChecked = await decimalSwitch.getAttribute("aria-checked");
+        const dec2 = await readMacroInclusionCells();
 
         await H.navigateTo(page, "settings");
         await H.ensureSettingsBasicTab(page);
-        await H.selectThemedOption(
-          page,
-          /Desimal Tampilan Angka|Display Decimal Places/i,
-          /2 desimal|2 decimals/i,
-        );
-        const dec2 = await readMacroShareCells();
+        await decimalSwitch.click();
+        await page.waitForTimeout(160);
+        const offChecked = await decimalSwitch.getAttribute("aria-checked");
+        const decBack0 = await readMacroInclusionCells();
 
-        return { dec0, dec1, dec2 };
+        return { initialChecked, onChecked, offChecked, dec0, dec2, decBack0 };
       });
+
+      assert.equal(
+        res.initialChecked,
+        "false",
+        "Decimal switch should default to OFF (0 decimals)",
+      );
+      assert.equal(res.onChecked, "true", "Clicking decimal switch should enable 2 decimals");
+      assert.equal(
+        res.offChecked,
+        "false",
+        "Clicking decimal switch again should restore integer mode",
+      );
 
       assert.ok(res.dec0.hasOptimal, "Default 0-decimal state should be Optimal");
       assert.ok(
@@ -1027,16 +1040,20 @@ export const tier2Cases = [
         `0-decimal mode must format macro >= 2% rows as integers, got: ${res.dec0.shareCells.join(", ")}`,
       );
 
-      assert.ok(res.dec1.hasOptimal, "1-decimal state should remain Optimal");
-      assert.ok(
-        res.dec1.shareCells.every((c) => /^\d+[.,]\d{1}\s*%$/.test(c)),
-        `1-decimal mode must format macro >= 2% rows with 1 decimal, got: ${res.dec1.shareCells.join(", ")}`,
-      );
-
       assert.ok(res.dec2.hasOptimal, "2-decimal state should remain Optimal");
+      assert.ok(
+        res.dec2.shareCells.length > 0,
+        "Expected macro >= 2% composition rows in 2-decimal state",
+      );
       assert.ok(
         res.dec2.shareCells.every((c) => /^\d+[.,]\d{2}\s*%$/.test(c)),
         `2-decimal mode must format macro >= 2% rows with 2 decimals, got: ${res.dec2.shareCells.join(", ")}`,
+      );
+
+      assert.ok(res.decBack0.hasOptimal, "Toggling decimal switch OFF should keep Optimal");
+      assert.ok(
+        res.decBack0.shareCells.every((c) => /^\d+\s*%$/.test(c)),
+        `Toggled-off decimal mode must format macro >= 2% rows as integers, got: ${res.decBack0.shareCells.join(", ")}`,
       );
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F7-04");
     },

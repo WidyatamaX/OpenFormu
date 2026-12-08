@@ -159,7 +159,7 @@ const H = {
         ? "profesional"
         : normalized === "enhance" || normalized === "enhanced"
           ? "enhanced"
-          : normalized === "biasa"
+          : normalized === "biasa" || normalized === "standar" || normalized === "standard"
             ? "biasa"
             : normalized;
 
@@ -202,24 +202,23 @@ const H = {
   async setPaletteId(page, paletteId) {
     const current = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
     if (current === paletteId) return;
-    const directBtn = page.locator('[data-theme-control="palette"][data-palette-id="' + paletteId + '"]');
-    if ((await directBtn.count()) > 0) {
-      await directBtn.first().click();
-      await page.waitForTimeout(160);
-      const theme = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
-      if (theme === paletteId) return;
-    }
     const nextBtn = page
-      .getByRole("button", { name: /Tema berikutnya|Next theme/i })
-      .or(page.locator('[data-theme-control="palette-next"]'));
+      .locator('[data-theme-control="palette-next"]')
+      .or(page.getByRole("button", { name: /Tema berikutnya|Next theme/i }));
     if ((await nextBtn.count()) === 0) {
       throw new Error('Palette stepper button "Next theme" not found.');
     }
     for (let i = 0; i < 7; i++) {
       await nextBtn.first().click();
       await page.waitForTimeout(120);
-      const theme = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
-      if (theme === paletteId) {
+      const state = await page.evaluate(() => ({
+        theme: document.documentElement.dataset.theme ?? null,
+        currentAttr:
+          document
+            .querySelector('[data-theme-control="palette-current"]')
+            ?.getAttribute("data-palette-id") ?? null,
+      }));
+      if (state.theme === paletteId && (!state.currentAttr || state.currentAttr === paletteId)) {
         await page.waitForTimeout(80);
         return;
       }

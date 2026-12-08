@@ -168,7 +168,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div
-          className="custom-scrollbar flex max-w-full gap-1.5 overflow-x-auto pb-0.5"
+          className="custom-scrollbar flex max-w-full gap-1.5 overflow-x-auto overflow-y-hidden overscroll-y-auto pb-0.5"
           role="tablist"
           aria-label="Filter standar ternak"
           onWheel={(e) => {
@@ -263,7 +263,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
       </div>
 
       <Card interactive={false} className="selectable-panel overflow-hidden">
-        <div className="custom-scrollbar max-h-[68vh] overflow-auto">
+        <div className="custom-scrollbar max-h-[68vh] overflow-auto overscroll-y-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10 bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]">
               <tr>

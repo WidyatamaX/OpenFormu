@@ -117,7 +117,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
       aria-label="Navigasi bawah mobile"
       data-mobile-nav-style={isProfesional ? "profesional-dock" : "biasa-dock"}
       className={cn(
-        "safe-area-bottom-nav fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 gap-1 px-1.5 pt-1 md:hidden",
+        "safe-area-bottom-nav-dock fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 items-stretch gap-1 md:hidden",
         isProfesional
           ? "border-t border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]"
           : "border-t border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-[0_-2px_8px_rgba(0,0,0,0.06)]",
@@ -136,7 +136,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
             }}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "landscape-bottom-nav-btn flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 px-1 text-[11px] transition-[transform,background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
+              "landscape-bottom-nav-btn flex h-full min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 px-1 text-[11px] leading-tight transition-[transform,background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
               isProfesional ? "rounded-md" : "rounded-xl active:scale-[0.97]",
               active
                 ? "bg-[var(--color-primary)] font-bold text-[var(--text-on-primary)]"
@@ -156,7 +156,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
         }}
         aria-label={language === "id" ? "Menu lainnya" : "Menu options"}
         className={cn(
-          "landscape-bottom-nav-btn flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 px-1 text-[11px] transition-[transform,background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
+          "landscape-bottom-nav-btn flex h-full min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 px-1 text-[11px] leading-tight transition-[transform,background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
           isProfesional ? "rounded-md" : "rounded-xl active:scale-[0.97]",
           isOverflowRoute
             ? "bg-[var(--color-primary)] font-bold text-[var(--text-on-primary)]"

@@ -598,7 +598,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
               "Filter 8 klasifikasi bahan pakan",
               "Filter 8 standard feed classes",
             )}
-            className="custom-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5"
+            className="custom-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-y-auto py-0.5"
           >
             <button
               type="button"
@@ -938,7 +938,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
                       </div>
                     </div>
 
-                    <div className="custom-scrollbar max-h-64 space-y-2.5 overflow-y-auto pr-1">
+                    <div className="custom-scrollbar max-h-64 space-y-2.5 overflow-y-auto overscroll-contain pr-1">
                       <div>
                         <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
                           {pickLang(language, "Inti & Batasan", "Core & Bounds")}

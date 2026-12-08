@@ -103,6 +103,7 @@ export const SettingsPage = memo(function SettingsPage({
   const isNdfEnabled = config ? config.showNdf === true || config.enableAdvanceNutrients : false;
   const isBetnEnabled = config?.showBetn === true;
   const decimalPlaces: 0 | 1 | 2 = preferences.decimalPlaces ?? 0;
+  const isDecimalEnabled = decimalPlaces > 0;
   const isNutrientAbbreviated: boolean = preferences.simpleMode ?? true;
   const amoledEnabled = themeCtx?.amoledPureBlack ?? Boolean(preferences.amoledPureBlack);
   const antiNolEnabled = config ? config.globalZeroInclusion.enforceNonZero : true;
@@ -235,24 +236,15 @@ export const SettingsPage = memo(function SettingsPage({
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-5">
-      <div className="flex items-start gap-3.5">
+      <div className="flex items-center gap-3.5">
         <GlossySquircleIcon
           tone="petrol"
           size="md"
           icon={<SlidersHorizontal className="h-5 w-5" />}
         />
-        <div>
-          <h1 className="text-xl font-bold tracking-[-0.025em] text-[var(--text-primary)]">
-            {pickLang(lang, "Pengaturan Aplikasi", "Application Settings")}
-          </h1>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            {pickLang(
-              lang,
-              "Terbagi menjadi Pengaturan Dasar (harian) dan Pengaturan Lanjutan (formulasi presisi & data).",
-              "Organized into Basic Settings (daily use) and Advanced Settings (precision formulation & data).",
-            )}
-          </p>
-        </div>
+        <h1 className="text-xl font-bold tracking-[-0.025em] text-[var(--text-primary)]">
+          {pickLang(lang, "Pengaturan Aplikasi", "Application Settings")}
+        </h1>
       </div>
 
       <SegmentedTabs
@@ -300,87 +292,38 @@ export const SettingsPage = memo(function SettingsPage({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-              <div className="max-w-md">
+              <div className="flex max-w-md flex-wrap items-center gap-2">
                 <p className="text-sm font-semibold text-[var(--text-primary)]">
                   {pickLang(lang, "Desimal Tampilan Angka", "Display Decimal Places")}
                 </p>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {pickLang(
-                    lang,
-                    "Mengatur tampilan % makro & hasil racikan. Angka mikro (<2%) seperti Ca, P, dan Asam Amino tetap menjaga 2 desimal.",
-                    "Controls macro % and formula display decimals. Micro values (<2%) such as Ca, P, and amino acids preserve 2 decimals.",
-                  )}
-                </p>
+                <Badge tone={isDecimalEnabled ? "emerald" : "neutral"}>
+                  {isDecimalEnabled
+                    ? pickLang(lang, "2 Desimal", "2 Decimals")
+                    : pickLang(lang, "Bulat", "Integer")}
+                </Badge>
               </div>
-              <div className="w-56">
-                <ThemedSelect
-                  ariaLabel={pickLang(lang, "Desimal Tampilan Angka", "Display Decimal Places")}
-                  modalTitle={pickLang(lang, "Desimal Tampilan Angka", "Display Decimal Places")}
-                  value={String(decimalPlaces)}
-                  language={lang}
-                  popoverMinWidthPx={260}
-                  onChange={(val) => handleSetDecimalPlaces(Number(val) as 0 | 1 | 2)}
-                  options={[
-                    {
-                      value: "0",
-                      label: pickLang(
-                        lang,
-                        "0 desimal (Bulat, contoh 18%)",
-                        "0 decimals (Integer, e.g. 18%)",
-                      ),
-                    },
-                    {
-                      value: "1",
-                      label: pickLang(
-                        lang,
-                        isAntiSlop
-                          ? "1 desimal (xx,0, contoh 18,5%)"
-                          : "1 desimal (xx,0 - contoh 18,5%)",
-                        isAntiSlop
-                          ? "1 decimal (xx.0, e.g. 18.5%)"
-                          : "1 decimal (xx.0 - e.g. 18.5%)",
-                      ),
-                    },
-                    {
-                      value: "2",
-                      label: pickLang(
-                        lang,
-                        isAntiSlop
-                          ? "2 desimal (xx,00, contoh 18,50%)"
-                          : "2 desimal (xx,00 - contoh 18,50%)",
-                        isAntiSlop
-                          ? "2 decimals (xx.00, e.g. 18.50%)"
-                          : "2 decimals (xx.00 - e.g. 18.50%)",
-                      ),
-                    },
-                  ]}
-                />
-              </div>
+              <Switch
+                checked={isDecimalEnabled}
+                onCheckedChange={(checked) => handleSetDecimalPlaces(checked ? 2 : 0)}
+                data-setting-control="decimal-places"
+                label={pickLang(lang, "Desimal Tampilan Angka", "Display Decimal Places")}
+              />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-              <div className="max-w-md">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-[var(--text-primary)]">
-                    {pickLang(
-                      lang,
-                      "Singkatan Nama Nutrien (PK, EM, LK, SK)",
-                      "Abbreviate Nutrient Names (CP, ME, EE, CF)",
-                    )}
-                  </p>
-                  <Badge tone={isNutrientAbbreviated ? "emerald" : "sky"}>
-                    {isNutrientAbbreviated
-                      ? pickLang(lang, "Disingkat (Default)", "Abbreviated (Default)")
-                      : pickLang(lang, "Nama Lengkap", "Full Names")}
-                  </Badge>
-                </div>
-                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              <div className="flex max-w-md flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
                   {pickLang(
                     lang,
-                    "Aktif (Default): menampilkan singkatan ringkas (PK, EM, LK, SK). Matikan untuk menampilkan nama lengkap (Protein Kasar, Energi Metabolis, Lemak Kasar, Serat Kasar).",
-                    "On (Default): displays compact abbreviations (CP, ME, EE, CF). Turn off to show full names (Crude Protein, Metabolizable Energy, Ether Extract, Crude Fiber).",
+                    "Singkatan Nama Nutrien (PK, EM, LK, SK)",
+                    "Abbreviate Nutrient Names (CP, ME, EE, CF)",
                   )}
                 </p>
+                <Badge tone={isNutrientAbbreviated ? "emerald" : "sky"}>
+                  {isNutrientAbbreviated
+                    ? pickLang(lang, "Disingkat (Default)", "Abbreviated (Default)")
+                    : pickLang(lang, "Nama Lengkap", "Full Names")}
+                </Badge>
               </div>
               <Switch
                 checked={isNutrientAbbreviated}

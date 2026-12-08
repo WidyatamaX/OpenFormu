@@ -749,7 +749,7 @@ export function FormulationWorkbench({
 
       {/* Mobile & Tablet Stepper Content (< 1024px ONLY — keep-alive steps for instant GPU switches) */}
       {!isDesktopLayout && (
-        <div className="landscape-workbench-scroll p-3 pb-36 md:p-4 md:pb-8 lg:hidden">
+        <div className="mobile-workbench-scroll landscape-workbench-scroll p-3 md:p-4 lg:hidden">
           {isMobileStepMounted("ingredients") && (
             <div
               data-mobile-step-pane="ingredients"
@@ -893,7 +893,6 @@ export function FormulationWorkbench({
         language={language}
         isSolving={store.isSolving}
         onShowResults={() => handleMobileStepChange("results")}
-        onRecalculate={store.recalculate}
       />
 
       <IngredientDetailSheet

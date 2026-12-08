@@ -320,10 +320,7 @@ export const ResultsPanel = memo(function ResultsPanel({
     <Card
       interactive={false}
       highlight={isBlockingFailure ? "coral" : "none"}
-      className={cn(
-        "selectable-panel flex flex-col lg:h-full lg:overflow-hidden",
-        !isAntiSlop && "acrylic-panel",
-      )}
+      className={cn("selectable-panel flex flex-col", !isAntiSlop && "acrylic-panel")}
     >
       {!hideKpiStrip && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-2.5">
@@ -449,7 +446,7 @@ export const ResultsPanel = memo(function ResultsPanel({
         </div>
       )}
 
-      <div className="custom-scrollbar space-y-3 p-3 lg:flex-1 lg:overflow-y-auto">
+      <div className="space-y-3 p-3">
         <ConflictDiagnosticsBanner
           status={result.status}
           conflicts={result.conflicts ?? []}
@@ -514,7 +511,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                       </Badge>
                     </div>
 
-                    <div className="custom-scrollbar overflow-x-auto">
+                    <div className="custom-scrollbar overflow-x-auto overflow-y-hidden overscroll-y-auto">
                       <table className="w-full border-collapse text-xs">
                         <thead
                           className={cn(

@@ -155,7 +155,7 @@ export const tier1Cases = [
     id: "T1-F2-01",
     tier: 1,
     feature: "F2",
-    title: "Settings renders 3-mode selector (Biasa, Enhance, Profesional)",
+    title: "Settings renders 3-mode selector (Standar, Enhance, Profesional)",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
@@ -164,7 +164,7 @@ export const tier1Cases = [
         const legacySwitchCount = await page
           .locator('button[role="switch"][aria-label="UI Enhancer"]')
           .count();
-        const biasaCount = await page.getByRole("radio", { name: /^Biasa\b/i }).count();
+        const biasaCount = await page.getByRole("radio", { name: /^Standar(d)?\b/i }).count();
         const enhancedCount = await page.getByRole("radio", { name: /^Enhance(d)?\b/i }).count();
         const profesionalCount = await page
           .getByRole("radio", { name: /^Profesional\b|^Professional\b/i })
@@ -172,7 +172,7 @@ export const tier1Cases = [
         return { legacySwitchCount, biasaCount, enhancedCount, profesionalCount };
       });
       assert.equal(res.legacySwitchCount, 0, "Old 2-state UI Enhancer switch must be replaced");
-      assert.ok(res.biasaCount >= 1, "Biasa radio option missing");
+      assert.ok(res.biasaCount >= 1, "Standar radio option missing");
       assert.ok(res.enhancedCount >= 1, "Enhance radio option missing");
       assert.ok(res.profesionalCount >= 1, "Profesional radio option missing");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F2-01");
@@ -182,19 +182,19 @@ export const tier1Cases = [
     id: "T1-F2-02",
     tier: 1,
     feature: "F2",
-    title: "Clicking Biasa activates Biasa radio and DOM mode",
+    title: "Clicking Standar activates Standar radio and DOM mode",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Biasa");
+        await H.selectUiMode(page, "Standar");
         const checked = await page
-          .getByRole("radio", { name: /^Biasa\b/i })
+          .getByRole("radio", { name: /^Standar(d)?\b/i })
           .first()
           .getAttribute("aria-checked");
         const uiMode = await page.evaluate(() => document.documentElement.dataset.uiMode ?? null);
         return { checked, uiMode };
       });
-      assert.equal(res.checked, "true", "Biasa radio aria-checked");
+      assert.equal(res.checked, "true", "Standar radio aria-checked");
       assert.equal(res.uiMode, "biasa", "DOM data-ui-mode");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F2-02");
     },
@@ -253,7 +253,7 @@ export const tier1Cases = [
         await H.navigateTo(page, "settings");
         await H.ensureSettingsBasicTab(page);
 
-        const biasaRadio = page.getByRole("radio", { name: /^Biasa\b/i }).first();
+        const biasaRadio = page.getByRole("radio", { name: /^Standar(d)?\b/i }).first();
         await biasaRadio.focus();
         await page.keyboard.press("Space");
         await page.waitForTimeout(120);

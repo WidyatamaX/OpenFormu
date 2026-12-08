@@ -825,7 +825,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                   beefState === "growth" ? "grid-cols-2" : "grid-cols-1",
                 )}
               >
-                <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[var(--text-secondary)] sm:inline-flex sm:shrink-0 sm:flex-row sm:items-center sm:gap-1.5 sm:whitespace-nowrap">
+                <label className="flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-[var(--text-secondary)] sm:inline-flex sm:shrink-0 sm:flex-row sm:items-center sm:gap-1.5 sm:whitespace-nowrap">
                   <span className="px-0.5 sm:hidden">
                     {pickLang(language, "BB (kg)", "BW (kg)")}
                   </span>
@@ -848,14 +848,14 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                           applyBeefUpdate(v, beefAdg, beefState);
                         }
                       }}
-                      className="min-h-11 w-full px-2 py-0 text-[11px] md:h-7 md:min-h-7"
+                      className="min-h-11 w-full px-2 py-0 md:h-7 md:min-h-7"
                     />
                   </span>
                   <span className="hidden sm:inline">kg</span>
                 </label>
 
                 {beefState === "growth" && (
-                  <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[var(--text-secondary)] sm:inline-flex sm:shrink-0 sm:flex-row sm:items-center sm:gap-1.5 sm:whitespace-nowrap">
+                  <label className="flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-[var(--text-secondary)] sm:inline-flex sm:shrink-0 sm:flex-row sm:items-center sm:gap-1.5 sm:whitespace-nowrap">
                     <span className="px-0.5 sm:hidden">
                       {pickLang(language, "PBBH (kg/hr)", "ADG (kg/d)")}
                     </span>
@@ -878,7 +878,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                             applyBeefUpdate(beefBw, v, beefState);
                           }
                         }}
-                        className="min-h-11 w-full px-2 py-0 text-[11px] md:h-7 md:min-h-7"
+                        className="min-h-11 w-full px-2 py-0 md:h-7 md:min-h-7"
                       />
                     </span>
                     <span className="hidden sm:inline">kg/hr</span>
@@ -907,7 +907,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                   dairyDry ? "grid-cols-1" : "grid-cols-3",
                 )}
               >
-                <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[var(--text-secondary)] sm:inline-flex sm:shrink-0 sm:flex-row sm:items-center sm:gap-1.5 sm:whitespace-nowrap">
+                <label className="flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-[var(--text-secondary)] sm:inline-flex sm:shrink-0 sm:flex-row sm:items-center sm:gap-1.5 sm:whitespace-nowrap">
                   <span className="px-0.5 sm:hidden">
                     {pickLang(language, "BB (kg)", "BW (kg)")}
                   </span>
@@ -930,7 +930,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                           applyDairyUpdate(v, dairyMilk, dairyFat, dairyStandard, dairyDry);
                         }
                       }}
-                      className="min-h-11 w-full px-2 py-0 text-[11px] md:h-7 md:min-h-7"
+                      className="min-h-11 w-full px-2 py-0 md:h-7 md:min-h-7"
                     />
                   </span>
                   <span className="hidden sm:inline">kg</span>
@@ -938,7 +938,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
 
                 {!dairyDry && (
                   <>
-                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[var(--text-secondary)] sm:inline-flex sm:shrink-0 sm:flex-row sm:items-center sm:gap-1.5 sm:whitespace-nowrap">
+                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-[var(--text-secondary)] sm:inline-flex sm:shrink-0 sm:flex-row sm:items-center sm:gap-1.5 sm:whitespace-nowrap">
                       <span className="px-0.5 sm:hidden">
                         {pickLang(language, "Susu (L)", "Milk (L)")}
                       </span>
@@ -961,13 +961,13 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                               applyDairyUpdate(dairyBw, v, dairyFat, dairyStandard, dairyDry);
                             }
                           }}
-                          className="min-h-11 w-full px-2 py-0 text-[11px] md:h-7 md:min-h-7"
+                          className="min-h-11 w-full px-2 py-0 md:h-7 md:min-h-7"
                         />
                       </span>
                       <span className="hidden sm:inline">L</span>
                     </label>
 
-                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-[var(--text-secondary)] sm:inline-flex sm:shrink-0 sm:flex-row sm:items-center sm:gap-1.5 sm:whitespace-nowrap">
+                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-semibold text-[var(--text-secondary)] sm:inline-flex sm:shrink-0 sm:flex-row sm:items-center sm:gap-1.5 sm:whitespace-nowrap">
                       <span className="px-0.5 sm:hidden">
                         {pickLang(language, "Lemak (%)", "Fat (%)")}
                       </span>
@@ -986,7 +986,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                               applyDairyUpdate(dairyBw, dairyMilk, v, dairyStandard, dairyDry);
                             }
                           }}
-                          className="min-h-11 w-full px-2 py-0 text-[11px] md:h-7 md:min-h-7"
+                          className="min-h-11 w-full px-2 py-0 md:h-7 md:min-h-7"
                         />
                       </span>
                       <span className="hidden sm:inline">%</span>
@@ -1167,7 +1167,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
             <span className="hidden shrink-0 text-[11px] font-semibold whitespace-nowrap text-[var(--text-secondary)] sm:inline">
               Mode
             </span>
-            <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
+            <div className="min-w-0 flex-1 sm:w-44 sm:flex-none">
               <OptimizationModeSelector
                 value={config.optimizationMode}
                 onChange={onSetMode}

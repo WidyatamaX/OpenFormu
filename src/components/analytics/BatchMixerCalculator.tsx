@@ -487,7 +487,7 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
           </div>
 
           {/* Desktop Composition Table */}
-          <div className="hidden overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] md:block">
+          <div className="hidden overflow-x-auto overflow-y-hidden overscroll-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] md:block">
             <table className="w-full border-collapse text-xs">
               <thead className="bg-[var(--bg-sunken)] text-[11px] font-bold tracking-wide text-[var(--text-secondary)]">
                 <tr>
