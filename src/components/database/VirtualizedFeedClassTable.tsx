@@ -105,7 +105,7 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
     <div
       ref={scrollContainerRef}
       style={{ touchAction: "pan-x pan-y" }}
-      className="custom-scrollbar max-h-[360px] overflow-auto"
+      className={cn("custom-scrollbar overflow-auto", useVirtual ? "h-[360px]" : "max-h-[360px]")}
     >
       <table className="w-max min-w-full border-collapse text-left text-xs">
         <thead className="sticky top-0 z-10 bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]">

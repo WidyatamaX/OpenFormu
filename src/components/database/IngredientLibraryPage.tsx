@@ -548,7 +548,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
             type="button"
             onClick={() => setSyncNotice(null)}
             aria-label={pickLang(language, "Tutup notifikasi", "Dismiss notice")}
-            className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-sunken)] hover:text-[var(--text-primary)]"
+            className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-sunken)] hover:text-[var(--text-primary)] md:h-6 md:w-6 md:min-h-0 md:min-w-0"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

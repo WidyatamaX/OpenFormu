@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Languages, Menu, Moon, Palette, RefreshCw, Sun } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import appLogo from "../../assets/logo-squircle.png";
@@ -54,11 +54,23 @@ export function AppShell({
     "closed",
   );
   const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(resolveDefaultSidebarExpanded);
-  const [prefersReduced] = useState<boolean>(() =>
+  const [prefersReduced, setPrefersReduced] = useState<boolean>(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
       : false,
   );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return undefined;
+    }
+    const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = (event: MediaQueryListEvent) => setPrefersReduced(event.matches);
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    }
+    return undefined;
+  }, []);
   const themeCtx = useOptionalThemeContext();
   const uiMode = themeCtx?.uiMode ?? (themeCtx?.uiEnhancer === false ? "biasa" : "enhanced");
   const isEnhanced = uiMode === "enhanced";
@@ -293,7 +305,7 @@ export function AppShell({
                 "safe-area-main-x min-h-0 min-w-0 flex-1 overflow-x-hidden overscroll-contain focus:outline-none",
                 route === "formulation"
                   ? "overflow-hidden"
-                  : "workspace-main-scrollbar overflow-y-auto pb-24 md:pb-4 lg:pb-0",
+                  : "workspace-main-scrollbar overflow-y-auto pb-24 will-change-scroll md:pb-4 lg:pb-0",
               )}
             >
               {children}

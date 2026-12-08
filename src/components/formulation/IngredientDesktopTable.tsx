@@ -1136,7 +1136,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                       "Perlebar tampilan nama bahan",
                       "Expand ingredient name width",
                     )}
-                    className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[10px] font-bold text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)]"
+                    className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[10px] font-bold text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)] md:h-5 md:w-5 md:min-h-0 md:min-w-0"
                   >
                     ↔
                   </button>

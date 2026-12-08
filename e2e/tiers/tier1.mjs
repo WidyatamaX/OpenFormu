@@ -1133,19 +1133,47 @@ export const tier1Cases = [
     tier: 1,
     feature: "F8",
     title:
-      "Keep-alive tab round-trip (formulation -> ingredients -> recipes -> ingredients) restores virtualized rows",
+      "Keep-alive tab round-trip restores virtualized rows, outer main scroll, resets sibling route scroll, and releases pane transform",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
         await H.navigateTo(page, "ingredients");
-        await page.waitForTimeout(200);
+        await page.waitForTimeout(300);
         const rowsInitial = await page.locator("tbody tr:visible").count();
+        const scrolledBefore = await page.evaluate(async () => {
+          const main = document.getElementById("main-content");
+          if (main) main.scrollTop = 750;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return main ? Math.round(main.scrollTop) : 0;
+        });
+
+        await H.navigateTo(page, "settings");
+        await page.waitForTimeout(200);
+        const settingsScrollTop = await page.evaluate(() =>
+          Math.round(document.getElementById("main-content")?.scrollTop ?? -1),
+        );
+
         await H.navigateTo(page, "recipes");
         await page.waitForTimeout(180);
+
         await H.navigateTo(page, "ingredients");
-        await page.waitForTimeout(250);
+        await page.waitForTimeout(300);
         const rowsAfterReturn = await page.locator("tbody tr:visible").count();
-        return { rowsInitial, rowsAfterReturn };
+        const afterReturn = await page.evaluate(() => {
+          const main = document.getElementById("main-content");
+          const pane = document.querySelector('[data-route-pane="ingredients"]');
+          return {
+            mainScrollTop: main ? Math.round(main.scrollTop) : -1,
+            paneTransform: pane ? getComputedStyle(pane).transform : null,
+          };
+        });
+        return {
+          rowsInitial,
+          rowsAfterReturn,
+          scrolledBefore,
+          settingsScrollTop,
+          afterReturn,
+        };
       });
       assert.ok(
         res.rowsInitial >= 10,
@@ -1154,6 +1182,24 @@ export const tier1Cases = [
       assert.ok(
         res.rowsAfterReturn >= 10,
         `Expected >= 10 visible ingredient rows after keep-alive return, got ${res.rowsAfterReturn}`,
+      );
+      assert.ok(
+        res.scrolledBefore >= 600,
+        `Expected ingredients main scroll >= 600 before switching, got ${res.scrolledBefore}`,
+      );
+      assert.equal(
+        res.settingsScrollTop,
+        0,
+        `Expected sibling route (settings) main scroll reset to 0, got ${res.settingsScrollTop}`,
+      );
+      assert.ok(
+        Math.abs(res.afterReturn.mainScrollTop - res.scrolledBefore) <= 20,
+        `Expected ingredients main scroll restored near ${res.scrolledBefore}, got ${res.afterReturn.mainScrollTop}`,
+      );
+      assert.equal(
+        res.afterReturn.paneTransform,
+        "none",
+        `Expected route pane transform to release to none after enter animation, got ${res.afterReturn.paneTransform}`,
       );
       assert.noConsoleErrors(await session.getConsoleErrors(), "T1-F8-06");
     },

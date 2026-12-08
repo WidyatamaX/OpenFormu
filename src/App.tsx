@@ -80,10 +80,17 @@ function AppContent() {
   const savedRouteScrollsRef = useRef<Map<AppRoute, Map<HTMLElement, SavedScrollPosition>>>(
     new Map(),
   );
+  const savedMainScrollRef = useRef<Map<AppRoute, number>>(new Map());
   const currentRouteRef = useRef<AppRoute>(store.route);
 
   const captureRouteScroll = useCallback((routeToCapture: AppRoute) => {
     if (typeof document === "undefined" || !KEEP_ALIVE_ROUTES.has(routeToCapture)) return;
+    if (routeToCapture !== "formulation") {
+      const mainEl = document.getElementById("main-content");
+      if (mainEl) {
+        savedMainScrollRef.current.set(routeToCapture, mainEl.scrollTop);
+      }
+    }
     const pane = document.querySelector<HTMLElement>(`[data-route-pane="${routeToCapture}"]`);
     if (!pane || pane.hidden) return;
     const map = new Map<HTMLElement, SavedScrollPosition>();
@@ -101,9 +108,24 @@ function AppContent() {
 
   useLayoutEffect(() => {
     currentRouteRef.current = store.route;
-    if (!KEEP_ALIVE_ROUTES.has(store.route)) return;
-    const saved = savedRouteScrollsRef.current.get(store.route);
-    if (!saved || saved.size === 0) return;
+    if (typeof document === "undefined") return undefined;
+
+    const mainEl = document.getElementById("main-content");
+    const targetMainTop =
+      store.route !== "formulation" && KEEP_ALIVE_ROUTES.has(store.route)
+        ? (savedMainScrollRef.current.get(store.route) ?? 0)
+        : 0;
+    const savedInner = KEEP_ALIVE_ROUTES.has(store.route)
+      ? savedRouteScrollsRef.current.get(store.route)
+      : undefined;
+
+    if (mainEl && targetMainTop === 0 && mainEl.scrollTop !== 0) {
+      mainEl.scrollTop = 0;
+    }
+
+    if (targetMainTop === 0 && (!savedInner || savedInner.size === 0)) {
+      return undefined;
+    }
 
     let cancelled = false;
     let rafId = 0;
@@ -111,16 +133,24 @@ function AppContent() {
     const restore = (attemptsLeft: number) => {
       if (cancelled) return;
       let needsRetry = false;
-      for (const [el, pos] of saved.entries()) {
-        if (!el.isConnected) continue;
-        if (pos.top > 0) {
-          el.scrollTop = pos.top;
-          if (Math.abs(el.scrollTop - pos.top) > 4 && attemptsLeft > 0) {
-            needsRetry = true;
-          }
+      if (mainEl && targetMainTop > 0 && mainEl.isConnected) {
+        mainEl.scrollTop = targetMainTop;
+        if (Math.abs(mainEl.scrollTop - targetMainTop) > 4 && attemptsLeft > 0) {
+          needsRetry = true;
         }
-        if (pos.left > 0) {
-          el.scrollLeft = pos.left;
+      }
+      if (savedInner) {
+        for (const [el, pos] of savedInner.entries()) {
+          if (!el.isConnected) continue;
+          if (pos.top > 0) {
+            el.scrollTop = pos.top;
+            if (Math.abs(el.scrollTop - pos.top) > 4 && attemptsLeft > 0) {
+              needsRetry = true;
+            }
+          }
+          if (pos.left > 0) {
+            el.scrollLeft = pos.left;
+          }
         }
       }
       if (needsRetry && typeof requestAnimationFrame === "function") {

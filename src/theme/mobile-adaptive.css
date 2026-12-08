@@ -186,6 +186,10 @@ a,
     padding-bottom: 0.25rem;
   }
 
+  [data-ui-mode="enhanced"] .safe-area-sticky-bar {
+    bottom: calc(4rem + var(--safe-area-bottom));
+  }
+
   .landscape-sticky-meta {
     display: flex;
     align-items: center;

@@ -121,7 +121,7 @@ node scripts/build-catalog.mjs
 - [Formulation Mathematics](docs/formulation-math.md)
 - [Data Schema](docs/data-schema.md)
 - [Roadmap](docs/ROADMAP.md)
-- [Anti-Slop WCAG AA Theme](src/theme/anti-slop.css)
+- [Profesional WCAG AA/AAA Theme](src/theme/profesional.css)
 - [Complete Guidebook v1.0.0 (PDF)](docs/OpenFormu-Booklet-Panduan-Lengkap.pdf)
 - [Contributing Guide](CONTRIBUTING.md) | [Security Policy](SECURITY.md) | [Code Signing Policy](CODE_SIGNING_POLICY.md)
 - [Windows Code Signing Guide](docs/windows-signing.md) | [Linux & Flathub Guide](docs/flathub-submission.md) | [Android F-Droid Guide](docs/fdroid-submission.md)

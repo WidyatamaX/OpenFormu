@@ -646,18 +646,18 @@
     color: var(--shell-active-fg);
   }
 
-  /* Keep-Alive GPU Tab Pane Entrance */
+  /* Keep-Alive GPU Tab Pane Entrance (backwards fill avoids pinning a permanent transform containing block) */
   .route-pane-enter {
-    animation: openformu-pane-enter var(--duration-quick) var(--ease-out) both;
+    animation: openformu-pane-enter var(--duration-quick) var(--ease-out) backwards;
   }
 
   /* Drawer & Sheet GPU Entrance (Emil Kowalski / transitions.dev drawer curve) */
   .sheet-backdrop-enter {
-    animation: openformu-backdrop-enter var(--duration-quick) var(--ease-out) both;
+    animation: openformu-backdrop-enter var(--duration-quick) var(--ease-out) backwards;
   }
 
   .sheet-panel-enter {
-    animation: openformu-sheet-enter var(--duration-sheet) var(--ease-drawer) both;
+    animation: openformu-sheet-enter var(--duration-sheet) var(--ease-drawer) backwards;
   }
 
   [data-ui-mode="biasa"] .sheet-panel-enter {
@@ -748,7 +748,7 @@
 }
 
 .gpu-text-crossfade {
-  animation: openformu-text-crossfade 150ms var(--ease-out) both;
+  animation: openformu-text-crossfade 150ms var(--ease-out) backwards;
 }
 
 [data-motion-engine="css_native"] .gpu-text-crossfade {

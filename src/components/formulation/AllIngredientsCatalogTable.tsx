@@ -135,7 +135,10 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
     <div
       ref={scrollRef}
       style={{ touchAction: "pan-x pan-y" }}
-      className="custom-scrollbar max-h-[240px] overflow-auto rounded-xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface))]"
+      className={cn(
+        "custom-scrollbar overflow-auto rounded-xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface))]",
+        useVirtual ? "h-[240px]" : "max-h-[240px]",
+      )}
     >
       <table className="w-max min-w-full border-collapse text-left text-xs">
         <thead className="sticky top-0 z-10 bg-[var(--glass-sticky-bg,var(--bg-sunken))] text-[11px] font-bold text-[var(--text-secondary)]">
