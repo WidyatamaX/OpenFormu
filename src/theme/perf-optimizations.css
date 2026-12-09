@@ -79,6 +79,14 @@
     visibility: hidden;
   }
 
+  /* Prevent stale cached theme/mode colors from interpolating via transition-colors when unhiding a keep-alive pane */
+  .keep-alive-pane-hidden,
+  .keep-alive-pane-hidden *,
+  [data-route-pane][data-theme-snap="true"] *,
+  [data-ui-mode="profesional"] [data-route-pane] * {
+    transition-duration: 0s !important;
+  }
+
   /* Streamlined 2-layer shadow on repeating mobile scroll cards (identical depth, faster Mali/Adreno raster) */
   @media (pointer: coarse) {
     .cv-auto-card {

@@ -99,6 +99,36 @@ function AppContent() {
   );
   const savedMainScrollRef = useRef<Map<AppRoute, number>>(new Map());
   const currentRouteRef = useRef<AppRoute>(store.route);
+  const themeSignature = `${themeCtx.uiMode}:${themeCtx.paletteId}:${themeCtx.resolvedMode}`;
+  const paneThemeSigRef = useRef<Map<AppRoute, string>>(new Map());
+
+  // When unhiding a keep-alive pane after a theme/mode/palette change, snap colors in 0ms
+  // so content-visibility:hidden never interpolates from stale cached styles.
+  useLayoutEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const prevSig = paneThemeSigRef.current.get(store.route);
+    paneThemeSigRef.current.set(store.route, themeSignature);
+    if (!prevSig || prevSig === themeSignature) return undefined;
+    const pane = document.querySelector<HTMLElement>(`[data-route-pane="${store.route}"]`);
+    if (!pane) return undefined;
+    pane.dataset.themeSnap = "true";
+    // Force style flush so final theme colors apply with transition-duration: 0s before next frame
+    void pane.offsetHeight;
+    let rafId = 0;
+    if (typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(() => {
+        delete pane.dataset.themeSnap;
+      });
+    } else {
+      delete pane.dataset.themeSnap;
+    }
+    return () => {
+      if (rafId && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
+      delete pane.dataset.themeSnap;
+    };
+  }, [store.route, themeSignature]);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
