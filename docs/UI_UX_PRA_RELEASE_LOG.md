@@ -348,3 +348,54 @@ Measured via `node scripts/profile-ui.mjs --label=after --skip-build --port=4197
   - `npm test` (Vitest): **53/53 files, 395/395 tests PASS**.
   - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`.
   - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified identical SHA-256 across `Pre-Deploy (Testing)` and `.local-builds/v1.3.1-pra-ui-ux.6/`).
+
+---
+
+### `v1.3.1-pra-ui-ux.7` — Settings & AMOLED Cleanup, Desktop Sidebar Liquid Glass Waterline, Live-Dynamic Drag-to-Switch & Android 60-120 FPS Perf
+
+- **Status:** Built, Stress-Audited & Verified (`2026-12-09`, branch `UI/UX`, commits `5a599f4`, `72dc0dc`, `631ff27`, `74d1238`, `868bb82`)
+- **Local Build Output:**
+  - Web PWA: `.local-builds/v1.3.1-pra-ui-ux.7/dist-web` (33 files, `6,784.3 KB`; CSS `209.62 KB`)
+  - Native WebView (Capacitor/Tauri assets): `.local-builds/v1.3.1-pra-ui-ux.7/dist-native` (30 files, `6,766.9 KB`; zero `sw.js`)
+  - Manifest: `.local-builds/v1.3.1-pra-ui-ux.7/build-manifest.json`
+  - Android Capacitor Sync: `npx cap sync android` synced `dist-native` into `android/app/src/main/assets/public` (`@capacitor/filesystem@8.1.5`, `@capacitor/haptics@8.0.2`, `@capacitor/share@8.0.3`).
+  - **Android Debug APK (`OpenFormu-v1.3.1-pra-ui-ux.7-android-debug.apk`):** Built from `868bb82` via `.\gradlew.bat assembleDebug --no-daemon` (`BUILD SUCCESSFUL`, exit `0`, zero `android/local.properties` left behind).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.7-android-debug.apk`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.7/OpenFormu-v1.3.1-pra-ui-ux.7-android-debug.apk`
+    - Size: `8,420,506` bytes (`~8.03 MiB`)
+    - SHA-256 (verified identical in both folders): `EE94C3E4CD7519AFB1206950C05D885A7C7AABA5B661F09305F6A39758837FA5`
+    - Verification: `apksigner verify` + `aapt2 dump badging` PASS (`io.github.widyatamax.openformu` v`1.3.1`, `versionCode=16`, `targetSdk=36`, `INTERNET` + `VIBRATE`).
+  - **Windows x64 Portable EXE (`OpenFormu-v1.3.1-pra-ui-ux.7-windows-portable.exe`):** Built from `868bb82` via offline `tauri build --target x86_64-pc-windows-msvc --bundles nsis` with `lld-link` / `clang-cl` / `llvm-rc` / `xwin` (exit `0`).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.7-windows-portable.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.7/OpenFormu-v1.3.1-pra-ui-ux.7-windows-portable.exe`
+    - Size: `13,611,008` bytes (`~12.98 MiB`)
+    - SHA-256 (verified identical in both folders): `04907A6A76E45E47159CE7F994A36D3C2AFE31D5D66C596EF42F0120C4CF32B5`
+    - Verification: 3-second local Windows WebView2 runtime smoke test (isolated user data folder) passed (`AliveAfter3s=True`, `WorkingSetMiB=48.3`, exited cleanly on stop).
+  - **Windows x64 NSIS Setup EXE (`OpenFormu-v1.3.1-pra-ui-ux.7-windows-setup.exe`):**
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.7-windows-setup.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.7/OpenFormu-v1.3.1-pra-ui-ux.7-windows-setup.exe`
+    - Size: `4,529,491` bytes (`~4.32 MiB`)
+    - SHA-256 (verified identical in both folders): `351CEF9A6EB0EF23BE5A4D97A69B45B8566AD1ED39DF4EEB5D439D1EE9FF7E3A`
+  - **Pre-Deploy Hygiene:** Replaced all stale `v1.3.1-pra-ui-ux.5` and `v1.3.1-pra-ui-ux.6` binaries in `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` with verified `v1.3.1-pra-ui-ux.7` binaries (0 locked files remained) while preserving `.local-builds/v1.3.1-pra-ui-ux.6/` archive.
+- **Changes (`5a599f4`, `72dc0dc`, `631ff27`, `74d1238`, `868bb82` — 0 solver/data changes):**
+  - **Settings & AMOLED Cleanup (`5a599f4`):**
+    - Removed `6 Palet × Terang / Gelap · <Palette> (<Mode>)` subtitle in `ThemeSwitcherMenu.tsx` and pruned dead dynamic pattern + `localizeModeWord` in `src/i18n/dynamic-patterns.ts`.
+    - Completely removed `Android OLED Hitam Pekat (#000000)` / AMOLED mode (`amoledPureBlack`, `setAmoledPureBlack`, `data-amoled`) across `SettingsPage.tsx`, `ThemeSwitcherMenu.tsx`, `use-theme.ts`, `pwa-theme-sync.ts`, `android-theme-bridge.ts`, `themes.css`, `profesional.css`, `neumorphism-shadows.css`, `mobile-adaptive.css`, `FormulationCharts.tsx`, `src/types/index.ts`, `src/utils/validators.ts`, `index.html` (legacy `amoledPureBlack` safely ignored on load; stale `data-amoled` stripped on boot), all 6 locale JSONs (`de`, `es`, `fr`, `ja`, `ko`, `zh-CN`), and contrast/Vitest/E2E suites.
+    - Shortened `"Singkatan Nama Nutrien (PK, EM, LK, SK)"` -> `"Singkatan Nama Nutrien"` / `"Nutrient Name Abbreviations"` across UI, aria-labels, and all 6 locale JSONs (badge `Disingkat (Default)` & switch behavior intact).
+  - **Desktop Sidebar Liquid Glass, Live-Dynamic Drag-to-Switch & Android 60-120 FPS Perf (`72dc0dc`, `631ff27`):**
+    - Added vertical `LiquidGlassWaterline` (`orientation="vertical"`, `forceDarkSurface`) + `.liquid-sidebar-lens` on `DesktopSidebar.tsx` with `--color-primary` translucent tint, top specular rim, velocity-reactive Y stretch/squash, vertical satellite droplets, arrival ripples, and vertical click + press-hold-drag live panel switching (Mode `biasa` matte sliding indicator; Mode `profesional` flat crisp indicator; Visual Effects OFF / reduced-motion settles instantly).
+    - Upgraded `use-nav-pill-drag.ts` with `orientation` (`horizontal`/`vertical`), 4.5px deadzone from anywhere on track, and `onHoverSlotChange(slotIndex)` firing immediately on >50% slot crossing: dragging across Formulasi/Bahan/Resep switches panels LIVE while pointer is still down (0 snap-back) + `hapticSelection()`; slot 3 (`Menu`) highlights on hover and opens drawer on release.
+    - Android 60-120 FPS perf hardening (0 visual quality reduction): disabled moving `backdrop-filter` on `[data-waterline-active="true"] .liquid-nav-lens` (kept stationary subtle blur on `.liquid-nav-capsule` + CSS blur fallback when WebGL is off), removed per-scroll capsule/sticky-bar `translate3d` mutations, optimized `LiquidGlassWaterline` shader (`dp > 3.0` early-out, packed `uSatCount`/`uRipCount` bounds, coarse-pointer DPR cap `1.25` / desktop `1.5`, strictly self-stopping rAF), gated WebGL canvas mounts via `matchMedia` (`<768px` mobile vs `>=1024px` desktop, strictly 1 WebGL context per viewport), upgraded inactive keep-alive panes to `.keep-alive-pane-hidden` (`content-visibility: hidden; contain: strict; height: 0; visibility: hidden` + `inert` + `aria-hidden`) with idle pre-warming of primary tabs, added `touch-pan-y` on `<main>` & mobile workbench scroller, early-returned `use-liquid-scroll.ts` when `listeners.size === 0`, and streamlined 2-layer shadows on `.cv-auto-card` for coarse pointers.
+  - **Keep-Alive Theme Snap & E2E Console Parser (`74d1238`, `868bb82`):**
+    - Fixed `T1-F3-03` stale keep-alive theme color transitions (`src/theme/perf-optimizations.css`, `src/App.tsx`): tracked per-pane theme signature (`uiMode:paletteId:resolvedMode`) and set `data-theme-snap="true"` with synchronous style flush on unhide so `content-visibility: hidden` never interpolates from stale cached colors.
+    - Updated `parseConsoleErrorOutput` in `e2e/lib/browser.mjs` to handle Playwright CLI's `Returning N messages for level "error"` header.
+- **6x-CPU Playwright Metrics & Verification Summary (`v1.3.1-pra-ui-ux.7`):**
+  - **6x-CPU Throttled Playwright Live-Drag & Desktop Sidebar (`390x844` mobile & `1440x900` desktop):**
+    - **BEFORE:** Mobile `liveDuringBahan=false`, `liveDuringResep=false`, `scrollAvg=24.8ms` (`p95=50ms`); Desktop `hasSidebarTrack=false` (hidden mobile WebGL canvas mounted on desktop).
+    - **AFTER:** Mobile `canvasCount=1`, `liveDuringBahan=true`, `liveDuringResep=true`, `afterReleaseRoute="recipes"`, `dragP95=49.9ms` (`avg=25.8ms` while live-switching 2 full routes), `scrollAvg=25.0ms`; Desktop `canvasCount=1`, `hasSidebarTrack=true`, `sidebarWaterlineActive="true"`, `sidebarLiveBahan=true`.
+  - `npm run format:check`, `npm run typecheck`, `npm run lint`: **PASS** (`0` errors, `0` warnings).
+  - `node scripts/verify-palettes-contrast.mjs`: **726/726 WCAG 2.1 AA/AAA + tonal-hierarchy pairs PASS** (`372/372` `themes.css` + `354/354` `profesional.css` across all 6 palettes × Light/Dark).
+  - `npm test` (Vitest): **53/53 files, 397/397 tests PASS**.
+  - `node out/stress-audit-v4.mjs`: **PASS**.
+  - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`.
+  - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified identical SHA-256 across `Pre-Deploy (Testing)` and `.local-builds/v1.3.1-pra-ui-ux.7/`).
