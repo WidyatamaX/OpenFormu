@@ -781,12 +781,26 @@ const H = {
 
 function parseConsoleErrorOutput(raw) {
   const text = (raw ?? "").trim();
-  const match = /Total messages:\s*(\d+)\s*\(Errors:\s*(\d+),\s*Warnings:\s*(\d+)\)/i.exec(text);
-  const errorCount = match ? Number(match[2]) : 0;
+  const totalMatch = /Total messages:\s*(\d+)\s*\(Errors:\s*(\d+),\s*Warnings:\s*(\d+)\)/i.exec(
+    text,
+  );
+  const returningMatch = /Returning\s+(\d+)\s+messages?\s+for\s+level\s+["']?error["']?/i.exec(
+    text,
+  );
+  const errorCount = totalMatch
+    ? Number(totalMatch[2])
+    : returningMatch
+      ? Number(returningMatch[1])
+      : 0;
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith("Total messages:"));
+    .filter(
+      (line) =>
+        line.length > 0 &&
+        !/^Total messages:/i.test(line) &&
+        !/^Returning\s+\d+\s+messages?\s+for\s+level\b/i.test(line),
+    );
   return {
     errorCount,
     lines,
