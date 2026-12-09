@@ -256,3 +256,42 @@ Measured via `node scripts/profile-ui.mjs --label=after --skip-build --port=4197
   - `npm test` (Vitest full suite): **52/52 files, 386/386 tests PASS** (core HiGHS solver, nutrition equations, cattle/poultry requirements, export generators, validators, haptics, 8-language i18n, Liquid Glass motion, UI)
   - `node e2e/run-e2e.mjs --skip-build --port=4206`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`
   - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified byte-for-byte identical across `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` and `.local-builds/v1.3.1-pra-ui-ux.4/`)
+
+---
+
+### `v1.3.1-pra-ui-ux.5` — Step-2 Polish: 8-Language Dynamic Pattern Hardening, Liquid Scroll/Sheet/Select Refinement & Full Re-Verification
+
+- **Status:** Built, Stress-Audited & Verified (`2026-12-09`, branch `UI/UX`, commit `f56040d`)
+- **Local Build Output:**
+  - Web PWA: `.local-builds/v1.3.1-pra-ui-ux.5/dist-web` (33 files, `6,740.9 KB`; CSS `193.33 KB` / gzip `34.20 KB`)
+  - Native WebView (Capacitor/Tauri assets): `.local-builds/v1.3.1-pra-ui-ux.5/dist-native` (30 files, `6,723.6 KB`; zero `sw.js`)
+  - Manifest: `.local-builds/v1.3.1-pra-ui-ux.5/build-manifest.json`
+  - Android Capacitor Sync: `npx cap sync android` synced `dist-native` into `android/app/src/main/assets/public` (`@capacitor/filesystem@8.1.5`, `@capacitor/haptics@8.0.2`, `@capacitor/share@8.0.3`).
+  - **Android Debug APK (`OpenFormu-v1.3.1-pra-ui-ux.5-android-debug.apk`):** Built from `f56040d` via `.\gradlew.bat assembleDebug --no-daemon` (`BUILD SUCCESSFUL`, 184 tasks, exit `0`).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.5-android-debug.apk`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.5/OpenFormu-v1.3.1-pra-ui-ux.5-android-debug.apk`
+    - Size: `8,411,429` bytes (`~8.02 MiB`)
+    - SHA-256 (verified identical in both folders): `BC87AAE73E4404A99ECAE00907F8F4E43BD3EB63401EB0DC6FD4EBFF98315C50`
+    - Verification: `apksigner verify --verbose --print-certs` -> `Verifies` (APK Signature Scheme v2 = `true`, Signer #1 `CN=Android Debug`, RSA-2048); `aapt2 dump badging` -> `io.github.widyatamax.openformu` v`1.3.1` (`versionCode=16`, `minSdk=24`, `targetSdk=36`, `VIBRATE` + `INTERNET`).
+  - **Windows x64 Portable EXE (`OpenFormu-v1.3.1-pra-ui-ux.5-windows-portable.exe`):** Built from `f56040d` via offline `tauri build --target x86_64-pc-windows-msvc --bundles nsis` (exit `0`).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.5-windows-portable.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.5/OpenFormu-v1.3.1-pra-ui-ux.5-windows-portable.exe`
+    - Size: `13,607,936` bytes (`~12.98 MiB`)
+    - SHA-256 (verified identical in both folders): `13AE04E4512C46A24AE9DB8C840609976AB2A46A7F7DE3D22FC769A3CC2C963E`
+    - Verification: 3-second local Windows WebView2 runtime smoke test passed (`AliveAfter3s=True`, `WorkingSetMiB=47.7`, exited cleanly on stop).
+  - **Windows x64 NSIS Setup EXE (`OpenFormu-v1.3.1-pra-ui-ux.5-windows-setup.exe`):**
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.5-windows-setup.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.5/OpenFormu-v1.3.1-pra-ui-ux.5-windows-setup.exe`
+    - Size: `4,525,968` bytes (`~4.32 MiB`)
+    - SHA-256 (verified identical in both folders): `936650A21EA14C5A8EF7D86AC3408670C6E95C7EEED7338813ECB05D0BDBA35A`
+  - **Pre-Deploy Hygiene:** Replaced `v1.3.1-pra-ui-ux.4` binaries in `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` with verified `v1.3.1-pra-ui-ux.5` binaries while preserving `.local-builds/v1.3.1-pra-ui-ux.4/` archive.
+- **Changes (`f56040d`, 36 files):**
+  - Expanded dynamic multi-language translation patterns (`src/i18n/dynamic-patterns.ts`, `+152` lines) and added missing locale dictionary entries across all 6 new languages (`de`, `es`, `fr`, `ja`, `ko`, `zh-CN`).
+  - Refined Liquid Glass continuous scroll physics & motion utilities (`use-liquid-scroll.ts`, `liquid-motion.ts`, `MobileBottomNav.tsx`, `SheetDialog.tsx`, `SegmentedTabs.tsx`, `ThemedSelect.tsx`, `Switch.tsx`, `ExportDialog.tsx`, `App.tsx`, `AppShell.tsx`) plus added regression assertions (`tests/ui/ui-enhancer-and-trakteer.test.tsx`, `tests/i18n-and-liquid.test.ts`).
+- **Final Verification Summary (`v1.3.1-pra-ui-ux.5`):**
+  - `npm run format:check`, `npm run typecheck`, `npm run lint`: **PASS** (`0` errors, `0` warnings)
+  - `node scripts/verify-palettes-contrast.mjs`: **810/810 WCAG 2.1 AA/AAA + tonal-hierarchy pairs PASS** (`414/414` `themes.css` + `396/396` `profesional.css`)
+  - `npm test` (Vitest): **52/52 files, 388/388 tests PASS**
+  - `node out/stress-audit-v4.mjs`: **PASS** — Mobile Formulation (`60.0 FPS`, `p95: 16.9ms`, `max: 17.1ms`, `0` dropped, `CLS: 0`, `0` resting `will-change`), Mobile DB (`60.0 FPS`, `p95: 16.9ms`, `max: 16.9ms`, `0` dropped, `CLS: 0`), Desktop Formulation (`60.0 FPS`, `p95: 17.0ms`, `max: 17.1ms`, `0` dropped, `CLS: 0`), Desktop DB (`60.1 FPS`, `p95: 16.9ms`, `max: 17.0ms`, `0` dropped, `CLS: 0`), Rapid Tab DOM delta `0`, `0` pure `#FFFFFF` violations across all 6 Light palettes, `0/64` overflows & `0` clipped buttons across all 8 languages, `0` console errors
+  - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`
+  - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified identical SHA-256 across `Pre-Deploy (Testing)` and `.local-builds/v1.3.1-pra-ui-ux.5/`)
