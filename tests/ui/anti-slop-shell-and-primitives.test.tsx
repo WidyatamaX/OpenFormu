@@ -664,10 +664,10 @@ describe("Milestone M2 — Anti-Slop Shell, Accessibility & Core Primitives", ()
         <Switch
           checked
           onCheckedChange={vi.fn()}
-          label="Mode AMOLED"
-          data-theme-control="amoled"
-          data-testid="amoled-switch"
-          aria-describedby="amoled-hint"
+          label="Mode Uji"
+          data-setting-control="sample-toggle"
+          data-testid="custom-switch"
+          aria-describedby="sample-hint"
         />
       </ThemeProvider>,
     );
@@ -675,11 +675,11 @@ describe("Milestone M2 — Anti-Slop Shell, Accessibility & Core Primitives", ()
     expect(sw.className).toContain("min-h-11");
     expect(sw.className).toContain("min-w-11");
 
-    const amoledSw = screen.getByTestId("amoled-switch");
-    expect(amoledSw).toHaveAttribute("data-theme-control", "amoled");
-    expect(amoledSw).toHaveAttribute("aria-describedby", "amoled-hint");
-    expect(amoledSw.className).toContain("min-h-11");
-    expect(amoledSw.className).toContain("min-w-11");
+    const customSw = screen.getByTestId("custom-switch");
+    expect(customSw).toHaveAttribute("data-setting-control", "sample-toggle");
+    expect(customSw).toHaveAttribute("aria-describedby", "sample-hint");
+    expect(customSw.className).toContain("min-h-11");
+    expect(customSw.className).toContain("min-w-11");
 
     // NumericCellInput uses "-" instead of "—" and min-h-11 rounded-md in anti-slop
     render(
@@ -708,7 +708,7 @@ describe("Milestone M2 — Anti-Slop Shell, Accessibility & Core Primitives", ()
     }
   });
 
-  it("profesional.css passes WCAG AA unrounded contrast ratios across all 18 palette variants (6 palettes x Light/Dark/AMOLED)", () => {
+  it("profesional.css passes WCAG AA unrounded contrast ratios across all 12 palette variants (6 palettes x Light/Dark)", () => {
     const cssPath = resolve(process.cwd(), "src/theme/profesional.css");
     const css = readFileSync(cssPath, "utf8");
     const blockRegex =
@@ -724,18 +724,11 @@ describe("Milestone M2 — Anti-Slop Shell, Accessibility & Core Primitives", ()
     }
     expect(blocks).toHaveLength(12);
 
-    const variants = blocks.flatMap((b) =>
-      b.mode === "dark"
-        ? [
-            { name: `${b.theme}-dark`, tokens: b.tokens },
-            {
-              name: `${b.theme}-dark-amoled`,
-              tokens: { ...b.tokens, "--bg-canvas": "#000000", "--bg-sunken": "#000000" },
-            },
-          ]
-        : [{ name: `${b.theme}-light`, tokens: b.tokens }],
-    );
-    expect(variants).toHaveLength(18);
+    const variants = blocks.map((b) => ({
+      name: `${b.theme}-${b.mode}`,
+      tokens: b.tokens,
+    }));
+    expect(variants).toHaveLength(12);
 
     const failures: string[] = [];
     for (const { name, tokens: t } of variants) {

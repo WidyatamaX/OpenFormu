@@ -182,7 +182,7 @@ export const tier2Cases = [
     id: "T2-F2-04",
     tier: 2,
     feature: "F2",
-    title: "Profesional persists across Light -> Dark -> System -> AMOLED changes",
+    title: "Profesional persists across Light -> Dark -> System -> Dark changes",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
@@ -190,7 +190,6 @@ export const tier2Cases = [
         await H.setColorMode(page, "dark");
         await H.setColorMode(page, "system");
         await H.setColorMode(page, "dark");
-        await H.setAmoled(page, true);
         return await page.evaluate(() => ({
           uiMode: document.documentElement.dataset.uiMode ?? null,
           colorMode: document.documentElement.dataset.mode ?? null,
@@ -199,7 +198,7 @@ export const tier2Cases = [
       });
       assert.equal(state.uiMode, "profesional");
       assert.equal(state.colorMode, "dark");
-      assert.equal(state.amoled, "true");
+      assert.equal(state.amoled, null);
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-04");
     },
   },
@@ -227,7 +226,7 @@ export const tier2Cases = [
     },
   },
 
-  // F3: Full 5-Palette × Light/Dark/AMOLED Contrast & Reduced Motion
+  // F3: Full 6-Palette × Light/Dark Contrast, Settings Cleanup & Reduced Motion
   {
     id: "T2-F3-01",
     tier: 2,
@@ -294,31 +293,57 @@ export const tier2Cases = [
     id: "T2-F3-03",
     tier: 2,
     feature: "F3",
-    title: "Anti-Slop Dark + AMOLED (#000000) passes WCAG AA contrast across all 5 palettes",
+    title:
+      "Settings cleanup: palette subtitle & AMOLED toggle removed, concise nutrient abbreviation label",
     run: async ({ session, assert }) => {
-      await session.resetToFreshApp();
-      const results = await session.runScript(
-        async (page, arg, H) => {
-          await H.selectUiMode(page, "Anti-Slop");
-          await H.setColorMode(page, "dark");
-          await H.setAmoled(page, true);
-          const out = [];
-          for (const pid of arg.palettes) {
-            await H.navigateTo(page, "settings");
-            await H.ensureSettingsBasicTab(page);
-            await H.setPaletteId(page, pid);
-            const settingsPairs = await H.sampleContrastPairs(page);
-            await H.navigateTo(page, "formulation");
-            const formPairs = await H.sampleContrastPairs(page);
-            out.push({ pid, pairs: [...settingsPairs, ...formPairs] });
-          }
-          return out;
+      await session.resetToFreshApp({
+        seedStorage: {
+          "openformu-theme-mode": "dark",
+          "openformu-theme-amoled": "true",
         },
-        { palettes: ALL_PALETTES },
+      });
+      const res = await session.runScript(async (page, _arg, H) => {
+        await H.navigateTo(page, "settings");
+        await H.ensureSettingsBasicTab(page);
+        const basicText = await page.locator("main").innerText();
+        const basicAmoledCount = await page.locator('[data-theme-control="amoled"]').count();
+        await H.ensureSettingsAdvancedTab(page);
+        const advancedText = await page.locator("main").innerText();
+        const advancedAmoledCount = await page.locator('[data-theme-control="amoled"]').count();
+        const dataAmoled = await page.evaluate(() =>
+          document.documentElement.getAttribute("data-amoled"),
+        );
+        return {
+          basicText,
+          advancedText,
+          basicAmoledCount,
+          advancedAmoledCount,
+          dataAmoled,
+        };
+      });
+      assert.equal(res.dataAmoled, null, "Legacy openformu-theme-amoled must not set data-amoled");
+      assert.equal(res.basicAmoledCount, 0, "AMOLED control must not exist in Basic Settings");
+      assert.equal(
+        res.advancedAmoledCount,
+        0,
+        "AMOLED control must not exist in Advanced Settings",
       );
-      for (const item of results) {
-        await assert.checkContrastPairs(item.pairs, `Anti-Slop AMOLED ${item.pid}`);
-      }
+      assert.ok(
+        !/Palet × Terang \/ Gelap|Palettes × Light \/ Dark/i.test(res.basicText),
+        "Palette subtitle must be removed",
+      );
+      assert.ok(
+        !/Android OLED/i.test(res.advancedText),
+        "Android OLED text must be removed from Advanced Settings",
+      );
+      assert.ok(
+        /Singkatan Nama Nutrien|Nutrient Name Abbreviations/i.test(res.basicText),
+        "Concise nutrient abbreviation label must be present",
+      );
+      assert.ok(
+        !/\(PK, EM, LK, SK\)|\(CP, ME, EE, CF\)/i.test(res.basicText),
+        "Nutrient abbreviation parenthetical must be removed",
+      );
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F3-03");
     },
   },
@@ -787,8 +812,7 @@ export const tier2Cases = [
     id: "T2-F6-03",
     tier: 2,
     feature: "F6",
-    title:
-      "Switching Anti-Slop -> Biasa -> Enhanced preserves active palette, language, and AMOLED",
+    title: "Switching Anti-Slop -> Biasa -> Enhanced preserves active palette and language",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
@@ -796,7 +820,6 @@ export const tier2Cases = [
         await H.setLanguage(page, "en");
         await H.setColorMode(page, "dark");
         await H.setPaletteId(page, "terrakota-lempung");
-        await H.setAmoled(page, true);
         await H.selectUiMode(page, "Biasa");
         await H.selectUiMode(page, "Enhance");
         const currentLang = await H.getCurrentLanguage(page);
@@ -814,7 +837,7 @@ export const tier2Cases = [
       assert.equal(state.uiMode, "enhanced");
       assert.equal(state.theme, "terrakota-lempung");
       assert.equal(state.mode, "dark");
-      assert.equal(state.amoled, "true");
+      assert.equal(state.amoled, null);
       assert.equal(state.lang, "en");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F6-03");
     },
@@ -1075,7 +1098,9 @@ export const tier2Cases = [
       const res = await session.runScript(async (page, _arg, H) => {
         await H.selectUiMode(page, "Anti-Slop");
         const sw = page
-          .getByRole("switch", { name: /Singkatan Nama Nutrien|Abbreviated Nutrient Names/i })
+          .getByRole("switch", {
+            name: /Singkatan Nama Nutrien|Nutrient Name Abbreviations|Abbreviated Nutrient Names/i,
+          })
           .first();
         await sw.click();
         await H.navigateTo(page, "formulation");

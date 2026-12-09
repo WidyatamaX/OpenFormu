@@ -59,9 +59,6 @@
             window.matchMedia("(prefers-color-scheme: dark)").matches;
           var resolvedMode =
             modeSetting === "dark" || (modeSetting === "system" && prefersDark) ? "dark" : "light";
-          var amoled =
-            (localStorage.getItem("openformu-theme-amoled") ||
-              localStorage.getItem("app-theme-amoled")) === "true";
           var validUiModes = ["biasa", "enhanced", "profesional"];
           var rawUiMode = localStorage.getItem("openformu-ui-mode");
           var uiMode =
@@ -84,14 +81,11 @@
           root.setAttribute("data-ui-enhancer", uiMode === "enhanced" ? "true" : "false");
           root.setAttribute("data-engine-mode", engineMode);
           root.setAttribute("data-motion-engine", motionEngine);
+          root.removeAttribute("data-amoled");
           if (resolvedMode === "dark") {
             root.classList.add("dark");
-            if (amoled) {
-              root.setAttribute("data-amoled", "true");
-            }
           } else {
             root.classList.remove("dark");
-            root.removeAttribute("data-amoled");
           }
         } catch (e) {}
       })();

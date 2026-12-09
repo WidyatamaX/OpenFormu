@@ -990,8 +990,6 @@ export function validateUserPreferences(raw: unknown): ValidationResult<UserPref
     VALID_THEME_MODE_SETTINGS.has(raw.themeModeSetting as ThemeModeSetting)
       ? (raw.themeModeSetting as ThemeModeSetting)
       : undefined;
-  const amoledPureBlack =
-    typeof raw.amoledPureBlack === "boolean" ? raw.amoledPureBlack : undefined;
   const uiMode: UiMode | undefined =
     typeof raw.uiMode === "string"
       ? VALID_UI_MODES.has(raw.uiMode as UiMode)
@@ -1036,7 +1034,6 @@ export function validateUserPreferences(raw: unknown): ValidationResult<UserPref
       theme,
       ...(themePalette !== undefined ? { themePalette } : {}),
       ...(themeModeSetting !== undefined ? { themeModeSetting } : {}),
-      ...(amoledPureBlack !== undefined ? { amoledPureBlack } : {}),
       ...(uiMode !== undefined ? { uiMode } : {}),
       ...(uiEnhancer !== undefined ? { uiEnhancer } : {}),
       ...(renderingEngine !== undefined ? { renderingEngine } : {}),

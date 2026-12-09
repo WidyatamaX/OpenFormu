@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Automated WCAG 2.1 AA / AAA contrast checker for OpenFormu's 6 color palettes
- * across Light, Dark, and AMOLED modes (reads directly from src/theme/themes.css & src/theme/profesional.css).
+ * across Light and Dark modes (reads directly from src/theme/themes.css & src/theme/profesional.css).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -351,29 +351,6 @@ function checkFile(cssPath, modeLabel, selectorFn) {
           failures += 1;
         }
       }
-
-      // Also verify AMOLED dark pairing (#000000 canvas, #0B0B0B surface)
-      if (mode === "dark") {
-        const amoledPairs = [
-          ["AMOLED text-primary / #000000", merged["--text-primary"], "#000000", 7.0],
-          ["AMOLED text-secondary / #0B0B0B", merged["--text-secondary"], "#0B0B0B", 4.5],
-          ["AMOLED text-muted / #0B0B0B", merged["--text-muted"], "#0B0B0B", 4.5],
-          ["AMOLED status-success / #0B0B0B", merged["--status-success"], "#0B0B0B", 4.5],
-          ["AMOLED status-warning / #0B0B0B", merged["--status-warning"], "#0B0B0B", 4.5],
-          ["AMOLED status-danger / #0B0B0B", merged["--status-danger"], "#0B0B0B", 4.5],
-          ["AMOLED status-info / #0B0B0B", merged["--status-info"], "#0B0B0B", 4.5],
-        ];
-        for (const [label, fg, bg, minRatio] of amoledPairs) {
-          const ratio = contrastRatio(fg, bg);
-          totalChecks += 1;
-          if (ratio === null || ratio < minRatio) {
-            console.error(
-              `[FAIL] ${modeLabel} ${palette}/amoled ${label}: ${fg} on ${bg} = ${ratio?.toFixed(2) ?? "invalid"}:1 < ${minRatio}:1`,
-            );
-            failures += 1;
-          }
-        }
-      }
     }
   }
 
@@ -409,5 +386,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (fails > 0) {
     process.exit(1);
   }
-  console.log("[contrast-check] ALL 6 palettes x Light/Dark/AMOLED WCAG AA/AAA checks PASSED.");
+  console.log("[contrast-check] ALL 6 palettes x Light/Dark WCAG AA/AAA checks PASSED.");
 }

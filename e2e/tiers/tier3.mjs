@@ -4,7 +4,6 @@ const PAIRWISE_MATRIX = [
     mode: "Profesional",
     modeKey: "profesional",
     theme: "light",
-    amoled: false,
     palette: "original-default",
     lang: "id",
     viewport: { width: 1440, height: 900 },
@@ -14,7 +13,6 @@ const PAIRWISE_MATRIX = [
     mode: "Profesional",
     modeKey: "profesional",
     theme: "dark",
-    amoled: false,
     palette: "template-01",
     lang: "en",
     viewport: { width: 375, height: 812 },
@@ -24,7 +22,6 @@ const PAIRWISE_MATRIX = [
     mode: "Profesional",
     modeKey: "profesional",
     theme: "dark",
-    amoled: true,
     palette: "terrakota-lempung",
     lang: "id",
     viewport: { width: 768, height: 1024 },
@@ -34,7 +31,6 @@ const PAIRWISE_MATRIX = [
     mode: "Profesional",
     modeKey: "profesional",
     theme: "light",
-    amoled: false,
     palette: "template-04",
     lang: "en",
     viewport: { width: 768, height: 1024 },
@@ -44,7 +40,6 @@ const PAIRWISE_MATRIX = [
     mode: "Profesional",
     modeKey: "profesional",
     theme: "dark",
-    amoled: false,
     palette: "kobalt-pesisir",
     lang: "id",
     viewport: { width: 1440, height: 900 },
@@ -54,7 +49,6 @@ const PAIRWISE_MATRIX = [
     mode: "Profesional",
     modeKey: "profesional",
     theme: "dark",
-    amoled: true,
     palette: "bordeaux-arsip",
     lang: "en",
     viewport: { width: 375, height: 812 },
@@ -64,7 +58,6 @@ const PAIRWISE_MATRIX = [
     mode: "Enhance",
     modeKey: "enhanced",
     theme: "light",
-    amoled: false,
     palette: "template-01",
     lang: "en",
     viewport: { width: 1440, height: 900 },
@@ -74,7 +67,6 @@ const PAIRWISE_MATRIX = [
     mode: "Enhance",
     modeKey: "enhanced",
     theme: "dark",
-    amoled: true,
     palette: "template-04",
     lang: "id",
     viewport: { width: 375, height: 812 },
@@ -84,7 +76,6 @@ const PAIRWISE_MATRIX = [
     mode: "Enhance",
     modeKey: "enhanced",
     theme: "dark",
-    amoled: false,
     palette: "kobalt-pesisir",
     lang: "en",
     viewport: { width: 768, height: 1024 },
@@ -94,7 +85,6 @@ const PAIRWISE_MATRIX = [
     mode: "Biasa",
     modeKey: "biasa",
     theme: "light",
-    amoled: false,
     palette: "terrakota-lempung",
     lang: "id",
     viewport: { width: 375, height: 812 },
@@ -104,7 +94,6 @@ const PAIRWISE_MATRIX = [
     mode: "Biasa",
     modeKey: "biasa",
     theme: "dark",
-    amoled: false,
     palette: "original-default",
     lang: "en",
     viewport: { width: 1440, height: 900 },
@@ -114,7 +103,6 @@ const PAIRWISE_MATRIX = [
     mode: "Biasa",
     modeKey: "biasa",
     theme: "dark",
-    amoled: true,
     palette: "bordeaux-arsip",
     lang: "id",
     viewport: { width: 768, height: 1024 },
@@ -125,7 +113,7 @@ export const tier3Cases = PAIRWISE_MATRIX.map((combo) => ({
   id: combo.id,
   tier: 3,
   feature: "Pairwise",
-  title: `${combo.mode} × ${combo.theme}${combo.amoled ? "+AMOLED" : ""} × ${combo.palette} × ${combo.lang.toUpperCase()} × ${combo.viewport.width}px`,
+  title: `${combo.mode} × ${combo.theme} × ${combo.palette} × ${combo.lang.toUpperCase()} × ${combo.viewport.width}px`,
   run: async ({ session, assert }) => {
     await session.resetToFreshApp({ viewport: combo.viewport });
     const res = await session.runScript(async (page, arg, H) => {
@@ -133,9 +121,6 @@ export const tier3Cases = PAIRWISE_MATRIX.map((combo) => ({
       await H.setLanguage(page, arg.lang);
       await H.setColorMode(page, arg.theme);
       await H.setPaletteId(page, arg.palette);
-      if (arg.amoled) {
-        await H.setAmoled(page, true);
-      }
 
       const routeChecks = [];
       for (const r of ["settings", "formulation", "ingredients", "recipes"]) {
@@ -166,9 +151,7 @@ export const tier3Cases = PAIRWISE_MATRIX.map((combo) => ({
     assert.equal(res.domState.theme, combo.palette, `${combo.id} palette`);
     assert.equal(res.domState.mode, combo.theme, `${combo.id} color mode`);
     assert.equal(res.domState.lang, combo.lang, `${combo.id} language`);
-    if (combo.amoled) {
-      assert.equal(res.domState.amoled, "true", `${combo.id} amoled`);
-    }
+    assert.equal(res.domState.amoled, null, `${combo.id} amoled removed`);
 
     for (const rc of res.routeChecks) {
       assert.noHorizontalOverflow(rc.layout, `${combo.id}:${rc.r}`);

@@ -7,24 +7,6 @@ interface DynamicPatternRule {
   readonly render: Readonly<Record<ExtraLanguage, PatternTranslator>>;
 }
 
-function localizeModeWord(lang: ExtraLanguage, word: string): string {
-  const isDark = word === "Dark";
-  switch (lang) {
-    case "es":
-      return isDark ? "Oscuro" : "Claro";
-    case "fr":
-      return isDark ? "Sombre" : "Clair";
-    case "de":
-      return isDark ? "Dunkel" : "Hell";
-    case "zh-CN":
-      return isDark ? "深色" : "浅色";
-    case "ja":
-      return isDark ? "ダーク" : "ライト";
-    case "ko":
-      return isDark ? "다크" : "라이트";
-  }
-}
-
 function localizeBasisShort(lang: ExtraLanguage, basis: string): string {
   if (basis !== "DM") return basis;
   switch (lang) {
@@ -568,18 +550,6 @@ const DYNAMIC_RULES: readonly DynamicPatternRule[] = [
       "zh-CN": (m) => `导出配方“${m[1]}”的 PDF 失败。`,
       ja: (m) => `レシピ「${m[1]}」の PDF 出力に失敗しました。`,
       ko: (m) => `레시피 "${m[1]}" PDF 내보내기에 실패했습니다.`,
-    },
-  },
-  {
-    regex: /^(\d+) Palettes × Light \/ Dark · (.+) \((Dark|Light)\)$/,
-    render: {
-      es: (m) => `${m[1]} paletas × Claro / Oscuro · ${m[2]} (${localizeModeWord("es", m[3]!)})`,
-      fr: (m) => `${m[1]} palettes × Clair / Sombre · ${m[2]} (${localizeModeWord("fr", m[3]!)})`,
-      de: (m) => `${m[1]} Paletten × Hell / Dunkel · ${m[2]} (${localizeModeWord("de", m[3]!)})`,
-      "zh-CN": (m) =>
-        `${m[1]} 套配色 × 浅色 / 深色 · ${m[2]}（${localizeModeWord("zh-CN", m[3]!)}）`,
-      ja: (m) => `${m[1]} パレット × ライト / ダーク · ${m[2]}（${localizeModeWord("ja", m[3]!)}）`,
-      ko: (m) => `${m[1]}개 팔레트 × 라이트 / 다크 · ${m[2]} (${localizeModeWord("ko", m[3]!)})`,
     },
   },
   {

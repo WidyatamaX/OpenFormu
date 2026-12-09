@@ -1,6 +1,6 @@
 /* ============================================================================
  * OpenFormu Multi-Theme Design System — Master Semantic Tokens
- * 6 Curated Color Palettes × Light / Dark / AMOLED
+ * 6 Curated Color Palettes × Light / Dark
  * WCAG 2.1 AAA (>= 7:1 primary text) & AA (>= 4.5:1 secondary/muted/status/CTA)
  * Attribute selector contract: [data-theme="<palette-id>"][data-mode="light|dark"]
  * ========================================================================== */
@@ -732,14 +732,6 @@ html.ui-mode-switching *::after {
   );
   --hero-tint-primary: #f08aa8;
   --hero-tint-secondary: #5ec2c8;
-}
-
-/* AMOLED Pure-Black Dark Mode Override (Applies cleanly across all 6 dark palettes) */
-[data-mode="dark"][data-amoled="true"] {
-  --bg-canvas: #000000;
-  --bg-sunken: #000000;
-  --shadow-dark: rgba(0, 0, 0, 0.92);
-  --border-subtle: rgba(255, 255, 255, 0.16);
 }
 
 /* Derived Domain & Cross-Component Semantic Tokens */

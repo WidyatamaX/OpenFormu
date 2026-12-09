@@ -1,6 +1,6 @@
 /* ============================================================================
  * OpenFormu Mobile / Android WebView / Capacitor Adaptive Styles
- * Calibrated for 60-120 FPS mobile WebView, OLED/AMOLED displays, safe areas,
+ * Calibrated for 60-120 FPS mobile WebView, safe areas,
  * universal >= 44px touch targets across ALL 3 modes, and zero scroll layout shift.
  * ========================================================================== */
 
@@ -126,15 +126,6 @@
   select,
   textarea {
     font-size: max(16px, 1em);
-  }
-}
-
-/* OLED / AMOLED Crisp Rim Calibration */
-@media (max-width: 767px) {
-  [data-mode="dark"][data-amoled="true"] .neu-flat,
-  [data-mode="dark"][data-amoled="true"] .neu-elevated,
-  [data-mode="dark"][data-amoled="true"] .glass-card {
-    border-color: rgba(255, 255, 255, 0.16);
   }
 }
 

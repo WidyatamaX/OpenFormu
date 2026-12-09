@@ -1,7 +1,7 @@
 /* ============================================================================
  * OpenFormu Mode 3: PROFESIONAL — Flat Scientific / Analytical Workbench
  * Inspired by modern SPSS, statistical software & technical lab instruments.
- * 6 Curated Palettes × Light / Dark / AMOLED (18 WCAG 2.1 AA/AAA variants)
+ * 6 Curated Palettes × Light / Dark (12 WCAG 2.1 AA/AAA variants)
  * Attribute selector contract: [data-ui-mode="profesional"][data-theme][data-mode]
  * ========================================================================== */
 
@@ -555,13 +555,6 @@
   --shadow-neu-flat: none;
   --shadow-neu-pressed: none;
   --shadow-neu-elevated: 0 10px 24px -8px rgba(0, 0, 0, 0.72);
-}
-
-/* AMOLED override keeps solid calibrated border-subtle tokens so #000000 edges stay >= 3:1 */
-[data-ui-mode="profesional"][data-mode="dark"][data-amoled="true"] {
-  --bg-canvas: #000000;
-  --bg-sunken: #000000;
-  --shadow-dark: rgba(0, 0, 0, 0.92);
 }
 
 /* Flat solid calibrated surface tokens for Profesional mode */

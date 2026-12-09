@@ -230,7 +230,7 @@ export const tier4Cases = [
     id: "T4-05",
     tier: 4,
     feature: "Scenario5",
-    title: "Multi-Palette Stress Walkthrough (Profesional across 6 palettes × Light/Dark + AMOLED)",
+    title: "Multi-Palette Stress Walkthrough (Profesional across 6 palettes × Light/Dark)",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp({ viewport: { width: 1440, height: 900 } });
       const palettes = [
@@ -260,10 +260,9 @@ export const tier4Cases = [
             await H.navigateTo(page, "settings");
             await H.ensureSettingsBasicTab(page);
             await H.setColorMode(page, "dark");
-            await H.setAmoled(page, true);
             await H.navigateTo(page, "formulation");
             out.push({
-              label: `${pid}-dark-amoled`,
+              label: `${pid}-dark`,
               pairs: await H.sampleContrastPairs(page),
               layout: await H.probeLayoutAndOverflow(page),
             });

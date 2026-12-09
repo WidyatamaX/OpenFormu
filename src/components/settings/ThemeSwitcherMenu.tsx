@@ -8,7 +8,6 @@ import {
   Moon,
   Palette,
   SlidersHorizontal,
-  Smartphone,
   Sun,
 } from "lucide-react";
 import { pickLang } from "../../i18n";
@@ -35,7 +34,6 @@ export interface ThemeChangePayload {
   readonly paletteId: ThemePaletteId;
   readonly modeSetting: ThemeModeSetting;
   readonly resolvedMode: ResolvedThemeMode;
-  readonly amoledPureBlack: boolean;
   readonly uiMode?: UiMode;
   readonly uiEnhancer?: boolean;
 }
@@ -44,7 +42,6 @@ export interface ThemeSwitcherMenuProps {
   readonly language?: AppLanguage;
   readonly palettes?: readonly PaletteDescriptor[];
   readonly storageNamespace?: UsePortableThemeOptions;
-  readonly showAmoledToggle?: boolean;
   readonly compact?: boolean;
   readonly className?: string;
   readonly onThemeChange?: (state: ThemeChangePayload) => void;
@@ -57,7 +54,6 @@ interface ThemeSwitcherMenuViewProps extends ThemeSwitcherMenuProps {
 function ThemeSwitcherMenuView({
   language = "id",
   palettes = OPENFORMU_PALETTE_CATALOG,
-  showAmoledToggle = true,
   compact = false,
   className = "",
   onThemeChange,
@@ -67,12 +63,10 @@ function ThemeSwitcherMenuView({
     paletteId,
     modeSetting,
     resolvedMode,
-    amoledPureBlack,
     uiMode,
     uiEnhancer,
     setPaletteId,
     setModeSetting,
-    setAmoledPureBlack,
     setUiMode,
   } = theme;
   const isProfesional = uiMode === "profesional";
@@ -101,7 +95,6 @@ function ThemeSwitcherMenuView({
       paletteId,
       modeSetting: nextMode,
       resolvedMode: resolveModeForSetting(nextMode),
-      amoledPureBlack,
       uiMode,
       uiEnhancer,
     });
@@ -115,26 +108,12 @@ function ThemeSwitcherMenuView({
         paletteId: nextId,
         modeSetting,
         resolvedMode,
-        amoledPureBlack,
         uiMode,
         uiEnhancer,
       });
     },
-    [amoledPureBlack, modeSetting, onThemeChange, resolvedMode, setPaletteId, uiEnhancer, uiMode],
+    [modeSetting, onThemeChange, resolvedMode, setPaletteId, uiEnhancer, uiMode],
   );
-
-  const handleToggleAmoled = () => {
-    const nextAmoled = !amoledPureBlack;
-    setAmoledPureBlack(nextAmoled);
-    onThemeChange?.({
-      paletteId,
-      modeSetting,
-      resolvedMode,
-      amoledPureBlack: nextAmoled,
-      uiMode,
-      uiEnhancer,
-    });
-  };
 
   const handleSelectUiMode = useCallback(
     (nextUiMode: UiMode) => {
@@ -144,12 +123,11 @@ function ThemeSwitcherMenuView({
         paletteId,
         modeSetting,
         resolvedMode,
-        amoledPureBlack,
         uiMode: nextUiMode,
         uiEnhancer: nextUiMode === "enhanced",
       });
     },
-    [amoledPureBlack, modeSetting, onThemeChange, paletteId, resolvedMode, setUiMode],
+    [modeSetting, onThemeChange, paletteId, resolvedMode, setUiMode],
   );
 
   const activeIdxRaw = palettes.findIndex((p) => p.id === paletteId);
@@ -252,25 +230,16 @@ function ThemeSwitcherMenuView({
     >
       {/* Header + Mode Segmented Switch (Terang / Gelap / Sistem) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-start gap-2.5">
+        <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
             className="neu-pressed inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--color-primary)]"
           >
             <Palette className="h-4 w-4" />
           </span>
-          <div>
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              {pickLang(language, "Tema & Palet Warna", "Theme & Color Palette")}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              {pickLang(
-                language,
-                `${palettes.length} Palet × Terang / Gelap · ${getPaletteLabel(activePaletteMeta, language)} (${resolvedMode === "dark" ? "Gelap" : "Terang"})`,
-                `${palettes.length} Palettes × Light / Dark · ${getPaletteLabel(activePaletteMeta, language)} (${resolvedMode === "dark" ? "Dark" : "Light"})`,
-              )}
-            </p>
-          </div>
+          <h2 className="text-sm font-bold text-[var(--text-primary)]">
+            {pickLang(language, "Tema & Palet Warna", "Theme & Color Palette")}
+          </h2>
         </div>
 
         <div
@@ -469,79 +438,6 @@ function ThemeSwitcherMenuView({
           </div>
         </div>
       </div>
-
-      {/* Optional AMOLED Pure-Black Dark Mode Toggle */}
-      {showAmoledToggle && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3">
-          <div className="flex max-w-md items-start gap-2.5">
-            <Smartphone
-              className={cn(
-                "mt-0.5 h-4 w-4 shrink-0",
-                isProfesional ? "text-[var(--text-secondary)]" : "text-[var(--color-secondary)]",
-              )}
-              aria-hidden="true"
-            />
-            <div>
-              <div className="text-xs font-semibold text-[var(--text-primary)]">
-                {pickLang(
-                  language,
-                  "Android OLED Hitam Pekat (#000000)",
-                  "Android OLED Pure Black (#000000)",
-                )}
-              </div>
-              <div className="text-[11px] text-[var(--text-muted)]">
-                {pickLang(
-                  language,
-                  "Menghemat baterai & mencegah color banding di layar AMOLED saat Mode Gelap aktif.",
-                  "Eliminates dark grey power draw & color banding on AMOLED screens when Dark mode is active.",
-                )}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={amoledPureBlack}
-            aria-label={pickLang(
-              language,
-              "Aktifkan Android OLED Hitam Pekat",
-              "Enable Android OLED Pure Black",
-            )}
-            data-theme-control="amoled"
-            onClick={handleToggleAmoled}
-            className={cn(
-              "inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
-              isProfesional
-                ? "md:min-h-9 md:min-w-11"
-                : "active:scale-[0.96] md:min-h-7 md:min-w-12",
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition-[background-color,border-color] duration-150",
-                amoledPureBlack
-                  ? "border-[var(--color-primary)] bg-[var(--color-primary)]"
-                  : isProfesional
-                    ? "border-[var(--border-strong)] bg-[var(--bg-sunken)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-sunken)] shadow-[var(--shadow-neu-pressed)]",
-              )}
-            >
-              <span
-                className={cn(
-                  "pointer-events-none block h-3.5 w-3.5 rounded-full transition-transform duration-150 motion-reduce:transition-none",
-                  amoledPureBlack
-                    ? "translate-x-4 bg-[var(--text-on-primary)]"
-                    : isProfesional
-                      ? "translate-x-0 bg-[var(--text-secondary)]"
-                      : "translate-x-0 bg-[var(--text-muted)]",
-                )}
-              />
-            </span>
-          </button>
-        </div>
-      )}
     </section>
   );
 }

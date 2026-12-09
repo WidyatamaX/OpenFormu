@@ -384,7 +384,6 @@ export interface UserPreferences {
   readonly theme: ThemeMode;
   readonly themePalette?: ThemePaletteId;
   readonly themeModeSetting?: ThemeModeSetting;
-  readonly amoledPureBlack?: boolean;
   /** Mode tampilan antarmuka: biasa, enhanced (default), atau profesional. */
   readonly uiMode?: UiMode;
   /** Kompatibilitas balik untuk sakelar UI Enhancer (true hanya saat uiMode === "enhanced"). */

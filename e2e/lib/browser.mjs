@@ -240,21 +240,6 @@ const H = {
     throw new Error('Palette "' + paletteId + '" could not be selected via palette stepper.');
   },
 
-  async setAmoled(page, enabled) {
-    await H.ensureSettingsAdvancedTab(page);
-    const sw = page
-      .getByRole("switch", { name: /Android OLED/i })
-      .or(page.locator('[data-theme-control="amoled"]'));
-    if ((await sw.count()) === 0) {
-      throw new Error("AMOLED toggle switch not found in Advanced Settings.");
-    }
-    const current = (await sw.first().getAttribute("aria-checked")) === "true";
-    if (current !== enabled) {
-      await sw.first().click();
-      await page.waitForTimeout(180);
-    }
-  },
-
   async getCurrentLanguage(page) {
     return await page.evaluate(() => {
       const lang = document.documentElement.lang;

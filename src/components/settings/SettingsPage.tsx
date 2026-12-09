@@ -9,7 +9,6 @@ import {
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
-  Smartphone,
   Trash2,
 } from "lucide-react";
 import { resetLiquidScrollProgress } from "../../hooks/use-liquid-scroll";
@@ -106,7 +105,6 @@ export const SettingsPage = memo(function SettingsPage({
   const decimalPlaces: 0 | 1 | 2 = preferences.decimalPlaces ?? 0;
   const isDecimalEnabled = decimalPlaces > 0;
   const isNutrientAbbreviated: boolean = preferences.simpleMode ?? true;
-  const amoledEnabled = themeCtx?.amoledPureBlack ?? Boolean(preferences.amoledPureBlack);
   const antiNolEnabled = config ? config.globalZeroInclusion.enforceNonZero : true;
   const antiNolMinPct =
     config?.globalZeroInclusion.minIfSelected ?? preferences.zeroInclusionDefaultPct ?? 1;
@@ -136,18 +134,12 @@ export const SettingsPage = memo(function SettingsPage({
     }
   };
 
-  const handleToggleAmoled = (checked: boolean) => {
-    themeCtx?.setAmoledPureBlack(checked);
-    onUpdate({ amoledPureBlack: checked });
-  };
-
   const handleThemeChange = useCallback(
     (next: ThemeChangePayload) => {
       onUpdate({
         theme: next.resolvedMode,
         themePalette: next.paletteId,
         themeModeSetting: next.modeSetting,
-        amoledPureBlack: next.amoledPureBlack,
         ...(next.uiMode !== undefined ? { uiMode: next.uiMode } : {}),
         ...(next.uiEnhancer !== undefined ? { uiEnhancer: next.uiEnhancer } : {}),
       });
@@ -342,11 +334,7 @@ export const SettingsPage = memo(function SettingsPage({
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
               <div className="flex max-w-md flex-wrap items-center gap-2">
                 <p className="text-sm font-semibold text-[var(--text-primary)]">
-                  {pickLang(
-                    lang,
-                    "Singkatan Nama Nutrien (PK, EM, LK, SK)",
-                    "Abbreviate Nutrient Names (CP, ME, EE, CF)",
-                  )}
+                  {pickLang(lang, "Singkatan Nama Nutrien", "Nutrient Name Abbreviations")}
                 </p>
                 <Badge tone={isNutrientAbbreviated ? "emerald" : "sky"}>
                   {isNutrientAbbreviated
@@ -359,8 +347,8 @@ export const SettingsPage = memo(function SettingsPage({
                 onCheckedChange={(checked) => onUpdate({ simpleMode: checked })}
                 label={pickLang(
                   lang,
-                  "Gunakan Singkatan Nama Nutrien (PK, EM, LK, SK)",
-                  "Use Abbreviated Nutrient Names (CP, ME, EE, CF)",
+                  "Gunakan Singkatan Nama Nutrien",
+                  "Use Nutrient Name Abbreviations",
                 )}
               />
             </div>
@@ -431,12 +419,7 @@ export const SettingsPage = memo(function SettingsPage({
 
           {/* Kartu 2: Tema, Palet Warna & Mode Tampilan Antarmuka */}
           <Card interactive={false} className="contain-card overflow-hidden">
-            <ThemeSwitcherMenu
-              language={lang}
-              showAmoledToggle={false}
-              compact
-              onThemeChange={handleThemeChange}
-            />
+            <ThemeSwitcherMenu language={lang} compact onThemeChange={handleThemeChange} />
           </Card>
 
           {/* Kartu 3: Efek Visual & Animasi (Toggle Tunggal Ringkas) */}
@@ -738,44 +721,6 @@ export const SettingsPage = memo(function SettingsPage({
                 </Button>
               </div>
             )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-              <div className="flex max-w-md items-start gap-2.5">
-                <Smartphone
-                  className={cn(
-                    "mt-0.5 h-4 w-4 shrink-0",
-                    isAntiSlop ? "text-[var(--text-secondary)]" : "text-[var(--color-secondary)]",
-                  )}
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="text-sm font-semibold text-[var(--text-primary)]">
-                    {pickLang(
-                      lang,
-                      "Android OLED Hitam Pekat (#000000)",
-                      "Android OLED Pure Black (#000000)",
-                    )}
-                  </p>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {pickLang(
-                      lang,
-                      "Menghemat baterai & mencegah color banding di layar AMOLED saat Mode Gelap aktif.",
-                      "Eliminates dark grey power draw & color banding on AMOLED screens when Dark mode is active.",
-                    )}
-                  </p>
-                </div>
-              </div>
-              <Switch
-                checked={amoledEnabled}
-                onCheckedChange={handleToggleAmoled}
-                data-theme-control="amoled"
-                label={pickLang(
-                  lang,
-                  "Aktifkan Android OLED Hitam Pekat",
-                  "Enable Android OLED Pure Black",
-                )}
-              />
-            </div>
           </Card>
 
           {/* Kartu 4: Penyimpanan Data Lokal */}

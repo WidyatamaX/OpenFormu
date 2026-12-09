@@ -198,7 +198,9 @@ describe("Revisi 3 — Sidebar 1.5x, Hero Glass, Capaian Nutrien Hasil, Database
     const repoLink = screen.getByRole("link", { name: /Buka Repo/i });
     expect(repoLink).toHaveAttribute("href", GITHUB_REPO_URL);
 
-    // 2. Toggle Singkatan Nama Nutrien default ON (true)
+    // 2. Toggle Singkatan Nama Nutrien default ON (true) dengan label ringkas tanpa parenthetical
+    expect(screen.getByText("Singkatan Nama Nutrien")).toBeInTheDocument();
+    expect(screen.queryByText(/\(PK, EM, LK, SK\)/i)).toBeNull();
     const abbrevSwitch = screen.getByRole("switch", {
       name: /Gunakan Singkatan Nama Nutrien/i,
     });

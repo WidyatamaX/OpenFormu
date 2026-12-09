@@ -165,7 +165,6 @@ describe("8-Language i18n Coverage & Localization", () => {
       "Last solved in 4 SLP iterations.",
       "Nutrient Target Note: 5/6 Met",
       'Recipe "Broiler A" exported to broiler-a.pdf.',
-      "6 Palettes × Light / Dark · Glacial Indigo (Light)",
       "Class 4 · Energy Feeds",
       "Target: DM ≠ Model",
       "100% · Exact target",

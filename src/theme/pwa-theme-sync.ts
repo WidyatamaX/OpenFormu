@@ -1,7 +1,7 @@
 /**
  * Portable Multi-Theme Design System - PWA Dynamic Meta & Manifest Sync
  * Updates <meta name="theme-color">, Apple iOS status bar style, and MS tile nav color
- * cleanly whenever any of the 14 theme variants or AMOLED override changes.
+ * cleanly whenever any of the 12 theme variants change.
  */
 
 import type { ResolvedThemeMode, ThemeModeSetting, ThemePaletteId } from "../types";
@@ -12,7 +12,6 @@ export type { ResolvedThemeMode, ThemeModeSetting, ThemePaletteId };
 export interface PwaThemeSyncOptions {
   readonly paletteId?: ThemePaletteId;
   readonly mode?: ResolvedThemeMode;
-  readonly amoledPureBlack?: boolean;
   readonly appName?: string;
   readonly shortName?: string;
 }
@@ -87,7 +86,6 @@ export function resolveActiveThemeColors(
 
   const modeAttr = options.mode ?? rootEl?.getAttribute("data-mode");
   const mode: ResolvedThemeMode = modeAttr === "dark" ? "dark" : "light";
-  const amoled = options.amoledPureBlack ?? rootEl?.getAttribute("data-amoled") === "true";
 
   const fallback = PALETTE_FALLBACK_HEX[paletteId][mode];
   let canvasHex = fallback.canvas;
@@ -107,11 +105,6 @@ export function resolveActiveThemeColors(
     } catch {
       // Fall back to static palette table
     }
-  }
-
-  if (mode === "dark" && amoled) {
-    canvasHex = "#000000";
-    surfaceHex = "#09090b";
   }
 
   return { paletteId, mode, canvasHex, surfaceHex, primaryHex };

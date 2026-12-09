@@ -1,7 +1,7 @@
 /**
  * Portable Multi-Theme Design System - Android Capacitor & System Bar Bridge
  * Synchronizes @capacitor/status-bar and navigation bar styling automatically
- * based on active background luminance, with optional AMOLED pure-black override.
+ * based on active background luminance.
  */
 
 import type { ResolvedThemeMode, ThemePaletteId, UiMode } from "../types";
@@ -12,7 +12,6 @@ export type CapacitorBarStyle = "DARK" | "LIGHT" | "DEFAULT";
 export interface AndroidThemeBridgeOptions {
   readonly paletteId?: ThemePaletteId;
   readonly mode?: ResolvedThemeMode;
-  readonly amoledPureBlack?: boolean;
   readonly uiMode?: UiMode;
   readonly uiEnhancer?: boolean;
   readonly overlayWebView?: boolean;
@@ -170,7 +169,6 @@ export async function syncAndroidSystemBars(
   const resolved = resolveActiveThemeColors({
     ...(options.paletteId !== undefined ? { paletteId: options.paletteId } : {}),
     ...(options.mode !== undefined ? { mode: options.mode } : {}),
-    ...(options.amoledPureBlack !== undefined ? { amoledPureBlack: options.amoledPureBlack } : {}),
   });
   const primaryHex = resolved.primaryHex;
   if (options.resolvedCanvasHex !== undefined && options.mode !== undefined) {
@@ -181,18 +179,11 @@ export async function syncAndroidSystemBars(
     canvasHex = resolved.canvasHex;
   }
 
-  if (typeof document !== "undefined") {
-    const root = document.documentElement;
-    if (mode === "dark" && options.amoledPureBlack) {
-      if (root.getAttribute("data-amoled") !== "true") {
-        root.setAttribute("data-amoled", "true");
-      }
-    } else if (root.hasAttribute("data-amoled")) {
-      root.removeAttribute("data-amoled");
-    }
+  if (typeof document !== "undefined" && document.documentElement.hasAttribute("data-amoled")) {
+    document.documentElement.removeAttribute("data-amoled");
   }
 
-  const navBgColor = mode === "dark" && options.amoledPureBlack ? "#000000" : canvasHex;
+  const navBgColor = canvasHex;
   // Biasa light mode renders a dark --shell-chrome-bg header; Enhance and Profesional sit on canvasHex
   const isBiasaMode =
     options.uiMode !== undefined ? options.uiMode === "biasa" : options.uiEnhancer === false;

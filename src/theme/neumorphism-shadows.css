@@ -1,5 +1,5 @@
 /* ============================================================================
- * OpenFormu Elevation & Tactile Surface Shadows (6 Palettes × Light / Dark / AMOLED)
+ * OpenFormu Elevation & Tactile Surface Shadows (6 Palettes × Light / Dark)
  * Refined layered contact shadows (tight, GPU-friendly, zero muddy soft-UI blur)
  * ========================================================================== */
 
@@ -37,13 +37,6 @@
   --shadow-neu-flat: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-neu-pressed: inset 0 1px 2px rgba(0, 0, 0, 0.45);
   --shadow-neu-elevated: 0 12px 28px -8px rgba(0, 0, 0, 0.72);
-}
-
-/* AMOLED Pure-Black Override for OLED Displays (Crisp Rim, Zero Banding) */
-[data-mode="dark"][data-amoled="true"] {
-  --shadow-neu-flat: 0 1px 2px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  --shadow-neu-pressed: inset 0 1px 3px rgba(0, 0, 0, 0.94);
-  --shadow-neu-elevated: 0 12px 28px rgba(0, 0, 0, 0.96), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 @layer components {
