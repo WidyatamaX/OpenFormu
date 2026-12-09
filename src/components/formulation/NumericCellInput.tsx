@@ -1,5 +1,5 @@
 import type { ClipboardEvent, KeyboardEvent } from "react";
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
 import { formatNumberLocale, parseLocaleDecimal } from "../../utils/locale-number";
@@ -33,7 +33,7 @@ export interface NumericCellInputProps {
  * mengizinkan pengosongan penuh ("") saat mengetik tanpa memaksa angka 0,
  * rata kanan tabular-nums, dan mendukung navigasi keyboard antar-baris.
  */
-export function NumericCellInput({
+export const NumericCellInput = memo(function NumericCellInput({
   value,
   onCommit,
   ariaLabel,
@@ -205,4 +205,4 @@ export function NumericCellInput({
       )}
     />
   );
-}
+});

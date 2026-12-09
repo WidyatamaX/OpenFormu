@@ -347,37 +347,48 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
     }
   }, [ingredients, language, onImportIngredients]);
 
+  const searchIndex = useMemo(
+    () =>
+      ingredients.map((ing) => {
+        const code = resolveFeedClass(ing);
+        return {
+          ing,
+          code,
+          isCustom: isCustomIngredient(ing),
+          haystack:
+            `${ing.name} ${ing.source} ${ing.nameEn ?? ""} ${getFeedClassLabel(language, code)}`.toLowerCase(),
+        };
+      }),
+    [ingredients, language],
+  );
+
   const filtered = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
-    return ingredients.filter((ing) => {
-      const code = resolveFeedClass(ing);
+    if (!q && classFilter === "all") return ingredients;
+    const result: Ingredient[] = [];
+    for (const entry of searchIndex) {
       const matchesClass =
         classFilter === "all"
           ? true
           : classFilter === "custom"
-            ? isCustomIngredient(ing)
-            : code === classFilter;
-      if (!matchesClass) return false;
-      if (!q) return true;
-      return (
-        ing.name.toLowerCase().includes(q) ||
-        ing.source.toLowerCase().includes(q) ||
-        (ing.nameEn?.toLowerCase().includes(q) ?? false) ||
-        getFeedClassLabel(language, code).toLowerCase().includes(q)
-      );
-    });
-  }, [ingredients, deferredQuery, classFilter, language]);
+            ? entry.isCustom
+            : entry.code === classFilter;
+      if (!matchesClass) continue;
+      if (q && !entry.haystack.includes(q)) continue;
+      result.push(entry.ing);
+    }
+    return result;
+  }, [ingredients, searchIndex, deferredQuery, classFilter]);
 
   // Hitung total bahan per kelas dari seluruh katalog untuk pill filter
   const classCounts = useMemo(() => {
     const counts = new Map<FeedClassCode, number>();
     for (const fc of FEED_CLASSES) counts.set(fc.code, 0);
-    for (const ing of ingredients) {
-      const code = resolveFeedClass(ing);
-      counts.set(code, (counts.get(code) ?? 0) + 1);
+    for (const entry of searchIndex) {
+      counts.set(entry.code, (counts.get(entry.code) ?? 0) + 1);
     }
     return counts;
-  }, [ingredients]);
+  }, [searchIndex]);
 
   // Kelompokkan hasil filter ke dalam 8 kelas standar:
   // Saat filter "Semua 8 Kelas" atau "Bahan Custom" aktif, sembunyikan otomatis kelas yang jumlah bahannya 0.
@@ -410,18 +421,37 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
         startX: e.clientX,
         startW: nameColWidth,
       };
+      let rafId: number | null = null;
+      let pendingW: number | null = null;
+      const flushW = () => {
+        rafId = null;
+        if (pendingW !== null) {
+          setNameColWidth(pendingW);
+          pendingW = null;
+        }
+      };
       const onMove = (ev: PointerEvent) => {
         if (!dragNameRef.current) return;
-        const next = Math.max(
+        pendingW = Math.max(
           148,
           Math.min(
             440,
             Math.round(dragNameRef.current.startW + (ev.clientX - dragNameRef.current.startX)),
           ),
         );
-        setNameColWidth(next);
+        if (rafId === null) {
+          rafId = requestAnimationFrame(flushW);
+        }
       };
       const onUp = () => {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        if (pendingW !== null) {
+          setNameColWidth(pendingW);
+          pendingW = null;
+        }
         dragNameRef.current = null;
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
@@ -432,14 +462,14 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
     [nameColWidth],
   );
 
-  const toggleGroupCollapse = (code: FeedClassCode) => {
+  const toggleGroupCollapse = useCallback((code: FeedClassCode) => {
     setCollapsedClasses((prev) => {
       const next = new Set(prev);
       if (next.has(code)) next.delete(code);
       else next.add(code);
       return next;
     });
-  };
+  }, []);
 
   const handleTabWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
     const el = tabListRef.current;
@@ -1083,8 +1113,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
             <Card
               key={meta.code}
               interactive={false}
-              className="overflow-hidden"
-              style={{ contentVisibility: "auto", containIntrinsicSize: "auto 420px" }}
+              className="cv-auto-class-card overflow-hidden"
             >
               <button
                 type="button"

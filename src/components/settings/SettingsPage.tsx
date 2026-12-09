@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Cpu,
@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { resetLiquidScrollProgress } from "../../hooks/use-liquid-scroll";
 import type { PwaStatus } from "../../hooks/use-pwa-status";
-import { SUPPORTED_LANGUAGES, getLanguageMeta, pickLang } from "../../i18n";
+import { SUPPORTED_LANGUAGES, pickLang } from "../../i18n";
 import type { StorageStats } from "../../storage";
 import { useOptionalThemeContext } from "../../theme";
 import type {
@@ -141,16 +141,19 @@ export const SettingsPage = memo(function SettingsPage({
     onUpdate({ amoledPureBlack: checked });
   };
 
-  const handleThemeChange = (next: ThemeChangePayload) => {
-    onUpdate({
-      theme: next.resolvedMode,
-      themePalette: next.paletteId,
-      themeModeSetting: next.modeSetting,
-      amoledPureBlack: next.amoledPureBlack,
-      ...(next.uiMode !== undefined ? { uiMode: next.uiMode } : {}),
-      ...(next.uiEnhancer !== undefined ? { uiEnhancer: next.uiEnhancer } : {}),
-    });
-  };
+  const handleThemeChange = useCallback(
+    (next: ThemeChangePayload) => {
+      onUpdate({
+        theme: next.resolvedMode,
+        themePalette: next.paletteId,
+        themeModeSetting: next.modeSetting,
+        amoledPureBlack: next.amoledPureBlack,
+        ...(next.uiMode !== undefined ? { uiMode: next.uiMode } : {}),
+        ...(next.uiEnhancer !== undefined ? { uiEnhancer: next.uiEnhancer } : {}),
+      });
+    },
+    [onUpdate],
+  );
 
   const activeEngineMode: RenderingEngineMode =
     themeCtx?.renderingEngine ?? preferences.renderingEngine ?? "ultra";
@@ -158,32 +161,70 @@ export const SettingsPage = memo(function SettingsPage({
     themeCtx?.motionEngine ?? preferences.motionEngine ?? "gpu_flip";
   const isVisualEffectsEnabled = activeEngineMode !== "crisp" && activeMotionEngine === "gpu_flip";
 
-  const handleToggleVisualEffects = (enabled: boolean) => {
-    if (enabled) {
-      themeCtx?.setRenderingEngine("ultra");
-      themeCtx?.setMotionEngine("gpu_flip");
-      themeCtx?.setGlassBlurPx(14);
-      themeCtx?.setGlowIntensityPct(100);
+  const handleToggleVisualEffects = useCallback(
+    (enabled: boolean) => {
+      if (enabled) {
+        themeCtx?.setRenderingEngine("ultra");
+        themeCtx?.setMotionEngine("gpu_flip");
+        themeCtx?.setGlassBlurPx(12);
+        themeCtx?.setGlowIntensityPct(100);
+        onUpdate({
+          renderingEngine: "ultra",
+          motionEngine: "gpu_flip",
+          glassBlurPx: 12,
+          glowIntensityPct: 100,
+        });
+        return;
+      }
+      resetLiquidScrollProgress(0);
+      themeCtx?.setRenderingEngine("crisp");
+      themeCtx?.setMotionEngine("css_native");
+      themeCtx?.setGlassBlurPx(0);
+      themeCtx?.setGlowIntensityPct(0);
       onUpdate({
-        renderingEngine: "ultra",
-        motionEngine: "gpu_flip",
-        glassBlurPx: 14,
-        glowIntensityPct: 100,
+        renderingEngine: "crisp",
+        motionEngine: "css_native",
+        glassBlurPx: 0,
+        glowIntensityPct: 0,
       });
-      return;
-    }
-    resetLiquidScrollProgress(0);
-    themeCtx?.setRenderingEngine("crisp");
-    themeCtx?.setMotionEngine("css_native");
-    themeCtx?.setGlassBlurPx(0);
-    themeCtx?.setGlowIntensityPct(0);
-    onUpdate({
-      renderingEngine: "crisp",
-      motionEngine: "css_native",
-      glassBlurPx: 0,
-      glowIntensityPct: 0,
-    });
-  };
+    },
+    [onUpdate, themeCtx],
+  );
+
+  const settingsTabOptions = useMemo(
+    () => [
+      {
+        value: "basic" as const,
+        label: pickLang(lang, "Pengaturan Dasar", "Basic Settings"),
+      },
+      {
+        value: "advanced" as const,
+        label: pickLang(lang, "Pengaturan Lanjutan", "Advanced Settings"),
+        badge: activePrecisionCount > 0 ? activePrecisionCount : undefined,
+      },
+    ],
+    [lang, activePrecisionCount],
+  );
+
+  const languageOptions = useMemo(
+    () =>
+      SUPPORTED_LANGUAGES.map((item) => ({
+        value: item.code,
+        label: item.nativeName,
+      })),
+    [],
+  );
+
+  const basisOptions = useMemo(
+    () => [
+      { value: "as_fed", label: "As-Fed" },
+      {
+        value: "dry_matter",
+        label: pickLang(lang, "Bahan Kering (BK)", "Dry Matter (DM)"),
+      },
+    ],
+    [lang],
+  );
 
   const handleResetSamples = async () => {
     if (!onResetSampleData) return;
@@ -253,31 +294,17 @@ export const SettingsPage = memo(function SettingsPage({
         value={settingsTab}
         onChange={setSettingsTab}
         ariaLabel={pickLang(lang, "Kategori Pengaturan", "Settings Categories")}
-        options={[
-          {
-            value: "basic",
-            label: pickLang(lang, "Pengaturan Dasar", "Basic Settings"),
-          },
-          {
-            value: "advanced",
-            label: pickLang(lang, "Pengaturan Lanjutan", "Advanced Settings"),
-            badge: activePrecisionCount > 0 ? activePrecisionCount : undefined,
-          },
-        ]}
+        options={settingsTabOptions}
       />
 
       {settingsTab === "basic" ? (
         <div className="space-y-5">
           {/* Kartu 1: Preferensi Umum & Tampilan Angka */}
-          <Card interactive={false} className="divide-y divide-[var(--border-subtle)]">
+          <Card interactive={false} className="contain-card divide-y divide-[var(--border-subtle)]">
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-[var(--text-primary)]">
                   {pickLang(lang, "Bahasa Antarmuka", "Interface Language")}
-                </p>
-                <p className="truncate text-xs text-[var(--text-muted)]">
-                  {getLanguageMeta(lang).nativeName} · ID / EN / ES / FR / DE / 中文 / 日本語 /
-                  한국어
                 </p>
               </div>
               <div className="w-full sm:w-48">
@@ -288,10 +315,7 @@ export const SettingsPage = memo(function SettingsPage({
                   language={lang}
                   popoverMinWidthPx={210}
                   onChange={(val) => onUpdate({ language: val as AppLanguage })}
-                  options={SUPPORTED_LANGUAGES.map((item) => ({
-                    value: item.code,
-                    label: item.nativeName,
-                  }))}
+                  options={languageOptions}
                 />
               </div>
             </div>
@@ -366,13 +390,7 @@ export const SettingsPage = memo(function SettingsPage({
                   language={lang}
                   popoverMinWidthPx={210}
                   onChange={(val) => onUpdate({ defaultBasis: val as Basis })}
-                  options={[
-                    { value: "as_fed", label: "As-Fed" },
-                    {
-                      value: "dry_matter",
-                      label: pickLang(lang, "Bahan Kering (BK)", "Dry Matter (DM)"),
-                    },
-                  ]}
+                  options={basisOptions}
                 />
               </div>
             </div>
@@ -412,7 +430,7 @@ export const SettingsPage = memo(function SettingsPage({
           </Card>
 
           {/* Kartu 2: Tema, Palet Warna & Mode Tampilan Antarmuka */}
-          <Card interactive={false} className="overflow-hidden">
+          <Card interactive={false} className="contain-card overflow-hidden">
             <ThemeSwitcherMenu
               language={lang}
               showAmoledToggle={false}
@@ -422,7 +440,7 @@ export const SettingsPage = memo(function SettingsPage({
           </Card>
 
           {/* Kartu 3: Efek Visual & Animasi (Toggle Tunggal Ringkas) */}
-          <Card interactive={false} className="p-4 sm:p-5">
+          <Card interactive={false} className="contain-card p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <GlossySquircleIcon tone="mint" size="sm" icon={<Gauge className="h-4 w-4" />} />
@@ -440,7 +458,7 @@ export const SettingsPage = memo(function SettingsPage({
           </Card>
 
           {/* Kartu 4: Pembaruan Aplikasi & Repositori GitHub */}
-          <Card interactive={false} className="p-4 sm:p-5">
+          <Card interactive={false} className="contain-card p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-start gap-3">
                 <GlossySquircleIcon tone="sky" size="sm" icon={<RefreshCw className="h-4 w-4" />} />

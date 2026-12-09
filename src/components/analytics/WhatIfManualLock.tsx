@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Info, Lock, Unlock } from "lucide-react";
 import { pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
@@ -30,9 +30,15 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
   onClearLocks,
 }: WhatIfManualLockProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
-  const active = ingredients.filter((i) => i.isActive !== false);
-  const compMap = new Map(composition.map((c) => [c.ingredientId, c.fraction * 100]));
-  const totalLocked = active.reduce((acc, ing) => acc + (manualLocks[ing.id] ?? 0), 0);
+  const active = useMemo(() => ingredients.filter((i) => i.isActive !== false), [ingredients]);
+  const compMap = useMemo(
+    () => new Map(composition.map((c) => [c.ingredientId, c.fraction * 100])),
+    [composition],
+  );
+  const totalLocked = useMemo(
+    () => active.reduce((acc, ing) => acc + (manualLocks[ing.id] ?? 0), 0),
+    [active, manualLocks],
+  );
 
   return (
     <div className="space-y-2.5 text-xs">
@@ -107,7 +113,7 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
               <Card
                 key={ing.id}
                 highlight={isLocked ? "amber" : "none"}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-2.5 py-2"
+                className="contain-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-2.5 py-2"
               >
                 <button
                   type="button"

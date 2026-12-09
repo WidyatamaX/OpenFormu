@@ -99,7 +99,7 @@ export function resolvePlatformThemeDefaults(
       uiMode: "enhanced",
       renderingEngine: "ultra",
       motionEngine: "gpu_flip",
-      glassBlurPx: 14,
+      glassBlurPx: 12,
       glowIntensityPct: 100,
     };
   }
@@ -109,7 +109,7 @@ export function resolvePlatformThemeDefaults(
     uiMode: "enhanced",
     renderingEngine: "ultra",
     motionEngine: "gpu_flip",
-    glassBlurPx: 14,
+    glassBlurPx: 12,
     glowIntensityPct: 100,
   };
 }
@@ -220,12 +220,7 @@ function applyThemeToDocument(
     root.removeAttribute("data-amoled");
   }
 
-  const effectiveBlur =
-    !isEnhanced || renderingEngine === "crisp"
-      ? 0
-      : renderingEngine === "balanced"
-        ? Math.min(glassBlurPx, 12)
-        : glassBlurPx;
+  const effectiveBlur = !isEnhanced || renderingEngine === "crisp" ? 0 : Math.min(glassBlurPx, 12);
   const effectiveGlowScale = !isEnhanced
     ? 0
     : renderingEngine === "crisp"
@@ -558,8 +553,8 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     setRenderingEngineState(mode);
     writeStoredValue(THEME_STORAGE_KEYS.renderingEngine, mode);
     if (mode === "ultra") {
-      setGlassBlurPxState(14);
-      writeStoredValue(THEME_STORAGE_KEYS.glassBlurPx, "14");
+      setGlassBlurPxState(12);
+      writeStoredValue(THEME_STORAGE_KEYS.glassBlurPx, "12");
     } else if (mode === "balanced") {
       setGlassBlurPxState(10);
       writeStoredValue(THEME_STORAGE_KEYS.glassBlurPx, "10");
@@ -588,28 +583,52 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     setModeSetting(next);
   }, [resolvedMode, setModeSetting]);
 
-  return {
-    paletteId,
-    modeSetting,
-    resolvedMode,
-    amoledPureBlack,
-    uiMode,
-    uiEnhancer,
-    renderingEngine,
-    motionEngine,
-    glassBlurPx,
-    glowIntensityPct,
-    setPaletteId,
-    setModeSetting,
-    setAmoledPureBlack,
-    setUiMode,
-    setUiEnhancer,
-    setRenderingEngine,
-    setMotionEngine,
-    setGlassBlurPx,
-    setGlowIntensityPct,
-    toggleLightDark,
-  };
+  return useMemo<PortableThemeState>(
+    () => ({
+      paletteId,
+      modeSetting,
+      resolvedMode,
+      amoledPureBlack,
+      uiMode,
+      uiEnhancer,
+      renderingEngine,
+      motionEngine,
+      glassBlurPx,
+      glowIntensityPct,
+      setPaletteId,
+      setModeSetting,
+      setAmoledPureBlack,
+      setUiMode,
+      setUiEnhancer,
+      setRenderingEngine,
+      setMotionEngine,
+      setGlassBlurPx,
+      setGlowIntensityPct,
+      toggleLightDark,
+    }),
+    [
+      paletteId,
+      modeSetting,
+      resolvedMode,
+      amoledPureBlack,
+      uiMode,
+      uiEnhancer,
+      renderingEngine,
+      motionEngine,
+      glassBlurPx,
+      glowIntensityPct,
+      setPaletteId,
+      setModeSetting,
+      setAmoledPureBlack,
+      setUiMode,
+      setUiEnhancer,
+      setRenderingEngine,
+      setMotionEngine,
+      setGlassBlurPx,
+      setGlowIntensityPct,
+      toggleLightDark,
+    ],
+  );
 }
 
 export const ThemeContext = createContext<PortableThemeState | null>(null);
@@ -623,7 +642,7 @@ const FALLBACK_THEME_STATE: PortableThemeState = {
   uiEnhancer: true,
   renderingEngine: "ultra",
   motionEngine: "gpu_flip",
-  glassBlurPx: 14,
+  glassBlurPx: 12,
   glowIntensityPct: 100,
   setPaletteId: () => {},
   setModeSetting: () => {},

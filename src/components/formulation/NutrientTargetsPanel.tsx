@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Calculator,
@@ -39,6 +39,7 @@ import type {
   FormulationResult,
   Ingredient,
   Nutrient,
+  NutrientConstraint,
   NutrientResult,
   NutrientUnit,
   Requirement,
@@ -117,6 +118,610 @@ const NUTRIENT_UNITS: readonly NutrientUnit[] = [
 
 const NDF_IDS = new Set(["ndf", "adf"]);
 const BETN_IDS = new Set(["betn"]);
+const STOCHASTIC_PROB_OPTIONS = [
+  { value: "0.9", label: "90%" },
+  { value: "0.95", label: "95%" },
+  { value: "0.99", label: "99%" },
+] as const;
+
+interface NutrientTargetRowProps {
+  readonly nut: Nutrient;
+  readonly constraint: NutrientConstraint | undefined;
+  readonly res: NutrientResult | undefined;
+  readonly species: string;
+  readonly activeBasis: Basis;
+  readonly singleMode: boolean;
+  readonly allowTol: boolean;
+  readonly effectiveDecimalPlaces: 0 | 1 | 2;
+  readonly resolvedTier: TableViewTier;
+  readonly simpleMode: boolean;
+  readonly enableStochastic: boolean;
+  readonly isAntiSlop: boolean;
+  readonly isDark: boolean;
+  readonly isExpanded: boolean;
+  readonly language: AppLanguage;
+  readonly onToggleExpanded: (id: string) => void;
+  readonly onUpdateConstraint: (nutrientId: string, patch: ConstraintPatch) => void;
+  readonly onRemoveCustomNutrient?: ((nutrientId: string) => void) | undefined;
+  readonly onUpdateCustomNutrientBasis?:
+    ((nutrientId: string, defaultBasis: Basis) => void) | undefined;
+}
+
+const NutrientTargetRow = memo(function NutrientTargetRow({
+  nut,
+  constraint: c,
+  res,
+  species,
+  activeBasis,
+  singleMode,
+  allowTol,
+  effectiveDecimalPlaces,
+  resolvedTier,
+  simpleMode,
+  enableStochastic,
+  isAntiSlop,
+  isDark,
+  isExpanded: expandedProp,
+  language,
+  onToggleExpanded,
+  onUpdateConstraint,
+  onRemoveCustomNutrient,
+  onUpdateCustomNutrientBasis,
+}: NutrientTargetRowProps) {
+  const displayName = getNutrientDisplayName(nut, language, simpleMode);
+  const fullName = getNutrientFullName(nut, language);
+  const isCustomRow = nut.isCustom === true;
+  const isAdvanceRow = !isCustomRow && (nut.tier ?? "basic") !== "basic";
+  const enabled = c?.enabled ?? (!isAdvanceRow || isCustomRow);
+  const invalidRange = !singleMode && c?.min !== undefined && c?.max !== undefined && c.min > c.max;
+  const isUpperOnly = isUpperBoundOnlyNutrient(nut.id, c);
+  const singleTarget = c ? resolveSingleTargetValue(c) : null;
+  const isCeilingOnly = isCeilingOnlyMaxNutrient(
+    nut.id,
+    species,
+    nut,
+    singleMode ? (singleTarget ?? c?.max) : c?.max,
+    c?.idealTarget,
+  );
+  const effectiveStatus = enabled ? (res?.status ?? "unconstrained") : "unconstrained";
+  const digits = resolveDisplayDigits(
+    nut.unit,
+    nut.id,
+    effectiveDecimalPlaces,
+    res?.value ?? singleTarget ?? c?.min ?? c?.max,
+  );
+  const isAlert = enabled && (effectiveStatus === "below_min" || effectiveStatus === "above_max");
+  const activeTier = normalizeConstraintTier(c?.tier);
+  const isExpanded = expandedProp || invalidRange;
+  const boundSummary = singleMode
+    ? singleTarget !== null
+      ? isUpperOnly
+        ? `${pickLang(language, "Maks", "Max")} ${formatNumberLocale(singleTarget, digits)}`
+        : formatNumberLocale(singleTarget, digits)
+      : pickLang(language, "Tanpa target", "No target")
+    : formatCompactBoundSummary(c?.min, c?.max, digits, language);
+
+  const meter = computeNutrientProximityMeter({
+    actual: res?.value,
+    min: c?.min,
+    max: c?.max,
+    singleMode,
+    singleTarget,
+    isUpperOnly,
+    status: effectiveStatus,
+    nutrientId: nut.id,
+    species,
+    customNutrient: nut,
+    enabled,
+    idealTarget: c?.idealTarget,
+  });
+  const trackPct = meter.pct;
+  const colors =
+    meter.tone === "neutral"
+      ? null
+      : computeNutrientProximityColors(trackPct, {
+          isOver: meter.isOver,
+          status: effectiveStatus,
+          isDark,
+        });
+  const hintSep = isAntiSlop ? ": " : " - ";
+  const meterHint =
+    meter.tone === "exact"
+      ? trackPct >= 95
+        ? pickLang(
+            language,
+            `${Math.round(trackPct)}%${hintSep}Tepat target`,
+            `${Math.round(trackPct)}%${hintSep}Exact target`,
+          )
+        : pickLang(
+            language,
+            `${Math.round(trackPct)}%${hintSep}Terpenuhi (mendekati target)`,
+            `${Math.round(trackPct)}%${hintSep}Met (approaching target)`,
+          )
+      : meter.tone === "over"
+        ? pickLang(
+            language,
+            `${Math.round(trackPct)}%${hintSep}Melebihi target`,
+            `${Math.round(trackPct)}%${hintSep}Over target`,
+          )
+        : meter.tone === "alert"
+          ? pickLang(
+              language,
+              meter.isOver
+                ? `${Math.round(trackPct)}%${hintSep}Melebihi batas maksimal`
+                : `${Math.round(trackPct)}%${hintSep}Di bawah target`,
+              meter.isOver
+                ? `${Math.round(trackPct)}%${hintSep}Above max limit`
+                : `${Math.round(trackPct)}%${hintSep}Below target`,
+            )
+          : pickLang(language, "Tanpa batas target", "No target bound");
+
+  const handleSingleCommit = useCallback(
+    (next: number | null) => {
+      if (next === null) {
+        onUpdateConstraint(nut.id, {
+          min: null,
+          max: null,
+          idealTarget: null,
+        });
+      } else if (isUpperOnly) {
+        onUpdateConstraint(nut.id, {
+          min: null,
+          max: next,
+          idealTarget: next,
+        });
+      } else {
+        onUpdateConstraint(nut.id, {
+          min: next,
+          max: null,
+          idealTarget: next,
+        });
+      }
+    },
+    [isUpperOnly, nut.id, onUpdateConstraint],
+  );
+
+  const handleMinCommit = useCallback(
+    (next: number | null) => {
+      onUpdateConstraint(nut.id, { min: next });
+    },
+    [nut.id, onUpdateConstraint],
+  );
+
+  const handleMaxCommit = useCallback(
+    (next: number | null) => {
+      onUpdateConstraint(nut.id, { max: next });
+    },
+    [nut.id, onUpdateConstraint],
+  );
+
+  const handleProbChange = useCallback(
+    (val: string) => {
+      onUpdateConstraint(nut.id, {
+        targetProbability: Number(val),
+      });
+    },
+    [nut.id, onUpdateConstraint],
+  );
+
+  return (
+    <div
+      className={cn(
+        "contain-card rounded-xl border transition-[border-color,background-color] duration-150",
+        isAlert || invalidRange
+          ? "border-[var(--status-danger-border)] bg-[var(--status-danger-soft)]"
+          : isAntiSlop
+            ? "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+            : "acrylic-subcard",
+        !enabled && "opacity-55",
+      )}
+    >
+      <div className="flex items-center justify-between gap-1.5 px-2.5 py-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          {(isAdvanceRow || isCustomRow) && (
+            <label className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center md:min-h-0 md:min-w-0">
+              <input
+                type="checkbox"
+                checked={enabled}
+                aria-label={`${pickLang(language, "Kontrol", "Toggle")} ${fullName}`}
+                onChange={(e) => onUpdateConstraint(nut.id, { enabled: e.target.checked })}
+                className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-[var(--border-subtle)] accent-[var(--color-primary)]"
+              />
+            </label>
+          )}
+          <button
+            type="button"
+            onClick={() => onToggleExpanded(nut.id)}
+            aria-expanded={isExpanded}
+            aria-label={
+              singleMode
+                ? pickLang(
+                    language,
+                    `Atur target 1 angka ${fullName}`,
+                    `Edit single target for ${fullName}`,
+                  )
+                : pickLang(
+                    language,
+                    `Atur batas Min dan Max ${fullName}`,
+                    `Edit Min and Max bounds for ${fullName}`,
+                  )
+            }
+            title={`${fullName} (${nut.unit}) · ${meterHint}`}
+            className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-1 truncate">
+                <span className="text-xs font-bold text-[var(--text-primary)]">{displayName}</span>
+                <span className="text-[10px] text-[var(--text-secondary)]">({nut.unit})</span>
+                {c?.sourceType === "literature_range" && (
+                  <span
+                    title={
+                      c.sourceCitation ??
+                      pickLang(
+                        language,
+                        "Rentang normal dari literatur nutrisi pendukung",
+                        "Normal physiological range from supplementary nutrition literature",
+                      )
+                    }
+                    className="shrink-0 rounded border border-amber-400/50 bg-amber-500/15 px-1 py-0.2 text-[8.5px] font-bold text-amber-700 dark:text-amber-300"
+                  >
+                    {pickLang(language, "Ref. Literatur", "Lit. Ref")}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1 text-[10px] tabular-nums text-[var(--text-muted)]">
+                <span>
+                  {singleMode
+                    ? singleTarget !== null
+                      ? `${pickLang(language, "Target:", "Target:")} ${boundSummary}`
+                      : boundSummary
+                    : `${pickLang(language, "Target:", "Target:")} ${boundSummary}`}
+                </span>
+                {singleMode && isUpperOnly && singleTarget !== null && (
+                  <span
+                    title={
+                      isCeilingOnly
+                        ? pickLang(
+                            language,
+                            allowTol
+                              ? "Plafon maksimal: lebih rendah tetap terpenuhi (toleransi atas +2,5%)"
+                              : "Plafon maksimal ketat: lebih rendah tetap terpenuhi (tidak boleh melebihi batas)",
+                            allowTol
+                              ? "Maximum ceiling: lower values stay met (+2.5% upper tolerance)"
+                              : "Strict maximum ceiling: lower values stay met (0% upper tolerance)",
+                          )
+                        : pickLang(
+                            language,
+                            allowTol
+                              ? "Batas maksimal (toleransi atas +2,5%) dan diusahakan tetap mendekati"
+                              : "Batas maksimal ketat (0%) dan diusahakan tetap mendekati",
+                            allowTol
+                              ? "Maximum cap (+2.5% upper tolerance) while staying close"
+                              : "Strict maximum cap (0%) while staying close",
+                          )
+                    }
+                    className="rounded bg-[var(--status-warning-soft)] px-1 py-0.2 text-[9px] font-bold text-[var(--status-warning)]"
+                  >
+                    ≤
+                  </span>
+                )}
+              </div>
+              {/* Mini Visual Proximity Progress Bar (skor optimalitas 0-100 & warna HSL kontinu) */}
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <div
+                  aria-hidden="true"
+                  data-nutrient-track={nut.id}
+                  data-track-pct={String(Math.round(trackPct))}
+                  data-track-tone={meter.tone}
+                  title={meterHint}
+                  style={colors ? { borderColor: colors.borderColor } : undefined}
+                  className={cn(
+                    "relative h-1.5 w-full max-w-[110px] rounded-full border border-transparent",
+                    isAntiSlop ? "bg-[var(--bg-sunken)]" : "bg-[var(--bg-sunken)]/85",
+                  )}
+                >
+                  <div
+                    className={cn(
+                      "h-full origin-left rounded-full transition-[transform,background-color] duration-220 motion-reduce:transition-none",
+                      !isAntiSlop && "nutrient-bar-glow",
+                      !colors && "bg-[var(--text-muted)]/45",
+                    )}
+                    style={{
+                      transform: `scaleX(${Math.max(0, Math.min(1, trackPct / 100))})`,
+                      ...(colors ? { backgroundColor: colors.barColor } : {}),
+                    }}
+                  />
+                  <span
+                    className={cn(
+                      "absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/80 transition-colors duration-220",
+                      !isAntiSlop && "shadow-xs",
+                      !colors && "bg-[var(--text-muted)]",
+                    )}
+                    style={{
+                      left: `clamp(5px, ${trackPct}%, calc(100% - 5px))`,
+                      ...(colors ? { backgroundColor: colors.thumbColor } : {}),
+                    }}
+                  />
+                </div>
+                {colors && (
+                  <span
+                    aria-hidden="true"
+                    data-nutrient-score={nut.id}
+                    style={{
+                      color: colors.badgeTextColor,
+                      backgroundColor: colors.badgeBgColor,
+                      borderColor: colors.borderColor,
+                    }}
+                    className="shrink-0 rounded border px-1 py-0.2 text-[9px] font-bold tabular-nums leading-none"
+                  >
+                    {Math.round(trackPct)}%
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <div
+                className={cn(
+                  "px-2 py-0.5 text-right",
+                  isAntiSlop
+                    ? "rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
+                    : "acrylic-value-pill rounded-xl",
+                )}
+              >
+                <span className="block text-[8px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  {pickLang(language, "Aktual", "Actual")}
+                </span>
+                <span className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
+                  {res ? formatNumberLocale(res.value, digits) : isAntiSlop ? "-" : "-"}
+                </span>
+              </div>
+              {isExpanded ? (
+                <ChevronUp
+                  className="h-3.5 w-3.5 text-[var(--text-secondary)]"
+                  aria-hidden="true"
+                />
+              ) : (
+                <ChevronDown
+                  className="h-3.5 w-3.5 text-[var(--text-secondary)]"
+                  aria-hidden="true"
+                />
+              )}
+            </div>
+          </button>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {isCustomRow && (
+            <>
+              {onUpdateCustomNutrientBasis && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateCustomNutrientBasis(
+                      nut.id,
+                      (nut.defaultBasis ?? activeBasis) === "as_fed" ? "dry_matter" : "as_fed",
+                    )
+                  }
+                  className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded bg-[var(--status-info-soft)] px-2 text-[10px] font-bold text-[var(--status-info)] transition-colors hover:brightness-95 md:min-h-0 md:min-w-0 md:px-1.5 md:py-0.5"
+                  title={pickLang(
+                    language,
+                    "Klik untuk ubah basis nutrien kustom",
+                    "Click to toggle custom nutrient basis",
+                  )}
+                >
+                  {(nut.defaultBasis ?? activeBasis) === "as_fed"
+                    ? "AF"
+                    : pickLang(language, "BK", "DM")}
+                </button>
+              )}
+              {onRemoveCustomNutrient && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveCustomNutrient(nut.id)}
+                  aria-label={`${pickLang(language, "Hapus", "Remove")} ${fullName}`}
+                  className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded p-1 text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] md:min-h-7 md:min-w-7 md:p-0.5"
+                >
+                  <Trash2 className="h-3.5 w-3.5 md:h-3 md:w-3" aria-hidden="true" />
+                </button>
+              )}
+            </>
+          )}
+          <NutrientStatusBadge
+            status={effectiveStatus}
+            deviation={enabled ? res?.deviation : undefined}
+            digits={digits}
+            language={language}
+          />
+        </div>
+      </div>
+
+      {isExpanded && (
+        <div className="border-t border-[var(--border-subtle)] px-2 pt-1.5 pb-2">
+          {c?.sourceType === "literature_range" && c.sourceCitation && (
+            <p className="mb-1.5 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-[10px] leading-snug text-amber-800 dark:text-amber-200">
+              <span className="font-bold">
+                {pickLang(language, "Sumber rentang normal:", "Literature range source:")}{" "}
+              </span>
+              {c.sourceCitation}
+            </p>
+          )}
+          {singleMode ? (
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                  {isUpperOnly
+                    ? pickLang(
+                        language,
+                        isAntiSlop
+                          ? `Batas Maksimal (${nut.unit}): ${allowTol ? "plafon toleransi +2,5%" : "batas ketat 0%"}`
+                          : `Batas Maksimal (${nut.unit}) - ${allowTol ? "plafon toleransi +2,5%" : "batas ketat 0%"}`,
+                        isAntiSlop
+                          ? `Maximum Limit (${nut.unit}): ${allowTol ? "+2.5% tolerance cap" : "strict 0% cap"}`
+                          : `Maximum Limit (${nut.unit}) - ${allowTol ? "+2.5% tolerance cap" : "strict 0% cap"}`,
+                      )
+                    : pickLang(
+                        language,
+                        isAntiSlop
+                          ? `Target Standar (${nut.unit}): pendekatan presisi`
+                          : `Target Standar (${nut.unit}) - pendekatan presisi`,
+                        isAntiSlop
+                          ? `Target Standard (${nut.unit}): close approach`
+                          : `Target Standard (${nut.unit}) - close approach`,
+                      )}
+                </span>
+              </div>
+              <NumericCellInput
+                value={singleTarget}
+                allowNull
+                allowNegative={nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true}
+                disabled={!enabled}
+                fractionDigits={digits}
+                ariaLabel={`${pickLang(language, "Target 1 Angka", "Single Target")} ${fullName}`}
+                onCommit={handleSingleCommit}
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 items-end gap-1.5">
+              <div>
+                <span className="mb-0.5 block text-[10px] font-medium text-[var(--text-secondary)]">
+                  Min ({nut.unit})
+                </span>
+                <NumericCellInput
+                  value={c?.min ?? null}
+                  allowNull
+                  allowNegative={nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true}
+                  disabled={!enabled}
+                  fractionDigits={digits}
+                  invalid={invalidRange}
+                  errorTooltip={pickLang(
+                    language,
+                    "Min tidak boleh > Max",
+                    "Min cannot exceed Max",
+                  )}
+                  ariaLabel={`${pickLang(language, "Target Min", "Min Target")} ${fullName}`}
+                  onCommit={handleMinCommit}
+                />
+              </div>
+              <div>
+                <span className="mb-0.5 block text-[10px] font-medium text-[var(--text-secondary)]">
+                  Max ({nut.unit})
+                </span>
+                <NumericCellInput
+                  value={c?.max ?? null}
+                  allowNull
+                  allowNegative={nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true}
+                  disabled={!enabled}
+                  fractionDigits={digits}
+                  invalid={invalidRange}
+                  errorTooltip={pickLang(language, "Max harus >= Min", "Max must be >= Min")}
+                  ariaLabel={`${pickLang(language, "Target Max", "Max Target")} ${fullName}`}
+                  onCommit={handleMaxCommit}
+                />
+              </div>
+            </div>
+          )}
+
+          {(resolvedTier === "standard" || resolvedTier === "advanced") && enabled && (
+            <div className="mt-2 space-y-1 text-[10px]">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="font-medium text-[var(--text-secondary)]">
+                  {pickLang(language, "Prioritas Batas", "Bound Priority")}
+                </span>
+                <span
+                  className={cn(
+                    "rounded px-1.5 py-0.5 text-[10px] font-bold",
+                    activeTier === "P1"
+                      ? "bg-[var(--status-danger-soft)] text-[var(--status-danger)]"
+                      : activeTier === "P2"
+                        ? "bg-[var(--status-warning-soft)] text-[var(--status-warning)]"
+                        : activeTier === "P3"
+                          ? "bg-[var(--status-success-soft)] text-[var(--status-success)]"
+                          : "bg-[var(--bg-surface)] text-[var(--text-secondary)]",
+                  )}
+                >
+                  {getTierLabel(language, activeTier)}
+                </span>
+              </div>
+              <div
+                role="radiogroup"
+                aria-label={`${pickLang(language, "Prioritas Batas", "Bound Priority")} ${fullName}`}
+                className="grid grid-cols-5 gap-1"
+              >
+                {CONSTRAINT_TIERS.map((tier) => {
+                  const selected = activeTier === tier;
+                  const tierLabel = getTierLabel(language, tier);
+                  const tierDesc = getTierDescription(language, tier);
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={tierLabel}
+                      title={`${tierLabel}: ${tierDesc}`}
+                      onClick={() => onUpdateConstraint(nut.id, { tier })}
+                      className={cn(
+                        "min-h-11 sm:min-h-7 cursor-pointer rounded-md border px-1 py-1 text-[10px] font-bold transition-colors",
+                        selected
+                          ? tier === "P1"
+                            ? "border-[var(--status-danger-border)] bg-[var(--status-danger-soft)] text-[var(--status-danger)]"
+                            : tier === "P2"
+                              ? "border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] text-[var(--status-warning)]"
+                              : "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--text-on-primary)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]",
+                      )}
+                    >
+                      {tier}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {enableStochastic && enabled && (c?.min !== undefined || c?.max !== undefined) && (
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[var(--border-subtle)] pt-1.5 text-[10px]">
+              <div className="flex items-center gap-1">
+                <span className="text-[var(--text-secondary)]">p:</span>
+                <div className="w-18">
+                  <ThemedSelect
+                    ariaLabel={`Target probability ${fullName}`}
+                    modalTitle={pickLang(
+                      language,
+                      "Tingkat Keyakinan Stokastik",
+                      "Stochastic Confidence Level",
+                    )}
+                    value={String(c?.targetProbability ?? 0.95)}
+                    language={language}
+                    popoverMinWidthPx={120}
+                    onChange={handleProbChange}
+                    options={STOCHASTIC_PROB_OPTIONS}
+                    className="min-h-11 px-1.5 py-0 text-[10px] md:h-6 md:min-h-6"
+                  />
+                </div>
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 px-1 text-[var(--text-secondary)] md:min-h-0 md:gap-1 md:px-0">
+                  <input
+                    type="checkbox"
+                    checked={c?.useCantelli === true}
+                    onChange={(e) => onUpdateConstraint(nut.id, { useCantelli: e.target.checked })}
+                    className="h-3 w-3 accent-[var(--status-warning)]"
+                  />
+                  <span>Cantelli</span>
+                </label>
+              </div>
+              {res?.stochasticMargin !== undefined && res.stochasticMargin > 0 && (
+                <span className="font-semibold tabular-nums text-[var(--status-warning)]">
+                  ±{formatNumberLocale(res.stochasticMargin, digits)}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+});
 
 function formatCompactBoundSummary(
   min: number | undefined,
@@ -224,34 +829,60 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
         : 0;
 
   const singleMode = targetInputMode === "single";
+  const allowTol = config?.enableElasticFallback !== false;
 
-  const resultMap = new Map<string, NutrientResult>(nutrientResults.map((r) => [r.nutrientId, r]));
-  const achievedMap = new Map<string, number>(nutrientResults.map((r) => [r.nutrientId, r.value]));
+  const resultMap = useMemo(
+    () => new Map<string, NutrientResult>(nutrientResults.map((r) => [r.nutrientId, r])),
+    [nutrientResults],
+  );
+  const achievedMap = useMemo(
+    () => new Map<string, number>(nutrientResults.map((r) => [r.nutrientId, r.value])),
+    [nutrientResults],
+  );
+  const constraintMap = useMemo(
+    () =>
+      new Map<string, NutrientConstraint>(requirement.constraints.map((c) => [c.nutrientId, c])),
+    [requirement.constraints],
+  );
 
   const isPoultry = isPoultrySpecies(requirement.species);
   const isRuminant = isRuminantSpecies(requirement.species);
 
-  const visibleNutrients = allNutrients.filter((nut) => {
-    if (nut.isCustom) return true;
-    if (isPoultry && nut.id === "tdn") return false;
-    if (isRuminant && nut.id === "me_poultry") return false;
-    const isBasic = (nut.tier ?? "basic") === "basic";
-    if (isBasic) return true;
-    if (isDerivedNutrient(nut.id)) {
-      const hasActiveDerivedConstraint = requirement.constraints.some(
-        (c) =>
-          c.nutrientId === nut.id &&
-          c.enabled !== false &&
-          (c.min !== undefined || c.max !== undefined),
-      );
-      if (hasActiveDerivedConstraint) return true;
-    }
-    if (showBetn && BETN_IDS.has(nut.id)) return true;
-    if (showNdf && NDF_IDS.has(nut.id)) return true;
-    if (!enableAdvance) return false;
-    if (nut.isDigestibleVariant && !enableDigestible) return false;
-    return true;
-  });
+  const visibleNutrients = useMemo(
+    () =>
+      allNutrients.filter((nut) => {
+        if (nut.isCustom) return true;
+        if (isPoultry && nut.id === "tdn") return false;
+        if (isRuminant && nut.id === "me_poultry") return false;
+        const isBasic = (nut.tier ?? "basic") === "basic";
+        if (isBasic) return true;
+        if (isDerivedNutrient(nut.id)) {
+          const derivedC = constraintMap.get(nut.id);
+          if (
+            derivedC &&
+            derivedC.enabled !== false &&
+            (derivedC.min !== undefined || derivedC.max !== undefined)
+          ) {
+            return true;
+          }
+        }
+        if (showBetn && BETN_IDS.has(nut.id)) return true;
+        if (showNdf && NDF_IDS.has(nut.id)) return true;
+        if (!enableAdvance) return false;
+        if (nut.isDigestibleVariant && !enableDigestible) return false;
+        return true;
+      }),
+    [
+      allNutrients,
+      isPoultry,
+      isRuminant,
+      constraintMap,
+      showBetn,
+      showNdf,
+      enableAdvance,
+      enableDigestible,
+    ],
+  );
 
   const fastSuggestions = useMemo(() => {
     if (!allIngredients || !config || !result) return [];
@@ -284,14 +915,14 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
     return filtered.slice(0, 3);
   }, [verifiedSuggestions, fastSuggestions, dismissedSuggestions, activeIngredientIds]);
 
-  const toggleNutrientExpanded = (id: string) => {
+  const toggleNutrientExpanded = useCallback((id: string) => {
     setExpandedNutrients((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  };
+  }, []);
 
   const handleSaveCustom = () => {
     if (!onAddCustomNutrient) return;
@@ -340,7 +971,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
     <Card
       interactive={false}
       className={cn(
-        "selectable-panel flex flex-col lg:h-full lg:overflow-hidden",
+        "contain-panel selectable-panel flex flex-col lg:h-full lg:overflow-hidden",
         !isAntiSlop && "acrylic-panel",
       )}
     >
@@ -751,589 +1382,42 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
             );
           })()}
 
-        <p className="mb-2 text-[10px] leading-relaxed text-[var(--text-muted)]">
-          {singleMode
-            ? pickLang(
-                language,
-                "Mode Pendekatan 1 Angka: solver mendekati tiap angka standar sepresisi mungkin. Batas maksimal (seperti SK unggas/ANF) dijaga <= batas (toleransi +2,5% bila Toleransi Target aktif).",
-                "Single-Target Approach: solver gets as close as possible to each single value. Maximum caps (such as poultry CF/ANF) stay at or below limit (+2.5% cap when Flexible Bounds is on).",
-              )
-            : pickLang(
-                language,
-                "Nilai aktual tampil otomatis. Klik baris nutrien untuk membuka batas Min/Max.",
-                "Actual values shown by default. Click any row to expand Min/Max bounds.",
-              )}
-        </p>
+        {!singleMode && (
+          <p className="mb-2 text-[10px] leading-relaxed text-[var(--text-muted)]">
+            {pickLang(
+              language,
+              "Nilai aktual tampil otomatis. Klik baris nutrien untuk membuka batas Min/Max.",
+              "Actual values shown by default. Click any row to expand Min/Max bounds.",
+            )}
+          </p>
+        )}
 
         {/* Daftar Nutrien Kompak */}
         <div className="space-y-1.5">
-          {visibleNutrients.map((nut) => {
-            const displayName = getNutrientDisplayName(nut, language, simpleMode);
-            const fullName = getNutrientFullName(nut, language);
-            const c = requirement.constraints.find((item) => item.nutrientId === nut.id);
-            const res = resultMap.get(nut.id);
-            const isCustomRow = nut.isCustom === true;
-            const isAdvanceRow = !isCustomRow && (nut.tier ?? "basic") !== "basic";
-            const enabled = c?.enabled ?? (!isAdvanceRow || isCustomRow);
-            const invalidRange =
-              !singleMode && c?.min !== undefined && c?.max !== undefined && c.min > c.max;
-            const isUpperOnly = isUpperBoundOnlyNutrient(nut.id, c);
-            const singleTarget = c ? resolveSingleTargetValue(c) : null;
-            const isCeilingOnly = isCeilingOnlyMaxNutrient(
-              nut.id,
-              requirement.species,
-              nut,
-              singleMode ? (singleTarget ?? c?.max) : c?.max,
-              c?.idealTarget,
-            );
-            const allowTol = config?.enableElasticFallback !== false;
-            const effectiveStatus = enabled ? (res?.status ?? "unconstrained") : "unconstrained";
-            const digits = resolveDisplayDigits(
-              nut.unit,
-              nut.id,
-              effectiveDecimalPlaces,
-              res?.value ?? singleTarget ?? c?.min ?? c?.max,
-            );
-            const isAlert =
-              enabled && (effectiveStatus === "below_min" || effectiveStatus === "above_max");
-            const activeTier = normalizeConstraintTier(c?.tier);
-            const isExpanded = expandedNutrients.has(nut.id) || invalidRange;
-            const boundSummary = singleMode
-              ? singleTarget !== null
-                ? isUpperOnly
-                  ? `${pickLang(language, "Maks", "Max")} ${formatNumberLocale(singleTarget, digits)}`
-                  : formatNumberLocale(singleTarget, digits)
-                : pickLang(language, "Tanpa target", "No target")
-              : formatCompactBoundSummary(c?.min, c?.max, digits, language);
-
-            const meter = computeNutrientProximityMeter({
-              actual: res?.value,
-              min: c?.min,
-              max: c?.max,
-              singleMode,
-              singleTarget,
-              isUpperOnly,
-              status: effectiveStatus,
-              nutrientId: nut.id,
-              species: requirement.species,
-              customNutrient: nut,
-              enabled,
-              idealTarget: c?.idealTarget,
-            });
-            const trackPct = meter.pct;
-            const colors =
-              meter.tone === "neutral"
-                ? null
-                : computeNutrientProximityColors(trackPct, {
-                    isOver: meter.isOver,
-                    status: effectiveStatus,
-                    isDark,
-                  });
-            const hintSep = isAntiSlop ? ": " : " - ";
-            const meterHint =
-              meter.tone === "exact"
-                ? trackPct >= 95
-                  ? pickLang(
-                      language,
-                      `${Math.round(trackPct)}%${hintSep}Tepat target`,
-                      `${Math.round(trackPct)}%${hintSep}Exact target`,
-                    )
-                  : pickLang(
-                      language,
-                      `${Math.round(trackPct)}%${hintSep}Terpenuhi (mendekati target)`,
-                      `${Math.round(trackPct)}%${hintSep}Met (approaching target)`,
-                    )
-                : meter.tone === "over"
-                  ? pickLang(
-                      language,
-                      `${Math.round(trackPct)}%${hintSep}Melebihi target`,
-                      `${Math.round(trackPct)}%${hintSep}Over target`,
-                    )
-                  : meter.tone === "alert"
-                    ? pickLang(
-                        language,
-                        meter.isOver
-                          ? `${Math.round(trackPct)}%${hintSep}Melebihi batas maksimal`
-                          : `${Math.round(trackPct)}%${hintSep}Di bawah target`,
-                        meter.isOver
-                          ? `${Math.round(trackPct)}%${hintSep}Above max limit`
-                          : `${Math.round(trackPct)}%${hintSep}Below target`,
-                      )
-                    : pickLang(language, "Tanpa batas target", "No target bound");
-
-            return (
-              <div
-                key={nut.id}
-                className={cn(
-                  "rounded-xl border transition-[border-color,background-color] duration-150",
-                  isAlert || invalidRange
-                    ? "border-[var(--status-danger-border)] bg-[var(--status-danger-soft)]"
-                    : isAntiSlop
-                      ? "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-                      : "acrylic-subcard",
-                  !enabled && "opacity-55",
-                )}
-              >
-                <div className="flex items-center justify-between gap-1.5 px-2.5 py-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                    {(isAdvanceRow || isCustomRow) && (
-                      <label className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center md:min-h-0 md:min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={enabled}
-                          aria-label={`${pickLang(language, "Kontrol", "Toggle")} ${fullName}`}
-                          onChange={(e) =>
-                            onUpdateConstraint(nut.id, { enabled: e.target.checked })
-                          }
-                          className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-[var(--border-subtle)] accent-[var(--color-primary)]"
-                        />
-                      </label>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => toggleNutrientExpanded(nut.id)}
-                      aria-expanded={isExpanded}
-                      aria-label={
-                        singleMode
-                          ? pickLang(
-                              language,
-                              `Atur target 1 angka ${fullName}`,
-                              `Edit single target for ${fullName}`,
-                            )
-                          : pickLang(
-                              language,
-                              `Atur batas Min dan Max ${fullName}`,
-                              `Edit Min and Max bounds for ${fullName}`,
-                            )
-                      }
-                      title={`${fullName} (${nut.unit}) · ${meterHint}`}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline gap-1 truncate">
-                          <span className="text-xs font-bold text-[var(--text-primary)]">
-                            {displayName}
-                          </span>
-                          <span className="text-[10px] text-[var(--text-secondary)]">
-                            ({nut.unit})
-                          </span>
-                          {c?.sourceType === "literature_range" && (
-                            <span
-                              title={
-                                c.sourceCitation ??
-                                pickLang(
-                                  language,
-                                  "Rentang normal dari literatur nutrisi pendukung",
-                                  "Normal physiological range from supplementary nutrition literature",
-                                )
-                              }
-                              className="shrink-0 rounded border border-amber-400/50 bg-amber-500/15 px-1 py-0.2 text-[8.5px] font-bold text-amber-700 dark:text-amber-300"
-                            >
-                              {pickLang(language, "Ref. Literatur", "Lit. Ref")}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1 text-[10px] tabular-nums text-[var(--text-muted)]">
-                          <span>
-                            {singleMode
-                              ? singleTarget !== null
-                                ? `${pickLang(language, "Target:", "Target:")} ${boundSummary}`
-                                : boundSummary
-                              : `${pickLang(language, "Target:", "Target:")} ${boundSummary}`}
-                          </span>
-                          {singleMode && isUpperOnly && singleTarget !== null && (
-                            <span
-                              title={
-                                isCeilingOnly
-                                  ? pickLang(
-                                      language,
-                                      allowTol
-                                        ? "Plafon maksimal: lebih rendah tetap terpenuhi (toleransi atas +2,5%)"
-                                        : "Plafon maksimal ketat: lebih rendah tetap terpenuhi (tidak boleh melebihi batas)",
-                                      allowTol
-                                        ? "Maximum ceiling: lower values stay met (+2.5% upper tolerance)"
-                                        : "Strict maximum ceiling: lower values stay met (0% upper tolerance)",
-                                    )
-                                  : pickLang(
-                                      language,
-                                      allowTol
-                                        ? "Batas maksimal (toleransi atas +2,5%) dan diusahakan tetap mendekati"
-                                        : "Batas maksimal ketat (0%) dan diusahakan tetap mendekati",
-                                      allowTol
-                                        ? "Maximum cap (+2.5% upper tolerance) while staying close"
-                                        : "Strict maximum cap (0%) while staying close",
-                                    )
-                              }
-                              className="rounded bg-[var(--status-warning-soft)] px-1 py-0.2 text-[9px] font-bold text-[var(--status-warning)]"
-                            >
-                              ≤
-                            </span>
-                          )}
-                        </div>
-                        {/* Mini Visual Proximity Progress Bar (skor optimalitas 0-100 & warna HSL kontinu) */}
-                        <div className="mt-1.5 flex items-center gap-1.5">
-                          <div
-                            aria-hidden="true"
-                            data-nutrient-track={nut.id}
-                            data-track-pct={String(Math.round(trackPct))}
-                            data-track-tone={meter.tone}
-                            title={meterHint}
-                            style={colors ? { borderColor: colors.borderColor } : undefined}
-                            className={cn(
-                              "relative h-1.5 w-full max-w-[110px] rounded-full border border-transparent",
-                              isAntiSlop ? "bg-[var(--bg-sunken)]" : "bg-[var(--bg-sunken)]/85",
-                            )}
-                          >
-                            <div
-                              className={cn(
-                                "h-full origin-left rounded-full transition-[transform,background-color] duration-220 motion-reduce:transition-none",
-                                !isAntiSlop && "nutrient-bar-glow",
-                                !colors && "bg-[var(--text-muted)]/45",
-                              )}
-                              style={{
-                                transform: `scaleX(${Math.max(0, Math.min(1, trackPct / 100))})`,
-                                ...(colors ? { backgroundColor: colors.barColor } : {}),
-                              }}
-                            />
-                            <span
-                              className={cn(
-                                "absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/80 transition-colors duration-220",
-                                !isAntiSlop && "shadow-xs",
-                                !colors && "bg-[var(--text-muted)]",
-                              )}
-                              style={{
-                                left: `clamp(5px, ${trackPct}%, calc(100% - 5px))`,
-                                ...(colors ? { backgroundColor: colors.thumbColor } : {}),
-                              }}
-                            />
-                          </div>
-                          {colors && (
-                            <span
-                              aria-hidden="true"
-                              data-nutrient-score={nut.id}
-                              style={{
-                                color: colors.badgeTextColor,
-                                backgroundColor: colors.badgeBgColor,
-                                borderColor: colors.borderColor,
-                              }}
-                              className="shrink-0 rounded border px-1 py-0.2 text-[9px] font-bold tabular-nums leading-none"
-                            >
-                              {Math.round(trackPct)}%
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1">
-                        <div
-                          className={cn(
-                            "px-2 py-0.5 text-right",
-                            isAntiSlop
-                              ? "rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
-                              : "acrylic-value-pill rounded-xl",
-                          )}
-                        >
-                          <span className="block text-[8px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                            {pickLang(language, "Aktual", "Actual")}
-                          </span>
-                          <span className="text-xs font-bold tabular-nums text-[var(--text-primary)]">
-                            {res ? formatNumberLocale(res.value, digits) : isAntiSlop ? "-" : "-"}
-                          </span>
-                        </div>
-                        {isExpanded ? (
-                          <ChevronUp
-                            className="h-3.5 w-3.5 text-[var(--text-secondary)]"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <ChevronDown
-                            className="h-3.5 w-3.5 text-[var(--text-secondary)]"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
-                    </button>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1">
-                    {isCustomRow && (
-                      <>
-                        {onUpdateCustomNutrientBasis && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onUpdateCustomNutrientBasis(
-                                nut.id,
-                                (nut.defaultBasis ?? activeBasis) === "as_fed"
-                                  ? "dry_matter"
-                                  : "as_fed",
-                              )
-                            }
-                            className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded bg-[var(--status-info-soft)] px-2 text-[10px] font-bold text-[var(--status-info)] transition-colors hover:brightness-95 md:min-h-0 md:min-w-0 md:px-1.5 md:py-0.5"
-                            title={pickLang(
-                              language,
-                              "Klik untuk ubah basis nutrien kustom",
-                              "Click to toggle custom nutrient basis",
-                            )}
-                          >
-                            {(nut.defaultBasis ?? activeBasis) === "as_fed"
-                              ? "AF"
-                              : pickLang(language, "BK", "DM")}
-                          </button>
-                        )}
-                        {onRemoveCustomNutrient && (
-                          <button
-                            type="button"
-                            onClick={() => onRemoveCustomNutrient(nut.id)}
-                            aria-label={`${pickLang(language, "Hapus", "Remove")} ${fullName}`}
-                            className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded p-1 text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] md:min-h-7 md:min-w-7 md:p-0.5"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 md:h-3 md:w-3" aria-hidden="true" />
-                          </button>
-                        )}
-                      </>
-                    )}
-                    <NutrientStatusBadge
-                      status={effectiveStatus}
-                      deviation={enabled ? res?.deviation : undefined}
-                      digits={digits}
-                      language={language}
-                    />
-                  </div>
-                </div>
-
-                {isExpanded && (
-                  <div className="border-t border-[var(--border-subtle)] px-2 pt-1.5 pb-2">
-                    {c?.sourceType === "literature_range" && c.sourceCitation && (
-                      <p className="mb-1.5 rounded-md border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-[10px] leading-snug text-amber-800 dark:text-amber-200">
-                        <span className="font-bold">
-                          {pickLang(
-                            language,
-                            "Sumber rentang normal:",
-                            "Literature range source:",
-                          )}{" "}
-                        </span>
-                        {c.sourceCitation}
-                      </p>
-                    )}
-                    {singleMode ? (
-                      <div>
-                        <div className="mb-1 flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
-                            {isUpperOnly
-                              ? pickLang(
-                                  language,
-                                  isAntiSlop
-                                    ? `Batas Maksimal (${nut.unit}): ${allowTol ? "plafon toleransi +2,5%" : "batas ketat 0%"}`
-                                    : `Batas Maksimal (${nut.unit}) - ${allowTol ? "plafon toleransi +2,5%" : "batas ketat 0%"}`,
-                                  isAntiSlop
-                                    ? `Maximum Limit (${nut.unit}): ${allowTol ? "+2.5% tolerance cap" : "strict 0% cap"}`
-                                    : `Maximum Limit (${nut.unit}) - ${allowTol ? "+2.5% tolerance cap" : "strict 0% cap"}`,
-                                )
-                              : pickLang(
-                                  language,
-                                  isAntiSlop
-                                    ? `Target Standar (${nut.unit}): pendekatan presisi`
-                                    : `Target Standar (${nut.unit}) - pendekatan presisi`,
-                                  isAntiSlop
-                                    ? `Target Standard (${nut.unit}): close approach`
-                                    : `Target Standard (${nut.unit}) - close approach`,
-                                )}
-                          </span>
-                        </div>
-                        <NumericCellInput
-                          value={singleTarget}
-                          allowNull
-                          allowNegative={
-                            nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true
-                          }
-                          disabled={!enabled}
-                          fractionDigits={digits}
-                          ariaLabel={`${pickLang(language, "Target 1 Angka", "Single Target")} ${fullName}`}
-                          onCommit={(next) => {
-                            if (next === null) {
-                              onUpdateConstraint(nut.id, {
-                                min: null,
-                                max: null,
-                                idealTarget: null,
-                              });
-                            } else if (isUpperOnly) {
-                              onUpdateConstraint(nut.id, {
-                                min: null,
-                                max: next,
-                                idealTarget: next,
-                              });
-                            } else {
-                              onUpdateConstraint(nut.id, {
-                                min: next,
-                                max: null,
-                                idealTarget: next,
-                              });
-                            }
-                          }}
-                        />
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-2 items-end gap-1.5">
-                        <div>
-                          <span className="mb-0.5 block text-[10px] font-medium text-[var(--text-secondary)]">
-                            Min ({nut.unit})
-                          </span>
-                          <NumericCellInput
-                            value={c?.min ?? null}
-                            allowNull
-                            allowNegative={
-                              nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true
-                            }
-                            disabled={!enabled}
-                            fractionDigits={digits}
-                            invalid={invalidRange}
-                            errorTooltip={pickLang(
-                              language,
-                              "Min tidak boleh > Max",
-                              "Min cannot exceed Max",
-                            )}
-                            ariaLabel={`${pickLang(language, "Target Min", "Min Target")} ${fullName}`}
-                            onCommit={(next) => onUpdateConstraint(nut.id, { min: next })}
-                          />
-                        </div>
-                        <div>
-                          <span className="mb-0.5 block text-[10px] font-medium text-[var(--text-secondary)]">
-                            Max ({nut.unit})
-                          </span>
-                          <NumericCellInput
-                            value={c?.max ?? null}
-                            allowNull
-                            allowNegative={
-                              nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true
-                            }
-                            disabled={!enabled}
-                            fractionDigits={digits}
-                            invalid={invalidRange}
-                            errorTooltip={pickLang(
-                              language,
-                              "Max harus >= Min",
-                              "Max must be >= Min",
-                            )}
-                            ariaLabel={`${pickLang(language, "Target Max", "Max Target")} ${fullName}`}
-                            onCommit={(next) => onUpdateConstraint(nut.id, { max: next })}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {(resolvedTier === "standard" || resolvedTier === "advanced") && enabled && (
-                      <div className="mt-2 space-y-1 text-[10px]">
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <span className="font-medium text-[var(--text-secondary)]">
-                            {pickLang(language, "Prioritas Batas", "Bound Priority")}
-                          </span>
-                          <span
-                            className={cn(
-                              "rounded px-1.5 py-0.5 text-[10px] font-bold",
-                              activeTier === "P1"
-                                ? "bg-[var(--status-danger-soft)] text-[var(--status-danger)]"
-                                : activeTier === "P2"
-                                  ? "bg-[var(--status-warning-soft)] text-[var(--status-warning)]"
-                                  : activeTier === "P3"
-                                    ? "bg-[var(--status-success-soft)] text-[var(--status-success)]"
-                                    : "bg-[var(--bg-surface)] text-[var(--text-secondary)]",
-                            )}
-                          >
-                            {getTierLabel(language, activeTier)}
-                          </span>
-                        </div>
-                        <div
-                          role="radiogroup"
-                          aria-label={`${pickLang(language, "Prioritas Batas", "Bound Priority")} ${fullName}`}
-                          className="grid grid-cols-5 gap-1"
-                        >
-                          {CONSTRAINT_TIERS.map((tier) => {
-                            const selected = activeTier === tier;
-                            const tierLabel = getTierLabel(language, tier);
-                            const tierDesc = getTierDescription(language, tier);
-                            return (
-                              <button
-                                key={tier}
-                                type="button"
-                                role="radio"
-                                aria-checked={selected}
-                                aria-label={tierLabel}
-                                title={`${tierLabel}: ${tierDesc}`}
-                                onClick={() => onUpdateConstraint(nut.id, { tier })}
-                                className={cn(
-                                  "min-h-11 sm:min-h-7 cursor-pointer rounded-md border px-1 py-1 text-[10px] font-bold transition-colors",
-                                  selected
-                                    ? tier === "P1"
-                                      ? "border-[var(--status-danger-border)] bg-[var(--status-danger-soft)] text-[var(--status-danger)]"
-                                      : tier === "P2"
-                                        ? "border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] text-[var(--status-warning)]"
-                                        : "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--text-on-primary)]"
-                                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]",
-                                )}
-                              >
-                                {tier}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {enableStochastic &&
-                      enabled &&
-                      (c?.min !== undefined || c?.max !== undefined) && (
-                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[var(--border-subtle)] pt-1.5 text-[10px]">
-                          <div className="flex items-center gap-1">
-                            <span className="text-[var(--text-secondary)]">p:</span>
-                            <div className="w-18">
-                              <ThemedSelect
-                                ariaLabel={`Target probability ${fullName}`}
-                                modalTitle={pickLang(
-                                  language,
-                                  "Tingkat Keyakinan Stokastik",
-                                  "Stochastic Confidence Level",
-                                )}
-                                value={String(c?.targetProbability ?? 0.95)}
-                                language={language}
-                                popoverMinWidthPx={120}
-                                onChange={(val) =>
-                                  onUpdateConstraint(nut.id, {
-                                    targetProbability: Number(val),
-                                  })
-                                }
-                                options={[
-                                  { value: "0.9", label: "90%" },
-                                  { value: "0.95", label: "95%" },
-                                  { value: "0.99", label: "99%" },
-                                ]}
-                                className="min-h-11 px-1.5 py-0 text-[10px] md:h-6 md:min-h-6"
-                              />
-                            </div>
-                            <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 px-1 text-[var(--text-secondary)] md:min-h-0 md:gap-1 md:px-0">
-                              <input
-                                type="checkbox"
-                                checked={c?.useCantelli === true}
-                                onChange={(e) =>
-                                  onUpdateConstraint(nut.id, { useCantelli: e.target.checked })
-                                }
-                                className="h-3 w-3 accent-[var(--status-warning)]"
-                              />
-                              <span>Cantelli</span>
-                            </label>
-                          </div>
-                          {res?.stochasticMargin !== undefined && res.stochasticMargin > 0 && (
-                            <span className="font-semibold tabular-nums text-[var(--status-warning)]">
-                              ±{formatNumberLocale(res.stochasticMargin, digits)}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {visibleNutrients.map((nut) => (
+            <NutrientTargetRow
+              key={nut.id}
+              nut={nut}
+              constraint={constraintMap.get(nut.id)}
+              res={resultMap.get(nut.id)}
+              species={requirement.species}
+              activeBasis={activeBasis}
+              singleMode={singleMode}
+              allowTol={allowTol}
+              effectiveDecimalPlaces={effectiveDecimalPlaces}
+              resolvedTier={resolvedTier}
+              simpleMode={simpleMode}
+              enableStochastic={enableStochastic}
+              isAntiSlop={isAntiSlop}
+              isDark={isDark}
+              isExpanded={expandedNutrients.has(nut.id)}
+              language={language}
+              onToggleExpanded={toggleNutrientExpanded}
+              onUpdateConstraint={onUpdateConstraint}
+              onRemoveCustomNutrient={onRemoveCustomNutrient}
+              onUpdateCustomNutrientBasis={onUpdateCustomNutrientBasis}
+            />
+          ))}
         </div>
 
         {suggestions.length > 0 && onActivateSuggestedIngredient && (

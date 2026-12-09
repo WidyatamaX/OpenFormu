@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientFullName, pickLang } from "../../i18n";
@@ -41,7 +41,7 @@ export interface IngredientDetailSheetProps {
 
 type DetailTab = "basic" | "amino" | "fiber_anf" | "rules";
 
-export function IngredientDetailSheet({
+export const IngredientDetailSheet = memo(function IngredientDetailSheet({
   ingredient,
   allNutrients = MOCK_NUTRIENTS,
   open,
@@ -490,4 +490,4 @@ export function IngredientDetailSheet({
       </div>
     </SheetDialog>
   );
-}
+});

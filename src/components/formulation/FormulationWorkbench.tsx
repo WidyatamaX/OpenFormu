@@ -16,7 +16,7 @@ import { useIsDesktopLayout } from "../../hooks/use-media-query";
 import type { PrototypeStore } from "../../hooks/use-prototype-store";
 import { getFormulationStatusLabel, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
-import type { FeedClassCode, Ingredient, TableViewTier } from "../../types";
+import type { ConflictDiagnostic, FeedClassCode, Ingredient, TableViewTier } from "../../types";
 import { cn } from "../../utils/cn";
 import { formatCurrencyIdr } from "../../utils/locale-number";
 import {
@@ -53,6 +53,8 @@ export interface FormulationWorkbenchProps {
   readonly onOpenAddIngredient: () => void;
 }
 
+const EMPTY_CONFLICTS: readonly ConflictDiagnostic[] = [];
+
 /** Freezes hidden keep-alive mobile step subtrees so background tabs skip React re-renders. */
 const KeepAliveStepFreeze = memo(
   function KeepAliveStepFreeze({
@@ -66,7 +68,7 @@ const KeepAliveStepFreeze = memo(
   (_prev, next) => !next.active,
 );
 
-export function FormulationWorkbench({
+export const FormulationWorkbench = memo(function FormulationWorkbench({
   store,
   resultSubTab,
   onResultSubTabChange,
@@ -231,6 +233,30 @@ export function FormulationWorkbench({
     setCatalogClassFilter("all");
   }, []);
 
+  const handleToggleMobileCollapsed = useCallback(() => {
+    setMobileControlsCollapsed((prev) => !prev);
+  }, []);
+
+  const handleShowResultsStep = useCallback(() => {
+    handleMobileStepChange("results");
+  }, [handleMobileStepChange]);
+
+  const handleCloseDetail = useCallback(() => {
+    setEditingIngredientId(null);
+  }, []);
+
+  const handleCatalogClassChange = useCallback((val: string) => {
+    setCatalogClassFilter(val === "all" ? "all" : (Number(val) as FeedClassCode));
+  }, []);
+
+  const handleToggleCatalogExpanded = useCallback(() => {
+    setCatalogExpanded((prev) => !prev);
+  }, []);
+
+  const handleToggleMobileTableMode = useCallback(() => {
+    setMobileTableMode((v) => !v);
+  }, []);
+
   const language = store.preferences.language;
   const themeCtx = useOptionalThemeContext();
   const uiMode = themeCtx?.uiMode ?? "enhanced";
@@ -277,22 +303,46 @@ export function FormulationWorkbench({
     [store.ingredients],
   );
 
+  // Pre-index normalized search fields once per catalog/language change so typing is O(N) string match only
+  const catalogSearchIndex = useMemo(
+    () =>
+      store.ingredients.map((ing) => {
+        const feedClass = resolveFeedClass(ing);
+        return {
+          ing,
+          feedClass,
+          haystack:
+            `${ing.name} ${ing.nameEn ?? ""} ${ing.source} ${getFeedClassLabel(language, feedClass)}`.toLowerCase(),
+        };
+      }),
+    [store.ingredients, language],
+  );
+
   // Tabel 2: Daftar semua bahan (dapat dicari & difilter berdasarkan 8 kelas bahan pakan)
   const allCatalogFiltered = useMemo(() => {
     const q = deferredCatalogSearch.trim().toLowerCase();
-    return store.ingredients.filter((ing) => {
-      const feedClass = resolveFeedClass(ing);
-      const matchesClass = catalogClassFilter === "all" || feedClass === catalogClassFilter;
-      if (!matchesClass) return false;
-      if (!q) return true;
-      return (
-        ing.name.toLowerCase().includes(q) ||
-        (ing.nameEn?.toLowerCase().includes(q) ?? false) ||
-        ing.source.toLowerCase().includes(q) ||
-        getFeedClassLabel(language, feedClass).toLowerCase().includes(q)
-      );
-    });
-  }, [store.ingredients, deferredCatalogSearch, catalogClassFilter, language]);
+    if (!q && catalogClassFilter === "all") return store.ingredients;
+    const matched: Ingredient[] = [];
+    for (const entry of catalogSearchIndex) {
+      if (catalogClassFilter !== "all" && entry.feedClass !== catalogClassFilter) continue;
+      if (q && !entry.haystack.includes(q)) continue;
+      matched.push(entry.ing);
+    }
+    return matched;
+  }, [store.ingredients, catalogSearchIndex, deferredCatalogSearch, catalogClassFilter]);
+
+  const mobileStepOptions = useMemo(
+    () => [
+      {
+        value: "ingredients" as const,
+        label: pickLang(language, "1. Bahan", "1. Feeds"),
+        badge: usedIngredients.length,
+      },
+      { value: "targets" as const, label: pickLang(language, "2. Target", "2. Targets") },
+      { value: "results" as const, label: pickLang(language, "3. Hasil", "3. Results") },
+    ],
+    [language, usedIngredients.length],
+  );
 
   const editingIngredient: Ingredient | null = useMemo(
     () => store.ingredients.find((i) => i.id === editingIngredientId) ?? null,
@@ -321,7 +371,7 @@ export function FormulationWorkbench({
       enableStochastic={store.config.enableStochasticSlp === true}
       onToggleDigestible={store.toggleDigestibleBasis}
       nutrientResults={store.result.nutrients}
-      conflicts={store.result.conflicts ?? []}
+      conflicts={store.result.conflicts ?? EMPTY_CONFLICTS}
       language={language}
       onUpdateConstraint={store.updateConstraint}
       onAddCustomNutrient={store.addCustomNutrient}
@@ -356,7 +406,7 @@ export function FormulationWorkbench({
   return (
     <div
       ref={mobileScrollRef}
-      className="custom-scrollbar mobile-scroll-y flex h-full flex-col overflow-y-auto overscroll-contain will-change-scroll lg:overflow-hidden"
+      className="custom-scrollbar mobile-scroll-y flex h-full flex-col overflow-y-auto overscroll-contain lg:overflow-hidden"
     >
       <div ref={toolbarWrapRef} className="shrink-0">
         <WorkbenchToolbar
@@ -367,7 +417,7 @@ export function FormulationWorkbench({
           language={language}
           inspectorOpen={inspectorOpen}
           mobileCollapsed={mobileControlsCollapsed}
-          onToggleMobileCollapsed={() => setMobileControlsCollapsed((prev) => !prev)}
+          onToggleMobileCollapsed={handleToggleMobileCollapsed}
           onToggleInspector={handleToggleInspector}
           onSelectPreset={store.selectPreset}
           onApplyDynamicRequirement={store.applyDynamicRequirement}
@@ -440,15 +490,7 @@ export function FormulationWorkbench({
             ariaLabel={pickLang(language, "Tahapan formulasi mobile", "Mobile formulation steps")}
             value={activeMobileStep}
             onChange={handleMobileStepChange}
-            options={[
-              {
-                value: "ingredients",
-                label: pickLang(language, "1. Bahan", "1. Feeds"),
-                badge: usedIngredients.length,
-              },
-              { value: "targets", label: pickLang(language, "2. Target", "2. Targets") },
-              { value: "results", label: pickLang(language, "3. Hasil", "3. Results") },
-            ]}
+            options={mobileStepOptions}
           />
 
           {/* Out-of-flow GPU-only opaque Solid Glass status & controls pill (0 CLS, 0 scroll blur, 0 re-renders) */}
@@ -515,7 +557,7 @@ export function FormulationWorkbench({
           {/* Area Kerja Utama dengan scrollbar lebar khusus (.workspace-main-scrollbar) agar jelas dibedakan dari tabel */}
           <div
             ref={desktopMainScrollRef}
-            className="workspace-main-scrollbar flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-2 will-change-scroll"
+            className="workspace-main-scrollbar flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-2"
           >
             <div className="shrink-0">
               <Card
@@ -657,18 +699,14 @@ export function FormulationWorkbench({
                         options={catalogClassOptions}
                         language={language}
                         popoverMinWidthPx={250}
-                        onChange={(val) => {
-                          setCatalogClassFilter(
-                            val === "all" ? "all" : (Number(val) as FeedClassCode),
-                          );
-                        }}
+                        onChange={handleCatalogClassChange}
                         className="min-h-11 py-0 text-[11px] md:h-8 md:min-h-8"
                       />
                     </div>
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setCatalogExpanded((prev) => !prev)}
+                      onClick={handleToggleCatalogExpanded}
                       aria-expanded={catalogExpanded}
                       className="min-h-11 px-2.5 text-xs md:min-h-8 md:px-2"
                     >
@@ -697,7 +735,7 @@ export function FormulationWorkbench({
                     showBetn={showBetn}
                     decimalPlaces={decimalPlaces}
                     simpleMode={simpleMode}
-                    searchQuery={catalogSearch}
+                    searchQuery={deferredCatalogSearch}
                     onToggleActive={handleToggleCatalogActive}
                     onOpenDetail={handleOpenDetail}
                     onResetFilter={handleResetCatalogFilter}
@@ -739,74 +777,91 @@ export function FormulationWorkbench({
                   : "hidden"
               }
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-[var(--text-primary)]">
-                    {pickLang(language, "Pakan yang Digunakan", "Used Feed Ingredients")}
-                  </h2>
-                  <Badge tone="emerald">{usedIngredients.length}</Badge>
+              <KeepAliveStepFreeze active={activeMobileStep === "ingredients"}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                      {pickLang(language, "Pakan yang Digunakan", "Used Feed Ingredients")}
+                    </h2>
+                    <Badge tone="emerald">{usedIngredients.length}</Badge>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={mobileTableMode}
+                      onClick={handleToggleMobileTableMode}
+                      className={cn(
+                        "min-h-11 min-w-11 px-0 md:min-h-8 md:min-w-8",
+                        !isAntiSlop && "neu-pill-btn rounded-lg",
+                      )}
+                      aria-label={pickLang(
+                        language,
+                        "Ganti tampilan Kartu atau Tabel Kompak",
+                        "Toggle Card or Compact Table View",
+                      )}
+                    >
+                      <Table className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={onOpenAddIngredient}>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{pickLang(language, "Tambah", "Add")}</span>
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={mobileTableMode}
-                    onClick={() => setMobileTableMode((v) => !v)}
-                    className={cn(
-                      "min-h-11 min-w-11 px-0 md:min-h-8 md:min-w-8",
-                      !isAntiSlop && "neu-pill-btn rounded-lg",
-                    )}
-                    aria-label={pickLang(
-                      language,
-                      "Ganti tampilan Kartu atau Tabel Kompak",
-                      "Toggle Card or Compact Table View",
-                    )}
-                  >
-                    <Table className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                  <Button variant="secondary" size="sm" onClick={onOpenAddIngredient}>
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{pickLang(language, "Tambah", "Add")}</span>
-                  </Button>
-                </div>
-              </div>
 
-              {usedIngredients.length === 0 ? (
-                <Card
-                  interactive={false}
-                  className="p-6 text-center text-xs text-[var(--text-secondary)]"
-                >
-                  <p>
-                    {pickLang(
-                      language,
-                      "Belum ada bahan aktif dalam formulasi. Tambahkan bahan baru atau aktifkan dari Database Bahan.",
-                      "No active feeds in this formulation yet. Add a new feed or enable feeds from the Ingredient Database.",
-                    )}
-                  </p>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={onOpenAddIngredient}
-                    className="mt-3"
+                {usedIngredients.length === 0 ? (
+                  <Card
+                    interactive={false}
+                    className="p-6 text-center text-xs text-[var(--text-secondary)]"
                   >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
-                  </Button>
-                </Card>
-              ) : mobileTableMode ? (
-                <div className="landscape-table-box h-[55dvh]">
-                  <IngredientDesktopTable
+                    <p>
+                      {pickLang(
+                        language,
+                        "Belum ada bahan aktif dalam formulasi. Tambahkan bahan baru atau aktifkan dari Database Bahan.",
+                        "No active feeds in this formulation yet. Add a new feed or enable feeds from the Ingredient Database.",
+                      )}
+                    </p>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={onOpenAddIngredient}
+                      className="mt-3"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
+                    </Button>
+                  </Card>
+                ) : mobileTableMode ? (
+                  <div className="landscape-table-box h-[55dvh]">
+                    <IngredientDesktopTable
+                      ingredients={usedIngredients}
+                      allIngredients={store.ingredients}
+                      allNutrients={store.allNutrients}
+                      composition={store.result.composition}
+                      activeSpecies={activeSpecies}
+                      activeBasis={store.config.activeBasis}
+                      showAdvanceColumns={store.config.enableAdvanceNutrients}
+                      showNdf={showNdf}
+                      showBetn={showBetn}
+                      tableViewTier={tableViewTier}
+                      onChangeTableViewTier={store.setTableViewTier}
+                      decimalPlaces={decimalPlaces}
+                      simpleMode={simpleMode}
+                      language={language}
+                      sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
+                      onUpdateIngredient={store.updateIngredient}
+                      onResetPriceOverride={store.resetPriceOverride}
+                      onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
+                      onOpenDetail={handleOpenDetail}
+                      onBatchIngredientsUpdate={store.batchUpdateSessionIngredients}
+                    />
+                  </div>
+                ) : (
+                  <IngredientMobileCards
                     ingredients={usedIngredients}
-                    allIngredients={store.ingredients}
-                    allNutrients={store.allNutrients}
-                    composition={store.result.composition}
                     activeSpecies={activeSpecies}
                     activeBasis={store.config.activeBasis}
-                    showAdvanceColumns={store.config.enableAdvanceNutrients}
-                    showNdf={showNdf}
-                    showBetn={showBetn}
-                    tableViewTier={tableViewTier}
-                    onChangeTableViewTier={store.setTableViewTier}
                     decimalPlaces={decimalPlaces}
                     simpleMode={simpleMode}
                     language={language}
@@ -815,24 +870,9 @@ export function FormulationWorkbench({
                     onResetPriceOverride={store.resetPriceOverride}
                     onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
                     onOpenDetail={handleOpenDetail}
-                    onBatchIngredientsUpdate={store.batchUpdateSessionIngredients}
                   />
-                </div>
-              ) : (
-                <IngredientMobileCards
-                  ingredients={usedIngredients}
-                  activeSpecies={activeSpecies}
-                  activeBasis={store.config.activeBasis}
-                  decimalPlaces={decimalPlaces}
-                  simpleMode={simpleMode}
-                  language={language}
-                  sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
-                  onUpdateIngredient={store.updateIngredient}
-                  onResetPriceOverride={store.resetPriceOverride}
-                  onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
-                  onOpenDetail={handleOpenDetail}
-                />
-              )}
+                )}
+              </KeepAliveStepFreeze>
             </div>
           )}
 
@@ -870,7 +910,7 @@ export function FormulationWorkbench({
         activeStep={activeMobileStep}
         language={language}
         isSolving={store.isSolving}
-        onShowResults={() => handleMobileStepChange("results")}
+        onShowResults={handleShowResultsStep}
       />
 
       <IngredientDetailSheet
@@ -883,7 +923,7 @@ export function FormulationWorkbench({
         isSessionModified={
           editingIngredient ? store.sessionModifiedIngredientIds.has(editingIngredient.id) : false
         }
-        onClose={() => setEditingIngredientId(null)}
+        onClose={handleCloseDetail}
         onUpdate={store.updateIngredient}
         onResetPrice={store.resetPriceOverride}
         onResetToDatabase={store.resetIngredientSessionEdit}
@@ -891,4 +931,4 @@ export function FormulationWorkbench({
       />
     </div>
   );
-}
+});

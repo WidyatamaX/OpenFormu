@@ -471,7 +471,6 @@
   "Save Nutrient": "栄養素を保存",
   "Digestible Basis (SID & AvP)": "可消化ベース（SID・有効P）",
   "Use Digestible SID and AvP Basis": "SID・有効リンベースを使用",
-  "Single-Target Approach: solver gets as close as possible to each single value. Maximum caps (such as poultry CF/ANF) stay at or below limit (+2.5% cap when Flexible Bounds is on).": "単一目標モード：各基準値に可能な限り一致させます。上限項目は設定値以下に保たれます。",
   "Actual values shown by default. Click any row to expand Min/Max bounds.": "既定で実績値を表示します。各行クリックで下限/上限を展開できます。",
   "Max": "上限",
   "No target": "目標なし",

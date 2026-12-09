@@ -41,7 +41,200 @@ export interface VirtualizedFeedClassTableProps {
 
 const ROW_ESTIMATE_PX = 54;
 const VIEWPORT_HEIGHT_PX = 360;
-const VIRTUAL_THRESHOLD = 16;
+const VIRTUAL_THRESHOLD = 10;
+
+interface FeedClassRowProps {
+  readonly ing: Ingredient;
+  readonly classCode: FeedClassDefinition["code"];
+  readonly language: AppLanguage;
+  readonly decimalPlaces: 0 | 1 | 2;
+  readonly isProfesional: boolean;
+  readonly expandNameCol: boolean;
+  readonly nameColWidth: number;
+  readonly coreCols: CoreColsVisibility;
+  readonly visibleNutrients: readonly Nutrient[];
+  readonly onToggleExpandNameCol: () => void;
+  readonly onToggleActive: (id: string, active: boolean) => void;
+  readonly onEditIngredient?: ((ingredient: Ingredient) => void) | undefined;
+}
+
+const FeedClassRow = memo(function FeedClassRow({
+  ing,
+  classCode,
+  language,
+  decimalPlaces,
+  isProfesional,
+  expandNameCol,
+  nameColWidth,
+  coreCols,
+  visibleNutrients,
+  onToggleExpandNameCol,
+  onToggleActive,
+  onEditIngredient,
+}: FeedClassRowProps) {
+  const isActive = ing.isActive !== false;
+  const isCustom = isCustomIngredient(ing);
+  const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
+  const minInc = ing.inclusion?.min ?? 0;
+  const maxInc = ing.inclusion?.max ?? 100;
+
+  return (
+    <tr
+      data-custom-ingredient={isCustom ? "true" : undefined}
+      className={cn(
+        "transition-colors hover:bg-[var(--bg-sunken)]",
+        isCustom
+          ? "bg-amber-50/90 hover:bg-amber-100/75 dark:bg-amber-950/35 dark:hover:bg-amber-950/50"
+          : isActive && "bg-[var(--status-success-soft)]",
+      )}
+    >
+      <td
+        className={cn(
+          "w-11 border-r border-[var(--border-subtle)] px-2 py-1.5 text-center md:sticky md:left-0 md:z-10 md:w-14 md:px-3",
+          isCustom
+            ? "border-l-4 border-l-amber-400 bg-amber-50 dark:border-l-amber-400 dark:bg-amber-950/70"
+            : "bg-[var(--bg-surface)]",
+        )}
+      >
+        <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center md:min-h-0 md:min-w-0">
+          <input
+            type="checkbox"
+            checked={isActive}
+            aria-label={`${pickLang(language, "Pakai", "Use")} ${displayName}`}
+            onChange={(e) => onToggleActive(ing.id, e.target.checked)}
+            className="h-4 w-4 cursor-pointer rounded border-[var(--border-subtle)] accent-[var(--color-primary)]"
+          />
+        </label>
+      </td>
+      <td
+        title={`${displayName} - ${ing.source}`}
+        onClick={onToggleExpandNameCol}
+        style={
+          expandNameCol
+            ? { minWidth: "280px", maxWidth: "420px" }
+            : {
+                width: `${nameColWidth}px`,
+                minWidth: `${nameColWidth}px`,
+                maxWidth: `${nameColWidth}px`,
+              }
+        }
+        className={cn(
+          "cursor-pointer border-r border-[var(--border-subtle)] px-2 py-1.5 md:sticky md:left-14 md:z-10 md:px-3",
+          isCustom ? "bg-amber-50 dark:bg-amber-950/70" : "bg-[var(--bg-surface)]",
+        )}
+      >
+        <div className="flex items-start gap-2">
+          <FeedClassIcon code={classCode} language={language} className="mt-0.5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={cn(
+                  "min-w-0 font-semibold text-[var(--text-primary)]",
+                  expandNameCol || nameColWidth >= 260
+                    ? "leading-snug break-words whitespace-normal"
+                    : "truncate",
+                )}
+              >
+                {displayName}
+              </span>
+              {isCustom && (
+                <Badge tone="amber" className="shrink-0">
+                  {pickLang(language, "Custom", "Custom")}
+                </Badge>
+              )}
+            </div>
+            <div
+              className={cn(
+                "text-[10px] text-[var(--text-muted)]",
+                expandNameCol || nameColWidth >= 260
+                  ? "leading-snug break-words whitespace-normal"
+                  : "truncate",
+              )}
+            >
+              {ing.source}
+            </div>
+          </div>
+        </div>
+      </td>
+      <td className="border-r border-[var(--border-subtle)] px-2 py-1.5 text-center">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEditIngredient?.(ing);
+          }}
+          aria-label={`${pickLang(language, "Edit", "Edit")} ${displayName}`}
+          title={
+            isCustom
+              ? pickLang(language, "Edit bahan custom ini", "Edit this custom feed")
+              : pickLang(
+                  language,
+                  "Edit & buat salinan custom (katalog bawaan tetap terlindungi)",
+                  "Edit & create custom copy (built-in catalog stays protected)",
+                )
+          }
+          className={cn(
+            "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)] md:min-h-7 md:min-w-0",
+            isProfesional
+              ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)]"
+              : "neu-pill-btn",
+          )}
+        >
+          <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>{pickLang(language, "Edit", "Edit")}</span>
+        </button>
+      </td>
+      {coreCols.basis && (
+        <td className="px-2 py-1.5 text-center">
+          <Badge tone={ing.basis === "as_fed" ? "sky" : "emerald"}>
+            {ing.basis === "as_fed" ? "AF" : pickLang(language, "BK", "DM")}
+          </Badge>
+        </td>
+      )}
+      {coreCols.price && (
+        <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-primary)]">
+          {formatCurrencyIdr(ing.priceOverride ?? ing.pricePerKg)}
+        </td>
+      )}
+      {coreCols.dm && (
+        <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
+          {formatNumberLocale(
+            ing.dryMatter,
+            resolveDisplayDigits("%", "dm", decimalPlaces, ing.dryMatter),
+          )}
+        </td>
+      )}
+      {coreCols.bounds && (
+        <>
+          <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
+            {formatNumberLocale(minInc, resolveDisplayDigits("%", "min", decimalPlaces, minInc))}
+          </td>
+          <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
+            {formatNumberLocale(maxInc, resolveDisplayDigits("%", "max", decimalPlaces, maxInc))}
+          </td>
+        </>
+      )}
+      {visibleNutrients.map((nut) => {
+        const rawVal = isDerivedNutrient(nut.id)
+          ? resolveNutrientValue(ing, nut.id)
+          : ing.nutrients[nut.id];
+        const hasVal = rawVal !== null && rawVal !== undefined;
+        const digits = resolveDisplayDigits(nut.unit, nut.id, decimalPlaces, rawVal);
+        return (
+          <td
+            key={nut.id}
+            className={cn(
+              "px-2.5 py-1.5 text-right whitespace-nowrap tabular-nums",
+              hasVal ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]",
+            )}
+          >
+            {hasVal ? formatNumberLocale(rawVal, digits) : "N/A"}
+          </td>
+        );
+      })}
+    </tr>
+  );
+});
 
 /**
  * Virtualized feed-class table powered by @tanstack/react-virtual.
@@ -71,7 +264,7 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
     count: useVirtual ? items.length : 0,
     getScrollElement: () => scrollContainerRef.current,
     estimateSize: () => ROW_ESTIMATE_PX,
-    overscan: 3,
+    overscan: 2,
     initialRect: { width: 960, height: VIEWPORT_HEIGHT_PX },
   });
 
@@ -221,181 +414,23 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
               <td colSpan={totalColumns} style={{ height: `${topPad}px`, padding: 0, border: 0 }} />
             </tr>
           )}
-          {renderedItems.map((ing) => {
-            const isActive = ing.isActive !== false;
-            const isCustom = isCustomIngredient(ing);
-            const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
-            const minInc = ing.inclusion?.min ?? 0;
-            const maxInc = ing.inclusion?.max ?? 100;
-
-            return (
-              <tr
-                key={ing.id}
-                data-custom-ingredient={isCustom ? "true" : undefined}
-                className={cn(
-                  "transition-colors hover:bg-[var(--bg-sunken)]",
-                  isCustom
-                    ? "bg-amber-50/90 hover:bg-amber-100/75 dark:bg-amber-950/35 dark:hover:bg-amber-950/50"
-                    : isActive && "bg-[var(--status-success-soft)]",
-                )}
-              >
-                <td
-                  className={cn(
-                    "w-11 border-r border-[var(--border-subtle)] px-2 py-1.5 text-center md:sticky md:left-0 md:z-10 md:w-14 md:px-3",
-                    isCustom
-                      ? "border-l-4 border-l-amber-400 bg-amber-50 dark:border-l-amber-400 dark:bg-amber-950/70"
-                      : "bg-[var(--bg-surface)]",
-                  )}
-                >
-                  <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center md:min-h-0 md:min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={isActive}
-                      aria-label={`${pickLang(language, "Pakai", "Use")} ${displayName}`}
-                      onChange={(e) => onToggleActive(ing.id, e.target.checked)}
-                      className="h-4 w-4 cursor-pointer rounded border-[var(--border-subtle)] accent-[var(--color-primary)]"
-                    />
-                  </label>
-                </td>
-                <td
-                  title={`${displayName} - ${ing.source}`}
-                  onClick={onToggleExpandNameCol}
-                  style={
-                    expandNameCol
-                      ? { minWidth: "280px", maxWidth: "420px" }
-                      : {
-                          width: `${nameColWidth}px`,
-                          minWidth: `${nameColWidth}px`,
-                          maxWidth: `${nameColWidth}px`,
-                        }
-                  }
-                  className={cn(
-                    "cursor-pointer border-r border-[var(--border-subtle)] px-2 py-1.5 md:sticky md:left-14 md:z-10 md:px-3",
-                    isCustom ? "bg-amber-50 dark:bg-amber-950/70" : "bg-[var(--bg-surface)]",
-                  )}
-                >
-                  <div className="flex items-start gap-2">
-                    <FeedClassIcon
-                      code={meta.code}
-                      language={language}
-                      className="mt-0.5 shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={cn(
-                            "min-w-0 font-semibold text-[var(--text-primary)]",
-                            expandNameCol || nameColWidth >= 260
-                              ? "leading-snug break-words whitespace-normal"
-                              : "truncate",
-                          )}
-                        >
-                          {displayName}
-                        </span>
-                        {isCustom && (
-                          <Badge tone="amber" className="shrink-0">
-                            {pickLang(language, "Custom", "Custom")}
-                          </Badge>
-                        )}
-                      </div>
-                      <div
-                        className={cn(
-                          "text-[10px] text-[var(--text-muted)]",
-                          expandNameCol || nameColWidth >= 260
-                            ? "leading-snug break-words whitespace-normal"
-                            : "truncate",
-                        )}
-                      >
-                        {ing.source}
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td className="border-r border-[var(--border-subtle)] px-2 py-1.5 text-center">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEditIngredient?.(ing);
-                    }}
-                    aria-label={`${pickLang(language, "Edit", "Edit")} ${displayName}`}
-                    title={
-                      isCustom
-                        ? pickLang(language, "Edit bahan custom ini", "Edit this custom feed")
-                        : pickLang(
-                            language,
-                            "Edit & buat salinan custom (katalog bawaan tetap terlindungi)",
-                            "Edit & create custom copy (built-in catalog stays protected)",
-                          )
-                    }
-                    className={cn(
-                      "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)] md:min-h-7 md:min-w-0",
-                      isProfesional
-                        ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)]"
-                        : "neu-pill-btn",
-                    )}
-                  >
-                    <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>{pickLang(language, "Edit", "Edit")}</span>
-                  </button>
-                </td>
-                {coreCols.basis && (
-                  <td className="px-2 py-1.5 text-center">
-                    <Badge tone={ing.basis === "as_fed" ? "sky" : "emerald"}>
-                      {ing.basis === "as_fed" ? "AF" : pickLang(language, "BK", "DM")}
-                    </Badge>
-                  </td>
-                )}
-                {coreCols.price && (
-                  <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-primary)]">
-                    {formatCurrencyIdr(ing.priceOverride ?? ing.pricePerKg)}
-                  </td>
-                )}
-                {coreCols.dm && (
-                  <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-                    {formatNumberLocale(
-                      ing.dryMatter,
-                      resolveDisplayDigits("%", "dm", decimalPlaces, ing.dryMatter),
-                    )}
-                  </td>
-                )}
-                {coreCols.bounds && (
-                  <>
-                    <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-                      {formatNumberLocale(
-                        minInc,
-                        resolveDisplayDigits("%", "min", decimalPlaces, minInc),
-                      )}
-                    </td>
-                    <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-                      {formatNumberLocale(
-                        maxInc,
-                        resolveDisplayDigits("%", "max", decimalPlaces, maxInc),
-                      )}
-                    </td>
-                  </>
-                )}
-                {visibleNutrients.map((nut) => {
-                  const rawVal = isDerivedNutrient(nut.id)
-                    ? resolveNutrientValue(ing, nut.id)
-                    : ing.nutrients[nut.id];
-                  const hasVal = rawVal !== null && rawVal !== undefined;
-                  const digits = resolveDisplayDigits(nut.unit, nut.id, decimalPlaces, rawVal);
-                  return (
-                    <td
-                      key={nut.id}
-                      className={cn(
-                        "px-2.5 py-1.5 text-right whitespace-nowrap tabular-nums",
-                        hasVal ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]",
-                      )}
-                    >
-                      {hasVal ? formatNumberLocale(rawVal, digits) : "N/A"}
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
+          {renderedItems.map((ing) => (
+            <FeedClassRow
+              key={ing.id}
+              ing={ing}
+              classCode={meta.code}
+              language={language}
+              decimalPlaces={decimalPlaces}
+              isProfesional={isProfesional}
+              expandNameCol={expandNameCol}
+              nameColWidth={nameColWidth}
+              coreCols={coreCols}
+              visibleNutrients={visibleNutrients}
+              onToggleExpandNameCol={onToggleExpandNameCol}
+              onToggleActive={onToggleActive}
+              onEditIngredient={onEditIngredient}
+            />
+          ))}
           {bottomPad > 0 && (
             <tr aria-hidden="true">
               <td

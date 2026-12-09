@@ -149,7 +149,7 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
           </Button>
         </Card>
       ) : (
-        <Card interactive={false} className="selectable-panel overflow-hidden">
+        <Card interactive={false} className="contain-panel selectable-panel overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead className="bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]">
@@ -175,7 +175,10 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
                 {recipes.map((r) => {
                   const activeFeedCount = r.ingredients.filter((i) => i.isActive !== false).length;
                   return (
-                    <tr key={r.id} className="transition-colors hover:bg-[var(--bg-sunken)]">
+                    <tr
+                      key={r.id}
+                      className="cv-auto-row transition-colors hover:bg-[var(--bg-sunken)]"
+                    >
                       <td className="px-3.5 py-2.5">
                         <div className="font-bold text-[var(--text-primary)]">{r.name}</div>
                         {r.notes && (

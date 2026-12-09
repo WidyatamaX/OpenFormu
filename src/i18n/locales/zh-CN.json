@@ -471,7 +471,6 @@
   "Save Nutrient": "保存营养项",
   "Digestible Basis (SID & AvP)": "可消化基准（SID 与有效磷）",
   "Use Digestible SID and AvP Basis": "启用 SID 与有效磷基准",
-  "Single-Target Approach: solver gets as close as possible to each single value. Maximum caps (such as poultry CF/ANF) stay at or below limit (+2.5% cap when Flexible Bounds is on).": "单目标逼近：求解器尽可能贴近设定值，上限型指标（如禽粗纤维/抗营养因子）不超过上限。",
   "Actual values shown by default. Click any row to expand Min/Max bounds.": "默认显示实际值，点击任意行展开上下限设置。",
   "Max": "上限",
   "No target": "无目标",

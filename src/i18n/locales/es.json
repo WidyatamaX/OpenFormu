@@ -471,7 +471,6 @@
   "Save Nutrient": "Guardar nutriente",
   "Digestible Basis (SID & AvP)": "Base digestible (SID y Pdisp)",
   "Use Digestible SID and AvP Basis": "Usar base digestible SID y P disponible",
-  "Single-Target Approach: solver gets as close as possible to each single value. Maximum caps (such as poultry CF/ANF) stay at or below limit (+2.5% cap when Flexible Bounds is on).": "Enfoque de meta única: el solver se acerca al máximo a cada valor. Los límites máximos (como FC/FAN en aves) permanecen en o por debajo del tope (+2,5% si Límites flexibles está activo).",
   "Actual values shown by default. Click any row to expand Min/Max bounds.": "Se muestran los valores reales. Pulse una fila para expandir los límites Mín/Máx.",
   "Max": "Máx",
   "No target": "Sin meta",

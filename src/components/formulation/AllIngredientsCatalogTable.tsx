@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { resolveFeedClass } from "../../data/feed-classes";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
@@ -42,6 +42,147 @@ const VIEWPORT_HEIGHT = 240;
 const OVERSCAN = 5;
 const VIRTUAL_THRESHOLD = 28;
 
+interface CatalogTableRowProps {
+  readonly ing: Ingredient;
+  readonly language: AppLanguage;
+  readonly showStandardCols: boolean;
+  readonly expandNameCol: boolean;
+  readonly isAntiSlop: boolean;
+  readonly visibleNutrients: readonly Nutrient[];
+  readonly simpleMode: boolean;
+  readonly decimalPlaces: 0 | 1 | 2;
+  readonly onToggleActive: (id: string, active: boolean) => void;
+  readonly onToggleExpandNameCol: () => void;
+  readonly onOpenDetail: (ingredient: Ingredient) => void;
+}
+
+const CatalogTableRow = memo(function CatalogTableRow({
+  ing,
+  language,
+  showStandardCols,
+  expandNameCol,
+  isAntiSlop,
+  visibleNutrients,
+  simpleMode,
+  decimalPlaces,
+  onToggleActive,
+  onToggleExpandNameCol,
+  onOpenDetail,
+}: CatalogTableRowProps) {
+  const isActive = ing.isActive !== false;
+  const feedClass = resolveFeedClass(ing);
+  const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
+  const dmDigits = resolveDisplayDigits("%", "dm", decimalPlaces, ing.dryMatter);
+
+  return (
+    <tr
+      className={cn(
+        "group min-h-[52px] bg-[var(--glass-row-bg,transparent)] transition-colors duration-120 hover:bg-[var(--glass-row-hover,var(--bg-surface-elevated))] md:h-[38px] md:min-h-[38px]",
+        isActive && "bg-[var(--glass-row-active,var(--status-success-soft))]",
+      )}
+    >
+      <td className="w-11 border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface))] px-1 py-1 text-center transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface-elevated))] md:sticky md:left-0 md:z-10 md:w-14 md:px-2">
+        <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center md:min-h-0 md:min-w-0">
+          <input
+            type="checkbox"
+            checked={isActive}
+            aria-label={`${pickLang(language, "Gunakan", "Use")} ${displayName}`}
+            onChange={(e) => onToggleActive(ing.id, e.target.checked)}
+            className="h-4 w-4 cursor-pointer rounded border-[var(--border-subtle)] accent-[var(--color-primary)]"
+          />
+        </label>
+      </td>
+      <td
+        title={displayName}
+        onClick={onToggleExpandNameCol}
+        className={cn(
+          "cursor-pointer border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface))] px-2 py-1 transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface-elevated))] md:sticky md:left-14 md:z-10 md:px-2.5",
+          expandNameCol
+            ? "w-72 min-w-72 max-w-96 md:w-88 md:min-w-88 md:max-w-96"
+            : "w-44 min-w-44 max-w-56 md:w-56 md:min-w-56 md:max-w-56",
+          !isAntiSlop && "shadow-[2px_0_8px_-4px_rgba(0,0,0,0.08)]",
+        )}
+      >
+        <div className="flex items-center gap-1.5">
+          <FeedClassIcon code={feedClass} language={language} />
+          <span
+            className={cn(
+              "font-semibold text-[var(--text-primary)]",
+              expandNameCol ? "leading-snug break-words whitespace-normal" : "truncate",
+            )}
+          >
+            {displayName}
+          </span>
+        </div>
+      </td>
+      {showStandardCols && (
+        <td className="w-16 min-w-16 px-2 py-1 text-center">
+          <span
+            className={cn(
+              "inline-block border px-2 py-0.5 text-[10px] font-semibold",
+              isAntiSlop ? "rounded-md" : "rounded-full",
+              ing.basis === "as_fed"
+                ? "border-[var(--status-info-border)] bg-[var(--status-info-soft)] text-[var(--status-info)]"
+                : "border-[var(--status-success-border)] bg-[var(--status-success-soft)] text-[var(--status-success)]",
+            )}
+          >
+            {ing.basis === "as_fed" ? "AF" : pickLang(language, "BK", "DM")}
+          </span>
+        </td>
+      )}
+      <td className="w-24 min-w-24 px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-primary)]">
+        {formatCurrencyIdr(ing.priceOverride ?? ing.pricePerKg)}
+      </td>
+      {showStandardCols && (
+        <td className="w-16 min-w-16 px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
+          {formatNumberLocale(ing.dryMatter, dmDigits)}%
+        </td>
+      )}
+      {visibleNutrients.map((nut) => {
+        const isEnergySlot = nut.id === "me_poultry" || nut.id === "tdn";
+        const cellWidthClass = !simpleMode
+          ? "min-w-[88px]"
+          : isEnergySlot
+            ? "w-[86px] min-w-[86px] max-w-[86px]"
+            : "w-[74px] min-w-[74px] max-w-[74px]";
+        const rawVal = isDerivedNutrient(nut.id)
+          ? resolveNutrientValue(ing, nut.id)
+          : ing.nutrients[nut.id];
+        const hasVal = rawVal !== null && rawVal !== undefined;
+        const digits = resolveDisplayDigits(nut.unit, nut.id, decimalPlaces, rawVal);
+
+        return (
+          <td
+            key={nut.id}
+            className={cn(
+              cellWidthClass,
+              "px-2 py-1 text-right whitespace-nowrap tabular-nums",
+              hasVal ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]",
+            )}
+          >
+            {hasVal ? formatNumberLocale(rawVal, digits) : "N/A"}
+          </td>
+        );
+      })}
+      <td className="w-16 min-w-16 px-2 py-1 text-center">
+        <button
+          type="button"
+          onClick={() => onOpenDetail(ing)}
+          aria-label={`${pickLang(language, "Detail", "Detail")} ${displayName}`}
+          className={cn(
+            "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md px-2.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:min-h-0 md:min-w-0 md:px-2 md:py-0.5",
+            isAntiSlop
+              ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)]"
+              : "neu-pill-btn",
+          )}
+        >
+          {pickLang(language, "Detail", "Detail")}
+        </button>
+      </td>
+    </tr>
+  );
+});
+
 /**
  * Tabel terpisah "Daftar Semua Bahan" tervirtualisasi dengan @tanstack/react-virtual (0 scroll React state per piksel).
  */
@@ -63,6 +204,9 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [expandNameCol, setExpandNameCol] = useState(false);
+  const handleToggleExpandNameCol = useCallback(() => {
+    setExpandNameCol((prev) => !prev);
+  }, []);
 
   const useVirtual = items.length > VIRTUAL_THRESHOLD;
   const estimateRowHeight = () =>
@@ -225,121 +369,22 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
               <td colSpan={totalColumns} style={{ height: `${topPad}px`, padding: 0, border: 0 }} />
             </tr>
           )}
-          {visibleSlice.map((ing) => {
-            const isActive = ing.isActive !== false;
-            const feedClass = resolveFeedClass(ing);
-            const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
-            const dmDigits = resolveDisplayDigits("%", "dm", decimalPlaces, ing.dryMatter);
-
-            return (
-              <tr
-                key={ing.id}
-                className={cn(
-                  "group min-h-[52px] bg-[var(--glass-row-bg,transparent)] transition-colors duration-120 hover:bg-[var(--glass-row-hover,var(--bg-surface-elevated))] md:h-[38px] md:min-h-[38px]",
-                  isActive && "bg-[var(--glass-row-active,var(--status-success-soft))]",
-                )}
-              >
-                <td className="w-11 border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface))] px-1 py-1 text-center transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface-elevated))] md:sticky md:left-0 md:z-10 md:w-14 md:px-2">
-                  <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center md:min-h-0 md:min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={isActive}
-                      aria-label={`${pickLang(language, "Gunakan", "Use")} ${displayName}`}
-                      onChange={(e) => onToggleActive(ing.id, e.target.checked)}
-                      className="h-4 w-4 cursor-pointer rounded border-[var(--border-subtle)] accent-[var(--color-primary)]"
-                    />
-                  </label>
-                </td>
-                <td
-                  title={displayName}
-                  onClick={() => setExpandNameCol((prev) => !prev)}
-                  className={cn(
-                    "cursor-pointer border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface))] px-2 py-1 transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface-elevated))] md:sticky md:left-14 md:z-10 md:px-2.5",
-                    expandNameCol
-                      ? "w-72 min-w-72 max-w-96 md:w-88 md:min-w-88 md:max-w-96"
-                      : "w-44 min-w-44 max-w-56 md:w-56 md:min-w-56 md:max-w-56",
-                    !isAntiSlop && "shadow-[2px_0_8px_-4px_rgba(0,0,0,0.08)]",
-                  )}
-                >
-                  <div className="flex items-center gap-1.5">
-                    <FeedClassIcon code={feedClass} language={language} />
-                    <span
-                      className={cn(
-                        "font-semibold text-[var(--text-primary)]",
-                        expandNameCol ? "leading-snug break-words whitespace-normal" : "truncate",
-                      )}
-                    >
-                      {displayName}
-                    </span>
-                  </div>
-                </td>
-                {showStandardCols && (
-                  <td className="w-16 min-w-16 px-2 py-1 text-center">
-                    <span
-                      className={cn(
-                        "inline-block border px-2 py-0.5 text-[10px] font-semibold",
-                        isAntiSlop ? "rounded-md" : "rounded-full",
-                        ing.basis === "as_fed"
-                          ? "border-[var(--status-info-border)] bg-[var(--status-info-soft)] text-[var(--status-info)]"
-                          : "border-[var(--status-success-border)] bg-[var(--status-success-soft)] text-[var(--status-success)]",
-                      )}
-                    >
-                      {ing.basis === "as_fed" ? "AF" : pickLang(language, "BK", "DM")}
-                    </span>
-                  </td>
-                )}
-                <td className="w-24 min-w-24 px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-primary)]">
-                  {formatCurrencyIdr(ing.priceOverride ?? ing.pricePerKg)}
-                </td>
-                {showStandardCols && (
-                  <td className="w-16 min-w-16 px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-                    {formatNumberLocale(ing.dryMatter, dmDigits)}%
-                  </td>
-                )}
-                {visibleNutrients.map((nut) => {
-                  const isEnergySlot = nut.id === "me_poultry" || nut.id === "tdn";
-                  const cellWidthClass = !simpleMode
-                    ? "min-w-[88px]"
-                    : isEnergySlot
-                      ? "w-[86px] min-w-[86px] max-w-[86px]"
-                      : "w-[74px] min-w-[74px] max-w-[74px]";
-                  const rawVal = isDerivedNutrient(nut.id)
-                    ? resolveNutrientValue(ing, nut.id)
-                    : ing.nutrients[nut.id];
-                  const hasVal = rawVal !== null && rawVal !== undefined;
-                  const digits = resolveDisplayDigits(nut.unit, nut.id, decimalPlaces, rawVal);
-
-                  return (
-                    <td
-                      key={nut.id}
-                      className={cn(
-                        cellWidthClass,
-                        "px-2 py-1 text-right whitespace-nowrap tabular-nums",
-                        hasVal ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]",
-                      )}
-                    >
-                      {hasVal ? formatNumberLocale(rawVal, digits) : "N/A"}
-                    </td>
-                  );
-                })}
-                <td className="w-16 min-w-16 px-2 py-1 text-center">
-                  <button
-                    type="button"
-                    onClick={() => onOpenDetail(ing)}
-                    aria-label={`${pickLang(language, "Detail", "Detail")} ${displayName}`}
-                    className={cn(
-                      "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md px-2.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:min-h-0 md:min-w-0 md:px-2 md:py-0.5",
-                      isAntiSlop
-                        ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)]"
-                        : "neu-pill-btn",
-                    )}
-                  >
-                    {pickLang(language, "Detail", "Detail")}
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
+          {visibleSlice.map((ing) => (
+            <CatalogTableRow
+              key={ing.id}
+              ing={ing}
+              language={language}
+              showStandardCols={showStandardCols}
+              expandNameCol={expandNameCol}
+              isAntiSlop={isAntiSlop}
+              visibleNutrients={visibleNutrients}
+              simpleMode={simpleMode}
+              decimalPlaces={decimalPlaces}
+              onToggleActive={onToggleActive}
+              onToggleExpandNameCol={handleToggleExpandNameCol}
+              onOpenDetail={onOpenDetail}
+            />
+          ))}
           {bottomPad > 0 && (
             <tr aria-hidden="true">
               <td

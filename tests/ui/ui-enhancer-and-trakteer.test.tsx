@@ -148,7 +148,7 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
     expect(toggle).toHaveAttribute("aria-checked", "true");
     expect(document.documentElement.getAttribute("data-engine-mode")).toBe("ultra");
     expect(document.documentElement.getAttribute("data-motion-engine")).toBe("gpu_flip");
-    expect(document.documentElement.style.getPropertyValue("--ui-blur-px")).toBe("14px");
+    expect(document.documentElement.style.getPropertyValue("--ui-blur-px")).toBe("12px");
   });
 
   it("mempertahankan penuh Efek Visual & Animasi (Liquid Glass + GPU motion) pada platform Android", () => {
@@ -168,7 +168,7 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
       expect(document.documentElement.getAttribute("data-ui-mode")).toBe("enhanced");
       expect(document.documentElement.getAttribute("data-engine-mode")).toBe("ultra");
       expect(document.documentElement.getAttribute("data-motion-engine")).toBe("gpu_flip");
-      expect(document.documentElement.style.getPropertyValue("--ui-blur-px")).toBe("14px");
+      expect(document.documentElement.style.getPropertyValue("--ui-blur-px")).toBe("12px");
       expect(screen.getByRole("switch", { name: /^Efek Visual & Animasi$/i })).toHaveAttribute(
         "aria-checked",
         "true",

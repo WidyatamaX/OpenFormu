@@ -607,17 +607,38 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
   useEffect(() => {
     if (!isResizing) return;
 
+    let rafId: number | null = null;
+    let pendingWidth: number | null = null;
+
+    const flushWidth = () => {
+      rafId = null;
+      if (pendingWidth !== null) {
+        setNameColWidth(pendingWidth);
+        pendingWidth = null;
+      }
+    };
+
     const handleMove = (event: PointerEvent) => {
       const state = dragStateRef.current;
       if (!state) return;
-      const next = Math.max(
+      pendingWidth = Math.max(
         MIN_NAME_COL_WIDTH,
         Math.min(MAX_NAME_COL_WIDTH, Math.round(state.startWidth + (event.clientX - state.startX))),
       );
-      setNameColWidth(next);
+      if (rafId === null) {
+        rafId = requestAnimationFrame(flushWidth);
+      }
     };
 
     const handleUp = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (pendingWidth !== null) {
+        setNameColWidth(pendingWidth);
+        pendingWidth = null;
+      }
       dragStateRef.current = null;
       setIsResizing(false);
     };
@@ -625,6 +646,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
     window.addEventListener("pointermove", handleMove);
     window.addEventListener("pointerup", handleUp);
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
     };
@@ -717,6 +739,25 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
     return cols;
   }, [coreCols.price, coreCols.dm, coreCols.bounds, visibleNutrients]);
 
+  const pasteContextRef = useRef({
+    activeBasis,
+    allIngredients,
+    ingredients,
+    language,
+    orderedCols,
+    visibleNutrients,
+  });
+  useEffect(() => {
+    pasteContextRef.current = {
+      activeBasis,
+      allIngredients,
+      ingredients,
+      language,
+      orderedCols,
+      visibleNutrients,
+    };
+  }, [activeBasis, allIngredients, ingredients, language, orderedCols, visibleNutrients]);
+
   const handleCellPaste = useCallback(
     (startRowIdx: number, startColKey: PasteColumnKey, event: ClipboardEvent<HTMLInputElement>) => {
       if (!onBatchIngredientsUpdate) return;
@@ -724,15 +765,16 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
         event.clipboardData.getData("text/plain") || event.clipboardData.getData("text") || "";
       if (!clipboardText) return;
 
+      const ctx = pasteContextRef.current;
       const outcome = applyTsvGridPaste({
         clipboardText,
-        activeIngredients: ingredients,
-        allIngredients: allIngredients ?? ingredients,
-        orderedCols,
+        activeIngredients: ctx.ingredients,
+        allIngredients: ctx.allIngredients ?? ctx.ingredients,
+        orderedCols: ctx.orderedCols,
         startRowIdx,
         startColKey,
-        customNutrients: visibleNutrients,
-        ...(activeBasis !== undefined ? { activeBasis } : {}),
+        customNutrients: ctx.visibleNutrients,
+        ...(ctx.activeBasis !== undefined ? { activeBasis: ctx.activeBasis } : {}),
       });
 
       if (!outcome.isGrid) return;
@@ -743,22 +785,14 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
       }
       setPasteNotice({
         text: pickLang(
-          language,
+          ctx.language,
           `${outcome.appliedCells} sel ditempel dari spreadsheet.`,
           `${outcome.appliedCells} cells pasted from spreadsheet.`,
         ),
         warnings: outcome.warnings,
       });
     },
-    [
-      activeBasis,
-      allIngredients,
-      ingredients,
-      language,
-      onBatchIngredientsUpdate,
-      orderedCols,
-      visibleNutrients,
-    ],
+    [onBatchIngredientsUpdate],
   );
 
   const inclusionTooltip = pickLang(

@@ -91,7 +91,7 @@ export const MobileStickyActionBar = memo(function MobileStickyActionBar({
       className={cn(
         "safe-area-sticky-bar fixed z-30 flex items-center justify-between gap-2.5 py-2 md:hidden",
         isEnhanced
-          ? "solid-glass-chrome inset-x-3 rounded-2xl px-3.5"
+          ? "opaque-glass-chrome inset-x-3 rounded-2xl px-3.5"
           : isAntiSlop
             ? "inset-x-0 border-t border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]"
             : "inset-x-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-[0_-2px_8px_rgba(0,0,0,0.06)]",

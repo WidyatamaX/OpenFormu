@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, useState } from "react";
+import { memo, useDeferredValue, useId, useMemo, useState } from "react";
 import { Check, Plus, Search } from "lucide-react";
 import { getSpeciesLabelI18n, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
@@ -73,10 +73,11 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
   const [species, setSpecies] = useState("broiler");
   const [basis, setBasis] = useState<Basis>("as_fed");
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
 
   const filteredRequirements = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return requirements.filter((req) => {
       if (
         groupFilter === "sni" &&
@@ -100,7 +101,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
         getSpeciesLabelI18n(language, req.species).toLowerCase().includes(q)
       );
     });
-  }, [requirements, query, groupFilter, language]);
+  }, [requirements, deferredQuery, groupFilter, language]);
 
   const handleCloseCreate = () => {
     setCreateError(null);

@@ -157,6 +157,28 @@ function applySessionOverride(
   return merged as unknown as Ingredient;
 }
 
+const SESSION_OVERRIDE_CACHE = new WeakMap<
+  Ingredient,
+  WeakMap<SessionIngredientOverride, Ingredient>
+>();
+
+function applySessionOverrideCached(
+  base: Ingredient,
+  override: SessionIngredientOverride | undefined,
+): Ingredient {
+  if (!override) return base;
+  let byOverride = SESSION_OVERRIDE_CACHE.get(base);
+  const cached = byOverride?.get(override);
+  if (cached) return cached;
+  const merged = applySessionOverride(base, override);
+  if (!byOverride) {
+    byOverride = new WeakMap<SessionIngredientOverride, Ingredient>();
+    SESSION_OVERRIDE_CACHE.set(base, byOverride);
+  }
+  byOverride.set(override, merged);
+  return merged;
+}
+
 function mergeSessionOverridePatch(
   base: Ingredient | undefined,
   prevOverride: SessionIngredientOverride | undefined,
@@ -609,13 +631,13 @@ export function usePrototypeStore(): PrototypeStore {
 
   const ingredients = useMemo<readonly Ingredient[]>(() => {
     const mergedBase = databaseIngredients.map((base) =>
-      applySessionOverride(base, sessionIngredientOverrides[base.id]),
+      applySessionOverrideCached(base, sessionIngredientOverrides[base.id]),
     );
     if (sessionExtraIngredients.length === 0) return mergedBase;
     const dbIds = new Set(databaseIngredients.map((item) => item.id));
     const extras = sessionExtraIngredients
       .filter((extra) => !dbIds.has(extra.id))
-      .map((extra) => applySessionOverride(extra, sessionIngredientOverrides[extra.id]));
+      .map((extra) => applySessionOverrideCached(extra, sessionIngredientOverrides[extra.id]));
     return [...mergedBase, ...extras];
   }, [databaseIngredients, sessionIngredientOverrides, sessionExtraIngredients]);
 
