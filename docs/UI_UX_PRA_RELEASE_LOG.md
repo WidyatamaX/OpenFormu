@@ -295,3 +295,56 @@ Measured via `node scripts/profile-ui.mjs --label=after --skip-build --port=4197
   - `node out/stress-audit-v4.mjs`: **PASS** — Mobile Formulation (`60.0 FPS`, `p95: 16.9ms`, `max: 17.1ms`, `0` dropped, `CLS: 0`, `0` resting `will-change`), Mobile DB (`60.0 FPS`, `p95: 16.9ms`, `max: 16.9ms`, `0` dropped, `CLS: 0`), Desktop Formulation (`60.0 FPS`, `p95: 17.0ms`, `max: 17.1ms`, `0` dropped, `CLS: 0`), Desktop DB (`60.1 FPS`, `p95: 16.9ms`, `max: 17.0ms`, `0` dropped, `CLS: 0`), Rapid Tab DOM delta `0`, `0` pure `#FFFFFF` violations across all 6 Light palettes, `0/64` overflows & `0` clipped buttons across all 8 languages, `0` console errors
   - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`
   - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified identical SHA-256 across `Pre-Deploy (Testing)` and `.local-builds/v1.3.1-pra-ui-ux.5/`)
+
+---
+
+### `v1.3.1-pra-ui-ux.6` — Real Liquid Glass Bottom Nav (Nimbus Waterline WebGL + GPU Drag/Spring), Liquid Glass Buttons, Copy Simplification & Global Rendering Pipeline Optimization
+
+- **Status:** Built, Stress-Audited & Verified (`2026-12-09`, branch `UI/UX`, feature commits `624fdcb`, `f41b5e0`, `068029d`)
+- **Local Build Output:**
+  - Web PWA: `.local-builds/v1.3.1-pra-ui-ux.6/dist-web` (33 files, `6,782.7 KB`; CSS `210.20 KB` / gzip `35.55 KB`)
+  - Native WebView (Capacitor/Tauri assets): `.local-builds/v1.3.1-pra-ui-ux.6/dist-native` (30 files, `6,765.4 KB`; zero `sw.js`)
+  - Manifest: `.local-builds/v1.3.1-pra-ui-ux.6/build-manifest.json`
+  - Android Capacitor Sync: `npx cap sync android` synced `dist-native` into `android/app/src/main/assets/public` (`@capacitor/filesystem@8.1.5`, `@capacitor/haptics@8.0.2`, `@capacitor/share@8.0.3`).
+  - **Android Debug APK (`OpenFormu-v1.3.1-pra-ui-ux.6-android-debug.apk`):** Built from `068029d` via `.\gradlew.bat assembleDebug --no-daemon` (`BUILD SUCCESSFUL`, 184 tasks, exit `0`).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.6-android-debug.apk`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.6/OpenFormu-v1.3.1-pra-ui-ux.6-android-debug.apk`
+    - Size: `8,421,893` bytes (`~8.03 MiB`)
+    - SHA-256 (verified identical in both folders): `1679D0BA07DBBD356A8988DA8AD434F02CC1B03ACD7A82584B5B52CBC7B74B5C`
+    - Verification: `apksigner verify --verbose --print-certs` -> `Verifies` (APK Signature Scheme v2 = `true`, Signer #1 `C=US, O=Android, CN=Android Debug`); `aapt2 dump badging` -> `io.github.widyatamax.openformu` v`1.3.1` (`versionCode=16`, `targetSdk=36`, `INTERNET` + `VIBRATE`).
+  - **Windows x64 Portable EXE (`OpenFormu-v1.3.1-pra-ui-ux.6-windows-portable.exe`):** Built from `068029d` via offline `tauri build --target x86_64-pc-windows-msvc --bundles nsis` with `lld-link` / `clang-cl` / `llvm-rc` / `xwin` (exit `0`).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.6-windows-portable.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.6/OpenFormu-v1.3.1-pra-ui-ux.6-windows-portable.exe`
+    - Size: `13,610,496` bytes (`~12.98 MiB`)
+    - SHA-256 (verified identical in both folders): `D1C3CACEA330A5A930C6AE167FB36C4B9ABACE05AF5A025C7D3DA01D7FF2949D`
+    - Verification: `llvm-readobj --coff-imports` confirms 100% OS-builtin Windows DLLs only (24 imports); 3-second local Windows WebView2 runtime smoke test (isolated user data folder) passed (`AliveAfter3s=True`, `WorkingSetMiB=38.2`, exited cleanly on stop).
+  - **Windows x64 NSIS Setup EXE (`OpenFormu-v1.3.1-pra-ui-ux.6-windows-setup.exe`):**
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.6-windows-setup.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.6/OpenFormu-v1.3.1-pra-ui-ux.6-windows-setup.exe`
+    - Size: `4,526,341` bytes (`~4.32 MiB`)
+    - SHA-256 (verified identical in both folders): `1B009D736C496E8800D71E8AF175DE754FB4EBCC75EAED169E827F95E98EF1A7`
+  - **Pre-Deploy Hygiene:** Replaced `v1.3.1-pra-ui-ux.5` APK and NSIS setup EXE in `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` with verified `v1.3.1-pra-ui-ux.6` binaries while preserving `.local-builds/v1.3.1-pra-ui-ux.5/` archive (`OpenFormu-v1.3.1-pra-ui-ux.5-windows-portable.exe` remained locked by an active user session and was left untouched).
+- **Changes (`624fdcb`, `f41b5e0`, `068029d` — 0 solver/data changes):**
+  - **Real Liquid Glass Mobile Bottom Nav & GPU Drag/Spring Sync (`624fdcb`, `068029d`):**
+    - Added `src/hooks/use-nav-pill-drag.ts` (ResizeObserver-cached geometry, 0 `getBoundingClientRect` on pointermove, pointer capture, multi-touch guard, interruptible mid-flight catch, elastic edge rubber-banding, directional velocity stretch/squash `scaleX`/`scaleY`, velocity-seeded damped spring release, pure `resolveNavPillReleaseTarget` >50% pill-center threshold, zero `setState` per frame, dynamic `will-change: transform` removed at rest) + unit tests (`tests/nav-pill-drag.test.ts`).
+    - Decoupled visual pill tracking from route commit via React `startTransition` once on release + pending-commit reconciliation (`MobileBottomNav.tsx`, `App.tsx`, `AppShell.tsx`), eliminating drag-to-switch snap-back/flicker.
+    - Integrated reusable self-stopping Nimbus Waterline WebGL SDF metaball droplet shader (`src/components/ui/LiquidGlassWaterline.tsx`, `dpr <= 1.75`, `IntersectionObserver` pause, `webglcontextlost` recovery, `--color-primary` RGB cached on theme change only, `raf = 0` / `uAmb = 0` 0% idle GPU at rest) inside `MobileBottomNav` (Enhanced + Visual Effects ON only) with automatic CSS `.liquid-nav-lens` (`<= 10px` single-surface blur) fallback; `profesional` strictly flat & Visual Effects OFF instant.
+    - Upgraded Enhanced `primary` (`.neu-cta-btn`) & `secondary` (`.neu-pill-btn`) buttons (`src/components/ui/Button.tsx`, `src/index.css`) with Nimbus `.lc-pay` translucent liquid glass materiality, `inset 0 1px 1px` specular top rim, primary bottom refraction tint, `scale3d(0.97, 0.97, 1)` tactile press, and composite-only `::after` specular sheen (0 WebGL on buttons, 0 `backdrop-filter` on buttons, 0 layout transitions).
+  - **Copy Simplification (`f41b5e0`):**
+    - Removed `"ID / EN / ES / FR / DE / 中文 / 日本語 / 한국어"` subtitle under `"Bahasa Antarmuka"` in `SettingsPage.tsx`.
+    - Removed visible `"Mode Pendekatan 1 Angka: solver mendekati..."` explanatory paragraph in `NutrientTargetsPanel.tsx` and pruned dead translation keys across all 6 locale JSONs (`de`, `es`, `fr`, `ja`, `ko`, `zh-CN`).
+- **Global Rendering Pipeline Bottleneck Audit & Fixes (`f41b5e0`):**
+  - **DOM:** Lowered `VirtualizedFeedClassTable` threshold `16 -> 10` & overscan `3 -> 2`, extracted `memo(FeedClassRow)` & `memo(CatalogTableRow)`, wrapped mobile step 1 in `KeepAliveStepFreeze` (`FormulationWorkbench.tsx`).
+  - **Main Thread:** Added `WeakMap` structural sharing in `applySessionOverrideCached` (`use-prototype-store.ts`), ref-stabilized `handleCellPaste` + rAF-throttled column resize (`IngredientDesktopTable.tsx`), pre-indexed catalog/library search (`FormulationWorkbench.tsx`, `IngredientLibraryPage.tsx`), `useDeferredValue` (`RequirementLibraryPage.tsx`), O(1) `constraintMap` + `memo(NutrientTargetRow)` (`NutrientTargetsPanel.tsx`), `memo` on `IngredientMobileCard` / `NumericCellInput` / `IngredientDetailSheet`, `useMemo` on `ThemeContext` value (`use-theme.ts`).
+  - **Layout:** Replaced `grid-template-rows` layout transition on `.mi-accordion-body` with composite-only `opacity`/`transform` reveal (`src/theme/perf-optimizations.css`); added `contain-card`/`contain-panel`/`cv-auto-row`/`cv-auto-class-card` across Settings, Saved Recipes, Nutrient Targets, What-If.
+  - **Paint/GPU:** Capped `--ui-blur-px` & `backdrop-filter` radius `<= 12px` (`use-theme.ts`, `SettingsPage.tsx`, `perf-optimizations.css`); replaced `solid-glass-chrome` blur on `MobileStickyActionBar.tsx` with `.opaque-glass-chrome` (eliminating stacked blur above `MobileBottomNav`, reducing active mobile blur layers `2 -> 1`).
+  - **Compositor:** Removed permanent `will-change-scroll` layers in `FormulationWorkbench.tsx`; dynamic `will-change: transform` strictly cleared at rest (`0` resting `will-change` elements).
+- **Before vs After Metrics & Verification Summary (`v1.3.1-pra-ui-ux.6`):**
+  - **React Profiler (Vitest harness, BEFORE -> AFTER):** Desktop table price edit `289.2ms -> 169.3ms` (`-41%`); Mobile cards price edit `348.4ms -> 130.5ms` (`-63%`); NutrientTargets expand+edit `1225.9ms -> 277.5ms` (`-77%`); Ingredient DB 5-char search `4329.7ms -> 1080.7ms` (`-75%`).
+  - **Playwright Stress Audit (`out/stress-audit-v4.mjs`, 390x844 & 1440x900):** Mobile Formulation (`p50: 16.7ms`, `p95: 16.8ms`, `CLS: 0`, `0` resting `will-change`, `activeBackdropBlur: 1` down from `2`), Mobile DB (`p50: 16.7ms`, `p95: 16.9ms`, `CLS: 0`, `0` resting `will-change`, `activeBackdropBlur: 1`), Mobile Rapid Tab DOM `[2216, 2216, 2216, 2216]` (delta `0`), Desktop DB (`60.1 FPS`, `p50: 16.7ms`, `p95: 16.9ms`, `max: 17.0ms`, `0` dropped, `CLS: 0`), Desktop Rapid Route Tour DOM `[4979, 4979, 4979]` (delta `0`), `0` pure `#FFFFFF` violations across all 6 Light palettes, `0` overflows across all 8 languages, `0` console errors.
+  - **Playwright 20x Drag-to-Switch Sync (390x844):** Formulation -> Recipes drag + 1s settle = `recipes` (`0px` pill center diff, `willChange=""`), mid-drag stretch `scale3d(1.042, 0.9748, 1)` (`willChange="transform"`), `waterlineActive="true"`, **20/20** rapid interleaved drags + taps PASS (`0` snap-backs, `0` console errors), copy removals confirmed (`targetParagraphPresent=false`, `langSubtitlePresent=false`).
+  - `npm run format:check`, `npm run typecheck`, `npm run lint`: **PASS** (`0` errors, `0` warnings).
+  - `node scripts/verify-palettes-contrast.mjs`: **810/810 WCAG 2.1 AA/AAA + tonal-hierarchy pairs PASS** (`414/414` `themes.css` + `396/396` `profesional.css`).
+  - `npm test` (Vitest): **53/53 files, 395/395 tests PASS**.
+  - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`.
+  - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified identical SHA-256 across `Pre-Deploy (Testing)` and `.local-builds/v1.3.1-pra-ui-ux.6/`).
