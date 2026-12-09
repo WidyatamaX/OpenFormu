@@ -269,15 +269,26 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
       toJSON: () => ({}),
     });
 
+    const menuBtn = container.querySelector(
+      '[data-nav-drawer-trigger="true"]',
+    ) as HTMLButtonElement;
+    expect(menuBtn).toBeTruthy();
+
     fireEvent.pointerDown(capsule, { pointerId: 1, button: 0, clientX: 46, clientY: 28 });
-    fireEvent.pointerMove(capsule, { pointerId: 1, clientX: 184, clientY: 28 });
+    // Sweeping across slot 1 (Bahan) commits route LIVE while pointer is still down
+    fireEvent.pointerMove(capsule, { pointerId: 1, clientX: 138, clientY: 28 });
+    expect(onNavigate).toHaveBeenCalledWith("ingredients");
+    // Sweeping over slot 3 (Menu) highlights Menu without prematurely opening the drawer
     fireEvent.pointerMove(capsule, { pointerId: 1, clientX: 322, clientY: 28 });
     expect(capsule.dataset.dragging).toBe("true");
+    expect(menuBtn.dataset.dragHover).toBe("true");
+    expect(onOpenDrawer).not.toHaveBeenCalled();
 
+    // Releasing on slot 3 opens drawer cleanly and returns lens to active slot (not stuck on Menu)
     fireEvent.pointerUp(capsule, { pointerId: 1, clientX: 322, clientY: 28 });
     expect(onOpenDrawer).toHaveBeenCalledTimes(1);
-    expect(onNavigate).not.toHaveBeenCalled();
     expect(capsule.dataset.dragging).toBeUndefined();
+    expect(menuBtn.dataset.dragHover).toBeUndefined();
     expect(lens.style.transform).toMatch(/translate3d\(/);
   });
 
