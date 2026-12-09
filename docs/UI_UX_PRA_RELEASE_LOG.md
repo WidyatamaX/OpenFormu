@@ -195,3 +195,64 @@ Measured via `node scripts/profile-ui.mjs --label=after --skip-build --port=4197
   - **Tier 3 (Pairwise 6 palettes × 3 modes × Light/Dark/AMOLED × ID/EN × 375/768/1440px):** `12/12` PASS
   - **Tier 4 (6 full real-world farmer/nutritionist journeys):** `6/6` PASS
 - Native Pre-Deploy Binaries (independent SHA-256, `apksigner`, `aapt2`, PE/DLL import & runtime smoke verification): **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` match byte-for-byte across `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` and `.local-builds/v1.3.1-pra-ui-ux.3/`; zero stray temp files; zero binaries tracked or untracked in git on `main` or `UI/UX`)
+
+---
+
+### `v1.3.1-pra-ui-ux.4` — Mode Enhanced Liquid Glass & Continuous Micro-Interactions, Tonal Light Mode, Single Visual Toggle, Extreme DOM/GPU Optimization, 8-Language i18n & Section 7 Stress Audit
+
+- **Status:** Built, Audited & Verified (`2026-12-09`, branch `UI/UX`, commit `b6cfd23`)
+- **Local Build Output:**
+  - Web PWA: `.local-builds/v1.3.1-pra-ui-ux.4/dist-web` (33 files, `6,727.4 KB`; CSS `193.25 KB` / gzip `34.17 KB`)
+  - Native WebView (Capacitor/Tauri assets): `.local-builds/v1.3.1-pra-ui-ux.4/dist-native` (30 files, `6,710.1 KB`; zero `sw.js`)
+  - Manifest: `.local-builds/v1.3.1-pra-ui-ux.4/build-manifest.json`
+  - Android Capacitor Sync: `npx cap sync android` synced `dist-native` cleanly into `android/app/src/main/assets/public`.
+  - **Android Debug APK (`OpenFormu-v1.3.1-pra-ui-ux.4-android-debug.apk`):** Built from `b6cfd23` via `.\gradlew.bat assembleDebug --no-daemon` (`BUILD SUCCESSFUL`, 184 tasks, exit `0`, zero `android/local.properties` left behind).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.4-android-debug.apk`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.4/OpenFormu-v1.3.1-pra-ui-ux.4-android-debug.apk`
+    - Size: `8,406,707` bytes (`~8.02 MiB`)
+    - SHA-256 (verified identical in both folders): `222BAF420E17ABFA20EC30C01FA7E256C8A34079FBB4AAE9E5289158A4B1585E`
+    - Verification: `apksigner verify --verbose --print-certs` (build-tools `36.0.0`) -> `Verifies` (exit `0`, APK Signature Scheme v2 = `true`, Signer #1 `C=US, O=Android, CN=Android Debug`, RSA-2048); `aapt2 dump badging` -> `io.github.widyatamax.openformu`, `versionCode=16`, `versionName=1.3.1`, `minSdkVersion=24`, `targetSdkVersion=36`, `compileSdkVersion=36`, `application-label='OpenFormu'`; `477` ZIP entries (`HAS_SW=0`, `HAS_WASM=1`).
+  - **Windows x64 Portable EXE (`OpenFormu-v1.3.1-pra-ui-ux.4-windows-portable.exe`):** Built from `b6cfd23` reusing `dist-native` via offline `tauri build --target x86_64-pc-windows-msvc --bundles nsis` (exit `0`).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.4-windows-portable.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.4/OpenFormu-v1.3.1-pra-ui-ux.4-windows-portable.exe`
+    - Size: `13,598,720` bytes (`~12.97 MiB`)
+    - SHA-256 (verified identical in both folders): `19188FCD5B030B4FD04F58EDEBB0E282762A72B22F6E54D1F4664ABA15E9AF1B`
+    - Verification: PE header `MZ`/`PE` @ `0x78` (`Machine=0x8664` x64), `ProductName=OpenFormu`, `FileVersion=1.3.1`, `ProductVersion=1.3.1`; `llvm-readobj --coff-resources` confirms `ICON`, `GROUP_ICON`, `VERSIONINFO`, `MANIFEST`; `llvm-readobj --coff-imports` confirms `24` OS-builtin Windows DLL imports only (zero external DLL dependencies); 3-second local Windows host runtime smoke test passed (`AliveAfter3s=True`, `WorkingSetMiB=51.9`, exited cleanly on stop).
+  - **Windows x64 NSIS Setup EXE (`OpenFormu-v1.3.1-pra-ui-ux.4-windows-setup.exe`):** Built alongside the portable binary via `tauri build --target x86_64-pc-windows-msvc --bundles nsis` (portable NSIS `3.13`).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.4-windows-setup.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.4/OpenFormu-v1.3.1-pra-ui-ux.4-windows-setup.exe`
+    - Size: `4,511,525` bytes (`~4.30 MiB`)
+    - SHA-256 (verified identical in both folders): `63F3C02A37F1FF69615BEE3B111DFB57E37E1FA16D14A6A47EC7F72883769081`
+    - Verification: PE header `MZ`/`PE` @ `0xD8` (`Machine=0x014C` NSIS installer stub embedding x64 payload), `ProductName=OpenFormu`, `FileVersion=1.3.1`, `ProductVersion=1.3.1`.
+  - **Pre-Deploy Hygiene:** Replaced stale `v1.3.1-pra-ui-ux.3` binaries in `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` with `v1.3.1-pra-ui-ux.4` while keeping `.local-builds/v1.3.1-pra-ui-ux.3/` archive intact.
+- **Changes:**
+  - **Mode Enhanced — Liquid Glass + Continuous Micro-Interactions (`src/hooks/use-liquid-scroll.ts`, `src/theme/liquid-motion.ts`, `src/index.css`, `MobileBottomNav.tsx`, `MobileStickyActionBar.tsx`, `SegmentedTabs.tsx`, `SheetDialog.tsx`, `Switch.tsx`):**
+    - Integrated Atheros `20-micro-interactions` real damped-spring `linear()` curves (`--ease-spring`, `--ease-spring-soft`, `--ease-spring-snappy`), continuous passive rAF Liquid Scroll physics bus (`useLiquidScrollSource` + `useLiquidScrollTarget`, zero per-frame React state, ResizeObserver-cached `maxScroll`, crisp spring settle `k=260 / c=24`), continuous pointer scrubbing with velocity-proportional stretch + elastic edge rubber-banding on `MobileBottomNav`, travelling specular Liquid Glass lenses (`.liquid-nav-lens`, `.liquid-tab-lens`), interruptible touch drag on `SheetDialog`, and GPU-safe Solid Glass opaque cards paired with selective `isolation: isolate` + `backdrop-filter` strictly on stationary floating chrome (1–2 layers max instead of WebGL2 per-component overhead).
+  - **Light Mode Tonal Surface Overhaul (`src/theme/themes.css`, `src/theme/profesional.css`, `src/theme/palettes.ts`, `src/theme/pwa-theme-sync.ts`, `index.html`, `src/index.css`, `scripts/verify-palettes-contrast.mjs`):**
+    - Eliminated pure `#FFFFFF` from all 6 Light Mode canvases and primary surfaces; established palette-tinted low-glare neutral tonal ladders (`sunken < surface < canvas < elevated`) across Indigo Glasial, Botani Emas, Karbon Sitrus, Terrakota Lempung, Kobalt Pesisir, and Bordeaux Arsip; fixed dark-sidebar `aside .trakteer-glass-card` translucent glass contrast in Light Mode (>10:1 AAA); expanded automated contrast + tonal-hierarchy gate to **810/810 WCAG pairs**.
+  - **Simplified Visual Effects Toggle (`src/components/settings/SettingsPage.tsx`, `src/theme/use-theme.ts`, `src/index.css`):**
+    - Replaced multi-control animation/blur settings with a single **Efek Visual & Animasi** (`Visual Effects & Animations`) On/Off switch with zero description paragraphs; ON activates full Enhanced Liquid Glass + continuous spring micro-interactions (`ultra` / `gpu_flip` / `14px`), OFF switches instantaneously to crisp zero-blur performance mode (`crisp` / `css_native` / `0px`, 0 active `backdrop-filter` nodes).
+  - **Extreme DOM/Rendering/GPU Anti-Lag Hardening (`FormulationWorkbench.tsx`, `ResultsPanel.tsx`, `use-liquid-scroll.ts`, `NumericCellInput.tsx`, `NutrientTargetsPanel.tsx`, `DesktopSidebar.tsx`, `ThemeSwitcherMenu.tsx`, `Button.tsx`, `TrakteerSupportButton.tsx`):**
+    - Removed `box-shadow` from all CSS `transition-*` declarations (compositor-only `transform`/`opacity`), added `will-change-scroll` to both mobile and desktop Formulation scroll containers, replaced 5 Framer Motion desktop panel wrappers with CSS `.route-pane-enter` (`backwards` fill, releasing compositor layers cleanly), applied `.contain-panel` / `.contain-card` / `.cv-auto-section` (`content-visibility: auto`) to heavy Formulation result subsections, and released dynamic `will-change: transform` back to `0` resting elements on spring settle.
+  - **8-Language Internationalization & Adaptive Button/Nav Layouts (`src/i18n/index.ts`, `src/i18n/dynamic-patterns.ts`, `src/i18n/locales/{es,fr,de,zh-CN,ja,ko}.json`, layout & component files, `tests/i18n-and-liquid.test.ts`):**
+    - Added full natural translations for **Español (`es`)**, **Français (`fr`)**, **Deutsch (`de`)**, **简体中文 (`zh-CN`)**, **日本語 (`ja`)**, and **한국어 (`ko`)** alongside `id` and `en` (8 languages total), complete with header language popover and Settings selector; audited and hardened buttons, tabs, headers, and sidebar items against overflow/clipping across long German/French strings and dense CJK labels.
+- **Section 7 Stress-Test Audit Summary (Playwright Chromium `out/stress-audit-v4.mjs` + `profile-after-v4.json`):**
+  - **Bottlenecks Found & Fixed During Audit:**
+    1. Formulation scroll panes lacked `will-change-scroll` and desktop workbench panels were wrapped in 5 Framer Motion `<motion.div>` layers (initial stress run dropped 13 frames on desktop at `51.5 FPS` / `p95: 33.5ms` and 4 frames on mobile at `57.2 FPS`). Adding `will-change-scroll`, removing Framer Motion panel wrappers in favor of `.route-pane-enter`, removing `transition-shadow` in `ResultsPanel.tsx`, and applying `contain-card` + `cv-auto-section` brought Mobile Formulation to **`60.0–60.1 FPS` (`p95: 17.0–17.1ms`, `CLS: 0`)** and Desktop Formulation to **`p50: 16.7ms / p95: 17.1ms` (`89/90` frames locked at 60 FPS, `CLS: 0`)**.
+    2. Initial scroll-spring damping (`k=190, c=14.5`) took `~820ms` to settle, leaving `2–3` elements with active `will-change: transform` after 700ms idle. Tuning to `k=260, c=24` (`tau=55ms` velocity decay) keeps organic scroll responsiveness while releasing **`0` resting `will-change: transform` elements** on both Mobile and Desktop.
+    3. `DesktopSidebar` Trakteer card inherited light-mode `--glass-panel-elevated` under light text (`~1.1:1` contrast); fixed via `aside .trakteer-glass-card` dark warm glass fill across all 6 Light palettes (`sidebarTrakteerHasDarkGlassFill: true`).
+  - **Final Stress Audit Metrics (`out/stress-audit-v4.json`):**
+    - Mobile (`390x844`) Ingredient DB Rapid Scroll (`355` feeds, 96 frames): **`p50: 16.7ms`, `p95: 17.1ms`, `max: 19.0ms`, `60.0 FPS`, `0` dropped frames, `CLS: 0`, `0` resting `will-change`, `0` Long Tasks**.
+    - Desktop (`1440x900`) Ingredient DB Rapid Scroll (`355` feeds, 90 frames): **`p50: 16.7ms`, `p95: 17.4ms`, `max: 18.1ms`, `60.0 FPS`, `0` dropped frames, `CLS: 0`, `0` resting `will-change`, `0` Long Tasks**.
+    - Rapid DB Expand/Collapse (`4` feed classes): clean `2,873 -> 1,461 -> 2,873` DOM nodes (`57 -> 13 -> 57` rows), `0` Long Tasks.
+    - Rapid Tab Switching DOM Leak Check: Mobile `[1990, 1990, 1990, 1990]` (`delta: 0`); Desktop `[2209, 2209, 2209]` (`delta: 0`).
+    - All 6 Light Mode Palettes: **0 `#FFFFFF` canvas/card violations**, distinct palette-tinted canvases, `sidebarTrakteerHasDarkGlassFill: true` on all 6.
+    - All 8 Languages (`id`, `en`, `es`, `fr`, `de`, `zh-CN`, `ja`, `ko`) × 4 Routes × Mobile & Desktop: **0/64 horizontal overflows**, **0 clipped buttons**, **0 sidebar overflows**, **0 mobile touch-target violations (<44px)**, **0 console errors**.
+- **Final Verification Summary (`v1.3.1-pra-ui-ux.4`):**
+  - `npm run format:check`: **PASS**
+  - `npm run typecheck`: **PASS (0 errors)**
+  - `npm run lint`: **PASS (0 errors, 0 warnings)**
+  - `node scripts/verify-palettes-contrast.mjs`: **810/810 WCAG 2.1 AA/AAA + tonal-hierarchy pairs PASS** (`414/414` `themes.css` + `396/396` `profesional.css`)
+  - `npm test` (Vitest full suite): **52/52 files, 386/386 tests PASS** (core HiGHS solver, nutrition equations, cattle/poultry requirements, export generators, validators, haptics, 8-language i18n, Liquid Glass motion, UI)
+  - `node e2e/run-e2e.mjs --skip-build --port=4206`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`
+  - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified byte-for-byte identical across `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` and `.local-builds/v1.3.1-pra-ui-ux.4/`)
