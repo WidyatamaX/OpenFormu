@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { Calculator, FolderOpen, Menu, Wheat } from "lucide-react";
-import { useLiquidScrollTarget, type LiquidScrollFrame } from "../../hooks/use-liquid-scroll";
 import {
   useNavPillDrag,
   type NavPillDragFrame,
@@ -79,26 +78,44 @@ export const MobileBottomNav = memo(function MobileBottomNav({
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
       : false,
   );
+  // Gate WebGL canvas mount strictly to mobile viewport (<768px) so desktop never mounts a hidden mobile context
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? !window.matchMedia("(min-width: 768px)").matches
+      : true,
+  );
   const [waterlineReady, setWaterlineReady] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
       return undefined;
     }
-    const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onChange = (event: MediaQueryListEvent) => setPrefersReduced(event.matches);
-    if (typeof mql.addEventListener === "function") {
-      mql.addEventListener("change", onChange);
-      return () => mql.removeEventListener("change", onChange);
+    const reducedMql = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const desktopMql = window.matchMedia("(min-width: 768px)");
+    const onReducedChange = (event: MediaQueryListEvent) => setPrefersReduced(event.matches);
+    const onDesktopChange = (event: MediaQueryListEvent) => setIsMobileViewport(!event.matches);
+    if (typeof reducedMql.addEventListener === "function") {
+      reducedMql.addEventListener("change", onReducedChange);
     }
-    return undefined;
+    if (typeof desktopMql.addEventListener === "function") {
+      desktopMql.addEventListener("change", onDesktopChange);
+    }
+    return () => {
+      if (typeof reducedMql.removeEventListener === "function") {
+        reducedMql.removeEventListener("change", onReducedChange);
+      }
+      if (typeof desktopMql.removeEventListener === "function") {
+        desktopMql.removeEventListener("change", onDesktopChange);
+      }
+    };
   }, []);
 
-  const mountWaterline = isEnhanced && !isVisualEffectsOff && !prefersReduced;
+  const mountWaterline = isMobileViewport && isEnhanced && !isVisualEffectsOff && !prefersReduced;
   const activeSlotIndex = isOverflowRoute ? 3 : Math.max(0, PRIMARY_MOBILE_ROUTES.indexOf(route));
 
   const trackRef = useRef<HTMLDivElement | null>(null);
   const pillRef = useRef<HTMLSpanElement | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
   const waterlineRef = useRef<LiquidGlassWaterlineHandle | null>(null);
   const geomRef = useRef({
     trackWidth: 0,
@@ -195,12 +212,35 @@ export const MobileBottomNav = memo(function MobileBottomNav({
     [onNavigate],
   );
 
-  const handleBoundaryCross = useCallback(() => {
-    hapticSelection();
+  const setMenuDragHover = useCallback((hovered: boolean) => {
+    const btn = menuBtnRef.current;
+    if (!btn) return;
+    if (hovered) {
+      btn.dataset.dragHover = "true";
+    } else {
+      delete btn.dataset.dragHover;
+    }
   }, []);
+
+  const handleHoverSlotChange = useCallback(
+    (slotIndex: number) => {
+      hapticSelection();
+      if (slotIndex === 3) {
+        setMenuDragHover(true);
+        return;
+      }
+      setMenuDragHover(false);
+      const nextRoute = PRIMARY_MOBILE_ROUTES[slotIndex];
+      if (nextRoute) {
+        commitRouteOnce(nextRoute);
+      }
+    },
+    [commitRouteOnce, setMenuDragHover],
+  );
 
   const handleReleaseCommit = useCallback(
     (targetSlot: number): number => {
+      setMenuDragHover(false);
       if (targetSlot === 3) {
         onOpenDrawer();
         // Opening the drawer does not change route immediately; settle back onto active tab
@@ -216,59 +256,24 @@ export const MobileBottomNav = memo(function MobileBottomNav({
       }
       return targetSlot;
     },
-    [commitRouteOnce, onOpenDrawer],
+    [commitRouteOnce, onOpenDrawer, setMenuDragHover],
   );
 
-  const { animateToSlot, shouldSuppressClick, isDraggingRef } = useNavPillDrag({
+  const { animateToSlot, shouldSuppressClick } = useNavPillDrag({
     trackRef,
     pillRef,
     slotCount: MOBILE_SLOT_COUNT,
     activeSlotIndex,
+    orientation: "horizontal",
     layoutKey: uiMode,
     animate: !isVisualEffectsOff,
     liquidPhysics: !isProfesional && !isVisualEffectsOff,
-    onBoundaryCross: handleBoundaryCross,
+    onHoverSlotChange: handleHoverSlotChange,
     onReleaseCommit: handleReleaseCommit,
     onGeometrySync: handleGeometrySync,
     onDragFrame: handleDragFrame,
     onFlowLaunch: handleFlowLaunch,
   });
-
-  // Clear capsule inline buoyancy transform whenever Enhanced continuous motion is disabled
-  useEffect(() => {
-    if (isEnhanced && !isVisualEffectsOff) return undefined;
-    const track = trackRef.current;
-    if (track) {
-      if (track.style.transform !== "") track.style.transform = "";
-      if (track.style.willChange !== "") track.style.willChange = "";
-    }
-    return undefined;
-  }, [isEnhanced, isVisualEffectsOff]);
-
-  // Subtle GPU-only liquid buoyancy on scroll (zero CLS, zero React re-render, zero resting layer bloat)
-  const handleScrollFrame = useCallback(
-    (frame: LiquidScrollFrame) => {
-      const track = trackRef.current;
-      if (!track || isDraggingRef.current) return;
-      if (frame.active) {
-        if (track.style.willChange !== "transform") {
-          track.style.willChange = "transform";
-        }
-        const offsetY = Math.max(-3, Math.min(3, frame.wave * 2.4));
-        track.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
-      } else {
-        if (track.style.transform !== "") {
-          track.style.transform = "";
-        }
-        if (track.style.willChange !== "") {
-          track.style.willChange = "";
-        }
-      }
-    },
-    [isDraggingRef],
-  );
-
-  useLiquidScrollTarget(handleScrollFrame, isEnhanced && !isVisualEffectsOff);
 
   const handlePrimaryTap = (slotIndex: number, id: AppRoute) => {
     if (shouldSuppressClick()) return;
@@ -397,6 +402,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
         })}
 
         <button
+          ref={menuBtnRef}
           type="button"
           data-nav-drawer-trigger="true"
           onClick={handleDrawerTap}

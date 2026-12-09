@@ -406,7 +406,7 @@ export const FormulationWorkbench = memo(function FormulationWorkbench({
   return (
     <div
       ref={mobileScrollRef}
-      className="custom-scrollbar mobile-scroll-y flex h-full flex-col overflow-y-auto overscroll-contain lg:overflow-hidden"
+      className="custom-scrollbar mobile-scroll-y flex h-full touch-pan-y flex-col overflow-y-auto overscroll-contain lg:overflow-hidden"
     >
       <div ref={toolbarWrapRef} className="shrink-0">
         <WorkbenchToolbar

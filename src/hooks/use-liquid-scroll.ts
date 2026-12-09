@@ -84,6 +84,7 @@ function pulseScrollSample(
 ): void {
   const nextProgress = maxScroll > 4 ? Math.max(0, Math.min(1, scrollTop / maxScroll)) : 0;
   currentProgress = nextProgress;
+  if (listeners.size === 0) return;
 
   if (!isLiquidMotionActive()) {
     if (isAnimating) {

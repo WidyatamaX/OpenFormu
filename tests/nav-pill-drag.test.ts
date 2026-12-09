@@ -193,4 +193,54 @@ describe("MobileBottomNav pill release-target & physics helpers", () => {
       leadOffsetPx: 0,
     });
   });
+
+  it("computes vertical-axis velocity stretch (scaleY > 1, scaleX < 1) for desktop sidebar", () => {
+    const down = computePillStretch(800, 44, true, "vertical");
+    expect(down.scaleY).toBeGreaterThan(1.08);
+    expect(down.scaleY).toBeLessThanOrEqual(1.22);
+    expect(down.scaleX).toBeLessThan(1);
+    expect(down.scaleX).toBeGreaterThanOrEqual(0.86);
+    expect(down.leadOffsetPx).toBeGreaterThan(0);
+
+    const up = computePillStretch(-800, 44, true, "vertical");
+    expect(up.scaleY).toBeCloseTo(down.scaleY, 4);
+    expect(up.scaleX).toBeCloseTo(down.scaleX, 4);
+    expect(up.leadOffsetPx).toBeLessThan(0);
+  });
+
+  it("resolves live-hover slot transitions across variable-height vertical sidebar slots", () => {
+    // 6 sidebar slots: primary hub 60px + divider gap + 5x 40px items
+    const SIDEBAR_SLOTS: readonly NavTabRect[] = [
+      { left: 0, width: 60 },
+      { left: 80, width: 40 },
+      { left: 124, width: 40 },
+      { left: 168, width: 40 },
+      { left: 212, width: 40 },
+      { left: 256, width: 40 },
+    ];
+
+    // Sweep center from top (30px) down through every item center
+    const centers = [30, 64, 66, 100, 123, 144, 188, 232, 276];
+    let hovered = 0;
+    const transitions: number[] = [hovered];
+    for (const c of centers) {
+      const next = resolveNavPillSlotIndex(c, SIDEBAR_SLOTS, hovered);
+      if (next !== hovered) {
+        hovered = next;
+        transitions.push(hovered);
+      }
+    }
+    expect(transitions).toEqual([0, 1, 2, 3, 4, 5]);
+
+    // Release directly over slot 3 (Resep) settles cleanly on 3 even with downward velocity
+    expect(
+      resolveNavPillReleaseTarget({
+        pillLeft: 170,
+        pillWidth: 40,
+        tabs: SIDEBAR_SLOTS,
+        startIndex: 0,
+        velocityPxPerSec: 600,
+      }),
+    ).toBe(3);
+  });
 });

@@ -1,6 +1,5 @@
-import { memo, useCallback, useEffect, useRef } from "react";
+import { memo } from "react";
 import { Calculator } from "lucide-react";
-import { useLiquidScrollTarget, type LiquidScrollFrame } from "../../hooks/use-liquid-scroll";
 import { getFormulationStatusLabel, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, FormulationStatus } from "../../types";
@@ -34,39 +33,7 @@ export const MobileStickyActionBar = memo(function MobileStickyActionBar({
   const uiMode = themeCtx?.uiMode ?? "enhanced";
   const isAntiSlop = uiMode === "profesional";
   const isEnhanced = uiMode === "enhanced";
-  const isInstantMode = themeCtx?.motionEngine === "css_native";
   const isResultsStep = activeStep === "results";
-  const barRef = useRef<HTMLDivElement | null>(null);
-
-  const handleLiquidScrollFrame = useCallback((frame: LiquidScrollFrame) => {
-    const bar = barRef.current;
-    if (!bar) return;
-    if (frame.active) {
-      if (bar.style.willChange !== "transform") {
-        bar.style.willChange = "transform";
-      }
-      const offsetY = Math.max(-2.5, Math.min(2.5, frame.wave * 2));
-      bar.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
-    } else {
-      if (bar.style.transform !== "") {
-        bar.style.transform = "";
-      }
-      if (bar.style.willChange !== "") {
-        bar.style.willChange = "";
-      }
-    }
-  }, []);
-
-  useLiquidScrollTarget(handleLiquidScrollFrame, isEnhanced && !isInstantMode);
-
-  useEffect(() => {
-    if (isEnhanced && !isInstantMode) return;
-    const bar = barRef.current;
-    if (bar) {
-      if (bar.style.transform !== "") bar.style.transform = "";
-      if (bar.style.willChange !== "") bar.style.willChange = "";
-    }
-  }, [isEnhanced, isInstantMode]);
 
   const handleShowResults = () => {
     hapticMedium();
@@ -84,7 +51,6 @@ export const MobileStickyActionBar = memo(function MobileStickyActionBar({
 
   return (
     <div
-      ref={barRef}
       data-sticky-bar-mode={
         isEnhanced ? "enhanced-float" : isAntiSlop ? "profesional-dock" : "biasa-dock"
       }

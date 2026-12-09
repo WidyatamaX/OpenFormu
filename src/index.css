@@ -319,10 +319,6 @@
     background-image: none;
   }
 
-  [data-mode="dark"][data-amoled="true"] .workspace-canvas {
-    background-image: none;
-  }
-
   .workspace-canvas > * {
     position: relative;
     z-index: 1;
@@ -498,20 +494,23 @@
     isolation: isolate;
   }
 
-  /* Floating capsule track (Enhanced mode): translucent chrome with ZERO backdrop-filter
-     so the travelling glass pill is the sole blurred floating surface (<= 10px blur budget). */
+  /* Floating capsule track (Enhanced mode): stationary subtle translucent glass surface;
+     moving pill disables backdrop-filter whenever WebGL Waterline is active to eliminate
+     per-frame Android Skia framebuffer readbacks. */
   .liquid-nav-capsule {
     position: relative;
-    background: color-mix(in srgb, var(--bg-surface-elevated) 92%, transparent);
+    background: color-mix(in srgb, var(--bg-surface-elevated) 84%, transparent);
     border: 1px solid var(--glass-border-tint, var(--border-subtle));
     box-shadow:
       inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.78)),
       inset 0 -1px 0 0 var(--glass-rim-bottom, transparent),
       0 10px 26px -10px rgba(0, 0, 0, 0.22);
+    -webkit-backdrop-filter: blur(min(var(--ui-blur-px, 8px), 8px)) saturate(145%);
+    backdrop-filter: blur(min(var(--ui-blur-px, 8px), 8px)) saturate(145%);
   }
 
   [data-mode="dark"] .liquid-nav-capsule {
-    background: color-mix(in srgb, var(--bg-surface-elevated) 88%, transparent);
+    background: color-mix(in srgb, var(--bg-surface-elevated) 80%, transparent);
     box-shadow:
       inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.16)),
       inset 0 -1px 0 0 rgba(0, 0, 0, 0.28),
@@ -523,6 +522,8 @@
     background: var(--bg-surface-elevated);
     border-color: var(--border-subtle);
     box-shadow: 0 4px 14px -6px rgba(0, 0, 0, 0.16);
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
 
   /* Travelling Liquid Glass Pill Indicator (rAF GPU transform-only; zero CSS transform transition) */
@@ -636,11 +637,147 @@
     opacity: 0.92;
   }
 
-  /* When the WebGL Waterline droplet shader is active, soften CSS lens border so the SDF droplet edge leads */
+  /* When the WebGL Waterline droplet shader is active, disable moving backdrop-filter on the pill
+     (the WebGL Waterline droplet + specular CSS sheen IS the optical refraction) and soften border
+     so Android Skia avoids per-frame framebuffer readback while preserving 100% Liquid Glass quality. */
   [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
     [data-waterline-active="true"]
     .liquid-nav-lens {
     border-color: color-mix(in srgb, var(--color-primary) 16%, rgba(255, 255, 255, 0.35));
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  /* Live-drag highlight on mobile Menu button while sweeping over slot 3 */
+  [data-nav-drawer-trigger="true"][data-drag-hover="true"] {
+    color: var(--color-primary);
+  }
+
+  /* ==========================================================================
+   * Desktop Sidebar Travelling Liquid Glass Pill (Parity with Android Mobile Nav)
+   * ======================================================================== */
+  .liquid-sidebar-lens {
+    position: absolute;
+    pointer-events: none;
+    overflow: hidden;
+    clip-path: none;
+    transform-origin: center center;
+  }
+
+  .liquid-sidebar-lens.nav-liquid-cutout {
+    top: 0;
+    bottom: auto;
+    left: 0.5rem;
+    right: 0.5rem;
+    border-radius: 0.75rem;
+    clip-path: none;
+  }
+
+  .liquid-sidebar-lens::before,
+  .liquid-sidebar-lens::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  /* Enhanced Mode (Visual Effects ON): dark-surface calibrated translucent Liquid Glass pill */
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .liquid-sidebar-lens {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 34%, rgba(255, 255, 255, 0.16)) 0%,
+      color-mix(in srgb, var(--color-primary) 22%, rgba(255, 255, 255, 0.06)) 56%,
+      color-mix(in srgb, var(--color-primary) 28%, rgba(255, 255, 255, 0.1)) 100%
+    );
+    border: 1px solid color-mix(in srgb, var(--color-primary) 38%, rgba(255, 255, 255, 0.24));
+    box-shadow:
+      0 6px 18px -6px var(--glow-primary-soft, rgba(0, 0, 0, 0.42)),
+      0 1px 3px 0 rgba(0, 0, 0, 0.28);
+  }
+
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .liquid-sidebar-lens::before {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0.08) 34%,
+      rgba(255, 255, 255, 0) 62%,
+      color-mix(in srgb, var(--color-primary) 16%, rgba(255, 255, 255, 0.04)) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.48),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+      inset 0 -1px 0 0 rgba(0, 0, 0, 0.24);
+  }
+
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .liquid-sidebar-lens::after {
+    background: radial-gradient(
+      120% 85% at 50% 0%,
+      color-mix(in srgb, var(--color-primary) 28%, rgba(255, 255, 255, 0.26)) 0%,
+      rgba(255, 255, 255, 0) 68%
+    );
+    opacity: 0.44;
+    transition: opacity 150ms var(--ease-out);
+  }
+
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    [data-dragging="true"]
+    .liquid-sidebar-lens::after {
+    opacity: 0.92;
+  }
+
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    [data-waterline-active="true"]
+    .liquid-sidebar-lens {
+    border-color: color-mix(in srgb, var(--color-primary) 24%, rgba(255, 255, 255, 0.22));
+  }
+
+  /* Mode Biasa: clean matte sliding indicator on dark sidebar chrome (0 blur/glow) */
+  [data-ui-mode="biasa"] .liquid-sidebar-lens {
+    background: color-mix(in srgb, var(--color-primary) 28%, rgba(255, 255, 255, 0.14));
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.16);
+  }
+
+  [data-ui-mode="biasa"] .liquid-sidebar-lens::before,
+  [data-ui-mode="biasa"] .liquid-sidebar-lens::after {
+    display: none;
+  }
+
+  /* Mode Profesional: crisp flat indicator with left accent bar (strictly 0 glass/blur/glow) */
+  [data-ui-mode="profesional"] .liquid-sidebar-lens {
+    background: var(--primary-soft);
+    border: 1px solid var(--color-primary);
+    box-shadow: none;
+  }
+
+  [data-ui-mode="profesional"] .liquid-sidebar-lens::before {
+    inset: 6px auto 6px 0;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--color-primary);
+  }
+
+  [data-ui-mode="profesional"] .liquid-sidebar-lens::after {
+    display: none;
+  }
+
+  /* Visual Effects OFF: instant matte pill, zero blur & zero glow */
+  [data-engine-mode="crisp"] .liquid-sidebar-lens,
+  [data-motion-engine="css_native"] .liquid-sidebar-lens {
+    background: color-mix(in srgb, var(--color-primary) 30%, rgba(255, 255, 255, 0.14));
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: none;
+  }
+
+  [data-engine-mode="crisp"] .liquid-sidebar-lens::before,
+  [data-engine-mode="crisp"] .liquid-sidebar-lens::after,
+  [data-motion-engine="css_native"] .liquid-sidebar-lens::before,
+  [data-motion-engine="css_native"] .liquid-sidebar-lens::after {
+    display: none;
   }
 
   /* Mode Biasa: clean translucent matte pill without blur or glow */
@@ -1168,6 +1305,7 @@
   [data-motion-engine="css_native"] [role="switch"],
   [data-motion-engine="css_native"] .liquid-tab-lens,
   [data-motion-engine="css_native"] .liquid-nav-lens,
+  [data-motion-engine="css_native"] .liquid-sidebar-lens,
   [data-motion-engine="css_native"] .mi-accordion-body,
   [data-motion-engine="css_native"] .mi-accordion-chevron,
   [data-motion-engine="css_native"] .liquid-switch-thumb,

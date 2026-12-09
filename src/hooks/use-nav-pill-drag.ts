@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { stepSpring, type SpringState } from "../theme/liquid-motion";
 
+export type NavPillOrientation = "horizontal" | "vertical";
+
 export interface NavTabRect {
+  /** Primary-axis offset in track-local CSS pixels (left for horizontal, top for vertical). */
   readonly left: number;
+  /** Primary-axis size in CSS pixels (width for horizontal, height for vertical). */
   readonly width: number;
 }
 
@@ -31,7 +35,7 @@ export interface PillStretchFrame {
 
 const DEFAULT_FLICK_VELOCITY_PX_S = 380;
 const DEFAULT_MIN_FLICK_DISPLACEMENT_RATIO = 0.12;
-const DRAG_SLOP_PX = 6;
+const DRAG_SLOP_PX = 4.5;
 const RUBBER_BAND_ELASTICITY = 0.22;
 const RUBBER_BAND_MAX_OVER_PX = 18;
 const VELOCITY_WINDOW_MS = 75;
@@ -138,34 +142,42 @@ export function applyNavRubberBand(
 
 /**
  * Computes compositor-only velocity-driven liquid stretch, area-preserving squash,
- * and leading-edge bias (leading edge surges ahead in the direction of travel).
+ * and leading-edge bias along the active orientation axis.
  */
 export function computePillStretch(
   velocityPxPerSec: number,
-  slotWidth: number,
+  slotSize: number,
   enabled: boolean,
+  orientation: NavPillOrientation = "horizontal",
 ): PillStretchFrame {
-  if (!enabled || Math.abs(velocityPxPerSec) < 8 || slotWidth <= 0) {
+  if (!enabled || Math.abs(velocityPxPerSec) < 8 || slotSize <= 0) {
     return { scaleX: 1, scaleY: 1, leadOffsetPx: 0 };
   }
   const speed = Math.abs(velocityPxPerSec);
   const stretchDelta = 0.22 * Math.tanh(speed / 1150);
-  const scaleX = 1 + stretchDelta;
-  const scaleY = Math.max(0.86, 1 / Math.pow(scaleX, 0.62));
-  const leadOffsetPx = Math.sign(velocityPxPerSec) * stretchDelta * slotWidth * 0.22;
-  return { scaleX, scaleY, leadOffsetPx };
+  const primaryScale = 1 + stretchDelta;
+  const crossScale = Math.max(0.86, 1 / Math.pow(primaryScale, 0.62));
+  const leadOffsetPx = Math.sign(velocityPxPerSec) * stretchDelta * slotSize * 0.22;
+  if (orientation === "vertical") {
+    return { scaleX: crossScale, scaleY: primaryScale, leadOffsetPx };
+  }
+  return { scaleX: primaryScale, scaleY: crossScale, leadOffsetPx };
 }
 
 export interface NavPillGeometrySnapshot {
   readonly trackWidth: number;
   readonly trackHeight: number;
+  readonly pillLeft: number;
+  readonly pillWidth: number;
   readonly pillTop: number;
   readonly pillHeight: number;
   readonly activeTab: NavTabRect;
 }
 
 export interface NavPillDragFrame {
+  /** Primary-axis offset (left for horizontal, top for vertical). */
   readonly left: number;
+  /** Primary-axis size (width for horizontal, height for vertical). */
   readonly width: number;
   readonly velocityPxPerSec: number;
 }
@@ -177,12 +189,14 @@ export interface NavPillFlowEvent {
 }
 
 export interface UseNavPillDragOptions {
-  readonly trackRef: RefObject<HTMLDivElement | null>;
+  readonly trackRef: RefObject<HTMLElement | null>;
   readonly pillRef: RefObject<HTMLSpanElement | null>;
   readonly slotCount: number;
   /** Currently committed active slot index derived from app route. */
   readonly activeSlotIndex: number;
-  /** Key that triggers immediate geometry re-measurement (e.g. uiMode). */
+  /** Axis of travel: "horizontal" (mobile bottom nav) or "vertical" (desktop sidebar). */
+  readonly orientation?: NavPillOrientation;
+  /** Key that triggers immediate geometry re-measurement (e.g. uiMode or expanded). */
   readonly layoutKey: string;
   /** True when spring animation and velocity stretch should run. */
   readonly animate: boolean;
@@ -190,6 +204,8 @@ export interface UseNavPillDragOptions {
   readonly liquidPhysics: boolean;
   /** Called once when the user crosses a tab boundary during an active drag. */
   readonly onBoundaryCross?: (slotIndex: number) => void;
+  /** Called immediately whenever the pill center crosses into a new slot (>50% boundary) while dragging. */
+  readonly onHoverSlotChange?: (slotIndex: number) => void;
   /**
    * Called once on drag release onto a target slot.
    * Return the slot index where the pill should visually settle (e.g. stay on activeSlotIndex
@@ -261,10 +277,12 @@ export function useNavPillDrag({
   pillRef,
   slotCount,
   activeSlotIndex,
+  orientation = "horizontal",
   layoutKey,
   animate,
   liquidPhysics,
   onBoundaryCross,
+  onHoverSlotChange,
   onReleaseCommit,
   onGeometrySync,
   onDragFrame,
@@ -273,7 +291,7 @@ export function useNavPillDrag({
   const isDraggingRef = useRef(false);
 
   const tabsRef = useRef<NavTabRect[]>([]);
-  const trackLeftRef = useRef(0);
+  const trackOriginRef = useRef(0);
   const measuredRef = useRef(false);
 
   const springRef = useRef<SpringState>({ x: 0, v: 0 });
@@ -296,9 +314,11 @@ export function useNavPillDrag({
   const optionsRef = useRef({
     slotCount,
     activeSlotIndex,
+    orientation,
     animate,
     liquidPhysics,
     onBoundaryCross,
+    onHoverSlotChange,
     onReleaseCommit,
     onGeometrySync,
     onDragFrame,
@@ -308,9 +328,11 @@ export function useNavPillDrag({
     optionsRef.current = {
       slotCount,
       activeSlotIndex,
+      orientation,
       animate,
       liquidPhysics,
       onBoundaryCross,
+      onHoverSlotChange,
       onReleaseCommit,
       onGeometrySync,
       onDragFrame,
@@ -319,9 +341,11 @@ export function useNavPillDrag({
   }, [
     slotCount,
     activeSlotIndex,
+    orientation,
     animate,
     liquidPhysics,
     onBoundaryCross,
+    onHoverSlotChange,
     onReleaseCommit,
     onGeometrySync,
     onDragFrame,
@@ -357,14 +381,18 @@ export function useNavPillDrag({
   }, [setWillChange]);
 
   const paintPill = useCallback(
-    (xPx: number, stretchVelocity: number) => {
+    (posPx: number, stretchVelocity: number) => {
       const pill = pillRef.current;
       if (!pill) return;
       const tabs = tabsRef.current;
-      const slotWidth = tabs[visualSlotRef.current]?.width ?? tabs[0]?.width ?? 0;
+      const orient = optionsRef.current.orientation;
+      const isVertical = orient === "vertical";
+      const slotSize = tabs[visualSlotRef.current]?.width ?? tabs[0]?.width ?? 0;
 
-      if (!measuredRef.current || slotWidth <= 0) {
-        pill.style.transform = `translate3d(${visualSlotRef.current * 100}%, 0, 0)`;
+      if (!measuredRef.current || slotSize <= 0) {
+        pill.style.transform = isVertical
+          ? `translate3d(0, ${visualSlotRef.current * 100}%, 0)`
+          : `translate3d(${visualSlotRef.current * 100}%, 0, 0)`;
         return;
       }
 
@@ -373,15 +401,32 @@ export function useNavPillDrag({
 
       const { scaleX, scaleY, leadOffsetPx } = computePillStretch(
         stretchVelocity,
-        slotWidth,
+        slotSize,
         stretchEnabled,
+        orient,
       );
-      const drawX = xPx + leadOffsetPx;
+      const drawPos = posPx + leadOffsetPx;
+      const translate = isVertical
+        ? `translate3d(0, ${drawPos.toFixed(2)}px, 0)`
+        : `translate3d(${drawPos.toFixed(2)}px, 0, 0)`;
 
       if (Math.abs(scaleX - 1) < 0.001 && Math.abs(scaleY - 1) < 0.001) {
-        pill.style.transform = `translate3d(${drawX.toFixed(2)}px, 0, 0)`;
+        pill.style.transform = translate;
       } else {
-        pill.style.transform = `translate3d(${drawX.toFixed(2)}px, 0, 0) scale3d(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)}, 1)`;
+        pill.style.transform = `${translate} scale3d(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)}, 1)`;
+      }
+    },
+    [pillRef],
+  );
+
+  const applyPillSize = useCallback(
+    (sizePx: number) => {
+      const pill = pillRef.current;
+      if (!pill) return;
+      if (optionsRef.current.orientation === "vertical") {
+        pill.style.height = `${sizePx.toFixed(2)}px`;
+      } else {
+        pill.style.width = `${sizePx.toFixed(2)}px`;
       }
     },
     [pillRef],
@@ -396,16 +441,13 @@ export function useNavPillDrag({
       if (tab && measuredRef.current) {
         springRef.current.x = tab.left;
         targetXRef.current = tab.left;
-        const pill = pillRef.current;
-        if (pill) {
-          pill.style.width = `${tab.width.toFixed(2)}px`;
-        }
+        applyPillSize(tab.width);
         paintPill(tab.left, 0);
       } else {
         paintPill(0, 0);
       }
     },
-    [paintPill, pillRef, stopLoop],
+    [applyPillSize, paintPill, stopLoop],
   );
 
   const measureGeometry = useCallback(
@@ -414,43 +456,60 @@ export function useNavPillDrag({
       const pill = pillRef.current;
       if (!track || !pill) return;
 
+      const isVertical = optionsRef.current.orientation === "vertical";
       const trackRect = track.getBoundingClientRect();
-      const buttons = track.querySelectorAll<HTMLButtonElement>(":scope > button");
-      if (trackRect.width <= 0 || buttons.length === 0) {
+      const slottedButtons = track.querySelectorAll<HTMLButtonElement>("button[data-nav-slot]");
+      const buttons =
+        slottedButtons.length > 0
+          ? slottedButtons
+          : track.querySelectorAll<HTMLButtonElement>(":scope > button");
+      const trackSpan = isVertical ? trackRect.height : trackRect.width;
+
+      if (trackSpan <= 0 || buttons.length === 0) {
         measuredRef.current = false;
         if (syncPosition && !isDraggingRef.current) {
-          pill.style.width = `${(100 / Math.max(1, optionsRef.current.slotCount)).toFixed(4)}%`;
-          pill.style.transform = `translate3d(${visualSlotRef.current * 100}%, 0, 0)`;
+          const pct = `${(100 / Math.max(1, optionsRef.current.slotCount)).toFixed(4)}%`;
+          if (isVertical) {
+            pill.style.height = pct;
+            pill.style.transform = `translate3d(0, ${visualSlotRef.current * 100}%, 0)`;
+          } else {
+            pill.style.width = pct;
+            pill.style.transform = `translate3d(${visualSlotRef.current * 100}%, 0, 0)`;
+          }
         }
         return;
       }
 
       const contentLeft = trackRect.left + track.clientLeft;
+      const contentTop = trackRect.top + track.clientTop;
+      const contentOrigin = isVertical ? contentTop : contentLeft;
       const nextTabs: NavTabRect[] = [];
-      let totalBtnWidth = 0;
+      let totalBtnSpan = 0;
       for (let i = 0; i < buttons.length; i += 1) {
         const rect = buttons[i]!.getBoundingClientRect();
-        totalBtnWidth += rect.width;
+        const start = isVertical ? rect.top - contentOrigin : rect.left - contentOrigin;
+        const size = isVertical ? rect.height : rect.width;
+        totalBtnSpan += size;
         nextTabs.push({
-          left: rect.left - contentLeft,
-          width: rect.width,
+          left: start,
+          width: size,
         });
       }
       // Graceful jsdom fallback when container rect is mocked but child buttons report 0px
-      if (totalBtnWidth <= 0 && trackRect.width > 0) {
-        const slotWidth = trackRect.width / buttons.length;
+      if (totalBtnSpan <= 0 && trackSpan > 0) {
+        const slotSpan = trackSpan / buttons.length;
         for (let i = 0; i < buttons.length; i += 1) {
-          nextTabs[i] = { left: i * slotWidth, width: slotWidth };
+          nextTabs[i] = { left: i * slotSpan, width: slotSpan };
         }
       }
 
       tabsRef.current = nextTabs;
-      trackLeftRef.current = contentLeft;
+      trackOriginRef.current = contentOrigin;
       measuredRef.current = true;
 
       const activeTab = nextTabs[clamp(visualSlotRef.current, 0, nextTabs.length - 1)];
       if (activeTab) {
-        pill.style.width = `${activeTab.width.toFixed(2)}px`;
+        applyPillSize(activeTab.width);
         if (syncPosition && !isDraggingRef.current && modeRef.current === "idle") {
           springRef.current.x = activeTab.left;
           targetXRef.current = activeTab.left;
@@ -459,17 +518,18 @@ export function useNavPillDrag({
           targetXRef.current = activeTab.left;
         }
         const pillRect = pill.getBoundingClientRect();
-        const contentTop = trackRect.top + track.clientTop;
         optionsRef.current.onGeometrySync?.({
           trackWidth: track.clientWidth,
           trackHeight: track.clientHeight,
+          pillLeft: pillRect.left - contentLeft,
+          pillWidth: pillRect.width,
           pillTop: pillRect.top - contentTop,
           pillHeight: pillRect.height,
           activeTab,
         });
       }
     },
-    [paintPill, pillRef, trackRef],
+    [applyPillSize, paintPill, pillRef, trackRef],
   );
 
   const tickRef = useRef<(now: number) => void>(() => {});
@@ -573,10 +633,7 @@ export function useNavPillDrag({
         return;
       }
 
-      const pill = pillRef.current;
-      if (pill) {
-        pill.style.width = `${tab.width.toFixed(2)}px`;
-      }
+      applyPillSize(tab.width);
 
       targetXRef.current = tab.left;
       if (initialVelocity !== undefined) {
@@ -601,7 +658,7 @@ export function useNavPillDrag({
       });
       ensureLoopRunning();
     },
-    [ensureLoopRunning, measureGeometry, pillRef, setWillChange, snapPillToSlot],
+    [applyPillSize, ensureLoopRunning, measureGeometry, setWillChange, snapPillToSlot],
   );
 
   const clearPendingCommit = useCallback(() => {
@@ -788,11 +845,13 @@ export function useNavPillDrag({
       if (tabs.length === 0) return;
 
       const now = performance.now();
-      const localX = event.clientX - trackLeftRef.current;
+      const isVertical = optionsRef.current.orientation === "vertical";
+      const clientCoord = isVertical ? event.clientY : event.clientX;
+      const localPos = clientCoord - trackOriginRef.current;
       const currentSlot = clamp(visualSlotRef.current, 0, tabs.length - 1);
-      const pillWidth = tabs[currentSlot]!.width;
-      const pillCenter = springRef.current.x + pillWidth / 2;
-      const startedInPill = Math.abs(localX - pillCenter) <= pillWidth * 0.65;
+      const pillSize = tabs[currentSlot]!.width;
+      const pillCenter = springRef.current.x + pillSize / 2;
+      const startedInPill = Math.abs(localPos - pillCenter) <= pillSize * 0.65;
       const caughtInFlight =
         startedInPill && (modeRef.current === "release-spring" || modeRef.current === "tap-spring");
 
@@ -808,15 +867,15 @@ export function useNavPillDrag({
 
       sessionRef.current = {
         pointerId: event.pointerId,
-        startClientX: event.clientX,
+        startClientX: clientCoord,
         startSlot: currentSlot,
-        grabOffsetPx: startedInPill ? localX - pillCenter : 0,
+        grabOffsetPx: startedInPill ? localPos - pillCenter : 0,
         caughtInFlight,
-        lastLocalX: localX,
+        lastLocalX: localPos,
         lastTs: now,
         dragEngaged: false,
         hoveredSlot: currentSlot,
-        samples: [{ x: localX, t: now }],
+        samples: [{ x: localPos, t: now }],
       };
     };
 
@@ -828,10 +887,12 @@ export function useNavPillDrag({
       if (tabs.length === 0) return;
 
       const now = performance.now();
-      const localX = event.clientX - trackLeftRef.current;
+      const isVertical = optionsRef.current.orientation === "vertical";
+      const clientCoord = isVertical ? event.clientY : event.clientX;
+      const localPos = clientCoord - trackOriginRef.current;
 
       if (!session.dragEngaged) {
-        if (Math.abs(event.clientX - session.startClientX) < DRAG_SLOP_PX) return;
+        if (Math.abs(clientCoord - session.startClientX) < DRAG_SLOP_PX) return;
         session.dragEngaged = true;
         isDraggingRef.current = true;
         modeRef.current = "dragging";
@@ -846,17 +907,19 @@ export function useNavPillDrag({
 
       const firstTab = tabs[0]!;
       const lastTab = tabs[tabs.length - 1]!;
-      const pillWidth = tabs[session.startSlot]?.width ?? firstTab.width;
-      const rawLeft = localX - session.grabOffsetPx - pillWidth / 2;
-      const nextX = applyNavRubberBand(rawLeft, firstTab.left, lastTab.left);
+      const pillSize =
+        tabs[session.hoveredSlot]?.width ?? tabs[session.startSlot]?.width ?? firstTab.width;
+      const rawPos = localPos - session.grabOffsetPx - pillSize / 2;
+      const maxPos = lastTab.left + Math.max(0, lastTab.width - pillSize);
+      const nextPos = applyNavRubberBand(rawPos, firstTab.left, maxPos);
 
       const dtSec = Math.max(0.008, (now - session.lastTs) / 1000);
-      const instVel = clamp((localX - session.lastLocalX) / dtSec, -3000, 3000);
+      const instVel = clamp((localPos - session.lastLocalX) / dtSec, -3000, 3000);
       dragVelocityRef.current = dragVelocityRef.current * 0.42 + instVel * 0.58;
-      session.lastLocalX = localX;
+      session.lastLocalX = localPos;
       session.lastTs = now;
 
-      session.samples.push({ x: localX, t: now });
+      session.samples.push({ x: localPos, t: now });
       while (
         session.samples.length > 8 ||
         (session.samples.length > 2 && now - session.samples[0]!.t > VELOCITY_WINDOW_MS)
@@ -865,12 +928,29 @@ export function useNavPillDrag({
       }
 
       // 1:1 tracking position (zero easing while pointer down)
-      springRef.current.x = nextX;
+      springRef.current.x = nextPos;
       springRef.current.v = dragVelocityRef.current;
 
+      const nextHovered = resolveNavPillSlotIndex(
+        nextPos + pillSize / 2,
+        tabs,
+        session.hoveredSlot,
+      );
+      if (nextHovered !== session.hoveredSlot) {
+        session.hoveredSlot = nextHovered;
+        visualSlotRef.current = nextHovered;
+        const hoveredSize = tabs[nextHovered]?.width;
+        if (hoveredSize !== undefined && Math.abs(hoveredSize - pillSize) > 0.5) {
+          applyPillSize(hoveredSize);
+        }
+        optionsRef.current.onBoundaryCross?.(nextHovered);
+        optionsRef.current.onHoverSlotChange?.(nextHovered);
+      }
+
+      const activePillSize = tabs[session.hoveredSlot]?.width ?? pillSize;
       optionsRef.current.onDragFrame?.({
-        left: nextX,
-        width: pillWidth,
+        left: nextPos,
+        width: activePillSize,
         velocityPxPerSec: dragVelocityRef.current,
       });
 
@@ -881,13 +961,7 @@ export function useNavPillDrag({
         // Coalesce transform + stretch spring inside the self-stopping rAF loop
         ensureLoopRunning();
       } else {
-        paintPill(nextX, 0);
-      }
-
-      const nextHovered = resolveNavPillSlotIndex(nextX + pillWidth / 2, tabs, session.hoveredSlot);
-      if (nextHovered !== session.hoveredSlot) {
-        session.hoveredSlot = nextHovered;
-        optionsRef.current.onBoundaryCross?.(nextHovered);
+        paintPill(nextPos, 0);
       }
     };
 
@@ -917,14 +991,15 @@ export function useNavPillDrag({
       armClickSuppression();
 
       const tabs = tabsRef.current;
-      const pillWidth = tabs[session.startSlot]?.width ?? tabs[0]?.width ?? 0;
+      const pillSize =
+        tabs[session.hoveredSlot]?.width ?? tabs[session.startSlot]?.width ?? tabs[0]?.width ?? 0;
       const releaseVel = cancelled ? 0 : computeReleaseVelocity(session.samples, now);
 
       const targetSlot = cancelled
         ? optionsRef.current.activeSlotIndex
         : resolveNavPillReleaseTarget({
             pillLeft: springRef.current.x,
-            pillWidth,
+            pillWidth: pillSize,
             tabs,
             startIndex: session.startSlot,
             velocityPxPerSec: releaseVel,
@@ -936,6 +1011,8 @@ export function useNavPillDrag({
 
       if (!cancelled && settledSlot !== optionsRef.current.activeSlotIndex) {
         registerPendingCommit(settledSlot);
+      } else {
+        clearPendingCommit();
       }
 
       launchSpringToSlot(settledSlot, "release-spring", releaseVel);
@@ -963,8 +1040,10 @@ export function useNavPillDrag({
       track.removeEventListener("lostpointercapture", onLostPointerCapture);
     };
   }, [
+    applyPillSize,
     armClickSuppression,
     clearClickSuppression,
+    clearPendingCommit,
     ensureLoopRunning,
     launchSpringToSlot,
     measureGeometry,

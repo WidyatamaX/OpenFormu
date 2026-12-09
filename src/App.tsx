@@ -53,8 +53,7 @@ const SCROLL_RESTORE_ROUTES: ReadonlySet<AppRoute> = new Set([
   "requirements",
   "recipes",
 ]);
-const SCROLLABLE_CONTAINER_SELECTOR =
-  '.custom-scrollbar, .workspace-main-scrollbar, [class*="overflow-y-auto"], [class*="overflow-auto"], [class*="overflow-x-auto"]';
+const SCROLLABLE_CONTAINER_SELECTOR = ".custom-scrollbar, .workspace-main-scrollbar";
 
 /**
  * Prevents hidden keep-alive route subtrees from re-rendering in the background
@@ -107,6 +106,44 @@ function AppContent() {
     }
   }, [store.preferences.language]);
 
+  // Pre-warm the 3 primary tabs (formulation, ingredients, recipes) on idle shortly after mount
+  // so even the very first live drag across tabs switches in <10ms on Android ARM.
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    if (typeof import.meta !== "undefined" && import.meta.env?.MODE === "test") {
+      return undefined;
+    }
+    const warmPrimaryTabs = () => {
+      startTransition(() => {
+        setVisitedKeepAliveRoutes((prev) => {
+          const next = [...prev];
+          let changed = false;
+          for (const tab of ["formulation", "ingredients", "recipes"] as const) {
+            if (!next.includes(tab)) {
+              next.push(tab);
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      });
+    };
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const idleId = win.requestIdleCallback(warmPrimaryTabs, { timeout: 250 });
+      return () => {
+        win.cancelIdleCallback?.(idleId);
+      };
+    }
+    const timerId = window.setTimeout(warmPrimaryTabs, 150);
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, []);
+
   const captureRouteScroll = useCallback((routeToCapture: AppRoute) => {
     if (typeof document === "undefined" || !SCROLL_RESTORE_ROUTES.has(routeToCapture)) return;
     if (routeToCapture !== "formulation") {
@@ -116,7 +153,7 @@ function AppContent() {
       }
     }
     const pane = document.querySelector<HTMLElement>(`[data-route-pane="${routeToCapture}"]`);
-    if (!pane || pane.hidden) return;
+    if (!pane || pane.dataset.routeActive === "false") return;
     const map = new Map<HTMLElement, SavedScrollPosition>();
     const candidates: HTMLElement[] = [
       pane,
@@ -297,7 +334,6 @@ function AppContent() {
       theme: nextResolved,
       themePalette: themeCtx.paletteId,
       themeModeSetting: nextResolved,
-      amoledPureBlack: themeCtx.amoledPureBlack,
       uiMode: themeCtx.uiMode,
       uiEnhancer: themeCtx.uiEnhancer,
       renderingEngine: themeCtx.renderingEngine,
@@ -326,16 +362,17 @@ function AppContent() {
         void pwa.installApp();
       }}
     >
-      {/* Keep-alive primary tabs (Formulation, Ingredients, Recipes): preserve DOM & scroll with zero background re-renders */}
+      {/* Keep-alive tabs: preserve cached layout/style via content-visibility:hidden (zero display:none stalls, zero focus/height leak) */}
       {isKeepAliveMounted("formulation") && (
         <div
           data-route-pane="formulation"
-          hidden={store.route !== "formulation"}
+          data-route-active={store.route === "formulation" ? "true" : "false"}
           aria-hidden={store.route !== "formulation" || undefined}
+          inert={store.route !== "formulation"}
           className={
             store.route === "formulation"
               ? "route-pane-enter flex h-full min-h-0 flex-col"
-              : "hidden"
+              : "keep-alive-pane-hidden"
           }
         >
           <KeepAliveRouteFreeze active={store.route === "formulation"}>
@@ -358,9 +395,10 @@ function AppContent() {
       {isKeepAliveMounted("ingredients") && (
         <div
           data-route-pane="ingredients"
-          hidden={store.route !== "ingredients"}
+          data-route-active={store.route === "ingredients" ? "true" : "false"}
           aria-hidden={store.route !== "ingredients" || undefined}
-          className={store.route === "ingredients" ? "route-pane-enter" : "hidden"}
+          inert={store.route !== "ingredients"}
+          className={store.route === "ingredients" ? "route-pane-enter" : "keep-alive-pane-hidden"}
         >
           <KeepAliveRouteFreeze active={store.route === "ingredients"}>
             <IngredientLibraryPage
@@ -389,9 +427,10 @@ function AppContent() {
       {isKeepAliveMounted("requirements") && (
         <div
           data-route-pane="requirements"
-          hidden={store.route !== "requirements"}
+          data-route-active={store.route === "requirements" ? "true" : "false"}
           aria-hidden={store.route !== "requirements" || undefined}
-          className={store.route === "requirements" ? "route-pane-enter" : "hidden"}
+          inert={store.route !== "requirements"}
+          className={store.route === "requirements" ? "route-pane-enter" : "keep-alive-pane-hidden"}
         >
           <KeepAliveRouteFreeze active={store.route === "requirements"}>
             <RequirementLibraryPage
@@ -416,9 +455,10 @@ function AppContent() {
       {isKeepAliveMounted("recipes") && (
         <div
           data-route-pane="recipes"
-          hidden={store.route !== "recipes"}
+          data-route-active={store.route === "recipes" ? "true" : "false"}
           aria-hidden={store.route !== "recipes" || undefined}
-          className={store.route === "recipes" ? "route-pane-enter" : "hidden"}
+          inert={store.route !== "recipes"}
+          className={store.route === "recipes" ? "route-pane-enter" : "keep-alive-pane-hidden"}
         >
           <KeepAliveRouteFreeze active={store.route === "recipes"}>
             <SavedRecipesPage
@@ -439,9 +479,10 @@ function AppContent() {
       {isKeepAliveMounted("advanced") && (
         <div
           data-route-pane="advanced"
-          hidden={store.route !== "advanced"}
+          data-route-active={store.route === "advanced" ? "true" : "false"}
           aria-hidden={store.route !== "advanced" || undefined}
-          className={store.route === "advanced" ? "route-pane-enter" : "hidden"}
+          inert={store.route !== "advanced"}
+          className={store.route === "advanced" ? "route-pane-enter" : "keep-alive-pane-hidden"}
         >
           <KeepAliveRouteFreeze active={store.route === "advanced"}>
             <AdvancedModulesPreview
@@ -456,9 +497,10 @@ function AppContent() {
       {isKeepAliveMounted("settings") && (
         <div
           data-route-pane="settings"
-          hidden={store.route !== "settings"}
+          data-route-active={store.route === "settings" ? "true" : "false"}
           aria-hidden={store.route !== "settings" || undefined}
-          className={store.route === "settings" ? "route-pane-enter" : "hidden"}
+          inert={store.route !== "settings"}
+          className={store.route === "settings" ? "route-pane-enter" : "keep-alive-pane-hidden"}
         >
           <KeepAliveRouteFreeze active={store.route === "settings"}>
             <SettingsPage
