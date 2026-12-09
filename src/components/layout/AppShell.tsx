@@ -151,6 +151,18 @@ export function AppShell({
     }
   }, [isEnhanced, isInstantMode]);
 
+  const handleOpenMobileDrawer = useCallback(() => {
+    setDrawerMode("mobile-secondary");
+  }, []);
+
+  const handleCloseDrawer = useCallback(() => {
+    setDrawerMode("closed");
+  }, []);
+
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarExpanded((prev) => !prev);
+  }, []);
+
   const handleLanguageTriggerClick = () => {
     hapticSelection();
     if (onSelectLanguage) {
@@ -172,7 +184,7 @@ export function AppShell({
             onNavigate={onNavigate}
             language={language}
             expanded={sidebarExpanded}
-            onToggleExpanded={() => setSidebarExpanded((prev) => !prev)}
+            onToggleExpanded={handleToggleSidebar}
             isOnline={isOnline}
           />
 
@@ -453,14 +465,14 @@ export function AppShell({
         <MobileBottomNav
           route={route}
           onNavigate={onNavigate}
-          onOpenDrawer={() => setDrawerMode("mobile-secondary")}
+          onOpenDrawer={handleOpenMobileDrawer}
           language={language}
         />
 
         <MobileNavDrawer
           open={drawerMode !== "closed"}
           secondaryOnly={drawerMode === "mobile-secondary"}
-          onClose={() => setDrawerMode("closed")}
+          onClose={handleCloseDrawer}
           route={route}
           onNavigate={onNavigate}
           language={language}

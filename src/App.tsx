@@ -1,5 +1,6 @@
 import {
   memo,
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -190,19 +191,22 @@ function AppContent() {
     };
   }, [store.route]);
 
+  const storeSetRoute = store.setRoute;
+
   const handleNavigate = useCallback(
     (nextRoute: AppRoute) => {
-      if (nextRoute !== currentRouteRef.current) {
-        captureRouteScroll(currentRouteRef.current);
-      }
-      if (KEEP_ALIVE_ROUTES.has(nextRoute)) {
-        setVisitedKeepAliveRoutes((prev) =>
-          prev.includes(nextRoute) ? prev : [...prev, nextRoute],
-        );
-      }
-      store.setRoute(nextRoute);
+      if (nextRoute === currentRouteRef.current) return;
+      captureRouteScroll(currentRouteRef.current);
+      startTransition(() => {
+        if (KEEP_ALIVE_ROUTES.has(nextRoute)) {
+          setVisitedKeepAliveRoutes((prev) =>
+            prev.includes(nextRoute) ? prev : [...prev, nextRoute],
+          );
+        }
+        storeSetRoute(nextRoute);
+      });
     },
-    [captureRouteScroll, store],
+    [captureRouteScroll, storeSetRoute],
   );
 
   const isKeepAliveMounted = (r: AppRoute) =>

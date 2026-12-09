@@ -493,32 +493,203 @@
     display: none;
   }
 
-  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]) .liquid-nav-lens {
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--color-primary) 92%, white 10%) 0%,
-      var(--color-primary) 100%
-    );
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
-      inset 0 -1px 0 0 rgba(0, 0, 0, 0.18),
-      0 4px 14px -3px var(--glow-primary-soft, rgba(0, 0, 0, 0.3));
-    transition:
-      transform var(--duration-spring) var(--ease-spring-soft),
-      opacity var(--duration-quick) var(--ease-out);
+  /* Isolation strictly on the mobile nav root so the floating glass pill blends cleanly */
+  .liquid-nav-root {
+    isolation: isolate;
   }
 
-  /* When user scrubs/drags across the floating nav capsule: refracting clear liquid lens state */
-  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"])
-    [data-scrubbing="true"]
-    .liquid-nav-lens {
-    transition: none;
-    background: color-mix(in srgb, var(--color-primary) 72%, transparent);
-    border: 1px solid rgba(255, 255, 255, 0.52);
+  /* Floating capsule track (Enhanced mode): translucent chrome with ZERO backdrop-filter
+     so the travelling glass pill is the sole blurred floating surface (<= 10px blur budget). */
+  .liquid-nav-capsule {
+    position: relative;
+    background: color-mix(in srgb, var(--bg-surface-elevated) 92%, transparent);
+    border: 1px solid var(--glass-border-tint, var(--border-subtle));
     box-shadow:
-      inset 0 1.5px 0 0 rgba(255, 255, 255, 0.65),
-      inset 0 -1px 0 0 rgba(255, 255, 255, 0.24),
-      0 6px 18px -4px var(--glow-primary-soft, rgba(0, 0, 0, 0.34));
+      inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.78)),
+      inset 0 -1px 0 0 var(--glass-rim-bottom, transparent),
+      0 10px 26px -10px rgba(0, 0, 0, 0.22);
+  }
+
+  [data-mode="dark"] .liquid-nav-capsule {
+    background: color-mix(in srgb, var(--bg-surface-elevated) 88%, transparent);
+    box-shadow:
+      inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.16)),
+      inset 0 -1px 0 0 rgba(0, 0, 0, 0.28),
+      0 12px 28px -10px rgba(0, 0, 0, 0.52);
+  }
+
+  [data-engine-mode="crisp"] .liquid-nav-capsule,
+  [data-motion-engine="css_native"] .liquid-nav-capsule {
+    background: var(--bg-surface-elevated);
+    border-color: var(--border-subtle);
+    box-shadow: 0 4px 14px -6px rgba(0, 0, 0, 0.16);
+  }
+
+  /* Travelling Liquid Glass Pill Indicator (rAF GPU transform-only; zero CSS transform transition) */
+  .liquid-nav-lens {
+    pointer-events: none;
+    overflow: hidden;
+    transform-origin: center center;
+  }
+
+  .liquid-nav-lens::before,
+  .liquid-nav-lens::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  /* Enhanced Mode (Visual Effects ON): real translucent optical glass lens + single-surface blur (<= 10px) */
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .liquid-nav-lens {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 13%, rgba(255, 255, 255, 0.74)) 0%,
+      color-mix(in srgb, var(--color-primary) 18%, rgba(255, 255, 255, 0.36)) 56%,
+      color-mix(in srgb, var(--color-primary) 14%, rgba(255, 255, 255, 0.5)) 100%
+    );
+    border: 1px solid color-mix(in srgb, var(--color-primary) 22%, rgba(255, 255, 255, 0.78));
+    box-shadow:
+      0 3px 12px -3px var(--glow-primary-soft, rgba(0, 0, 0, 0.16)),
+      0 1px 2px 0 rgba(0, 0, 0, 0.08);
+    -webkit-backdrop-filter: blur(min(var(--ui-blur-px, 10px), 10px)) saturate(165%);
+    backdrop-filter: blur(min(var(--ui-blur-px, 10px), 10px)) saturate(165%);
+  }
+
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .liquid-nav-lens::before {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.88) 0%,
+      rgba(255, 255, 255, 0.28) 32%,
+      rgba(255, 255, 255, 0) 58%,
+      color-mix(in srgb, var(--color-primary) 10%, rgba(255, 255, 255, 0.22)) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.94),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.4),
+      inset 0 -1px 0 0 color-mix(in srgb, var(--color-primary) 16%, transparent);
+  }
+
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .liquid-nav-lens::after {
+    background: radial-gradient(
+      120% 85% at 50% 0%,
+      rgba(255, 255, 255, 0.58) 0%,
+      rgba(255, 255, 255, 0) 66%
+    );
+    opacity: 0.42;
+    transition: opacity 150ms var(--ease-out);
+  }
+
+  /* Enhanced Dark Mode optical lens calibration */
+  [data-mode="dark"][data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not(
+      [data-motion-engine="css_native"]
+    )
+    .liquid-nav-lens {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 22%, rgba(255, 255, 255, 0.14)) 0%,
+      color-mix(in srgb, var(--color-primary) 14%, rgba(255, 255, 255, 0.04)) 58%,
+      color-mix(in srgb, var(--color-primary) 19%, rgba(255, 255, 255, 0.08)) 100%
+    );
+    border-color: color-mix(in srgb, var(--color-primary) 30%, rgba(255, 255, 255, 0.18));
+    box-shadow:
+      0 4px 14px -4px var(--glow-primary-soft, rgba(0, 0, 0, 0.42)),
+      0 1px 3px 0 rgba(0, 0, 0, 0.34);
+  }
+
+  [data-mode="dark"][data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not(
+      [data-motion-engine="css_native"]
+    )
+    .liquid-nav-lens::before {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.3) 0%,
+      rgba(255, 255, 255, 0.08) 34%,
+      rgba(255, 255, 255, 0) 60%,
+      color-mix(in srgb, var(--color-primary) 14%, rgba(255, 255, 255, 0.03)) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.42),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+      inset 0 -1px 0 0 rgba(0, 0, 0, 0.28);
+  }
+
+  [data-mode="dark"][data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not(
+      [data-motion-engine="css_native"]
+    )
+    .liquid-nav-lens::after {
+    background: radial-gradient(
+      120% 85% at 50% 0%,
+      color-mix(in srgb, var(--color-primary) 24%, rgba(255, 255, 255, 0.24)) 0%,
+      rgba(255, 255, 255, 0) 66%
+    );
+  }
+
+  /* Active drag refraction sheen (composite-only opacity bump, zero layout/box-shadow repaint) */
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    [data-dragging="true"]
+    .liquid-nav-lens::after {
+    opacity: 0.92;
+  }
+
+  /* Mode Biasa: clean translucent matte pill without blur or glow */
+  [data-ui-mode="biasa"] .liquid-nav-lens {
+    background: color-mix(in srgb, var(--color-primary) 14%, var(--bg-surface-elevated));
+    border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--border-subtle));
+    box-shadow:
+      inset 0 1px 0 0 var(--glass-rim-top, rgba(255, 255, 255, 0.5)),
+      0 1px 3px rgba(0, 0, 0, 0.06);
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  [data-ui-mode="biasa"] .liquid-nav-lens::before,
+  [data-ui-mode="biasa"] .liquid-nav-lens::after {
+    display: none;
+  }
+
+  /* Mode Profesional: flat crisp indicator pill, strictly zero glass, glow, or blur */
+  [data-ui-mode="profesional"] .liquid-nav-lens {
+    background: color-mix(in srgb, var(--color-primary) 14%, var(--bg-surface-elevated));
+    border: 1px solid color-mix(in srgb, var(--color-primary) 42%, var(--border-strong));
+    box-shadow: none;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  [data-ui-mode="profesional"] .liquid-nav-lens::before,
+  [data-ui-mode="profesional"] .liquid-nav-lens::after {
+    display: none;
+  }
+
+  /* Visual Effects & Animations Toggle OFF: instant matte pill, zero blur & zero glow */
+  [data-engine-mode="crisp"] .liquid-nav-lens,
+  [data-motion-engine="css_native"] .liquid-nav-lens {
+    background: color-mix(in srgb, var(--color-primary) 15%, var(--bg-surface-elevated));
+    border: 1px solid color-mix(in srgb, var(--color-primary) 30%, var(--border-subtle));
+    box-shadow: none;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  [data-engine-mode="crisp"] .liquid-nav-lens::before,
+  [data-engine-mode="crisp"] .liquid-nav-lens::after,
+  [data-motion-engine="css_native"] .liquid-nav-lens::before,
+  [data-motion-engine="css_native"] .liquid-nav-lens::after {
+    display: none;
+  }
+
+  /* Active nav icon palette accent while preserving AAA label contrast across all 6 palettes */
+  .liquid-nav-active-icon {
+    color: var(--color-primary);
+  }
+
+  [data-mode="dark"] .liquid-nav-active-icon {
+    color: color-mix(in srgb, var(--color-primary) 78%, var(--text-primary));
   }
 
   /* Dedicated stationary Liquid Glass chrome (selectively isolated; <= 3 active layers max) */
