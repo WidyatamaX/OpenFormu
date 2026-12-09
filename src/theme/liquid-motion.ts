@@ -106,8 +106,35 @@ export function engageDynamicWillChange(
   willChangeTimers.set(el, timerId);
 }
 
+let reducedMotionMql: MediaQueryList | null = null;
+let cachedReducedMotion = false;
+let reducedMotionListenerBound = false;
+
+function getCachedReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  if (!reducedMotionListenerBound) {
+    reducedMotionListenerBound = true;
+    try {
+      reducedMotionMql = window.matchMedia("(prefers-reduced-motion: reduce)");
+      cachedReducedMotion = reducedMotionMql.matches;
+      const onChange = (event: MediaQueryListEvent) => {
+        cachedReducedMotion = event.matches;
+      };
+      if (typeof reducedMotionMql.addEventListener === "function") {
+        reducedMotionMql.addEventListener("change", onChange);
+      }
+    } catch {
+      cachedReducedMotion = false;
+    }
+  }
+  return cachedReducedMotion;
+}
+
 /**
  * Checks whether Enhanced Mode Liquid Glass & continuous micro-interactions are currently enabled.
+ * Uses a cached MediaQueryList subscription so 60-120fps rAF loops never allocate matchMedia objects.
  */
 export function isLiquidMotionActive(): boolean {
   if (typeof document === "undefined") return false;
@@ -115,12 +142,6 @@ export function isLiquidMotionActive(): boolean {
   if (root.getAttribute("data-ui-mode") !== "enhanced") return false;
   if (root.getAttribute("data-engine-mode") === "crisp") return false;
   if (root.getAttribute("data-motion-engine") === "css_native") return false;
-  if (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
-    return false;
-  }
+  if (getCachedReducedMotion()) return false;
   return true;
 }

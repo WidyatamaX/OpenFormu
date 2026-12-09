@@ -39,7 +39,11 @@ function formatBoundCell(
   return emptyCell;
 }
 
-function extractShortSource(req: Requirement, sanitizeEmDash = false): string {
+function extractShortSource(
+  req: Requirement,
+  sanitizeEmDash = false,
+  fallbackLabel = "Standard",
+): string {
   const src = req.source ?? "";
   const sniMatch = /SNI\s+[\d.-]+:\d{4}/i.exec(src);
   if (sniMatch) return sniMatch[0];
@@ -48,7 +52,7 @@ function extractShortSource(req: Requirement, sanitizeEmDash = false): string {
   if (/NRC.*1994/i.test(src)) return "NRC (1994)";
   if (/NRC.*2016/i.test(src)) return "NRC (2016)";
   const cleaned = sanitizeEmDash ? src.replace(/\s*-\s*/g, ", ") : src;
-  return cleaned.length > 28 ? `${cleaned.slice(0, 26)}…` : cleaned || "Standar";
+  return cleaned.length > 28 ? `${cleaned.slice(0, 26)}…` : cleaned || fallbackLabel;
 }
 
 export const RequirementLibraryPage = memo(function RequirementLibraryPage({
@@ -170,7 +174,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
         <div
           className="custom-scrollbar flex max-w-full gap-1.5 overflow-x-auto overflow-y-hidden overscroll-y-auto pb-0.5"
           role="tablist"
-          aria-label="Filter standar ternak"
+          aria-label={pickLang(language, "Filter standar ternak", "Filter livestock standards")}
           onWheel={(e) => {
             if (
               e.currentTarget.scrollWidth > e.currentTarget.clientWidth &&
@@ -262,7 +266,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
         </div>
       </div>
 
-      <Card interactive={false} className="selectable-panel overflow-hidden">
+      <Card interactive={false} className="contain-panel selectable-panel overflow-hidden">
         <div className="custom-scrollbar max-h-[68vh] overflow-auto overscroll-y-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10 bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]">
@@ -380,7 +384,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
                     <tr
                       key={req.id}
                       className={cn(
-                        "transition-colors hover:bg-[var(--bg-sunken)]",
+                        "cv-auto-row transition-colors hover:bg-[var(--bg-sunken)]",
                         isCurrent && "bg-[var(--status-success-soft)]",
                       )}
                     >
@@ -395,7 +399,11 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
                       </td>
                       <td className="px-2.5 py-2 whitespace-nowrap">
                         <Badge tone={req.id.startsWith("sni-") ? "emerald" : "neutral"}>
-                          {extractShortSource(req, isAntiSlop)}
+                          {extractShortSource(
+                            req,
+                            isAntiSlop,
+                            pickLang(language, "Standar", "Standard"),
+                          )}
                         </Badge>
                       </td>
                       <td className="px-2 py-2 text-center">

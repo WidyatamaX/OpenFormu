@@ -626,13 +626,15 @@
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.7),
       0 1px 3px rgba(0, 0, 0, 0.28);
-    transition: transform var(--duration-spring) var(--ease-spring);
+    transition:
+      translate var(--duration-spring) var(--ease-spring),
+      transform var(--duration-quick) var(--ease-spring);
   }
 
   [data-ui-mode="enhanced"]:not([data-motion-engine="css_native"])
     button[role="switch"]:active:not(:disabled)
     .liquid-switch-thumb {
-    transform: var(--switch-thumb-active-transform, scale3d(1.18, 0.94, 1));
+    transform: scale3d(1.18, 0.92, 1);
   }
 
   /* Strict CSS Containment Helpers (Section 5 DOM/Paint Isolation) */

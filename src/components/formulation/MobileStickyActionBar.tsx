@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import { Calculator } from "lucide-react";
 import { useLiquidScrollTarget, type LiquidScrollFrame } from "../../hooks/use-liquid-scroll";
 import { getFormulationStatusLabel, pickLang } from "../../i18n";
@@ -58,6 +58,15 @@ export const MobileStickyActionBar = memo(function MobileStickyActionBar({
   }, []);
 
   useLiquidScrollTarget(handleLiquidScrollFrame, isEnhanced && !isInstantMode);
+
+  useEffect(() => {
+    if (isEnhanced && !isInstantMode) return;
+    const bar = barRef.current;
+    if (bar) {
+      if (bar.style.transform !== "") bar.style.transform = "";
+      if (bar.style.willChange !== "") bar.style.willChange = "";
+    }
+  }, [isEnhanced, isInstantMode]);
 
   const handleShowResults = () => {
     hapticMedium();

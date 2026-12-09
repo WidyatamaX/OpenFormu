@@ -96,7 +96,10 @@ export function ExportDialog({
     } catch (err) {
       setNotice({
         tone: "error",
-        text: err instanceof Error ? err.message : "Gagal membuat PDF Lengkap.",
+        text:
+          err instanceof Error
+            ? err.message
+            : pickLang(language, "Gagal membuat PDF Lengkap.", "Failed to generate Full PDF."),
       });
     }
   };
@@ -125,7 +128,14 @@ export function ExportDialog({
     } catch (err) {
       setNotice({
         tone: "error",
-        text: err instanceof Error ? err.message : "Gagal membuat PDF Lembar Timbang.",
+        text:
+          err instanceof Error
+            ? err.message
+            : pickLang(
+                language,
+                "Gagal membuat PDF Lembar Timbang.",
+                "Failed to generate Mill Batch PDF.",
+              ),
       });
     }
   };
@@ -156,7 +166,14 @@ export function ExportDialog({
     } catch (err) {
       setNotice({
         tone: "error",
-        text: err instanceof Error ? err.message : "Gagal membuat file Excel (.xlsx).",
+        text:
+          err instanceof Error
+            ? err.message
+            : pickLang(
+                language,
+                "Gagal membuat file Excel (.xlsx).",
+                "Failed to generate Excel (.xlsx) file.",
+              ),
       });
     }
   };

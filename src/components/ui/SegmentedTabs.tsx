@@ -41,6 +41,7 @@ export function SegmentedTabs<T extends string>({
   const lensRef = useRef<HTMLSpanElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const hasMeasuredRef = useRef(false);
+  const prevActiveIdxRef = useRef<number>(-1);
 
   const themeCtx = useOptionalThemeContext();
   const uiMode = themeCtx?.uiMode ?? "enhanced";
@@ -50,14 +51,20 @@ export function SegmentedTabs<T extends string>({
     0,
     options.findIndex((o) => o.value === value),
   );
+  // Primitive signature so inline `options={[...]}` arrays in parents never trigger
+  // spurious synchronous layout reads or will-change churn on unrelated re-renders.
+  const optionsLayoutKey = options
+    .map((o) => `${o.value}\u0000${o.label}\u0000${o.mobileLabel ?? ""}\u0000${o.badge ?? ""}`)
+    .join("\u0001");
 
-  // Measure active tab geometry asynchronously (mount / value / resize only — NEVER on scroll)
+  // Measure active tab geometry asynchronously (mount / value / label change / resize only — NEVER on scroll)
   // and move the travelling Liquid Glass lens strictly via GPU translate3d with ZERO extra React re-renders.
   const syncLensGeometry = useCallback(
     (animate: boolean) => {
       const list = listRef.current;
       if (!isEnhanced) {
         hasMeasuredRef.current = false;
+        prevActiveIdxRef.current = -1;
         if (list) delete list.dataset.lensReady;
         return;
       }
@@ -101,8 +108,10 @@ export function SegmentedTabs<T extends string>({
   );
 
   useLayoutEffect(() => {
-    syncLensGeometry(hasMeasuredRef.current);
-  }, [syncLensGeometry, options]);
+    const didTabChange = hasMeasuredRef.current && prevActiveIdxRef.current !== activeIdx;
+    prevActiveIdxRef.current = activeIdx;
+    syncLensGeometry(didTabChange);
+  }, [activeIdx, optionsLayoutKey, syncLensGeometry]);
 
   useEffect(() => {
     const list = listRef.current;

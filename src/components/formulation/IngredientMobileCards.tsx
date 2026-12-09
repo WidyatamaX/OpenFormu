@@ -162,7 +162,7 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
               <input
                 type="checkbox"
                 checked={isActive}
-                aria-label={`Aktifkan ${ing.name}`}
+                aria-label={`${pickLang(language, "Aktifkan", "Enable")} ${ingName}`}
                 onChange={(e) => onUpdateIngredient(ing.id, { isActive: e.target.checked })}
                 className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded border-[var(--border-subtle)] accent-[var(--color-primary)]"
               />
@@ -226,7 +226,7 @@ export const IngredientMobileCards = memo(function IngredientMobileCards({
                   variant={isAntiSlop ? "secondary" : "ghost"}
                   size="sm"
                   onClick={() => onOpenDetail(ing)}
-                  aria-label={`Edit nutrien ${ing.name}`}
+                  aria-label={`${pickLang(language, "Edit nutrien", "Edit nutrients")} ${ingName}`}
                   className={cn(
                     "min-h-11 shrink-0 rounded-lg px-2.5 text-xs md:min-h-8",
                     !isAntiSlop && "neu-pill-btn",

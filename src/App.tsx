@@ -31,13 +31,29 @@ import { SavedRecipesPage } from "./components/recipes/SavedRecipesPage";
 import { SettingsPage } from "./components/settings/SettingsPage";
 import { usePrototypeStore, type AppRoute } from "./hooks/use-prototype-store";
 import { usePwaStatus } from "./hooks/use-pwa-status";
+import { getNextLanguage } from "./i18n";
 import { FEED_JSON_MIME } from "./storage";
 import { ThemeProvider, useTheme } from "./theme";
 import type { Ingredient } from "./types";
 import { downloadTextFile } from "./utils/download";
 import { isRuminantSpecies } from "./utils/species";
 
-const KEEP_ALIVE_ROUTES: ReadonlySet<AppRoute> = new Set(["formulation", "ingredients", "recipes"]);
+const KEEP_ALIVE_ROUTES: ReadonlySet<AppRoute> = new Set([
+  "formulation",
+  "ingredients",
+  "requirements",
+  "recipes",
+  "advanced",
+  "settings",
+]);
+const SCROLL_RESTORE_ROUTES: ReadonlySet<AppRoute> = new Set([
+  "formulation",
+  "ingredients",
+  "requirements",
+  "recipes",
+]);
+const SCROLLABLE_CONTAINER_SELECTOR =
+  '.custom-scrollbar, .workspace-main-scrollbar, [class*="overflow-y-auto"], [class*="overflow-auto"], [class*="overflow-x-auto"]';
 
 /**
  * Prevents hidden keep-alive route subtrees from re-rendering in the background
@@ -91,7 +107,7 @@ function AppContent() {
   }, [store.preferences.language]);
 
   const captureRouteScroll = useCallback((routeToCapture: AppRoute) => {
-    if (typeof document === "undefined" || !KEEP_ALIVE_ROUTES.has(routeToCapture)) return;
+    if (typeof document === "undefined" || !SCROLL_RESTORE_ROUTES.has(routeToCapture)) return;
     if (routeToCapture !== "formulation") {
       const mainEl = document.getElementById("main-content");
       if (mainEl) {
@@ -103,7 +119,7 @@ function AppContent() {
     const map = new Map<HTMLElement, SavedScrollPosition>();
     const candidates: HTMLElement[] = [
       pane,
-      ...Array.from(pane.querySelectorAll<HTMLElement>("*")),
+      ...Array.from(pane.querySelectorAll<HTMLElement>(SCROLLABLE_CONTAINER_SELECTOR)),
     ];
     for (const el of candidates) {
       if (el.scrollTop > 0 || el.scrollLeft > 0) {
@@ -119,10 +135,10 @@ function AppContent() {
 
     const mainEl = document.getElementById("main-content");
     const targetMainTop =
-      store.route !== "formulation" && KEEP_ALIVE_ROUTES.has(store.route)
+      store.route !== "formulation" && SCROLL_RESTORE_ROUTES.has(store.route)
         ? (savedMainScrollRef.current.get(store.route) ?? 0)
         : 0;
-    const savedInner = KEEP_ALIVE_ROUTES.has(store.route)
+    const savedInner = SCROLL_RESTORE_ROUTES.has(store.route)
       ? savedRouteScrollsRef.current.get(store.route)
       : undefined;
 
@@ -294,7 +310,7 @@ function AppContent() {
       language={store.preferences.language}
       theme={themeCtx.resolvedMode}
       onToggleTheme={handleToggleLightDark}
-      onToggleLanguage={() => store.setLanguage(store.preferences.language === "id" ? "en" : "id")}
+      onToggleLanguage={() => store.setLanguage(getNextLanguage(store.preferences.language))}
       onSelectLanguage={store.setLanguage}
       isOnline={pwa.isOnline}
       offlineReady={pwa.offlineReady}
@@ -366,23 +382,30 @@ function AppContent() {
         </div>
       )}
 
-      {store.route === "requirements" && (
-        <div data-route-pane="requirements" className="route-pane-enter">
-          <RequirementLibraryPage
-            requirements={store.requirements}
-            activeRequirementId={store.activeRequirement.id}
-            language={store.preferences.language}
-            decimalPlaces={decimalPlaces}
-            simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
-            onSelectAndUse={(id) => {
-              store.selectPreset(id);
-              handleNavigate("formulation");
-            }}
-            onCreateProfile={(req) => {
-              store.addRequirement(req);
-              handleNavigate("formulation");
-            }}
-          />
+      {isKeepAliveMounted("requirements") && (
+        <div
+          data-route-pane="requirements"
+          hidden={store.route !== "requirements"}
+          aria-hidden={store.route !== "requirements" || undefined}
+          className={store.route === "requirements" ? "route-pane-enter" : "hidden"}
+        >
+          <KeepAliveRouteFreeze active={store.route === "requirements"}>
+            <RequirementLibraryPage
+              requirements={store.requirements}
+              activeRequirementId={store.activeRequirement.id}
+              language={store.preferences.language}
+              decimalPlaces={decimalPlaces}
+              simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
+              onSelectAndUse={(id) => {
+                store.selectPreset(id);
+                handleNavigate("formulation");
+              }}
+              onCreateProfile={(req) => {
+                store.addRequirement(req);
+                handleNavigate("formulation");
+              }}
+            />
+          </KeepAliveRouteFreeze>
         </div>
       )}
 
@@ -409,39 +432,53 @@ function AppContent() {
         </div>
       )}
 
-      {store.route === "advanced" && (
-        <div data-route-pane="advanced" className="route-pane-enter">
-          <AdvancedModulesPreview
-            language={store.preferences.language}
-            onOpenWorkbench={() => handleNavigate("formulation")}
-            onOpenShortcut={handleAdvancedShortcut}
-          />
+      {isKeepAliveMounted("advanced") && (
+        <div
+          data-route-pane="advanced"
+          hidden={store.route !== "advanced"}
+          aria-hidden={store.route !== "advanced" || undefined}
+          className={store.route === "advanced" ? "route-pane-enter" : "hidden"}
+        >
+          <KeepAliveRouteFreeze active={store.route === "advanced"}>
+            <AdvancedModulesPreview
+              language={store.preferences.language}
+              onOpenWorkbench={() => handleNavigate("formulation")}
+              onOpenShortcut={handleAdvancedShortcut}
+            />
+          </KeepAliveRouteFreeze>
         </div>
       )}
 
-      {store.route === "settings" && (
-        <div data-route-pane="settings" className="route-pane-enter">
-          <SettingsPage
-            preferences={store.preferences}
-            onUpdate={store.updatePreferences}
-            config={store.config}
-            onToggleAdvance={store.toggleAdvanceNutrients}
-            onToggleShowNdf={store.toggleShowNdf}
-            onToggleShowBetn={store.toggleShowBetn}
-            onSetDecimalPlaces={store.setDecimalPlaces}
-            onSetTableViewTier={store.setTableViewTier}
-            onSetGlobalZeroInclusion={store.setGlobalZeroInclusion}
-            onOpenPrecisionDialog={() => {
-              setPrecisionFocusSection(null);
-              setPrecisionOpen(true);
-            }}
-            storageStats={store.storageStats}
-            storageWarnings={store.storageWarnings}
-            pwaStatus={pwa}
-            onExportAllBackup={handleExportAllBackup}
-            onResetSampleData={store.resetAllSampleData}
-            onClearAllUserData={store.clearAllUserData}
-          />
+      {isKeepAliveMounted("settings") && (
+        <div
+          data-route-pane="settings"
+          hidden={store.route !== "settings"}
+          aria-hidden={store.route !== "settings" || undefined}
+          className={store.route === "settings" ? "route-pane-enter" : "hidden"}
+        >
+          <KeepAliveRouteFreeze active={store.route === "settings"}>
+            <SettingsPage
+              preferences={store.preferences}
+              onUpdate={store.updatePreferences}
+              config={store.config}
+              onToggleAdvance={store.toggleAdvanceNutrients}
+              onToggleShowNdf={store.toggleShowNdf}
+              onToggleShowBetn={store.toggleShowBetn}
+              onSetDecimalPlaces={store.setDecimalPlaces}
+              onSetTableViewTier={store.setTableViewTier}
+              onSetGlobalZeroInclusion={store.setGlobalZeroInclusion}
+              onOpenPrecisionDialog={() => {
+                setPrecisionFocusSection(null);
+                setPrecisionOpen(true);
+              }}
+              storageStats={store.storageStats}
+              storageWarnings={store.storageWarnings}
+              pwaStatus={pwa}
+              onExportAllBackup={handleExportAllBackup}
+              onResetSampleData={store.resetAllSampleData}
+              onClearAllUserData={store.clearAllUserData}
+            />
+          </KeepAliveRouteFreeze>
         </div>
       )}
 

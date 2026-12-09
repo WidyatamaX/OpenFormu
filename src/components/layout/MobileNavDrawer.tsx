@@ -188,7 +188,12 @@ export const MobileNavDrawer = memo(function MobileNavDrawer({
         </div>
 
         {onSelectLanguage && (
-          <div className="mi-accordion-body" data-open={langPickerOpen ? "true" : "false"}>
+          <div
+            className="mi-accordion-body"
+            data-open={langPickerOpen ? "true" : "false"}
+            aria-hidden={!langPickerOpen}
+            inert={!langPickerOpen}
+          >
             <div>
               <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
                 {SUPPORTED_LANGUAGES.map((item) => {
@@ -197,6 +202,7 @@ export const MobileNavDrawer = memo(function MobileNavDrawer({
                     <button
                       key={item.code}
                       type="button"
+                      tabIndex={langPickerOpen ? 0 : -1}
                       onClick={() => {
                         hapticSelection();
                         onSelectLanguage(item.code);

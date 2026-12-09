@@ -104,7 +104,7 @@ export const DesktopSidebar = memo(function DesktopSidebar({
           : isAntiSlop
             ? "border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
             : "bg-[var(--shell-chrome-bg)] text-[var(--shell-chrome-fg)]",
-        expanded ? "w-[228px] min-w-[228px] max-w-[228px]" : "w-[72px] min-w-[72px] max-w-[72px]",
+        expanded ? "w-[244px] min-w-[244px] max-w-[244px]" : "w-[72px] min-w-[72px] max-w-[72px]",
       )}
     >
       <div className="flex flex-col items-center">
@@ -285,15 +285,15 @@ export const DesktopSidebar = memo(function DesktopSidebar({
                   {expanded && (
                     <span
                       className={cn(
-                        "relative z-10 min-w-0 flex-1 truncate",
+                        "relative z-10 min-w-0 flex-1",
                         isPrimaryHub
-                          ? "text-[15px] font-extrabold tracking-tight"
+                          ? "line-clamp-2 text-[14px] leading-tight font-extrabold tracking-tight"
                           : isAntiSlop && active
-                            ? "text-xs font-bold"
-                            : "text-xs font-semibold",
+                            ? "truncate text-xs font-bold"
+                            : "truncate text-xs font-semibold",
                       )}
                     >
-                      <AnimatedTextSwap text={fullLabel} />
+                      <AnimatedTextSwap text={fullLabel} multiline={isPrimaryHub} />
                     </span>
                   )}
 

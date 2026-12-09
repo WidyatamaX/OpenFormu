@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties } from "react";
+import type { ButtonHTMLAttributes } from "react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
 import { hapticLight } from "../../utils/haptics";
@@ -26,13 +26,6 @@ export function Switch({
   const uiMode = useOptionalThemeContext()?.uiMode ?? "enhanced";
   const isAntiSlop = uiMode === "profesional";
   const isEnhanced = uiMode === "enhanced";
-  const activeThumbStyle = isEnhanced
-    ? ({
-        "--switch-thumb-active-transform": checked
-          ? "translate3d(1rem, 0, 0) scale3d(1.16, 0.94, 1)"
-          : "translate3d(0, 0, 0) scale3d(1.16, 0.94, 1)",
-      } as CSSProperties)
-    : undefined;
 
   return (
     <button
@@ -66,10 +59,9 @@ export function Switch({
         )}
       >
         <span
-          style={activeThumbStyle}
           className={cn(
-            "pointer-events-none block h-3.5 w-3.5 rounded-full transition-transform duration-150 motion-reduce:transition-none",
-            isEnhanced && "liquid-switch-thumb",
+            "pointer-events-none block h-3.5 w-3.5 rounded-full motion-reduce:transition-none",
+            isEnhanced ? "liquid-switch-thumb origin-center" : "transition-transform duration-150",
             !isAntiSlop && !isEnhanced && "shadow-xs",
             checked
               ? "translate-x-4 bg-[var(--text-on-primary)]"

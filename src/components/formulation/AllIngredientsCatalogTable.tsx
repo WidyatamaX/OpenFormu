@@ -326,7 +326,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
                   <button
                     type="button"
                     onClick={() => onOpenDetail(ing)}
-                    aria-label={`Detail ${displayName}`}
+                    aria-label={`${pickLang(language, "Detail", "Detail")} ${displayName}`}
                     className={cn(
                       "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md px-2.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:min-h-0 md:min-w-0 md:px-2 md:py-0.5",
                       isAntiSlop

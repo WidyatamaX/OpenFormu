@@ -664,6 +664,158 @@ const DYNAMIC_RULES: readonly DynamicPatternRule[] = [
         `농후사료 경고: 두당 1일 최대 생물 ${m[1]} kg(건물 ${m[2]} kg, 총 건물 ${m[3]} kg/일의 약 40%, 건물률 ${m[4]}%)을 2~3회 분할 급여하세요. 반추위 산독증 예방을 위해 반드시 조사료(건물 55~65%)와 병용해야 합니다.`,
     },
   },
+  {
+    regex: /^Growing\/Finishing · BW (.+) kg · ADG (.+) kg\/d$/,
+    render: {
+      es: (m) => `Crecimiento/Engorde · PV ${m[1]} kg · GMD ${m[2]} kg/d`,
+      fr: (m) => `Croissance/Finition · PV ${m[1]} kg · GMQ ${m[2]} kg/j`,
+      de: (m) => `Wachstum/Mast · LG ${m[1]} kg · TZ ${m[2]} kg/T`,
+      "zh-CN": (m) => `生长/育肥 · 体重 ${m[1]} kg · 日增重 ${m[2]} kg/日`,
+      ja: (m) => `育成/肥育 · 体重 ${m[1]} kg · 日増体量 ${m[2]} kg/日`,
+      ko: (m) => `육성/비육 · 체중 ${m[1]} kg · 일당증체 ${m[2]} kg/일`,
+    },
+  },
+  {
+    regex: /^Dry Pregnant · BW (.+) kg$/,
+    render: {
+      es: (m) => `Vaca seca gestante · PV ${m[1]} kg`,
+      fr: (m) => `Tarie gestante · PV ${m[1]} kg`,
+      de: (m) => `Trockenstehend tragend · LG ${m[1]} kg`,
+      "zh-CN": (m) => `干奶妊娠期 · 体重 ${m[1]} kg`,
+      ja: (m) => `乾乳妊娠期 · 体重 ${m[1]} kg`,
+      ko: (m) => `건유 임신기 · 체중 ${m[1]} kg`,
+    },
+  },
+  {
+    regex: /^Lactation (.+) kg · Fat (.+)% \(4% FCM: (.+) kg\) · BW (.+) kg$/,
+    render: {
+      es: (m) => `Lactación ${m[1]} kg · Grasa ${m[2]}% (LCG 4%: ${m[3]} kg) · PV ${m[4]} kg`,
+      fr: (m) => `Lactation ${m[1]} kg · MG ${m[2]} % (L4% : ${m[3]} kg) · PV ${m[4]} kg`,
+      de: (m) => `Laktation ${m[1]} kg · Fett ${m[2]} % (4%-FCM: ${m[3]} kg) · LG ${m[4]} kg`,
+      "zh-CN": (m) => `泌乳 ${m[1]} kg · 乳脂 ${m[2]}%（4% 标准乳 ${m[3]} kg）· 体重 ${m[4]} kg`,
+      ja: (m) => `泌乳 ${m[1]} kg · 乳脂 ${m[2]}%（4% FCM: ${m[3]} kg）· 体重 ${m[4]} kg`,
+      ko: (m) => `비유 ${m[1]} kg · 유지방 ${m[2]}% (4% FCM: ${m[3]} kg) · 체중 ${m[4]} kg`,
+    },
+  },
+  {
+    regex: /^(.+) · BW (.+) kg$/,
+    render: {
+      es: (m) => `${m[1]} · PV ${m[2]} kg`,
+      fr: (m) => `${m[1]} · PV ${m[2]} kg`,
+      de: (m) => `${m[1]} · LG ${m[2]} kg`,
+      "zh-CN": (m) => `${m[1]} · 体重 ${m[2]} kg`,
+      ja: (m) => `${m[1]} · 体重 ${m[2]} kg`,
+      ko: (m) => `${m[1]} · 체중 ${m[2]} kg`,
+    },
+  },
+  {
+    regex:
+      /^Helps (keep|balance|raise|bring) (.+?) (within the comfort zone|to prevent excess over-formulation|closer to target)? ?\((contains )?(.+?) (.+?)\) - (widely available in Indonesia|available via regional suppliers|specialty alternative)\.$/,
+    render: {
+      es: (m) => {
+        const tier =
+          m[7] === "widely available in Indonesia"
+            ? "ampliamente disponible en Indonesia"
+            : m[7] === "available via regional suppliers"
+              ? "disponible en distribuidores regionales"
+              : "alternativa especializada";
+        const act =
+          m[1] === "keep"
+            ? `Ayuda a mantener ${m[2]} en la zona óptima (${m[5]} ${m[6]})`
+            : m[1] === "balance"
+              ? `Ayuda a equilibrar ${m[2]} para evitar excesos (${m[5]} ${m[6]})`
+              : m[1] === "raise"
+                ? `Ayuda a elevar ${m[2]} (aporta ${m[5]} ${m[6]})`
+                : `Ayuda a acercar ${m[2]} al objetivo (${m[5]} ${m[6]})`;
+        return `${act} - ${tier}.`;
+      },
+      fr: (m) => {
+        const tier =
+          m[7] === "widely available in Indonesia"
+            ? "largement disponible en Indonésie"
+            : m[7] === "available via regional suppliers"
+              ? "disponible via fournisseurs régionaux"
+              : "alternative spécialisée";
+        const act =
+          m[1] === "keep"
+            ? `Aide à maintenir ${m[2]} dans la zone optimale (${m[5]} ${m[6]})`
+            : m[1] === "balance"
+              ? `Aide à équilibrer ${m[2]} pour éviter tout excès (${m[5]} ${m[6]})`
+              : m[1] === "raise"
+                ? `Aide à augmenter ${m[2]} (contient ${m[5]} ${m[6]})`
+                : `Aide à rapprocher ${m[2]} de la cible (${m[5]} ${m[6]})`;
+        return `${act} - ${tier}.`;
+      },
+      de: (m) => {
+        const tier =
+          m[7] === "widely available in Indonesia"
+            ? "in Indonesien breit verfügbar"
+            : m[7] === "available via regional suppliers"
+              ? "über regionale Lieferanten verfügbar"
+              : "Spezialalternative";
+        const act =
+          m[1] === "keep"
+            ? `Hilft ${m[2]} im Zielbereich zu halten (${m[5]} ${m[6]})`
+            : m[1] === "balance"
+              ? `Hilft ${m[2]} auszubalancieren, um Überschüsse zu vermeiden (${m[5]} ${m[6]})`
+              : m[1] === "raise"
+                ? `Hilft ${m[2]} zu erhöhen (enthält ${m[5]} ${m[6]})`
+                : `Hilft ${m[2]} näher an das Ziel zu bringen (${m[5]} ${m[6]})`;
+        return `${act} - ${tier}.`;
+      },
+      "zh-CN": (m) => {
+        const tier =
+          m[7] === "widely available in Indonesia"
+            ? "印尼市场广泛供应"
+            : m[7] === "available via regional suppliers"
+              ? "区域经销商可采购"
+              : "专用替代原料";
+        const act =
+          m[1] === "keep"
+            ? `有助于将 ${m[2]} 维持在适宜区间（${m[5]} ${m[6]}）`
+            : m[1] === "balance"
+              ? `有助于平衡 ${m[2]} 以防过度富余（${m[5]} ${m[6]}）`
+              : m[1] === "raise"
+                ? `有助于提高 ${m[2]}（含 ${m[5]} ${m[6]}）`
+                : `有助于使 ${m[2]} 更贴近目标（${m[5]} ${m[6]}）`;
+        return `${act} - ${tier}。`;
+      },
+      ja: (m) => {
+        const tier =
+          m[7] === "widely available in Indonesia"
+            ? "インドネシアで広く流通"
+            : m[7] === "available via regional suppliers"
+              ? "地域飼料販売店で入手可能"
+              : "特殊代替原料";
+        const act =
+          m[1] === "keep"
+            ? `${m[2]} を適正範囲に維持（${m[5]} ${m[6]}）`
+            : m[1] === "balance"
+              ? `${m[2]} の過剰配合を抑制（${m[5]} ${m[6]}）`
+              : m[1] === "raise"
+                ? `${m[2]} の引き上げに有効（含有 ${m[5]} ${m[6]}）`
+                : `${m[2]} を目標値に近づけるのに有効（${m[5]} ${m[6]}）`;
+        return `${act} - ${tier}。`;
+      },
+      ko: (m) => {
+        const tier =
+          m[7] === "widely available in Indonesia"
+            ? "인도네시아에서 널리 유통"
+            : m[7] === "available via regional suppliers"
+              ? "지역 사료 공급처에서 구매 가능"
+              : "특수 대체 원료";
+        const act =
+          m[1] === "keep"
+            ? `${m[2]}을(를) 적정 구간으로 유지하는 데 도움(${m[5]} ${m[6]})`
+            : m[1] === "balance"
+              ? `${m[2]} 과잉 배합 방지에 도움(${m[5]} ${m[6]})`
+              : m[1] === "raise"
+                ? `${m[2]} 향상에 도움(함량 ${m[5]} ${m[6]})`
+                : `${m[2]}을(를) 목표에 근접시키는 데 도움(${m[5]} ${m[6]})`;
+        return `${act} - ${tier}.`;
+      },
+    },
+  },
 ];
 
 /**

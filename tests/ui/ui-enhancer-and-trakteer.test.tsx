@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../src/App";
+import { MobileBottomNav } from "../../src/components/layout/MobileBottomNav";
+import { MobileNavDrawer } from "../../src/components/layout/MobileNavDrawer";
 import { SettingsPage } from "../../src/components/settings/SettingsPage";
 import { TRAKTEER_SUPPORT_URL } from "../../src/components/ui/TrakteerSupportButton";
 import { DEFAULT_PREFERENCES } from "../../src/data/mock-state";
@@ -233,5 +235,81 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
       expect(clamped.data.glassBlurPx).toBeUndefined();
       expect(clamped.data.glowIntensityPct).toBeUndefined();
     }
+  });
+
+  it("MobileBottomNav: mengembalikan lensa Liquid Glass ke slot aktif ketika scrub dilepas di slot Menu (tidak nyangkut)", () => {
+    const onNavigate = vi.fn();
+    const onOpenDrawer = vi.fn();
+
+    const { container } = render(
+      <ThemeProvider defaultUiMode="enhanced">
+        <MobileBottomNav
+          route="formulation"
+          onNavigate={onNavigate}
+          onOpenDrawer={onOpenDrawer}
+          language="id"
+        />
+      </ThemeProvider>,
+    );
+
+    const capsule = container.querySelector(".solid-glass-chrome") as HTMLDivElement;
+    const lens = container.querySelector(".liquid-nav-lens") as HTMLSpanElement;
+    expect(capsule).toBeTruthy();
+    expect(lens).toBeTruthy();
+
+    vi.spyOn(capsule, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 368,
+      bottom: 56,
+      width: 368,
+      height: 56,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.pointerDown(capsule, { pointerId: 1, button: 0, clientX: 46, clientY: 28 });
+    fireEvent.pointerMove(capsule, { pointerId: 1, clientX: 184, clientY: 28 });
+    fireEvent.pointerMove(capsule, { pointerId: 1, clientX: 322, clientY: 28 });
+    expect(capsule.dataset.scrubbing).toBe("true");
+
+    fireEvent.pointerUp(capsule, { pointerId: 1, clientX: 322, clientY: 28 });
+    expect(onOpenDrawer).toHaveBeenCalledTimes(1);
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(capsule.dataset.scrubbing).toBeUndefined();
+    expect(lens.style.transform).toContain("translate3d(0%, 0, 0)");
+  });
+
+  it("MobileNavDrawer: menonaktifkan tab focus pada 8 tombol bahasa saat akordeon bahasa tertutup", async () => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider defaultUiMode="enhanced">
+        <MobileNavDrawer
+          open
+          onClose={vi.fn()}
+          route="formulation"
+          onNavigate={vi.fn()}
+          language="id"
+          theme="light"
+          onToggleTheme={vi.fn()}
+          onToggleLanguage={vi.fn()}
+          onSelectLanguage={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+
+    const accordion = document.querySelector(".mi-accordion-body") as HTMLDivElement;
+    expect(accordion).toBeTruthy();
+    expect(accordion.getAttribute("data-open")).toBe("false");
+    expect(accordion.getAttribute("aria-hidden")).toBe("true");
+    const langButtons = Array.from(accordion.querySelectorAll("button"));
+    expect(langButtons.length).toBe(8);
+    expect(langButtons.every((b) => b.tabIndex === -1)).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: /Bahasa: ID/i }));
+    expect(accordion.getAttribute("data-open")).toBe("true");
+    expect(accordion.getAttribute("aria-hidden")).toBe("false");
+    expect(langButtons.every((b) => b.tabIndex === 0)).toBe(true);
   });
 });

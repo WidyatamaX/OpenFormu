@@ -482,7 +482,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                       "Ringkasan Capaian Nutrien Hasil Formulasi",
                       "Formulation Nutrient Achievement Summary",
                     )}
-                    className="contain-card cv-auto-section overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
+                    className="contain-card overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-3 py-2">
                       <div className="flex items-center gap-1.5">
@@ -720,7 +720,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                     onPointerDown={onClearSpotlight}
                     onClick={onClearSpotlight}
                     className={cn(
-                      "contain-card cv-auto-section rounded-xl p-3 text-xs",
+                      "contain-card rounded-xl p-3 text-xs",
                       isAntiSlop
                         ? "border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
                         : "glass-card",

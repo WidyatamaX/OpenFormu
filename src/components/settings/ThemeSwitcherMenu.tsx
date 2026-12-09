@@ -217,7 +217,7 @@ function ThemeSwitcherMenuView({
     {
       value: "enhanced",
       title: "Enhance",
-      defaultTag: "Default",
+      defaultTag: pickLang(language, "Default", "Default"),
     },
     {
       value: "profesional",

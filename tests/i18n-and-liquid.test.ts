@@ -170,6 +170,11 @@ describe("8-Language i18n Coverage & Localization", () => {
       "Target: DM ≠ Model",
       "100% · Exact target",
       "Total batch cost for 100 kg (As-Fed)",
+      "Growing/Finishing · BW 350 kg · ADG 1 kg/d",
+      "Dry Pregnant · BW 450 kg",
+      "Lactation 20 kg · Fat 3.5% (4% FCM: 18.5 kg) · BW 500 kg",
+      "Helps raise CP (contains 45.0 %) - widely available in Indonesia.",
+      "Helps balance ME to prevent excess over-formulation (3300 kcal/kg) - available via regional suppliers.",
     ];
 
     const extraLangs: readonly ExtraLanguage[] = ["es", "fr", "de", "zh-CN", "ja", "ko"];

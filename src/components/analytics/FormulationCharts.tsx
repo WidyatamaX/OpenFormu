@@ -103,7 +103,7 @@ export const FormulationCharts = memo(function FormulationCharts({
                   isAntiSlop ? "rounded-xs" : "rounded-full",
                 )}
               />{" "}
-              Target
+              {pickLang(language, "Target", "Target")}
             </span>
             <span className="inline-flex items-center gap-1 text-[var(--chart-radar-actual-stroke)]">
               <span
@@ -131,7 +131,7 @@ export const FormulationCharts = memo(function FormulationCharts({
               viewBox={isAntiSlop ? "-12 -12 204 204" : "0 0 180 180"}
               className={isAntiSlop ? "h-44 w-44 sm:h-48 sm:w-48" : "h-32 w-32"}
               role="img"
-              aria-label="Radar nutrien"
+              aria-label={pickLang(language, "Radar nutrien", "Nutrient radar")}
             >
               {[0.5, 1].map((ring) => (
                 <circle

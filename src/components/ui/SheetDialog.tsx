@@ -81,17 +81,26 @@ function SheetDialogImpl({
   variant = "responsive",
   language,
 }: SheetDialogProps) {
-  const uiMode = useOptionalThemeContext()?.uiMode ?? "enhanced";
+  const themeCtx = useOptionalThemeContext();
+  const uiMode = themeCtx?.uiMode ?? "enhanced";
   const isAntiSlop = uiMode === "profesional";
+  const isInstantMode = themeCtx?.motionEngine === "css_native";
   const resolvedLang = resolveDialogLanguage(language);
   const dialogId = useId();
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const snapTimerRef = useRef<number | null>(null);
-  const dragRef = useRef<{ startY: number; lastY: number; lastTs: number; dragging: boolean }>({
+  const dragRef = useRef<{
+    startY: number;
+    lastY: number;
+    lastTs: number;
+    velocityY: number;
+    dragging: boolean;
+  }>({
     startY: 0,
     lastY: 0,
     lastTs: 0,
+    velocityY: 0,
     dragging: false,
   });
   // Capture trigger pre-commit so autoFocus children do not overwrite the return target.
@@ -116,12 +125,15 @@ function SheetDialogImpl({
       startY: touch.clientY,
       lastY: touch.clientY,
       lastTs: now,
+      velocityY: 0,
       dragging: true,
     };
     const panel = panelRef.current;
     if (panel) {
       panel.style.transition = "none";
-      engageDynamicWillChange(panel, 600);
+      if (!isInstantMode) {
+        engageDynamicWillChange(panel, 600);
+      }
     }
   };
 
@@ -130,9 +142,13 @@ function SheetDialogImpl({
     const touch = event.touches[0];
     const panel = panelRef.current;
     if (!touch || !panel) return;
-    const dy = touch.clientY - dragRef.current.startY;
+    const now = performance.now();
+    const dt = Math.max(4, now - dragRef.current.lastTs);
+    const instantVy = (touch.clientY - dragRef.current.lastY) / dt;
+    dragRef.current.velocityY = dragRef.current.velocityY * 0.4 + instantVy * 0.6;
     dragRef.current.lastY = touch.clientY;
-    dragRef.current.lastTs = performance.now();
+    dragRef.current.lastTs = now;
+    const dy = touch.clientY - dragRef.current.startY;
 
     if (dy >= 0) {
       panel.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
@@ -146,16 +162,16 @@ function SheetDialogImpl({
     }
   };
 
-  const handleHeaderTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+  const finishHeaderTouch = (event: TouchEvent<HTMLDivElement>, cancelled: boolean) => {
     if (!dragRef.current.dragging) return;
     dragRef.current.dragging = false;
     const panel = panelRef.current;
     const endY = event.changedTouches[0]?.clientY ?? dragRef.current.lastY;
     const dy = endY - dragRef.current.startY;
-    const dt = Math.max(12, performance.now() - dragRef.current.lastTs);
-    const velocity = (endY - dragRef.current.lastY) / dt;
+    const staleMs = performance.now() - dragRef.current.lastTs;
+    const effectiveVelocity = staleMs > 120 ? 0 : dragRef.current.velocityY;
 
-    if (dy > 105 || (dy > 32 && velocity > 0.5)) {
+    if (!cancelled && (dy > 105 || (dy > 32 && effectiveVelocity > 0.5))) {
       if (panel) {
         panel.style.transition = "";
         panel.style.transform = "";
@@ -168,20 +184,25 @@ function SheetDialogImpl({
     }
 
     if (panel) {
-      engageDynamicWillChange(panel, 380);
-      panel.style.transition =
-        "transform var(--duration-spring, 340ms) var(--ease-spring-soft, cubic-bezier(0.22, 1, 0.36, 1))";
-      panel.style.transform = "translate3d(0, 0, 0)";
-      if (snapTimerRef.current !== null) {
-        window.clearTimeout(snapTimerRef.current);
-      }
-      snapTimerRef.current = window.setTimeout(() => {
-        snapTimerRef.current = null;
-        if (panel.isConnected) {
-          panel.style.transition = "";
-          panel.style.transform = "";
+      if (isInstantMode) {
+        panel.style.transition = "";
+        panel.style.transform = "";
+      } else {
+        engageDynamicWillChange(panel, 380);
+        panel.style.transition =
+          "transform var(--duration-spring, 340ms) var(--ease-spring-soft, cubic-bezier(0.22, 1, 0.36, 1))";
+        panel.style.transform = "translate3d(0, 0, 0)";
+        if (snapTimerRef.current !== null) {
+          window.clearTimeout(snapTimerRef.current);
         }
-      }, 360);
+        snapTimerRef.current = window.setTimeout(() => {
+          snapTimerRef.current = null;
+          if (panel.isConnected) {
+            panel.style.transition = "";
+            panel.style.transform = "";
+          }
+        }, 360);
+      }
     }
     if (backdropRef.current) {
       backdropRef.current.style.opacity = "";
@@ -310,8 +331,8 @@ function SheetDialogImpl({
         <div
           onTouchStart={handleHeaderTouchStart}
           onTouchMove={handleHeaderTouchMove}
-          onTouchEnd={handleHeaderTouchEnd}
-          onTouchCancel={handleHeaderTouchEnd}
+          onTouchEnd={(e) => finishHeaderTouch(e, false)}
+          onTouchCancel={(e) => finishHeaderTouch(e, true)}
           className={cn(
             "landscape-dialog-head flex flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-5 pb-3.5",
             supportsSheetDrag ? "touch-none pt-2 md:touch-auto md:pt-3.5" : "pt-3.5",

@@ -322,10 +322,7 @@ export function PrecisionEngineDialog({
         {/* Rubber Band: Soft-Target Deviation Penalty */}
         <div
           data-precision-section="rubber-band"
-          className={cn(
-            "modal-section-card p-3.5 transition-shadow duration-200",
-            isAntiSlop ? "rounded-xl" : "rounded-2xl",
-          )}
+          className={cn("modal-section-card p-3.5", isAntiSlop ? "rounded-xl" : "rounded-2xl")}
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -479,7 +476,7 @@ export function PrecisionEngineDialog({
           onPointerDown={() => dismissSpotlightIfMatched("fractional")}
           onKeyDown={() => dismissSpotlightIfMatched("fractional")}
           className={cn(
-            "modal-section-card p-3.5 transition-shadow duration-200",
+            "modal-section-card p-3.5",
             isAntiSlop ? "rounded-xl" : "rounded-2xl",
             focusSection === "fractional" &&
               (isAntiSlop
@@ -606,7 +603,7 @@ export function PrecisionEngineDialog({
           onPointerDown={() => dismissSpotlightIfMatched("stochastic")}
           onKeyDown={() => dismissSpotlightIfMatched("stochastic")}
           className={cn(
-            "modal-section-card p-3.5 transition-shadow duration-200",
+            "modal-section-card p-3.5",
             isAntiSlop ? "rounded-xl" : "rounded-2xl",
             focusSection === "stochastic" &&
               (isAntiSlop
@@ -771,7 +768,7 @@ export function PrecisionEngineDialog({
           onPointerDown={() => dismissSpotlightIfMatched("enzyme")}
           onKeyDown={() => dismissSpotlightIfMatched("enzyme")}
           className={cn(
-            "modal-section-card p-3.5 transition-shadow duration-200",
+            "modal-section-card p-3.5",
             isAntiSlop ? "rounded-xl" : "rounded-2xl",
             focusSection === "enzyme" &&
               (isAntiSlop

@@ -567,7 +567,7 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
                         {formatNumberLocale(weightKg, 2)} kg
                       </td>
                       <td
-                        title={`${pickLang(language, "BK:", "DM:")} ${formatNumberLocale(dailyIngDmKg, 2)} kg/hr`}
+                        title={`${pickLang(language, "BK:", "DM:")} ${formatNumberLocale(dailyIngDmKg, 2)} ${pickLang(language, "kg/hr", "kg/day")}`}
                         className="px-2 py-1.5 text-right tabular-nums text-[var(--text-secondary)]"
                       >
                         {formatNumberLocale(dailyIngAsFedKg, 2)} kg

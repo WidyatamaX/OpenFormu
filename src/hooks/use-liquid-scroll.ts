@@ -169,11 +169,25 @@ export function useLiquidScrollSource(
     scheduleMaxScrollSync();
 
     let ro: ResizeObserver | null = null;
+    let mo: MutationObserver | null = null;
     if (typeof ResizeObserver === "function") {
       ro = new ResizeObserver(scheduleMaxScrollSync);
       ro.observe(el);
       for (const child of Array.from(el.children)) {
         ro.observe(child);
+      }
+      if (typeof MutationObserver === "function") {
+        mo = new MutationObserver((records) => {
+          for (const rec of records) {
+            for (const node of Array.from(rec.addedNodes)) {
+              if (node instanceof Element) {
+                ro?.observe(node);
+              }
+            }
+          }
+          scheduleMaxScrollSync();
+        });
+        mo.observe(el, { childList: true });
       }
     }
 
@@ -184,7 +198,7 @@ export function useLiquidScrollSource(
       const dt = now - lastSampleTs;
       lastScrollTop = nextTop;
       lastSampleTs = now;
-      if (cachedMaxScroll === 0 && nextTop > 0) {
+      if ((cachedMaxScroll === 0 && nextTop > 0) || nextTop > cachedMaxScroll + 8) {
         scheduleMaxScrollSync();
       }
       pulseScrollSample(nextTop, cachedMaxScroll, delta, dt);
@@ -193,6 +207,7 @@ export function useLiquidScrollSource(
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       el.removeEventListener("scroll", onScroll);
+      mo?.disconnect();
       ro?.disconnect();
       if (syncRafId && typeof window.cancelAnimationFrame === "function") {
         window.cancelAnimationFrame(syncRafId);

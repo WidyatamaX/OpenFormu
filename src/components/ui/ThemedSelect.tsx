@@ -185,12 +185,36 @@ export function ThemedSelect({
       const maxHeight = Math.max(180, Math.min(360, openAbove ? spaceAbove : spaceBelow));
       const top = openAbove ? Math.max(12, rect.top - maxHeight - 6) : rect.bottom + 6;
 
-      setPopoverStyle({
-        top,
-        left: clampedLeft,
-        width: desiredWidth,
-        maxHeight,
+      setPopoverStyle((prev) => {
+        if (
+          prev &&
+          Math.abs(prev.top - top) < 0.5 &&
+          Math.abs(prev.left - clampedLeft) < 0.5 &&
+          Math.abs(prev.width - desiredWidth) < 0.5 &&
+          Math.abs(prev.maxHeight - maxHeight) < 0.5
+        ) {
+          return prev;
+        }
+        return {
+          top,
+          left: clampedLeft,
+          width: desiredWidth,
+          maxHeight,
+        };
       });
+    };
+
+    let repositionRafId = 0;
+    const scheduleUpdatePosition = () => {
+      if (repositionRafId) return;
+      if (typeof window.requestAnimationFrame === "function") {
+        repositionRafId = window.requestAnimationFrame(() => {
+          repositionRafId = 0;
+          updatePosition();
+        });
+      } else {
+        updatePosition();
+      }
     };
 
     const handleScrollCapture = (e: Event) => {
@@ -198,7 +222,7 @@ export function ThemedSelect({
       if (target instanceof Node && popoverRef.current?.contains(target)) {
         return;
       }
-      updatePosition();
+      scheduleUpdatePosition();
     };
 
     const handlePointerOutside = (e: MouseEvent) => {
@@ -212,12 +236,15 @@ export function ThemedSelect({
     };
 
     updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", handleScrollCapture, true);
+    window.addEventListener("resize", scheduleUpdatePosition, { passive: true });
+    window.addEventListener("scroll", handleScrollCapture, { capture: true, passive: true });
     document.addEventListener("mousedown", handlePointerOutside);
 
     return () => {
-      window.removeEventListener("resize", updatePosition);
+      if (repositionRafId && typeof window.cancelAnimationFrame === "function") {
+        window.cancelAnimationFrame(repositionRafId);
+      }
+      window.removeEventListener("resize", scheduleUpdatePosition);
       window.removeEventListener("scroll", handleScrollCapture, true);
       document.removeEventListener("mousedown", handlePointerOutside);
     };

@@ -230,9 +230,9 @@ export const AdvancedModulesPreview = memo(function AdvancedModulesPreview({
               type="button"
               onClick={() => handleSelectTool(tool.target)}
               className={cn(
-                "group flex cursor-pointer flex-col justify-between rounded-xl p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
+                "group flex cursor-pointer flex-col justify-between rounded-xl p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
                 isAntiSlop
-                  ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)] hover:bg-[var(--bg-surface)]"
+                  ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--bg-surface)]"
                   : "glass-card glass-card-interactive glass-card-emerald",
               )}
             >

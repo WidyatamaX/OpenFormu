@@ -589,9 +589,11 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                   {requirement.dynamicCalculation.standardName}
                 </p>
                 <p className="text-[10px] text-[var(--text-secondary)]">
-                  {language === "id"
-                    ? requirement.dynamicCalculation.inputsSummaryId
-                    : requirement.dynamicCalculation.inputsSummaryEn}
+                  {pickLang(
+                    language,
+                    requirement.dynamicCalculation.inputsSummaryId,
+                    requirement.dynamicCalculation.inputsSummaryEn,
+                  )}
                 </p>
               </div>
               <Badge
@@ -614,7 +616,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                   )}
                 >
                   <div className="flex items-center justify-between gap-2 font-bold text-[var(--text-primary)]">
-                    <span>{language === "id" ? step.labelId : step.labelEn}</span>
+                    <span>{pickLang(language, step.labelId, step.labelEn)}</span>
                     <span className="tabular-nums text-[var(--status-success)]">
                       {step.resultLabel}
                     </span>
@@ -1411,7 +1413,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                         </div>
                         <p className="mt-0.5 text-[10px] leading-snug text-[var(--text-secondary)]">
                           {(() => {
-                            const rawReason = language === "id" ? sug.reasonId : sug.reasonEn;
+                            const rawReason = pickLang(language, sug.reasonId, sug.reasonEn);
                             return isAntiSlop
                               ? rawReason.replace(/\s*\u2014\s*/g, ", ")
                               : rawReason;

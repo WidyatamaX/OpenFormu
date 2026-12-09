@@ -141,6 +141,16 @@ export function AppShell({
 
   useLiquidScrollTarget(handleLiquidScrollFrame, isEnhanced && !isInstantMode);
 
+  useEffect(() => {
+    if (isEnhanced && !isInstantMode) return;
+    const bar = scrollBarRef.current;
+    if (bar) {
+      bar.style.transform = "scale3d(0, 1, 1)";
+      bar.style.opacity = "0";
+      bar.style.willChange = "";
+    }
+  }, [isEnhanced, isInstantMode]);
+
   const handleLanguageTriggerClick = () => {
     hapticSelection();
     if (onSelectLanguage) {

@@ -56,6 +56,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
   const capsuleRef = useRef<HTMLDivElement | null>(null);
   const lensRef = useRef<HTMLSpanElement | null>(null);
   const suppressNextClickRef = useRef(false);
+  const suppressTimerRef = useRef<number | null>(null);
   const scrubRef = useRef<{
     pointerId: number | null;
     startX: number;
@@ -76,13 +77,38 @@ export const MobileBottomNav = memo(function MobileBottomNav({
     hoveredSlot: activeSlotIndex,
   });
 
-  // Sync lens to active slot cleanly whenever route changes outside a scrub gesture
+  // Sync lens to active slot cleanly whenever route or instant-mode changes outside a scrub gesture
   useEffect(() => {
     const lens = lensRef.current;
     if (!lens || scrubRef.current.scrubbing) return;
-    engageDynamicWillChange(lens, 400);
+    if (!isInstantMode) {
+      engageDynamicWillChange(lens, 400);
+    } else if (lens.style.willChange !== "") {
+      lens.style.willChange = "";
+    }
     lens.style.transform = `translate3d(${activeSlotIndex * 100}%, 0, 0)`;
-  }, [activeSlotIndex]);
+  }, [activeSlotIndex, isInstantMode]);
+
+  // Clear capsule inline buoyancy transform whenever Enhanced continuous motion is disabled
+  useEffect(() => {
+    if (isEnhanced && !isInstantMode) return undefined;
+    const capsule = capsuleRef.current;
+    if (capsule) {
+      if (capsule.style.transform !== "") capsule.style.transform = "";
+      if (capsule.style.willChange !== "") capsule.style.willChange = "";
+      delete capsule.dataset.scrubbing;
+    }
+    return undefined;
+  }, [isEnhanced, isInstantMode]);
+
+  useEffect(() => {
+    return () => {
+      if (suppressTimerRef.current !== null && typeof window !== "undefined") {
+        window.clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Subtle GPU-only liquid buoyancy on scroll (zero CLS, zero React re-render, zero resting layer bloat)
   const handleScrollFrame = useCallback((frame: LiquidScrollFrame) => {
@@ -194,24 +220,33 @@ export const MobileBottomNav = memo(function MobileBottomNav({
 
     const rawSlot = (event.clientX - st.innerLeft) / st.slotWidth - 0.5;
     const targetSlot = cancelled ? activeSlotIndex : Math.max(0, Math.min(3, Math.round(rawSlot)));
+    const nextRoute = targetSlot < 3 ? PRIMARY_MOBILE_ROUTES[targetSlot] : undefined;
+    // Opening the "Menu" drawer (slot 3) does not immediately change `route`, so spring the lens
+    // cleanly back to `activeSlotIndex`; if the user selects an overflow route inside the drawer,
+    // `activeSlotIndex` transitions to 3 and smoothly animates the lens into place.
+    const settledSlot =
+      cancelled || targetSlot === 3 || !nextRoute || nextRoute === route
+        ? activeSlotIndex
+        : targetSlot;
 
     if (lens) {
       engageDynamicWillChange(lens, 420);
-      lens.style.transform = `translate3d(${targetSlot * 100}%, 0, 0) scale3d(1, 1, 1)`;
+      lens.style.transform = `translate3d(${settledSlot * 100}%, 0, 0) scale3d(1, 1, 1)`;
     }
 
     if (!cancelled) {
       suppressNextClickRef.current = true;
-      window.setTimeout(() => {
+      if (suppressTimerRef.current !== null) {
+        window.clearTimeout(suppressTimerRef.current);
+      }
+      suppressTimerRef.current = window.setTimeout(() => {
+        suppressTimerRef.current = null;
         suppressNextClickRef.current = false;
-      }, 60);
+      }, 280);
       if (targetSlot === 3) {
         onOpenDrawer();
-      } else {
-        const nextRoute = PRIMARY_MOBILE_ROUTES[targetSlot];
-        if (nextRoute && nextRoute !== route) {
-          onNavigate(nextRoute);
-        }
+      } else if (nextRoute && nextRoute !== route) {
+        onNavigate(nextRoute);
       }
     }
   };
@@ -233,6 +268,16 @@ export const MobileBottomNav = memo(function MobileBottomNav({
           onPointerMove={handleCapsulePointerMove}
           onPointerUp={(e) => finishScrub(e, false)}
           onPointerCancel={(e) => finishScrub(e, true)}
+          onClickCapture={(e) => {
+            if (!suppressNextClickRef.current) return;
+            suppressNextClickRef.current = false;
+            if (suppressTimerRef.current !== null) {
+              window.clearTimeout(suppressTimerRef.current);
+              suppressTimerRef.current = null;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+          }}
           className="solid-glass-chrome pointer-events-auto relative mx-auto grid max-w-md touch-none grid-cols-4 rounded-full p-1 select-none"
         >
           {/* GPU-only sliding & scrubbing Liquid Glass lens indicator */}

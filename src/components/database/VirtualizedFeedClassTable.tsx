@@ -318,7 +318,7 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                       e.stopPropagation();
                       onEditIngredient?.(ing);
                     }}
-                    aria-label={`Edit ${displayName}`}
+                    aria-label={`${pickLang(language, "Edit", "Edit")} ${displayName}`}
                     title={
                       isCustom
                         ? pickLang(language, "Edit bahan custom ini", "Edit this custom feed")
