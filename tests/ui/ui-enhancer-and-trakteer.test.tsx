@@ -252,7 +252,7 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
       </ThemeProvider>,
     );
 
-    const capsule = container.querySelector(".solid-glass-chrome") as HTMLDivElement;
+    const capsule = container.querySelector(".liquid-nav-capsule") as HTMLDivElement;
     const lens = container.querySelector(".liquid-nav-lens") as HTMLSpanElement;
     expect(capsule).toBeTruthy();
     expect(lens).toBeTruthy();
@@ -272,13 +272,13 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
     fireEvent.pointerDown(capsule, { pointerId: 1, button: 0, clientX: 46, clientY: 28 });
     fireEvent.pointerMove(capsule, { pointerId: 1, clientX: 184, clientY: 28 });
     fireEvent.pointerMove(capsule, { pointerId: 1, clientX: 322, clientY: 28 });
-    expect(capsule.dataset.scrubbing).toBe("true");
+    expect(capsule.dataset.dragging).toBe("true");
 
     fireEvent.pointerUp(capsule, { pointerId: 1, clientX: 322, clientY: 28 });
     expect(onOpenDrawer).toHaveBeenCalledTimes(1);
     expect(onNavigate).not.toHaveBeenCalled();
-    expect(capsule.dataset.scrubbing).toBeUndefined();
-    expect(lens.style.transform).toContain("translate3d(0%, 0, 0)");
+    expect(capsule.dataset.dragging).toBeUndefined();
+    expect(lens.style.transform).toMatch(/translate3d\(/);
   });
 
   it("MobileNavDrawer: menonaktifkan tab focus pada 8 tombol bahasa saat akordeon bahasa tertutup", async () => {

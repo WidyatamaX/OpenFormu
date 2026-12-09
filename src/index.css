@@ -636,6 +636,13 @@
     opacity: 0.92;
   }
 
+  /* When the WebGL Waterline droplet shader is active, soften CSS lens border so the SDF droplet edge leads */
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    [data-waterline-active="true"]
+    .liquid-nav-lens {
+    border-color: color-mix(in srgb, var(--color-primary) 16%, rgba(255, 255, 255, 0.35));
+  }
+
   /* Mode Biasa: clean translucent matte pill without blur or glow */
   [data-ui-mode="biasa"] .liquid-nav-lens {
     background: color-mix(in srgb, var(--color-primary) 14%, var(--bg-surface-elevated));
@@ -960,6 +967,8 @@
   }
 
   .neu-pill-btn {
+    position: relative;
+    overflow: hidden;
     background-color: var(--bg-surface);
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
@@ -974,12 +983,14 @@
   }
 
   .neu-pill-btn:active:not(:disabled) {
-    transform: scale3d(0.96, 0.96, 1);
+    transform: scale3d(0.97, 0.97, 1);
     transition-duration: 90ms;
     transition-timing-function: var(--ease-out);
   }
 
   .neu-cta-btn {
+    position: relative;
+    overflow: hidden;
     background-color: var(--color-primary);
     color: var(--text-on-primary);
     border: 1px solid color-mix(in srgb, var(--color-primary) 85%, white 15%);
@@ -993,9 +1004,127 @@
   }
 
   .neu-cta-btn:active:not(:disabled) {
-    transform: scale3d(0.96, 0.96, 1);
+    transform: scale3d(0.97, 0.97, 1);
     transition-duration: 90ms;
     transition-timing-function: var(--ease-out);
+  }
+
+  /* Nimbus .lc-pay Liquid Glass Button Materiality (Enhanced mode + Visual Effects ON only;
+     ZERO WebGL contexts, ZERO backdrop-filter, ZERO layout transitions, >= 4.5:1 WCAG AA all 6 palettes) */
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .neu-pill-btn {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--bg-surface-elevated) 66%, rgba(255, 255, 255, 0.72)) 0%,
+      color-mix(in srgb, var(--color-primary) 7%, rgba(255, 255, 255, 0.34)) 100%
+    );
+    border-color: color-mix(in srgb, var(--color-primary) 20%, rgba(255, 255, 255, 0.68));
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.92),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.48),
+      inset 0 -2px 6px color-mix(in srgb, var(--color-primary) 14%, transparent),
+      0 6px 16px -10px color-mix(in srgb, var(--color-primary) 34%, rgba(0, 0, 0, 0.24));
+  }
+
+  [data-mode="dark"][data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not(
+      [data-motion-engine="css_native"]
+    )
+    .neu-pill-btn {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 10%, rgba(255, 255, 255, 0.09)) 0%,
+      color-mix(in srgb, var(--bg-surface-elevated) 76%, rgba(255, 255, 255, 0.04)) 100%
+    );
+    border-color: color-mix(in srgb, var(--color-primary) 22%, rgba(255, 255, 255, 0.16));
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.34),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.13),
+      inset 0 -2px 6px color-mix(in srgb, var(--color-primary) 16%, transparent),
+      0 8px 18px -10px rgba(0, 0, 0, 0.62);
+  }
+
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .neu-cta-btn {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 86%, white 14%) 0%,
+      color-mix(in srgb, var(--color-primary) 94%, transparent) 100%
+    );
+    border-color: color-mix(in srgb, var(--color-primary) 62%, rgba(255, 255, 255, 0.48));
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.56),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+      inset 0 -2px 6px rgba(0, 0, 0, 0.18),
+      0 8px 20px -10px color-mix(in srgb, var(--color-primary) 58%, rgba(0, 0, 0, 0.34));
+  }
+
+  [data-mode="dark"][data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not(
+      [data-motion-engine="css_native"]
+    )
+    .neu-cta-btn {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 94%, white 6%) 0%,
+      color-mix(in srgb, var(--color-primary) 86%, var(--bg-surface-elevated) 14%) 100%
+    );
+    border-color: color-mix(in srgb, var(--color-primary) 72%, rgba(255, 255, 255, 0.32));
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.48),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+      inset 0 -2px 6px rgba(0, 0, 0, 0.22),
+      0 8px 20px -10px var(--glow-primary-soft, rgba(0, 0, 0, 0.6));
+  }
+
+  /* Composite-only specular sheen pseudo layer (opacity transition only, zero box-shadow animation) */
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .neu-pill-btn::after,
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .neu-cta-btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.08) 42%,
+      rgba(255, 255, 255, 0) 64%
+    );
+    opacity: 0.42;
+    transition: opacity 150ms var(--ease-out);
+  }
+
+  [data-mode="dark"][data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not(
+      [data-motion-engine="css_native"]
+    )
+    .neu-pill-btn::after,
+  [data-mode="dark"][data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not(
+      [data-motion-engine="css_native"]
+    )
+    .neu-cta-btn::after {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.04) 42%,
+      rgba(255, 255, 255, 0) 64%
+    );
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+      .neu-pill-btn:hover:not(:disabled)::after,
+    [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+      .neu-cta-btn:hover:not(:disabled)::after {
+      opacity: 0.88;
+    }
+  }
+
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .neu-pill-btn:active:not(:disabled)::after,
+  [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]):not([data-motion-engine="css_native"])
+    .neu-cta-btn:active:not(:disabled)::after {
+    opacity: 0.95;
   }
 
   .neu-active-sidebar-tile {

@@ -1,13 +1,27 @@
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Calculator, FolderOpen, Menu, Wheat } from "lucide-react";
 import { useLiquidScrollTarget, type LiquidScrollFrame } from "../../hooks/use-liquid-scroll";
-import { useNavPillDrag } from "../../hooks/use-nav-pill-drag";
+import {
+  useNavPillDrag,
+  type NavPillDragFrame,
+  type NavPillFlowEvent,
+  type NavPillGeometrySnapshot,
+} from "../../hooks/use-nav-pill-drag";
 import type { AppRoute } from "../../hooks/use-prototype-store";
 import { pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage } from "../../types";
 import { cn } from "../../utils/cn";
 import { hapticSelection } from "../../utils/haptics";
+import { LiquidGlassWaterline, type LiquidGlassWaterlineHandle } from "../ui/LiquidGlassWaterline";
 import { NAV_ITEMS, getNavLabel } from "./navigation-config";
 
 export interface MobileBottomNavProps {
@@ -39,9 +53,9 @@ function renderMobileIcon(id: AppRoute, active: boolean) {
 
 /**
  * Bottom navigation for mobile viewports (< 768px) with >= 44px tap targets and safe-area insets.
- * - Mode Enhanced: Floating translucent capsule with a real Liquid Glass pill indicator
- *   (palette-tinted translucent glass, inner top-edge specular rim, <= 10px single-surface blur,
- *   1:1 finger drag with velocity stretch/squash and velocity-seeded spring settle).
+ * - Mode Enhanced: Floating translucent capsule with a real Liquid Glass pill indicator powered by
+ *   a single self-stopping Nimbus Waterline WebGL droplet canvas (0% idle GPU) layered cleanly over
+ *   the <= 10px backdrop-blur CSS glass lens (automatic CSS fallback if WebGL is unavailable).
  * - Mode Biasa: Docked bottom bar with translucent matte pill and smooth spring drag/tap motion.
  * - Mode Profesional: Crisp flat hairline docked bar with flat indicator pill (no glass/glow/blur).
  * - Visual Effects OFF / prefers-reduced-motion: instant settle, zero blur, zero spring bounce.
@@ -60,10 +74,40 @@ export const MobileBottomNav = memo(function MobileBottomNav({
   const isVisualEffectsOff =
     themeCtx?.motionEngine === "css_native" || themeCtx?.renderingEngine === "crisp";
 
+  const [prefersReduced, setPrefersReduced] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false,
+  );
+  const [waterlineReady, setWaterlineReady] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return undefined;
+    }
+    const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = (event: MediaQueryListEvent) => setPrefersReduced(event.matches);
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    }
+    return undefined;
+  }, []);
+
+  const mountWaterline = isEnhanced && !isVisualEffectsOff && !prefersReduced;
   const activeSlotIndex = isOverflowRoute ? 3 : Math.max(0, PRIMARY_MOBILE_ROUTES.indexOf(route));
 
   const trackRef = useRef<HTMLDivElement | null>(null);
   const pillRef = useRef<HTMLSpanElement | null>(null);
+  const waterlineRef = useRef<LiquidGlassWaterlineHandle | null>(null);
+  const geomRef = useRef({
+    trackWidth: 0,
+    trackHeight: 0,
+    pillTop: 4,
+    pillHeight: 44,
+    activeLeft: 4,
+    activeWidth: 88,
+  });
   const routeRef = useRef(route);
   const activeSlotRef = useRef(activeSlotIndex);
 
@@ -71,6 +115,75 @@ export const MobileBottomNav = memo(function MobileBottomNav({
     routeRef.current = route;
     activeSlotRef.current = activeSlotIndex;
   }, [route, activeSlotIndex]);
+
+  const handleWaterlineReady = useCallback((ready: boolean) => {
+    setWaterlineReady(ready);
+    if (ready) {
+      const g = geomRef.current;
+      if (g.trackWidth > 0 && g.activeWidth > 0) {
+        const h = Math.max(24, g.pillHeight);
+        waterlineRef.current?.syncLayout(g.trackWidth, g.trackHeight, g.trackHeight * 0.5, {
+          cx: g.activeLeft + g.activeWidth * 0.5,
+          cy: g.pillTop + h * 0.5,
+          w: g.activeWidth,
+          h,
+          r: h * 0.5,
+        });
+      }
+    }
+  }, []);
+
+  const handleGeometrySync = useCallback((snap: NavPillGeometrySnapshot) => {
+    geomRef.current = {
+      trackWidth: snap.trackWidth,
+      trackHeight: snap.trackHeight,
+      pillTop: snap.pillTop,
+      pillHeight: snap.pillHeight,
+      activeLeft: snap.activeTab.left,
+      activeWidth: snap.activeTab.width,
+    };
+    const h = Math.max(24, snap.pillHeight);
+    waterlineRef.current?.syncLayout(snap.trackWidth, snap.trackHeight, snap.trackHeight * 0.5, {
+      cx: snap.activeTab.left + snap.activeTab.width * 0.5,
+      cy: snap.pillTop + h * 0.5,
+      w: snap.activeTab.width,
+      h,
+      r: h * 0.5,
+    });
+  }, []);
+
+  const handleDragFrame = useCallback((frame: NavPillDragFrame) => {
+    const g = geomRef.current;
+    const h = Math.max(24, g.pillHeight);
+    waterlineRef.current?.setHeadImmediate(
+      {
+        cx: frame.left + frame.width * 0.5,
+        cy: g.pillTop + h * 0.5,
+        w: frame.width,
+        h,
+        r: h * 0.5,
+      },
+      frame.velocityPxPerSec,
+    );
+  }, []);
+
+  const handleFlowLaunch = useCallback((event: NavPillFlowEvent) => {
+    const g = geomRef.current;
+    const h = Math.max(24, g.pillHeight);
+    waterlineRef.current?.flowTo(
+      {
+        cx: event.targetTab.left + event.targetTab.width * 0.5,
+        cy: g.pillTop + h * 0.5,
+        w: event.targetTab.width,
+        h,
+        r: h * 0.5,
+      },
+      {
+        initialVx: event.initialVelocityPxPerSec,
+        isDragRelease: event.isDragRelease,
+      },
+    );
+  }, []);
 
   const commitRouteOnce = useCallback(
     (nextRoute: AppRoute) => {
@@ -116,6 +229,9 @@ export const MobileBottomNav = memo(function MobileBottomNav({
     liquidPhysics: !isProfesional && !isVisualEffectsOff,
     onBoundaryCross: handleBoundaryCross,
     onReleaseCommit: handleReleaseCommit,
+    onGeometrySync: handleGeometrySync,
+    onDragFrame: handleDragFrame,
+    onFlowLaunch: handleFlowLaunch,
   });
 
   // Clear capsule inline buoyancy transform whenever Enhanced continuous motion is disabled
@@ -157,13 +273,32 @@ export const MobileBottomNav = memo(function MobileBottomNav({
   const handlePrimaryTap = (slotIndex: number, id: AppRoute) => {
     if (shouldSuppressClick()) return;
     hapticSelection();
-    animateToSlot(slotIndex, id !== route);
+    if (id === route) {
+      const g = geomRef.current;
+      if (g.activeWidth > 0) {
+        waterlineRef.current?.rippleAt(
+          g.activeLeft + g.activeWidth * 0.5,
+          g.pillTop + Math.max(24, g.pillHeight) * 0.5,
+          0.45,
+        );
+      }
+      return;
+    }
+    animateToSlot(slotIndex, true);
     commitRouteOnce(id);
   };
 
   const handleDrawerTap = () => {
     if (shouldSuppressClick()) return;
     hapticSelection();
+    const g = geomRef.current;
+    if (g.trackWidth > 0) {
+      waterlineRef.current?.rippleAt(
+        g.trackWidth * 0.875,
+        g.pillTop + Math.max(24, g.pillHeight) * 0.5,
+        0.48,
+      );
+    }
     onOpenDrawer();
   };
 
@@ -193,6 +328,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
       <div
         ref={trackRef}
         data-nav-track="true"
+        data-waterline-active={mountWaterline && waterlineReady ? "true" : undefined}
         onClickCapture={(event) => {
           if (!shouldSuppressClick()) return;
           event.preventDefault();
@@ -205,7 +341,8 @@ export const MobileBottomNav = memo(function MobileBottomNav({
             : "h-full w-full items-stretch gap-1",
         )}
       >
-        {/* GPU-only travelling Liquid Glass pill indicator (transform owned exclusively by rAF ref) */}
+        {/* GPU-only travelling Liquid Glass pill indicator (transform owned exclusively by rAF ref;
+            provides <=10px optical backdrop blur & automatic CSS glass fallback when WebGL is inactive) */}
         <span
           ref={pillRef}
           aria-hidden="true"
@@ -219,6 +356,15 @@ export const MobileBottomNav = memo(function MobileBottomNav({
                 : "top-0 bottom-0 rounded-xl",
           )}
         />
+
+        {/* Single lightweight self-stopping WebGL Nimbus Waterline droplet shader (Enhanced + Effects ON only) */}
+        {mountWaterline && (
+          <LiquidGlassWaterline
+            ref={waterlineRef}
+            onWebGLReady={handleWaterlineReady}
+            className="pointer-events-none absolute inset-0 z-[2] h-full w-full rounded-full"
+          />
+        )}
 
         {PRIMARY_MOBILE_ROUTES.map((id, slotIndex) => {
           const item = NAV_ITEMS.find((n) => n.id === id)!;

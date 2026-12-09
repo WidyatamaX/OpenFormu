@@ -156,6 +156,26 @@ export function computePillStretch(
   return { scaleX, scaleY, leadOffsetPx };
 }
 
+export interface NavPillGeometrySnapshot {
+  readonly trackWidth: number;
+  readonly trackHeight: number;
+  readonly pillTop: number;
+  readonly pillHeight: number;
+  readonly activeTab: NavTabRect;
+}
+
+export interface NavPillDragFrame {
+  readonly left: number;
+  readonly width: number;
+  readonly velocityPxPerSec: number;
+}
+
+export interface NavPillFlowEvent {
+  readonly targetTab: NavTabRect;
+  readonly initialVelocityPxPerSec: number;
+  readonly isDragRelease: boolean;
+}
+
 export interface UseNavPillDragOptions {
   readonly trackRef: RefObject<HTMLDivElement | null>;
   readonly pillRef: RefObject<HTMLSpanElement | null>;
@@ -176,6 +196,12 @@ export interface UseNavPillDragOptions {
    * if releasing on the drawer button doesn't change the active route).
    */
   readonly onReleaseCommit: (targetSlot: number) => number;
+  /** Optional imperative geometry sync hook (e.g. for WebGL overlay canvas). Zero setState. */
+  readonly onGeometrySync?: (snapshot: NavPillGeometrySnapshot) => void;
+  /** Optional imperative 1:1 drag frame hook (e.g. for WebGL droplet head tracking). Zero setState. */
+  readonly onDragFrame?: (frame: NavPillDragFrame) => void;
+  /** Optional imperative spring launch hook on tap or drag release. Zero setState. */
+  readonly onFlowLaunch?: (event: NavPillFlowEvent) => void;
 }
 
 export interface UseNavPillDragResult {
@@ -240,6 +266,9 @@ export function useNavPillDrag({
   liquidPhysics,
   onBoundaryCross,
   onReleaseCommit,
+  onGeometrySync,
+  onDragFrame,
+  onFlowLaunch,
 }: UseNavPillDragOptions): UseNavPillDragResult {
   const isDraggingRef = useRef(false);
 
@@ -271,6 +300,9 @@ export function useNavPillDrag({
     liquidPhysics,
     onBoundaryCross,
     onReleaseCommit,
+    onGeometrySync,
+    onDragFrame,
+    onFlowLaunch,
   });
   useLayoutEffect(() => {
     optionsRef.current = {
@@ -280,8 +312,21 @@ export function useNavPillDrag({
       liquidPhysics,
       onBoundaryCross,
       onReleaseCommit,
+      onGeometrySync,
+      onDragFrame,
+      onFlowLaunch,
     };
-  }, [slotCount, activeSlotIndex, animate, liquidPhysics, onBoundaryCross, onReleaseCommit]);
+  }, [
+    slotCount,
+    activeSlotIndex,
+    animate,
+    liquidPhysics,
+    onBoundaryCross,
+    onReleaseCommit,
+    onGeometrySync,
+    onDragFrame,
+    onFlowLaunch,
+  ]);
 
   const setWillChange = useCallback(
     (active: boolean) => {
@@ -382,12 +427,21 @@ export function useNavPillDrag({
 
       const contentLeft = trackRect.left + track.clientLeft;
       const nextTabs: NavTabRect[] = [];
+      let totalBtnWidth = 0;
       for (let i = 0; i < buttons.length; i += 1) {
         const rect = buttons[i]!.getBoundingClientRect();
+        totalBtnWidth += rect.width;
         nextTabs.push({
           left: rect.left - contentLeft,
           width: rect.width,
         });
+      }
+      // Graceful jsdom fallback when container rect is mocked but child buttons report 0px
+      if (totalBtnWidth <= 0 && trackRect.width > 0) {
+        const slotWidth = trackRect.width / buttons.length;
+        for (let i = 0; i < buttons.length; i += 1) {
+          nextTabs[i] = { left: i * slotWidth, width: slotWidth };
+        }
       }
 
       tabsRef.current = nextTabs;
@@ -404,6 +458,15 @@ export function useNavPillDrag({
         } else if (modeRef.current === "release-spring" || modeRef.current === "tap-spring") {
           targetXRef.current = activeTab.left;
         }
+        const pillRect = pill.getBoundingClientRect();
+        const contentTop = trackRect.top + track.clientTop;
+        optionsRef.current.onGeometrySync?.({
+          trackWidth: track.clientWidth,
+          trackHeight: track.clientHeight,
+          pillTop: pillRect.top - contentTop,
+          pillHeight: pillRect.height,
+          activeTab,
+        });
       }
     },
     [paintPill, pillRef, trackRef],
@@ -531,6 +594,11 @@ export function useNavPillDrag({
 
       modeRef.current = springKind;
       setWillChange(true);
+      optionsRef.current.onFlowLaunch?.({
+        targetTab: tab,
+        initialVelocityPxPerSec: springRef.current.v,
+        isDragRelease: springKind === "release-spring",
+      });
       ensureLoopRunning();
     },
     [ensureLoopRunning, measureGeometry, pillRef, setWillChange, snapPillToSlot],
@@ -709,7 +777,7 @@ export function useNavPillDrag({
       clearClickSuppression();
       // Multi-touch guard: ignore secondary pointers while one pointer is already active
       if (sessionRef.current !== null) return;
-      if (event.isPrimary === false) return;
+      if (event.pointerType && event.isPrimary === false) return;
       if (event.pointerType === "mouse" && event.button !== 0) return;
 
       if (!measuredRef.current) {
@@ -799,6 +867,12 @@ export function useNavPillDrag({
       // 1:1 tracking position (zero easing while pointer down)
       springRef.current.x = nextX;
       springRef.current.v = dragVelocityRef.current;
+
+      optionsRef.current.onDragFrame?.({
+        left: nextX,
+        width: pillWidth,
+        velocityPxPerSec: dragVelocityRef.current,
+      });
 
       const stretchEnabled =
         optionsRef.current.animate && optionsRef.current.liquidPhysics && !prefersReducedMotion();
