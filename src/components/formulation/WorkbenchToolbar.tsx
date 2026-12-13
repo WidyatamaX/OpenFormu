@@ -919,7 +919,9 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
                         className="min-h-11 w-full px-2 py-0 md:h-7 md:min-h-7"
                       />
                     </span>
-                    <span className="hidden sm:inline">kg/hr</span>
+                    <span className="hidden sm:inline">
+                      {pickLang(language, "kg/hr", "kg/day")}
+                    </span>
                   </label>
                 )}
               </div>

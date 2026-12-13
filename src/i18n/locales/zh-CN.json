@@ -834,5 +834,7 @@
   "Recipe name is required.": "请输入配方名称。",
   "Custom nutrient name is required.": "请输入自定义营养指标名称。",
   "Min value cannot exceed Max.": "最小值不能大于最大值。",
-  "Maximum limit of 50 custom nutrients reached.": "已达到 50 个自定义营养指标的上限。"
+  "Maximum limit of 50 custom nutrients reached.": "已达到 50 个自定义营养指标的上限。",
+  "DM/head/day": "干物质/头/日",
+  "As-Fed/head/day": "风干/头/日"
 }

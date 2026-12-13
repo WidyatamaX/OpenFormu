@@ -834,5 +834,7 @@
   "Recipe name is required.": "Ein Rezeptname ist erforderlich.",
   "Custom nutrient name is required.": "Name des benutzerdefinierten Nährstoffs ist erforderlich.",
   "Min value cannot exceed Max.": "Der Mindestwert darf den Höchstwert nicht überschreiten.",
-  "Maximum limit of 50 custom nutrients reached.": "Maximales Limit von 50 benutzerdefinierten Nährstoffen erreicht."
+  "Maximum limit of 50 custom nutrients reached.": "Maximales Limit von 50 benutzerdefinierten Nährstoffen erreicht.",
+  "DM/head/day": "TM/Tier/Tag",
+  "As-Fed/head/day": "Frischmasse/Tier/Tag"
 }

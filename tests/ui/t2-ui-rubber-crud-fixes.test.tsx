@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { BatchMixerCalculator } from "../../src/components/analytics/BatchMixerCalculator";
 import { ShadowPriceTab } from "../../src/components/analytics/ShadowPriceTab";
 import { WhatIfManualLock } from "../../src/components/analytics/WhatIfManualLock";
 import { AddEditIngredientModal } from "../../src/components/database/AddEditIngredientModal";
@@ -24,6 +25,7 @@ import { SaveRecipeDialog } from "../../src/components/recipes/SaveRecipeDialog"
 import { SavedRecipesPage } from "../../src/components/recipes/SavedRecipesPage";
 import {
   DEFAULT_CONFIG,
+  KEARL_REQUIREMENTS,
   MOCK_INGREDIENTS,
   MOCK_NUTRIENTS,
   MOCK_REQUIREMENTS,
@@ -569,5 +571,83 @@ describe("Tahap 2 — UI Binding, CRUD Edge Cases, Overscroll & Portal Regressio
     expect(outcome?.error).toBe("Custom nutrient name is required.");
 
     storeHook.unmount();
+  });
+
+  it("renders English units (DM, kg/day, DM/head/day, As-Fed/head/day, BW) without Indonesian leaks in BatchMixerCalculator and IngredientDesktopTable", () => {
+    const poultryReq = MOCK_REQUIREMENTS[0]!;
+    const poultryRes = evaluateMockFormulation(MOCK_INGREDIENTS, poultryReq, DEFAULT_CONFIG);
+    const poultryBatch = render(
+      <BatchMixerCalculator
+        composition={poultryRes.composition}
+        ingredients={MOCK_INGREDIENTS}
+        activeBasis="as_fed"
+        batchSizeKg={100}
+        onSetBatchSize={vi.fn()}
+        requirement={poultryReq}
+        language="en"
+      />,
+    );
+    const poultryText = poultryBatch.container.textContent ?? "";
+    expect(poultryText).toContain("kg/day");
+    expect(poultryText).toContain("g DM/head/day");
+    expect(poultryText).toContain("g As-Fed/head/day");
+    expect(poultryText).not.toContain("kg/hr");
+    expect(poultryText).not.toContain("BK/ekor/hr");
+    expect(poultryText).not.toContain("As-Fed/ekor/hr");
+    poultryBatch.unmount();
+
+    const beefReq = KEARL_REQUIREMENTS[0]!;
+    const beefBatch = render(
+      <BatchMixerCalculator
+        composition={poultryRes.composition}
+        ingredients={MOCK_INGREDIENTS}
+        activeBasis="dry_matter"
+        batchSizeKg={100}
+        onSetBatchSize={vi.fn()}
+        requirement={beefReq}
+        language="en"
+      />,
+    );
+    const beefText = beefBatch.container.textContent ?? "";
+    expect(beefText).toContain("kg/day");
+    expect(beefText).toContain("% BW (");
+    expect(beefText).toContain("% BW Fresh");
+    expect(beefText).not.toContain("kg/hr");
+    expect(beefText).not.toContain("% BB");
+    beefBatch.unmount();
+
+    const dmFeed: Ingredient = {
+      ...MOCK_INGREDIENTS[0]!,
+      id: "dm-basis-feed",
+      name: "Rumput Gajah",
+      nameEn: "Napier Grass",
+      basis: "dry_matter",
+    };
+    const afFeed: Ingredient = {
+      ...MOCK_INGREDIENTS[0]!,
+      id: "af-basis-feed",
+      name: "Jagung Kuning",
+      nameEn: "Yellow Corn",
+      basis: "as_fed",
+    };
+    const table = render(
+      <IngredientDesktopTable
+        ingredients={[dmFeed, afFeed]}
+        allIngredients={[dmFeed, afFeed]}
+        allNutrients={MOCK_NUTRIENTS}
+        activeBasis="dry_matter"
+        showAdvanceColumns={false}
+        tableViewTier="standard"
+        language="en"
+        onUpdateIngredient={vi.fn()}
+        onBatchIngredientsUpdate={vi.fn()}
+        onResetPriceOverride={vi.fn()}
+        onOpenDetail={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("DM")).toBeInTheDocument();
+    expect(screen.getByText("AF")).toBeInTheDocument();
+    expect(screen.queryByText("BK")).not.toBeInTheDocument();
+    table.unmount();
   });
 });

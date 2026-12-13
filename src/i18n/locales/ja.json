@@ -834,5 +834,7 @@
   "Recipe name is required.": "レシピ名は必須です。",
   "Custom nutrient name is required.": "カスタム栄養素名は必須です。",
   "Min value cannot exceed Max.": "最小値は最大値を超えることはできません。",
-  "Maximum limit of 50 custom nutrients reached.": "カスタム栄養素の上限（50件）に達しました。"
+  "Maximum limit of 50 custom nutrients reached.": "カスタム栄養素の上限（50件）に達しました。",
+  "DM/head/day": "乾物/頭/日",
+  "As-Fed/head/day": "現物/頭/日"
 }

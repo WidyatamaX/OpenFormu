@@ -210,7 +210,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
           </div>
           {!compactName && (
             <Badge tone={ing.basis === "as_fed" ? "neutral" : "emerald"}>
-              {ing.basis === "as_fed" ? "AF" : "BK"}
+              {ing.basis === "as_fed" ? "AF" : pickLang(language, "BK", "DM")}
             </Badge>
           )}
         </div>

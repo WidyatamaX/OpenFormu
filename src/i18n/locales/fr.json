@@ -834,5 +834,7 @@
   "Recipe name is required.": "Le nom de la recette est requis.",
   "Custom nutrient name is required.": "Le nom du nutriment personnalisé est requis.",
   "Min value cannot exceed Max.": "La valeur Min ne peut pas dépasser Max.",
-  "Maximum limit of 50 custom nutrients reached.": "Limite maximale de 50 nutriments personnalisés atteinte."
+  "Maximum limit of 50 custom nutrients reached.": "Limite maximale de 50 nutriments personnalisés atteinte.",
+  "DM/head/day": "MS/animal/j",
+  "As-Fed/head/day": "Brut/animal/j"
 }

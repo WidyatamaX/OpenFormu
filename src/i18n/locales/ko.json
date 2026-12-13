@@ -834,5 +834,7 @@
   "Recipe name is required.": "레시피 이름은 필수입니다.",
   "Custom nutrient name is required.": "사용자 지정 영양소 이름은 필수입니다.",
   "Min value cannot exceed Max.": "최소값은 최대값보다 클 수 없습니다.",
-  "Maximum limit of 50 custom nutrients reached.": "사용자 지정 영양소 최대 한도(50개)에 도달했습니다."
+  "Maximum limit of 50 custom nutrients reached.": "사용자 지정 영양소 최대 한도(50개)에 도달했습니다.",
+  "DM/head/day": "건물/두/일",
+  "As-Fed/head/day": "원물/두/일"
 }
