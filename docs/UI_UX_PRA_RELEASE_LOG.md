@@ -399,3 +399,55 @@ Measured via `node scripts/profile-ui.mjs --label=after --skip-build --port=4197
   - `node out/stress-audit-v4.mjs`: **PASS**.
   - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`.
   - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified identical SHA-256 across `Pre-Deploy (Testing)` and `.local-builds/v1.3.1-pra-ui-ux.7/`).
+
+---
+
+### `v1.3.1-pra-ui-ux.8` — Internal Single-Target SK Band Solver, Android 1:1 Synced Carousel, Desktop 64px Header & Liquid Morph, Trakteer Cleanup & Zero-Compromise Database Perf
+
+- **Status:** Built, Stress-Audited & Verified (`2026-12-13`, branch `UI/UX`, commits `c5cd5b5`, `545ae20`, `73b569d`, `73b5033`)
+- **Local Build Output:**
+  - Web PWA: `.local-builds/v1.3.1-pra-ui-ux.8/dist-web` (42 files, `6,823.5 KB`; entry JS `689.90 KB` / gzip `188.32 KB`, CSS `215.13 KB`)
+  - Native WebView (Capacitor/Tauri assets): `.local-builds/v1.3.1-pra-ui-ux.8/dist-native` (39 files, `6,805.7 KB`; zero `sw.js`)
+  - Manifest: `.local-builds/v1.3.1-pra-ui-ux.8/build-manifest.json`
+  - Android Capacitor Sync: `npx cap sync android` synced `dist-native` into `android/app/src/main/assets/public` (`@capacitor/filesystem@8.1.5`, `@capacitor/haptics@8.0.2`, `@capacitor/share@8.0.3`).
+  - **Android Debug APK (`OpenFormu-v1.3.1-pra-ui-ux.8-android-debug.apk`):** Built from `73b5033` via `.\gradlew.bat assembleDebug --no-daemon` (`BUILD SUCCESSFUL`, 184 tasks, exit `0`, zero `android/local.properties` created).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.8-android-debug.apk`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.8/OpenFormu-v1.3.1-pra-ui-ux.8-android-debug.apk`
+    - Size: `8,092,264` bytes (`~7.72 MiB`)
+    - SHA-256 (verified identical in both folders): `B5946BD1B6BCE1BE71D6EB277461BC01B111FCC2D0AB9F76FE4ADE516E18786D`
+    - Verification: `apksigner verify --verbose --print-certs` (build-tools `36.0.0`) -> `Verifies` (APK Signature Scheme v2 = `true`, Signer #1 Android Debug); `aapt2 dump badging` -> `io.github.widyatamax.openformu` v`1.3.1` (`versionCode=16`, `minSdkVersion=24`, `targetSdkVersion=36`, `INTERNET` + `VIBRATE`).
+  - **Windows x64 Portable EXE (`OpenFormu-v1.3.1-pra-ui-ux.8-windows-portable.exe`):** Built from `73b5033` via offline `tauri build --target x86_64-pc-windows-msvc --bundles nsis` with `lld-link` / `clang-cl` / `llvm-rc` / `xwin` (exit `0`; `src-tauri/Cargo.toml` restored & `src-tauri/Cargo.lock` deleted).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.8-windows-portable.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.8/OpenFormu-v1.3.1-pra-ui-ux.8-windows-portable.exe`
+    - Size: `13,637,632` bytes (`~13.01 MiB`)
+    - SHA-256 (verified identical in both folders): `3397FF5A1F95BD95D8349562512AA11C4DCFABA6E377E3CF8B554ED40442AE9B`
+    - Verification: `llvm-readobj --coff-imports` confirms 24 OS-builtin Windows DLLs only (zero external DLL dependencies); 3-second isolated WebView2 runtime smoke test passed (`AliveAfter3s=True`, `WorkingSetMiB=38.0`, clean stop).
+  - **Windows x64 NSIS Setup EXE (`OpenFormu-v1.3.1-pra-ui-ux.8-windows-setup.exe`):**
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.8-windows-setup.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.8/OpenFormu-v1.3.1-pra-ui-ux.8-windows-setup.exe`
+    - Size: `4,554,849` bytes (`~4.34 MiB`)
+    - SHA-256 (verified identical in both folders): `CF6B81B54821198C62047744E28703850464578476FE6E3B7650649C21F614FD`
+  - **Pre-Deploy Hygiene:** Replaced all 3 stale `v1.3.1-pra-ui-ux.7` binaries in `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` with verified `v1.3.1-pra-ui-ux.8` binaries (0 locked files remained) while preserving `.local-builds/v1.3.1-pra-ui-ux.7/` archive.
+- **Changes (`c5cd5b5`, `545ae20`, `73b569d`, `73b5033`):**
+  - **Internal Single-Target Crude Fiber (SK / `cf`) Optimization (`c5cd5b5` — strictly hidden in solver, zero UI/CSS/i18n strings):**
+    - Added `src/solver/singleTargetFiberBand.ts` defining piecewise-linear convex LP soft bands strictly guarded to `singleTargetMode && nutrientId === "cf" && isUpperOnly && target > 0`: **Unggas (Poultry)** `83%–93%` primary (`0` penalty), `>93%–97%` upper medium tolerance (lighter penalty), `<83%` or `>97%` high penalty; **Ruminansia (Ruminants)** `88%–98%` primary (`0` penalty), `<88%` or `>98%` high penalty; graceful `null` fallback for other species (swine/fish/rabbit).
+    - Wired soft LP slack/surplus rows in `src/solver/buildModel.ts` across all strategies (Modes 1–5) while preserving hard upper cap (`<= T` or `<= 1.025*T` elastic), excluding soft band rows from IIS (`src/solver/iis.ts`), evaluating 1-stage & 2-stage band rows in `src/solver/ingredientAdvisor.ts`, and recognizing ruminant `>= 88%` SK as `"met"` in `src/solver/modelHelpers.ts`. Min–Max (Range) mode and all non-SK nutrients remain mathematically identical.
+    - Added 14 new unit + live HiGHS integration tests in `tests/solver-single-target-sk.test.ts` (and updated `tests/solver-single-target-advisor.test.ts`).
+  - **Zero-Compromise Database Performance Engineering & Zero-CLS GPU Virtualizer (`545ae20`, `73b5033`):**
+    - Unified 7 simultaneously mounted Feed-Class tables + 7 nested 360px scrollboxes into a single `UnifiedFeedDatabaseTable` (`src/components/database/VirtualizedFeedClassTable.tsx`) using `@tanstack/react-virtual` over flattened `[header | empty | ingredient]` rows with exact fixed heights (`56px`/`72px`/`64px`/`68px`), GPU `position: absolute; transform: translate3d(0, y, 0)` positioning (eliminating `topPad`/`bottomPad` table spacer layout shifts to `CLS = 0.0000`), 32-slot DOM recycling, `startTransition` concurrent scroll commits, velocity-adaptive fling coalescing, and full ARIA table semantics.
+    - Decomposed `IngredientLibraryPage.tsx` (1,199 -> ~360 lines) into memoized `DatabaseClassTabsBar.tsx`, `DatabaseColumnControls.tsx` (with `min-w-11 md:min-w-0` fixing 42px CJK mobile touch targets), `ingredientIndexCache.ts` (`WeakMap` pre-index & O(1) empty-query groups), and `formatCache.ts` (cached `Intl.NumberFormat` + `WeakMap` formatted-cell cache); virtualized `RequirementLibraryPage.tsx` (>24 items) & `SavedRecipesPage.tsx` (>20 items); upgraded `AllIngredientsCatalogTable.tsx` & memoized `AddEditIngredientModal.tsx`.
+    - Added Vite `manualChunks` code-splitting (`vite.config.ts`) cutting initial entry JS from `1,916.03 KB` to `689.90 KB` (`-64.0%`).
+  - **Android 1:1 Synced Horizontal Carousel, Desktop Dynamic Liquid Height Morph, Flush 64px Header Alignment & Trakteer Cleanup (`73b569d`):**
+    - Removed `"Traktir cendol kreator"` / `"Treat creator to cendol"` subtitle from `TrakteerSupportButton.tsx`, neutralized tooltip copy, cleaned dead locale keys across all 6 JSONs (`de`, `es`, `fr`, `ja`, `ko`, `zh-CN`), and updated `TRAKTEER_FALLBACK_URL` / `DEFAULT_SUPPORT_REDIRECT_URL` / `public/support.html` / `public/catalog/manifest.json` to **`https://trakteer.id/reza_widyatamax`** (with stale localStorage migration guard in `src/storage/catalogSync.ts`).
+    - Refactored `< 768px` primary tabs (`formulation`, `ingredients`, `recipes`) into a keep-alive horizontal sliding carousel (`src/App.tsx`, `src/components/layout/AppShell.tsx`, `src/components/layout/MobileBottomNav.tsx`, `src/hooks/use-nav-pill-drag.ts`, `src/index.css`) with zero-setState bidirectional 1:1 sync (`MobileCarouselSyncBus` + `useMobileCarouselSwipe`, `touch-action: pan-y`, skips inputs/selects/textareas/`[data-swipe-ignore]`/horizontally-scrollable tables, `>30%` threshold or fast flick velocity, synchronized damped spring on both carousel track & Liquid Glass pill + Waterline droplet, `startTransition` commit, independent scroll per pane, Menu drawer & overflow routes intact).
+    - Added continuous `interpolateNavPillSize` + GPU `scaleY` / `sizeSpringRef` height morphing in `use-nav-pill-drag.ts` & `LiquidGlassWaterline.tsx` so Desktop sidebar Liquid Glass pill morphs smoothly between `Formulasi Ransum` (`60px`) and `Database Bahan` (`40px`) with zero button resizing and zero abrupt jump.
+    - Aligned Desktop main `<header data-app-header="true">` (`lg:h-[64px] lg:min-h-[64px]`) flush with `DesktopSidebar` `h-[64px]` (`0.00px` diff across `Enhance`, `Standar`, and `Profesional`) without shrinking the `36x36` logo or `19px` `OpenFormu` text.
+- **6x-CPU Playwright Metrics & Verification Summary (`v1.3.1-pra-ui-ux.8` on `73b5033`):**
+  - **BEFORE vs AFTER Database & Bundle:** Initial entry JS `1,916.03 KB -> 689.90 KB` (`-64.0%`); Mobile Database `paneNodes` `1,874 -> 783` (`-58.2%`), total App DOM `2,843 -> 1,764` (`-38.0%`), mounted tables `7 -> 1` (`-85.7%`), nested vertical scrollers `7 -> 0` (`-100%`), mounted rows `52 -> 20` (`-61.5%`), mounted cells `653 -> 229` (`-64.9%`), 6x-CPU DB open max Long Task `141 ms -> 66 ms` (`-53.2%`), 5x tab-switch JS Heap delta `+3.05 MB -> +0.38 MB`, Mobile/Desktop DB scroll CLS `0.0000` (`shiftCount: 0`).
+  - **6x-CPU Mobile Carousel & Desktop Alignment (`390x844` & `1440x900`):** Content 40% left swipe moved BOTH carousel (`trackTx: -148px`) & bottom pill (`pillTx: 37.95px`, `willChange: "transform"`) 1:1 -> released -> settled on `ingredients` (`-390px` / `93px`, `willChange: ""`, 0 blink); bottom-bar drag `ingredients -> recipes` moved BOTH (`-590.48px` / `138.83px`) -> settled on `recipes` (`-780px` / `182px`); Menu sheet opened cleanly with `href="https://trakteer.id/reza_widyatamax"` & zero `"cendol"`; Desktop header/sidebar divider `diffPx === 0` (`64px === 64px`) across `Enhance`, `Standar`, and `Profesional` with `36x36` logo; sidebar pill height morphed smoothly `60 -> 59.77 -> 57.10 -> 51.83 -> 49.55 -> ... -> 40` and back `40 -> 44.52 -> 50.02 -> 54.46 -> ... -> 60`; 0 console errors.
+  - `npm run format:check`, `npm run typecheck`, `npm run lint`: **PASS** (`0` errors, `0` warnings).
+  - `node scripts/verify-palettes-contrast.mjs`: **726/726 WCAG 2.1 AA/AAA + tonal-hierarchy pairs PASS** (`372/372` `themes.css` + `354/354` `profesional.css`).
+  - `npm test` (Vitest): **54/54 files, 415/415 tests PASS** (including 14 new Single-Target SK tests & updated carousel/Trakteer tests).
+  - `node out/stress-audit-v4.mjs`: **PASS** (`CLS: 0` Mobile+Desktop DB, `0` CJK touch target violations across all 8 languages, `0` pure-white violations, `0` console errors, DOM delta `0` across rapid tab cycles).
+  - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`.
+  - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified identical SHA-256 across `Pre-Deploy (Testing)` and `.local-builds/v1.3.1-pra-ui-ux.8/`).
