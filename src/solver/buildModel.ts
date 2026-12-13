@@ -30,6 +30,10 @@ import {
   resolveSingleTargetValue,
 } from "./modelHelpers";
 import { isRuminantSpecies } from "../utils/species";
+import {
+  computeSingleTargetFiberBand,
+  type SingleTargetFiberBandSpec,
+} from "./singleTargetFiberBand";
 import { computeKappa, linearizeChanceConstraint } from "./stochastic";
 import {
   computeConstraintRubberBand,
@@ -594,6 +598,123 @@ export function buildLpModel(
   }
 
   // 5a. Goal programming (Mode 2-4 & Mode Pendekatan 1 Angka): Σ a_kj x_j - dp_k + dn_k = target_k
+  const singleTargetFiberBandNutrients = new Set<string>();
+  let fiberBandCounter = 0;
+  const pushSingleTargetFiberBandRows = (
+    nutTerms: readonly LpTerm[],
+    band: SingleTargetFiberBandSpec,
+  ) => {
+    if (nutTerms.length === 0) return;
+    const idx = fiberBandCounter++;
+    const underVar = `sku_${idx}`;
+    variables.push({
+      varName: underVar,
+      role: "fiber_band_under",
+      objectiveCoeff: band.underHighObjCoeff,
+      lower: 0,
+      upper: null,
+    });
+    rows.push({
+      name: nextRowName("sk_band_low"),
+      terms: [...nutTerms, { varName: underVar, coeff: 1 }],
+      sense: ">=",
+      rhs: band.primaryMin,
+      meta: {
+        kind: "single_target_fiber_band_under",
+        nutrientId: "cf",
+        threshold: band.primaryMin,
+        target: band.target,
+      },
+    });
+
+    const overHighVar = `skoh_${idx}`;
+    if (
+      band.upperMediumCap !== null &&
+      band.overMediumObjCoeff !== null &&
+      band.upperMediumMax !== null
+    ) {
+      const overMedVar = `skom_${idx}`;
+      variables.push(
+        {
+          varName: overMedVar,
+          role: "fiber_band_over",
+          objectiveCoeff: band.overMediumObjCoeff,
+          lower: 0,
+          upper: band.upperMediumCap,
+        },
+        {
+          varName: overHighVar,
+          role: "fiber_band_over",
+          objectiveCoeff: band.overHighObjCoeff,
+          lower: 0,
+          upper: null,
+        },
+      );
+      rows.push({
+        name: nextRowName("sk_band_over"),
+        terms: [
+          ...nutTerms,
+          { varName: overMedVar, coeff: -1 },
+          { varName: overHighVar, coeff: -1 },
+        ],
+        sense: "<=",
+        rhs: band.primaryMax,
+        meta: {
+          kind: "single_target_fiber_band_over",
+          nutrientId: "cf",
+          threshold: band.primaryMax,
+          upperMediumMax: band.upperMediumMax,
+          target: band.target,
+        },
+      });
+    } else {
+      variables.push({
+        varName: overHighVar,
+        role: "fiber_band_over",
+        objectiveCoeff: band.overHighObjCoeff,
+        lower: 0,
+        upper: null,
+      });
+      rows.push({
+        name: nextRowName("sk_band_over"),
+        terms: [...nutTerms, { varName: overHighVar, coeff: -1 }],
+        sense: "<=",
+        rhs: band.primaryMax,
+        meta: {
+          kind: "single_target_fiber_band_over",
+          nutrientId: "cf",
+          threshold: band.primaryMax,
+          target: band.target,
+        },
+      });
+    }
+
+    if (band.p1UpperPullObjCoeff !== null) {
+      const p1Var = `skp1_${idx}`;
+      variables.push({
+        varName: p1Var,
+        role: "fiber_band_under",
+        objectiveCoeff: band.p1UpperPullObjCoeff,
+        lower: 0,
+        upper: null,
+      });
+      rows.push({
+        name: nextRowName("sk_band_p1"),
+        terms: [...nutTerms, { varName: p1Var, coeff: 1 }],
+        sense: ">=",
+        rhs: band.primaryMax,
+        meta: {
+          kind: "single_target_fiber_band_under",
+          nutrientId: "cf",
+          threshold: band.primaryMax,
+          target: band.target,
+        },
+      });
+    }
+
+    singleTargetFiberBandNutrients.add("cf");
+  };
+
   if (useGoals) {
     const perGoalWeight = wDev / Math.sqrt(Math.max(goalTargets.length, 1));
     const goalPriorityWeights = goalTargets.map((gt) =>
@@ -653,8 +774,19 @@ export function buildLpModel(
                 : tier === "P5"
                   ? 0.25
                   : 0.8;
+      const fiberBand = computeSingleTargetFiberBand({
+        singleTargetMode,
+        nutrientId: constraint.nutrientId,
+        isUpperOnly,
+        target,
+        species: requirement.species,
+        tier,
+        useChebyshev: false,
+        effGoalWeight,
+        wCost,
+      });
       const negCoeff =
-        isMaxOnlyAnf || (isCeilingMax && !isCf)
+        fiberBand !== null || isMaxOnlyAnf || (isCeilingMax && !isCf)
           ? 0
           : isCf || isUpperOnly
             ? (effGoalWeight * upperNegScale) / goalScale
@@ -695,6 +827,10 @@ export function buildLpModel(
           target,
         },
       });
+
+      if (fiberBand !== null) {
+        pushSingleTargetFiberBandRows(nutTerms, fiberBand);
+      }
     });
   }
 
@@ -773,6 +909,21 @@ export function buildLpModel(
         rhs: 0,
         meta: { kind: "chebyshev", nutrientId: constraint.nutrientId, scale: weightedScale },
       });
+
+      const chebFiberBand = computeSingleTargetFiberBand({
+        singleTargetMode,
+        nutrientId: constraint.nutrientId,
+        isUpperOnly: isMaxOnly,
+        target,
+        species: requirement.species,
+        tier,
+        useChebyshev: true,
+        effGoalWeight: 0,
+        wCost,
+      });
+      if (chebFiberBand !== null) {
+        pushSingleTargetFiberBandRows(nutTerms, chebFiberBand);
+      }
     });
   }
 
@@ -801,6 +952,7 @@ export function buildLpModel(
     const rbCandidates: RbCandidate[] = [];
 
     for (const c of activeConstraints) {
+      if (singleTargetFiberBandNutrients.has(c.nutrientId)) continue;
       const eff = resolveEffectiveConstraintBounds(c, singleTargetMode);
       const nutTerms = filterNonZeroTerms(
         normalized.map((ing, idx) => ({
@@ -977,6 +1129,7 @@ export function buildLpModel(
     !useGoals &&
     !elasticMode &&
     !rubberBandActive &&
+    singleTargetFiberBandNutrients.size === 0 &&
     costObjFactor === 1;
 
   return {

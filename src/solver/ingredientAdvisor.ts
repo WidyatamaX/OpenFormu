@@ -798,8 +798,14 @@ function compileLpEvaluator(model: LpModel, extraSlots = 0): CompiledLpEvaluator
       continue;
     }
 
-    if (row.meta.kind === "rubber_band_over" || row.meta.kind === "rubber_band_under") {
-      let cap1 = Number.POSITIVE_INFINITY;
+    if (
+      row.meta.kind === "rubber_band_over" ||
+      row.meta.kind === "rubber_band_under" ||
+      row.meta.kind === "single_target_fiber_band_over" ||
+      row.meta.kind === "single_target_fiber_band_under"
+    ) {
+      let hasBounded = false;
+      let cap1 = 0;
       let c1 = 0;
       let c2 = 0;
       for (const t of row.terms) {
@@ -807,15 +813,25 @@ function compileLpEvaluator(model: LpModel, extraSlots = 0): CompiledLpEvaluator
         const v = varByName.get(t.varName);
         if (!v) continue;
         if (v.upper !== null) {
+          hasBounded = true;
           cap1 = v.upper;
           c1 = v.objectiveCoeff;
         } else {
           c2 = v.objectiveCoeff;
         }
       }
+      if (!hasBounded) {
+        cap1 = 0;
+      }
       const entry: CompiledRbRow = { meta: row.meta, coeffs, rhs: row.rhs, cap1, c1, c2 };
-      if (row.meta.kind === "rubber_band_over") rbOverRows.push(entry);
-      else rbUnderRows.push(entry);
+      if (
+        row.meta.kind === "rubber_band_over" ||
+        row.meta.kind === "single_target_fiber_band_over"
+      ) {
+        rbOverRows.push(entry);
+      } else {
+        rbUnderRows.push(entry);
+      }
       continue;
     }
 
@@ -997,6 +1013,8 @@ function computeCandidateRowCoeff(
     case "goal_deviation":
     case "rubber_band_over":
     case "rubber_band_under":
+    case "single_target_fiber_band_over":
+    case "single_target_fiber_band_under":
     case "denominator_floor":
       return nutVal(meta.nutrientId);
     case "ratio_denominator_floor":

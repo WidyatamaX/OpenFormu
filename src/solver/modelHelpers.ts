@@ -479,7 +479,11 @@ export function evaluateNutrientTargetStatus(
           relativeDelta: dev / denom,
         };
       }
-      if (!isCeilingOnly && actual < target - band - STATUS_VERIFY_TOL) {
+      const lowerAllowed =
+        nutrientId === "cf" && target > 1e-9 && isRuminantSpecies(species)
+          ? target * 0.88 - STATUS_VERIFY_TOL
+          : target - band - STATUS_VERIFY_TOL;
+      if (!isCeilingOnly && actual < lowerAllowed) {
         const dev = actual - target;
         return {
           status: "below_min",

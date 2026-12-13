@@ -44,6 +44,16 @@ export {
   type ResolvedConstraintRubberBand,
   type RubberBandSideSpec,
 } from "./rubberBand";
+export {
+  computeSingleTargetFiberBand,
+  resolveSingleTargetFiberCommodity,
+  SINGLE_TARGET_CF_POULTRY_BAND,
+  SINGLE_TARGET_CF_RUMINANT_BAND,
+  type ComputeSingleTargetFiberBandInput,
+  type SingleTargetFiberBandRatios,
+  type SingleTargetFiberBandSpec,
+  type SingleTargetFiberCommodity,
+} from "./singleTargetFiberBand";
 export { solveFormulationWithRunner, type SolveOptions } from "./solveFormulation";
 export {
   computeCriticalPriceLadder,

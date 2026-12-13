@@ -440,7 +440,9 @@ export async function findMinimalIis(
       row.meta.kind === "goal_deviation" ||
       row.meta.kind === "chebyshev" ||
       row.meta.kind === "rubber_band_over" ||
-      row.meta.kind === "rubber_band_under"
+      row.meta.kind === "rubber_band_under" ||
+      row.meta.kind === "single_target_fiber_band_over" ||
+      row.meta.kind === "single_target_fiber_band_under"
     ) {
       continue;
     }
