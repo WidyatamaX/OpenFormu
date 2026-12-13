@@ -272,27 +272,125 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
       toJSON: () => ({}),
     });
 
+    const formulationBtn = container.querySelector(
+      '[data-nav-route="formulation"]',
+    ) as HTMLButtonElement;
+    const ingredientsBtn = container.querySelector(
+      '[data-nav-route="ingredients"]',
+    ) as HTMLButtonElement;
+    const recipesBtn = container.querySelector('[data-nav-route="recipes"]') as HTMLButtonElement;
     const menuBtn = container.querySelector(
       '[data-nav-drawer-trigger="true"]',
     ) as HTMLButtonElement;
+    expect(formulationBtn).toBeTruthy();
+    expect(ingredientsBtn).toBeTruthy();
+    expect(recipesBtn).toBeTruthy();
     expect(menuBtn).toBeTruthy();
 
-    fireEvent.pointerDown(capsule, { pointerId: 1, button: 0, clientX: 46, clientY: 28 });
-    // Sweeping across slot 1 (Bahan) commits route LIVE while pointer is still down
-    fireEvent.pointerMove(capsule, { pointerId: 1, clientX: 138, clientY: 28 });
-    expect(onNavigate).toHaveBeenCalledWith("ingredients");
+    // Simulate real Android touch starting on child `<button>` (Formulasi), with bubbling lostpointercapture
+    fireEvent.pointerDown(formulationBtn, {
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 46,
+      clientY: 28,
+    });
+    // Sweeping across slot 1 (Bahan) highlights Bahan via zero-rerender DOM attribute (no mid-drag React navigation stall)
+    fireEvent.pointerMove(window, {
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 138,
+      clientY: 28,
+    });
+    // Even if Android emits a bubbling lostpointercapture from the child button, the drag MUST stay alive
+    formulationBtn.dispatchEvent(new Event("lostpointercapture", { bubbles: true }));
+    expect(capsule.dataset.dragging).toBe("true");
+    expect(ingredientsBtn.dataset.dragHover).toBe("true");
+    expect(onNavigate).not.toHaveBeenCalled();
+
     // Sweeping over slot 3 (Menu) highlights Menu without prematurely opening the drawer
-    fireEvent.pointerMove(capsule, { pointerId: 1, clientX: 322, clientY: 28 });
+    fireEvent.pointerMove(window, {
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 322,
+      clientY: 28,
+    });
     expect(capsule.dataset.dragging).toBe("true");
     expect(menuBtn.dataset.dragHover).toBe("true");
     expect(onOpenDrawer).not.toHaveBeenCalled();
 
     // Releasing on slot 3 opens drawer cleanly and returns lens to active slot (not stuck on Menu)
-    fireEvent.pointerUp(capsule, { pointerId: 1, clientX: 322, clientY: 28 });
+    fireEvent.pointerUp(window, {
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 322,
+      clientY: 28,
+    });
     expect(onOpenDrawer).toHaveBeenCalledTimes(1);
     expect(capsule.dataset.dragging).toBeUndefined();
     expect(menuBtn.dataset.dragHover).toBeUndefined();
     expect(lens.style.transform).toMatch(/translate3d\(/);
+
+    // Dragging Formulasi -> Resep and releasing commits Resep once, and suppresses Android's trailing ghost click on Formulasi
+    onNavigate.mockClear();
+    fireEvent.pointerDown(formulationBtn, {
+      pointerId: 2,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 46,
+      clientY: 28,
+    });
+    fireEvent.pointerMove(window, {
+      pointerId: 2,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 230,
+      clientY: 10, // thumb drifted above the 48px capsule
+    });
+    expect(recipesBtn.dataset.dragHover).toBe("true");
+    fireEvent.pointerUp(window, {
+      pointerId: 2,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 230,
+      clientY: 10,
+    });
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(onNavigate).toHaveBeenCalledWith("recipes");
+
+    // Trailing Android synthetic ghost click on starting button must be suppressed (no harsh snap-back!)
+    fireEvent.click(formulationBtn);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+
+    // Even if Android OS fires pointercancel after the user slid past >50% onto Bahan, settle cleanly to Bahan
+    onNavigate.mockClear();
+    fireEvent.pointerDown(formulationBtn, {
+      pointerId: 3,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 46,
+      clientY: 28,
+    });
+    fireEvent.pointerMove(window, {
+      pointerId: 3,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 138,
+      clientY: 28,
+    });
+    fireEvent.pointerCancel(window, {
+      pointerId: 3,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 138,
+      clientY: 28,
+    });
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(onNavigate).toHaveBeenCalledWith("ingredients");
+    expect(capsule.dataset.dragging).toBeUndefined();
   });
 
   it("MobileNavDrawer: menonaktifkan tab focus pada 8 tombol bahasa saat akordeon bahasa tertutup", async () => {

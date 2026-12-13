@@ -122,7 +122,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
 
   const trackRef = useRef<HTMLDivElement | null>(null);
   const pillRef = useRef<HTMLSpanElement | null>(null);
-  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const slotBtnRefs = useRef<Array<HTMLButtonElement | null>>([null, null, null, null]);
   const waterlineRef = useRef<LiquidGlassWaterlineHandle | null>(null);
   const geomRef = useRef({
     trackWidth: 0,
@@ -219,35 +219,32 @@ export const MobileBottomNav = memo(function MobileBottomNav({
     [onNavigate],
   );
 
-  const setMenuDragHover = useCallback((hovered: boolean) => {
-    const btn = menuBtnRef.current;
-    if (!btn) return;
-    if (hovered) {
-      btn.dataset.dragHover = "true";
-    } else {
-      delete btn.dataset.dragHover;
+  const setDragHoverSlot = useCallback((slotIndex: number | null) => {
+    for (let i = 0; i < MOBILE_SLOT_COUNT; i += 1) {
+      const btn = slotBtnRefs.current[i];
+      if (!btn) continue;
+      if (slotIndex === i) {
+        btn.dataset.dragHover = "true";
+      } else {
+        delete btn.dataset.dragHover;
+      }
     }
   }, []);
 
   const handleHoverSlotChange = useCallback(
     (slotIndex: number) => {
       hapticSelection();
-      if (slotIndex === 3) {
-        setMenuDragHover(true);
-        return;
-      }
-      setMenuDragHover(false);
-      const nextRoute = PRIMARY_MOBILE_ROUTES[slotIndex];
-      if (nextRoute) {
-        commitRouteOnce(nextRoute);
-      }
+      setDragHoverSlot(slotIndex);
+      // Zero React re-render mid-drag: the 3-panel carousel already glides 1:1 via GPU translate3d
+      // while the finger slides, and route commits cleanly once on release (preventing Android ARM
+      // mid-drag stalls and activeSlotIndex race conditions).
     },
-    [commitRouteOnce, setMenuDragHover],
+    [setDragHoverSlot],
   );
 
   const handleReleaseCommit = useCallback(
     (targetSlot: number): number => {
-      setMenuDragHover(false);
+      setDragHoverSlot(null);
       if (targetSlot === 3) {
         onOpenDrawer();
         // Opening the drawer does not change route immediately; settle back onto active tab
@@ -263,7 +260,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
       }
       return targetSlot;
     },
-    [commitRouteOnce, onOpenDrawer, setMenuDragHover],
+    [commitRouteOnce, onOpenDrawer, setDragHoverSlot],
   );
 
   const handleMotionFrame = useCallback(
@@ -439,13 +436,18 @@ export const MobileBottomNav = memo(function MobileBottomNav({
           return (
             <button
               key={id}
+              ref={(el) => {
+                slotBtnRefs.current[slotIndex] = el;
+              }}
               type="button"
+              draggable={false}
+              data-nav-slot={slotIndex}
               data-nav-route={id}
               onClick={() => handlePrimaryTap(slotIndex, id)}
               aria-current={active ? "page" : undefined}
               title={shortLabel}
               className={cn(
-                "landscape-bottom-nav-btn relative z-10 flex min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 px-1.5 text-[11px] leading-tight transition-[transform,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
+                "landscape-bottom-nav-btn relative z-10 flex min-w-0 cursor-pointer touch-none flex-col items-center justify-center gap-0.5 px-1.5 text-[11px] leading-tight select-none transition-[transform,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
                 isEnhanced
                   ? "min-h-12 rounded-full active:scale-[0.95]"
                   : isProfesional
@@ -463,14 +465,18 @@ export const MobileBottomNav = memo(function MobileBottomNav({
         })}
 
         <button
-          ref={menuBtnRef}
+          ref={(el) => {
+            slotBtnRefs.current[3] = el;
+          }}
           type="button"
+          draggable={false}
+          data-nav-slot={3}
           data-nav-drawer-trigger="true"
           onClick={handleDrawerTap}
           aria-current={isOverflowRoute ? "page" : undefined}
           aria-label={menuAriaLabel}
           className={cn(
-            "landscape-bottom-nav-btn relative z-10 flex min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 px-1.5 text-[11px] leading-tight transition-[transform,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
+            "landscape-bottom-nav-btn relative z-10 flex min-w-0 cursor-pointer touch-none flex-col items-center justify-center gap-0.5 px-1.5 text-[11px] leading-tight select-none transition-[transform,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)] motion-reduce:transform-none",
             isEnhanced
               ? "min-h-12 rounded-full active:scale-[0.95]"
               : isProfesional

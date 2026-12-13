@@ -648,6 +648,30 @@
     backdrop-filter: none !important;
   }
 
+  /* Android WebView touch-shielding & zero-rerender live-drag highlight on bottom nav */
+  [data-nav-track="true"],
+  [data-nav-track="true"] button {
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  [data-nav-track="true"][data-dragging="true"] button {
+    transform: none !important;
+    color: var(--text-secondary);
+  }
+
+  [data-nav-track="true"][data-dragging="true"] button[data-drag-hover="true"] {
+    color: var(--text-primary);
+    font-weight: 700;
+  }
+
+  [data-nav-track="true"][data-dragging="true"] button[data-drag-hover="true"] svg {
+    color: var(--color-primary);
+  }
+
   /* Live-drag highlight on mobile Menu button while sweeping over slot 3 */
   [data-nav-drawer-trigger="true"][data-drag-hover="true"] {
     color: var(--color-primary);

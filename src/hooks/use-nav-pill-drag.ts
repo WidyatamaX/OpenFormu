@@ -58,11 +58,11 @@ const DEFAULT_MIN_FLICK_DISPLACEMENT_RATIO = 0.12;
 const DEFAULT_CAROUSEL_DISTANCE_THRESHOLD = 0.3;
 const DEFAULT_CAROUSEL_FLICK_VELOCITY = 1.05;
 const DEFAULT_CAROUSEL_MIN_FLICK_DISP = 0.06;
-const DRAG_SLOP_PX = 4.5;
+const DRAG_SLOP_PX = 6;
 const RUBBER_BAND_ELASTICITY = 0.22;
 const RUBBER_BAND_MAX_OVER_PX = 18;
 const VELOCITY_WINDOW_MS = 75;
-const GHOST_CLICK_SUPPRESS_MS = 80;
+const GHOST_CLICK_SUPPRESS_MS = 500;
 const PENDING_COMMIT_TIMEOUT_MS = 900;
 
 function clamp(value: number, min: number, max: number): number {
@@ -610,8 +610,7 @@ export function useNavPillDrag({
   const prevExternalSlotRef = useRef(activeSlotIndex);
   const pendingCommitRef = useRef<PendingCommit | null>(null);
   const sessionRef = useRef<PointerSession | null>(null);
-  const suppressNextClickRef = useRef(false);
-  const suppressClickTimerRef = useRef<number | null>(null);
+  const suppressClickUntilRef = useRef(0);
 
   // Keep latest options accessible to passive listeners & rAF without rebinding listeners
   const optionsRef = useRef({
@@ -1103,29 +1102,19 @@ export function useNavPillDrag({
   );
 
   const clearClickSuppression = useCallback(() => {
-    suppressNextClickRef.current = false;
-    if (suppressClickTimerRef.current !== null && typeof window !== "undefined") {
-      window.clearTimeout(suppressClickTimerRef.current);
-      suppressClickTimerRef.current = null;
-    }
+    suppressClickUntilRef.current = 0;
   }, []);
 
   const armClickSuppression = useCallback(() => {
-    clearClickSuppression();
-    suppressNextClickRef.current = true;
-    if (typeof window !== "undefined") {
-      suppressClickTimerRef.current = window.setTimeout(() => {
-        suppressClickTimerRef.current = null;
-        suppressNextClickRef.current = false;
-      }, GHOST_CLICK_SUPPRESS_MS);
-    }
-  }, [clearClickSuppression]);
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    suppressClickUntilRef.current = now + GHOST_CLICK_SUPPRESS_MS;
+  }, []);
 
   const shouldSuppressClick = useCallback(() => {
-    if (!suppressNextClickRef.current) return false;
-    clearClickSuppression();
-    return true;
-  }, [clearClickSuppression]);
+    if (suppressClickUntilRef.current <= 0) return false;
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    return now < suppressClickUntilRef.current;
+  }, []);
 
   // Measure tab geometry once via ResizeObserver + layoutKey transitions (zero move-time layout reads)
   useLayoutEffect(() => {
@@ -1264,9 +1253,15 @@ export function useNavPillDrag({
       if (track) {
         delete track.dataset.dragging;
       }
+      if (
+        pendingCommitRef.current?.targetSlot === targetSlot &&
+        optionsRef.current.activeSlotIndex === targetSlot
+      ) {
+        clearPendingCommit();
+      }
       snapPillToSlot(targetSlot, false);
     },
-    [snapPillToSlot, trackRef],
+    [clearPendingCommit, snapPillToSlot, trackRef],
   );
 
   // Reconcile external route changes -> pill cleanly without ever snapping back during transitions or drag
@@ -1274,12 +1269,15 @@ export function useNavPillDrag({
     const prevSlot = prevExternalSlotRef.current;
     prevExternalSlotRef.current = activeSlotIndex;
 
+    const pending = pendingCommitRef.current;
+    if (pending && activeSlotIndex === pending.targetSlot) {
+      clearPendingCommit();
+    }
+
     if (isDraggingRef.current || externalDrivenRef.current) return;
 
-    const pending = pendingCommitRef.current;
     if (pending) {
       if (activeSlotIndex === pending.targetSlot) {
-        clearPendingCommit();
         return;
       }
       if (activeSlotIndex === prevSlot || pending.supersededSlots.has(activeSlotIndex)) {
@@ -1323,6 +1321,24 @@ export function useNavPillDrag({
       return clamp((latest.x - oldest.x) / dtSec, -2800, 2800);
     };
 
+    let windowListenersAttached = false;
+
+    const detachWindowListeners = () => {
+      if (!windowListenersAttached || typeof window === "undefined") return;
+      windowListenersAttached = false;
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+    };
+
+    const attachWindowListeners = () => {
+      if (windowListenersAttached || typeof window === "undefined") return;
+      windowListenersAttached = true;
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      window.addEventListener("pointerup", onPointerUp, { passive: true });
+      window.addEventListener("pointercancel", onPointerCancel, { passive: true });
+    };
+
     const onPointerDown = (event: PointerEvent) => {
       // Any new pointerdown starts a fresh tap/drag; clear stale post-drag click suppression immediately
       clearClickSuppression();
@@ -1331,8 +1347,18 @@ export function useNavPillDrag({
       if (event.pointerType && event.isPrimary === false) return;
       if (event.pointerType === "mouse" && event.button !== 0) return;
 
+      // Refresh track origin once on pointerdown (0 move-time reflows) in case safe-area/keyboard moved the bar
       if (!measuredRef.current) {
         measureGeometry(true);
+      } else {
+        const rect = track.getBoundingClientRect();
+        const isVertical = optionsRef.current.orientation === "vertical";
+        const span = isVertical ? rect.height : rect.width;
+        if (span > 0) {
+          trackOriginRef.current = isVertical
+            ? rect.top + track.clientTop
+            : rect.left + track.clientLeft;
+        }
       }
 
       const tabs = tabsRef.current;
@@ -1375,6 +1401,7 @@ export function useNavPillDrag({
         hoveredSlot: currentSlot,
         samples: [{ x: localPos, t: now }],
       };
+      attachWindowListeners();
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -1396,10 +1423,17 @@ export function useNavPillDrag({
         modeRef.current = "dragging";
         track.dataset.dragging = "true";
         setWillChange(true);
-        try {
-          track.setPointerCapture(event.pointerId);
-        } catch {
-          // Synthetic or unsupported pointer capture environments
+        optionsRef.current.onHoverSlotChange?.(session.hoveredSlot);
+        // On touch pointers, Chromium Android WebView already grants implicit pointer capture to the
+        // touched child `<button>` and bubbles pointermove/pointerup/pointercancel to `window`.
+        // Skipping `setPointerCapture` on touch avoids triggering capture-transfer `lostpointercapture`
+        // interrupts on Android WebView while keeping `window` tracking rock-solid even outside the bar.
+        if (event.pointerType !== "touch") {
+          try {
+            track.setPointerCapture(event.pointerId);
+          } catch {
+            // Synthetic or unsupported pointer capture environments
+          }
         }
       }
 
@@ -1461,6 +1495,7 @@ export function useNavPillDrag({
       const session = sessionRef.current;
       if (!session || session.pointerId !== event.pointerId) return;
       sessionRef.current = null;
+      detachWindowListeners();
 
       try {
         if (track.hasPointerCapture(event.pointerId)) {
@@ -1490,23 +1525,22 @@ export function useNavPillDrag({
             tabs[session.startSlot]?.width ??
             tabs[0]?.width ??
             0);
+      // Even if Android OS sends pointercancel after the user already dragged past a tab boundary,
+      // settle cleanly to the tab under the current pill position (with velocity = 0, no flick)
+      // rather than brutally snapping back to the previous tab.
       const releaseVel = cancelled ? 0 : computeReleaseVelocity(session.samples, now);
 
-      const targetSlot = cancelled
-        ? optionsRef.current.activeSlotIndex
-        : resolveNavPillReleaseTarget({
-            pillLeft: springRef.current.x,
-            pillWidth: pillSize,
-            tabs,
-            startIndex: session.startSlot,
-            velocityPxPerSec: releaseVel,
-          });
+      const targetSlot = resolveNavPillReleaseTarget({
+        pillLeft: springRef.current.x,
+        pillWidth: pillSize,
+        tabs,
+        startIndex: session.startSlot,
+        velocityPxPerSec: releaseVel,
+      });
 
-      const settledSlot = cancelled
-        ? optionsRef.current.activeSlotIndex
-        : optionsRef.current.onReleaseCommit(targetSlot);
+      const settledSlot = optionsRef.current.onReleaseCommit(targetSlot);
 
-      if (!cancelled && settledSlot !== optionsRef.current.activeSlotIndex) {
+      if (settledSlot !== optionsRef.current.activeSlotIndex) {
         registerPendingCommit(settledSlot);
       } else {
         clearPendingCommit();
@@ -1517,24 +1551,32 @@ export function useNavPillDrag({
 
     const onPointerUp = (event: PointerEvent) => finishPointer(event, false);
     const onPointerCancel = (event: PointerEvent) => finishPointer(event, true);
-    const onLostPointerCapture = (event: PointerEvent) => {
-      if (sessionRef.current?.pointerId === event.pointerId && sessionRef.current.dragEngaged) {
-        finishPointer(event, true);
+
+    // Non-passive touchmove guard on the nav track prevents OEM Android WebViews from stealing
+    // touch gestures for scroll/edge-overscroll/long-press callouts while the user holds & slides.
+    const onTouchMove = (event: TouchEvent) => {
+      if (sessionRef.current !== null && event.cancelable) {
+        event.preventDefault();
       }
+    };
+    const onContextMenu = (event: Event) => {
+      event.preventDefault();
+    };
+    const onDragStart = (event: Event) => {
+      event.preventDefault();
     };
 
     track.addEventListener("pointerdown", onPointerDown, { passive: true });
-    track.addEventListener("pointermove", onPointerMove, { passive: true });
-    track.addEventListener("pointerup", onPointerUp, { passive: true });
-    track.addEventListener("pointercancel", onPointerCancel, { passive: true });
-    track.addEventListener("lostpointercapture", onLostPointerCapture, { passive: true });
+    track.addEventListener("touchmove", onTouchMove, { passive: false });
+    track.addEventListener("contextmenu", onContextMenu);
+    track.addEventListener("dragstart", onDragStart);
 
     return () => {
+      detachWindowListeners();
       track.removeEventListener("pointerdown", onPointerDown);
-      track.removeEventListener("pointermove", onPointerMove);
-      track.removeEventListener("pointerup", onPointerUp);
-      track.removeEventListener("pointercancel", onPointerCancel);
-      track.removeEventListener("lostpointercapture", onLostPointerCapture);
+      track.removeEventListener("touchmove", onTouchMove);
+      track.removeEventListener("contextmenu", onContextMenu);
+      track.removeEventListener("dragstart", onDragStart);
     };
   }, [
     armClickSuppression,
@@ -1630,8 +1672,7 @@ export function useMobileCarouselSwipe({
   const lastFrameTsRef = useRef(0);
   const willChangeOnRef = useRef(false);
   const sessionRef = useRef<CarouselPointerSession | null>(null);
-  const suppressClickRef = useRef(false);
-  const suppressTimerRef = useRef<number | null>(null);
+  const suppressClickUntilRef = useRef(0);
 
   const optionsRef = useRef({
     enabled,
@@ -1699,29 +1740,19 @@ export function useMobileCarouselSwipe({
   }, []);
 
   const clearClickSuppression = useCallback(() => {
-    suppressClickRef.current = false;
-    if (suppressTimerRef.current !== null && typeof window !== "undefined") {
-      window.clearTimeout(suppressTimerRef.current);
-      suppressTimerRef.current = null;
-    }
+    suppressClickUntilRef.current = 0;
   }, []);
 
   const armClickSuppression = useCallback(() => {
-    clearClickSuppression();
-    suppressClickRef.current = true;
-    if (typeof window !== "undefined") {
-      suppressTimerRef.current = window.setTimeout(() => {
-        suppressTimerRef.current = null;
-        suppressClickRef.current = false;
-      }, GHOST_CLICK_SUPPRESS_MS);
-    }
-  }, [clearClickSuppression]);
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    suppressClickUntilRef.current = now + GHOST_CLICK_SUPPRESS_MS;
+  }, []);
 
   const shouldSuppressClick = useCallback(() => {
-    if (!suppressClickRef.current) return false;
-    clearClickSuppression();
-    return true;
-  }, [clearClickSuppression]);
+    if (suppressClickUntilRef.current <= 0) return false;
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    return now < suppressClickUntilRef.current;
+  }, []);
 
   const tickRef = useRef<(now: number) => void>(() => {});
 
@@ -1902,6 +1933,24 @@ export function useMobileCarouselSwipe({
       return clamp((latest.p - oldest.p) / dtSec, -9, 9);
     };
 
+    let windowListenersAttached = false;
+
+    const detachWindowListeners = () => {
+      if (!windowListenersAttached || typeof window === "undefined") return;
+      windowListenersAttached = false;
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+    };
+
+    const attachWindowListeners = () => {
+      if (windowListenersAttached || typeof window === "undefined") return;
+      windowListenersAttached = true;
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      window.addEventListener("pointerup", onPointerUp, { passive: true });
+      window.addEventListener("pointercancel", onPointerCancel, { passive: true });
+    };
+
     const onPointerDown = (event: PointerEvent) => {
       clearClickSuppression();
       if (!optionsRef.current.enabled) return;
@@ -1939,6 +1988,7 @@ export function useMobileCarouselSwipe({
         lastTs: now,
         samples: [{ p: startProgress, t: now }],
       };
+      attachWindowListeners();
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -1961,10 +2011,14 @@ export function useMobileCarouselSwipe({
         track.dataset.carouselDragging = "true";
         setWillChange(true);
         syncBusRef.current.ensurePrimaryTabsMounted?.();
-        try {
-          viewport.setPointerCapture(event.pointerId);
-        } catch {
-          // Synthetic or unsupported pointer capture environments
+        // On touch pointers, skip `setPointerCapture` so Android WebView keeps implicit touch capture
+        // without capture-transfer hiccups; `window` listeners receive all pointermove/up/cancel events.
+        if (event.pointerType !== "touch") {
+          try {
+            viewport.setPointerCapture(event.pointerId);
+          } catch {
+            // Synthetic or unsupported pointer capture environments
+          }
         }
       }
 
@@ -1998,6 +2052,7 @@ export function useMobileCarouselSwipe({
       const session = sessionRef.current;
       if (!session || session.pointerId !== event.pointerId) return;
       sessionRef.current = null;
+      detachWindowListeners();
 
       try {
         if (viewport.hasPointerCapture(event.pointerId)) {
@@ -2020,16 +2075,16 @@ export function useMobileCarouselSwipe({
       const now = performance.now();
       const maxIndex = Math.max(0, optionsRef.current.paneCount - 1);
       const releaseVel = cancelled ? 0 : computeReleaseVelocity(session.samples, now);
-      const targetIndex = cancelled
-        ? clamp(optionsRef.current.activeIndex, 0, maxIndex)
-        : resolveCarouselSwipeTarget({
-            currentProgress: springRef.current.x,
-            startIndex: session.startIndex,
-            maxIndex,
-            velocityProgressPerSec: releaseVel,
-          });
+      // Even on OS pointercancel, settle smoothly based on current drag progress (velocity = 0)
+      // instead of harshly reverting a completed swipe.
+      const targetIndex = resolveCarouselSwipeTarget({
+        currentProgress: springRef.current.x,
+        startIndex: session.startIndex,
+        maxIndex,
+        velocityProgressPerSec: releaseVel,
+      });
 
-      if (!cancelled && targetIndex !== optionsRef.current.activeIndex) {
+      if (targetIndex !== optionsRef.current.activeIndex) {
         optionsRef.current.onCommitIndex(targetIndex);
       }
 
@@ -2038,27 +2093,12 @@ export function useMobileCarouselSwipe({
 
     const onPointerUp = (event: PointerEvent) => finishPointer(event, false);
     const onPointerCancel = (event: PointerEvent) => finishPointer(event, true);
-    const onLostPointerCapture = (event: PointerEvent) => {
-      if (
-        sessionRef.current?.pointerId === event.pointerId &&
-        sessionRef.current.lockedAxis === "x"
-      ) {
-        finishPointer(event, true);
-      }
-    };
 
     viewport.addEventListener("pointerdown", onPointerDown, { passive: true });
-    viewport.addEventListener("pointermove", onPointerMove, { passive: true });
-    viewport.addEventListener("pointerup", onPointerUp, { passive: true });
-    viewport.addEventListener("pointercancel", onPointerCancel, { passive: true });
-    viewport.addEventListener("lostpointercapture", onLostPointerCapture, { passive: true });
 
     return () => {
+      detachWindowListeners();
       viewport.removeEventListener("pointerdown", onPointerDown);
-      viewport.removeEventListener("pointermove", onPointerMove);
-      viewport.removeEventListener("pointerup", onPointerUp);
-      viewport.removeEventListener("pointercancel", onPointerCancel);
-      viewport.removeEventListener("lostpointercapture", onLostPointerCapture);
     };
   }, [
     armClickSuppression,
