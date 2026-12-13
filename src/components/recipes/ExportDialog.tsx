@@ -1,12 +1,9 @@
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { AlertTriangle, Download, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { pickLang } from "../../i18n";
-import {
-  generateFormulationPdf,
-  generateFormulationXlsx,
-  sanitizeFilenameSlug,
-} from "../../storage";
+import { RATIO_DENOMINATOR_FLOOR } from "../../solver";
+import { sanitizeFilenameSlug } from "../../storage/recipeTransfer";
 import { useOptionalThemeContext } from "../../theme";
 import type {
   AppLanguage,
@@ -38,7 +35,12 @@ export interface ExportDialogProps {
 /**
  * Dialog Ekspor profesional untuk hasil formulasi (PDF Executive berlogo OpenFormu & Excel 4-Sheet).
  */
-export function ExportDialog({
+export const ExportDialog = memo(function ExportDialog(props: ExportDialogProps) {
+  if (!props.open) return null;
+  return <ExportDialogBody {...props} />;
+});
+
+function ExportDialogBody({
   open,
   onClose,
   ingredients,
@@ -50,7 +52,7 @@ export function ExportDialog({
   decimalPlaces = 0,
   language = "id",
 }: ExportDialogProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const [notice, setNotice] = useState<{
     readonly tone: "success" | "error";
     readonly text: string;
@@ -71,18 +73,67 @@ export function ExportDialog({
   const unmetNutrientCount = constrainedNutrients.filter(
     (n) => n.status === "below_min" || n.status === "above_max",
   ).length;
+  const unmetRatioCount = useMemo(() => {
+    const nutMap = new Map(result.nutrients.map((n) => [n.nutrientId, n.value]));
+    let failed = 0;
+    for (const ratio of requirement.ratios ?? []) {
+      if (ratio.min === undefined && ratio.max === undefined) continue;
+      const numVal = nutMap.get(ratio.numerator);
+      const denVal = nutMap.get(ratio.denominator);
+      if (numVal === undefined || denVal === undefined) continue;
+      if (
+        !Number.isFinite(numVal) ||
+        !Number.isFinite(denVal) ||
+        denVal < RATIO_DENOMINATOR_FLOOR - 1e-6 ||
+        (ratio.min !== undefined && numVal < ratio.min * denVal - 1e-6) ||
+        (ratio.max !== undefined && numVal > ratio.max * denVal + 1e-6)
+      ) {
+        failed += 1;
+      }
+    }
+    return failed;
+  }, [requirement.ratios, result.nutrients]);
 
-  const handleDownloadPdfFull = () => {
+  const exportResult = useMemo<FormulationResult>(() => {
+    if (
+      result.batchSizeKg === undefined ||
+      result.batchSizeKg <= 0 ||
+      result.batchSizeKg === config.batchSizeKg
+    ) {
+      return result;
+    }
+    const unitAsFedCost =
+      result.costPerKgAsFed ?? (result.basis === "as_fed" ? result.costPerKg : null);
+    const alignedBatchTotalCost =
+      unitAsFedCost !== null && unitAsFedCost !== undefined && Number.isFinite(unitAsFedCost)
+        ? unitAsFedCost * config.batchSizeKg
+        : result.batchTotalCost !== null && result.batchTotalCost !== undefined
+          ? (result.batchTotalCost / result.batchSizeKg) * config.batchSizeKg
+          : null;
+    return {
+      ...result,
+      batchSizeKg: config.batchSizeKg,
+      batchTotalCost: alignedBatchTotalCost,
+      composition: result.composition.map((item) => ({
+        ...item,
+        weightKg: (item.asFedFraction ?? item.fraction) * config.batchSizeKg,
+      })),
+    };
+  }, [result, config.batchSizeKg]);
+
+  const handleDownloadPdfFull = async () => {
     try {
+      const { generateFormulationPdf } = await import("../../storage/exportPdf");
       const bytes = generateFormulationPdf({
         recipeName: effectiveTitle,
         mode: "full",
         ingredients,
         nutrientsCatalog,
         requirement,
-        result,
+        result: exportResult,
         decimalPlaces,
         themeStyle: "executive_slate",
+        language,
       });
       downloadBinaryFile(bytes, `${slug}-lengkap.pdf`, "application/pdf");
       setNotice({
@@ -96,22 +147,27 @@ export function ExportDialog({
     } catch (err) {
       setNotice({
         tone: "error",
-        text: err instanceof Error ? err.message : "Gagal membuat PDF Lengkap.",
+        text:
+          err instanceof Error
+            ? err.message
+            : pickLang(language, "Gagal membuat PDF Lengkap.", "Failed to generate Full PDF."),
       });
     }
   };
 
-  const handleDownloadPdfBatch = () => {
+  const handleDownloadPdfBatch = async () => {
     try {
+      const { generateFormulationPdf } = await import("../../storage/exportPdf");
       const bytes = generateFormulationPdf({
         recipeName: effectiveTitle,
         mode: "batch_only",
         ingredients,
         nutrientsCatalog,
         requirement,
-        result,
+        result: exportResult,
         decimalPlaces,
         themeStyle: "executive_slate",
+        language,
       });
       downloadBinaryFile(bytes, `${slug}-batch.pdf`, "application/pdf");
       setNotice({
@@ -125,20 +181,29 @@ export function ExportDialog({
     } catch (err) {
       setNotice({
         tone: "error",
-        text: err instanceof Error ? err.message : "Gagal membuat PDF Lembar Timbang.",
+        text:
+          err instanceof Error
+            ? err.message
+            : pickLang(
+                language,
+                "Gagal membuat PDF Lembar Timbang.",
+                "Failed to generate Mill Batch PDF.",
+              ),
       });
     }
   };
 
-  const handleDownloadXlsxFull = () => {
+  const handleDownloadXlsxFull = async () => {
     try {
+      const { generateFormulationXlsx } = await import("../../storage/exportCsvXlsx");
       const bytes = generateFormulationXlsx({
         recipeName: effectiveTitle,
         ingredients,
         nutrientsCatalog,
         requirement,
-        result,
+        result: exportResult,
         decimalPlaces,
+        language,
       });
       downloadBinaryFile(
         bytes,
@@ -156,7 +221,14 @@ export function ExportDialog({
     } catch (err) {
       setNotice({
         tone: "error",
-        text: err instanceof Error ? err.message : "Gagal membuat file Excel (.xlsx).",
+        text:
+          err instanceof Error
+            ? err.message
+            : pickLang(
+                language,
+                "Gagal membuat file Excel (.xlsx).",
+                "Failed to generate Excel (.xlsx) file.",
+              ),
       });
     }
   };
@@ -201,7 +273,7 @@ export function ExportDialog({
       }
     >
       <div className="selectable-panel space-y-4 text-xs">
-        {isOptimal && unmetNutrientCount > 0 && (
+        {isOptimal && (unmetNutrientCount > 0 || unmetRatioCount > 0) && (
           <div
             role="status"
             className="flex items-start gap-2.5 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] p-3 font-medium text-[var(--text-primary)]"
@@ -214,15 +286,15 @@ export function ExportDialog({
               <p className="font-bold">
                 {pickLang(
                   language,
-                  `Catatan Target Nutrien: ${metNutrientCount}/${constrainedNutrients.length} Terpenuhi`,
-                  `Nutrient Target Note: ${metNutrientCount}/${constrainedNutrients.length} Met`,
+                  `Catatan Target Nutrien: ${metNutrientCount}/${constrainedNutrients.length} Terpenuhi${unmetRatioCount > 0 ? ` (${unmetRatioCount} Rasio Belum Terpenuhi)` : ""}`,
+                  `Nutrient Target Note: ${metNutrientCount}/${constrainedNutrients.length} Met${unmetRatioCount > 0 ? ` (${unmetRatioCount} ${unmetRatioCount === 1 ? "Ratio" : "Ratios"} Unmet)` : ""}`,
                 )}
               </p>
               <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                 {pickLang(
                   language,
-                  `Status LP Optimal, namun ${unmetNutrientCount} nutrien menyimpang > ±2,5% dari angka target (mis. surplus pada batas satu sisi). Periksa Profil Nutrien pada PDF Lengkap sebelum produksi.`,
-                  `LP status is Optimal, but ${unmetNutrientCount} nutrient(s) deviate > ±2.5% from target (e.g. one-sided bound surplus). Review the Nutrient Profile in the Full PDF before mixing.`,
+                  `Status LP Optimal, namun ${unmetNutrientCount} nutrien menyimpang > ±2,5% dari angka target${unmetRatioCount > 0 ? ` dan ${unmetRatioCount} rasio belum terpenuhi` : " (mis. surplus pada batas satu sisi)"}. Periksa Profil Nutrien pada PDF Lengkap sebelum produksi.`,
+                  `LP status is Optimal, but ${unmetNutrientCount} nutrient(s) deviate > ±2.5% from target${unmetRatioCount > 0 ? ` and ${unmetRatioCount} ratio(s) are unmet` : " (e.g. one-sided bound surplus)"}. Review the Nutrient Profile in the Full PDF before mixing.`,
                 )}
               </p>
             </div>
@@ -242,8 +314,8 @@ export function ExportDialog({
               <p className="font-bold">
                 {pickLang(
                   language,
-                  "Mode Toleransi Target - Formula Mendekati Standar",
-                  "Flexible Bounds Mode - Closest-Fit Ration",
+                  `Mode Toleransi Target - Formula Mendekati Standar${unmetRatioCount > 0 ? ` (${unmetRatioCount} Rasio Belum Terpenuhi)` : ""}`,
+                  `Flexible Bounds Mode - Closest-Fit Ration${unmetRatioCount > 0 ? ` (${unmetRatioCount} ${unmetRatioCount === 1 ? "Ratio" : "Ratios"} Unmet)` : ""}`,
                 )}
               </p>
               <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
@@ -303,7 +375,9 @@ export function ExportDialog({
           <button
             type="button"
             disabled={isInfeasibleOrEmpty}
-            onClick={handleDownloadPdfFull}
+            onClick={() => {
+              void handleDownloadPdfFull();
+            }}
             className={cn(
               "group flex min-h-24 cursor-pointer flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-left transition-[border-color,background-color,transform] duration-150 hover:border-[var(--color-primary)] hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
               !isAntiSlop &&
@@ -336,7 +410,9 @@ export function ExportDialog({
           <button
             type="button"
             disabled={!isOptimal}
-            onClick={handleDownloadPdfBatch}
+            onClick={() => {
+              void handleDownloadPdfBatch();
+            }}
             title={
               isOptimal
                 ? pickLang(
@@ -381,7 +457,9 @@ export function ExportDialog({
           <button
             type="button"
             disabled={isInfeasibleOrEmpty}
-            onClick={handleDownloadXlsxFull}
+            onClick={() => {
+              void handleDownloadXlsxFull();
+            }}
             className={cn(
               "group flex min-h-20 cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-left transition-[border-color,background-color,transform] duration-150 hover:border-emerald-500/70 hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2",
               !isAntiSlop &&

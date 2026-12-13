@@ -21,7 +21,7 @@ describe("Revisi 4 — Cutout Sidebar Flush, Kontras Header Light/Dark, Progress
     vi.restoreAllMocks();
   });
 
-  it("Item 1 (DesktopSidebar): saat UI Enhancer OFF, nav memakai px-0 & tombol aktif memakai nav-liquid-cutout menyatu tanpa rounded-2xl border", () => {
+  it("Item 1 (DesktopSidebar): saat UI Enhancer OFF (Mode Biasa), nav memakai indikator matte geser tanpa rounded-2xl border atau WebGL waterline", () => {
     window.localStorage.setItem(THEME_STORAGE_KEYS.uiEnhancer, "false");
 
     const { container } = render(
@@ -37,14 +37,16 @@ describe("Revisi 4 — Cutout Sidebar Flush, Kontras Header Light/Dark, Progress
     );
 
     const nav = screen.getByRole("navigation", { name: "Menu modul" });
-    expect(nav.className).toContain("px-0");
+    expect(nav.getAttribute("data-sidebar-nav-track")).toBe("true");
+    expect(nav.getAttribute("data-waterline-active")).toBeNull();
 
     const activeBtn = screen.getByRole("button", { name: "Formulasi Ransum" });
-    expect(activeBtn.className).toContain("rounded-none");
+    expect(activeBtn.className).toContain("rounded-xl");
     expect(activeBtn.className).not.toContain("rounded-2xl");
 
-    const cutout = container.querySelector(".nav-liquid-cutout");
-    expect(cutout).not.toBeNull();
+    const slidingIndicator = container.querySelector(".liquid-sidebar-lens.nav-liquid-cutout");
+    expect(slidingIndicator).not.toBeNull();
+    expect(container.querySelector("canvas[data-waterline-canvas='true']")).toBeNull();
   });
 
   it("Item 2 (AppShell Header): tombol utilitas header kontras pada tema Standard (!uiEnhancer) baik Light maupun Dark dan menggunakan acrylic saat UI Enhancer aktif", () => {
@@ -58,7 +60,7 @@ describe("Revisi 4 — Cutout Sidebar Flush, Kontras Header Light/Dark, Progress
     expect(chromeCapsule?.className).toContain("bg-[var(--shell-chrome-btn-bg)]");
 
     const langBtn = within(chromeCapsule as HTMLElement).getByRole("button", {
-      name: /Ganti bahasa ke English/i,
+      name: /Pilih bahasa/i,
     });
     const themeBtn = within(chromeCapsule as HTMLElement).getByRole("button", {
       name: /Mode gelap/i,

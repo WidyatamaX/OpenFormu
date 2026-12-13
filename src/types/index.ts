@@ -251,6 +251,8 @@ export interface NutrientResult extends Bounds {
   readonly nutrientId: NutrientId;
   readonly value: number;
   readonly status: NutrientStatus;
+  /** Target tunggal aktif yang dievaluasi pada Mode 1 Angka (bila berlaku). */
+  readonly target?: number;
   readonly deviation?: number;
   readonly shadowPrice?: number | null;
   /** PR-02: shadow price atas/bawah bila basis degenerat (directional). */
@@ -361,15 +363,20 @@ export interface Recipe {
   readonly updatedAt: string;
 }
 
-export type AppLanguage = "id" | "en";
+export type AppLanguage = "id" | "en" | "es" | "fr" | "de" | "zh-CN" | "ja" | "ko";
 export type ThemeMode = "light" | "dark";
 
 export type ThemePaletteId =
-  "original-default" | "template-01" | "template-03" | "template-04" | "template-05";
+  | "template-04"
+  | "original-default"
+  | "template-01"
+  | "terrakota-lempung"
+  | "kobalt-pesisir"
+  | "bordeaux-arsip";
 
 export type ThemeModeSetting = "light" | "dark" | "system";
 export type ResolvedThemeMode = "light" | "dark";
-export type UiMode = "biasa" | "enhanced" | "anti-slop";
+export type UiMode = "biasa" | "enhanced" | "profesional";
 export type TableViewTier = "basic" | "standard" | "advanced";
 export type RenderingEngineMode = "ultra" | "balanced" | "crisp";
 export type MotionEngineMode = "gpu_flip" | "css_native";
@@ -379,8 +386,7 @@ export interface UserPreferences {
   readonly theme: ThemeMode;
   readonly themePalette?: ThemePaletteId;
   readonly themeModeSetting?: ThemeModeSetting;
-  readonly amoledPureBlack?: boolean;
-  /** Mode tampilan antarmuka: biasa, enhanced (default), atau anti-slop. */
+  /** Mode tampilan antarmuka: biasa, enhanced (default), atau profesional. */
   readonly uiMode?: UiMode;
   /** Kompatibilitas balik untuk sakelar UI Enhancer (true hanya saat uiMode === "enhanced"). */
   readonly uiEnhancer?: boolean;

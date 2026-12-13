@@ -1,14 +1,25 @@
-import { memo, useState } from "react";
-import { FileText, FolderOpen, Plus, Trash2 } from "lucide-react";
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+} from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { FileText, FolderOpen, Plus, Trash2, Upload } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { pickLang } from "../../i18n";
-import { generateRecipePdf, sanitizeFilenameSlug } from "../../storage";
+import { sanitizeFilenameSlug } from "../../storage/recipeTransfer";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Nutrient, Recipe } from "../../types";
 import { cn } from "../../utils/cn";
 import { downloadBinaryFile } from "../../utils/download";
 import type { ValidationResult } from "../../utils/validators";
 import { Badge } from "../ui/Badge";
+import { getRecyclePoolSize } from "../ui/virtualRecyclePool";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 
@@ -26,9 +37,150 @@ export interface SavedRecipesPageProps {
   readonly onDeleteRecipe?: (id: string) => void;
 }
 
+const RECIPE_ROW_HEIGHT_PX = 64;
+const RECIPE_VIRTUAL_THRESHOLD = 20;
+const RECIPE_OVERSCAN = 4;
+const RECIPE_TABLE_MIN_WIDTH_PX = 760;
+
+const RECIPE_COL_STYLES = {
+  name: { flex: "1.2 0 210px", minWidth: "210px" } as CSSProperties,
+  standard: { flex: "1 0 180px", minWidth: "180px" } as CSSProperties,
+  feeds: { width: "68px", flex: "0 0 68px" } as CSSProperties,
+  basis: { width: "80px", flex: "0 0 80px" } as CSSProperties,
+  actions: { width: "228px", flex: "0 0 228px" } as CSSProperties,
+} as const;
+
+interface SavedRecipeRowProps {
+  readonly recipe: Recipe;
+  readonly activeFeedCount: number;
+  readonly language: AppLanguage;
+  readonly dmLabel: string;
+  readonly exportPdfLabel: string;
+  readonly openLabel: string;
+  readonly deletePrefix: string;
+  readonly translateY?: number | undefined;
+  readonly onExportPdf: (recipe: Recipe) => void;
+  readonly onLoadRecipe: (id: string) => void;
+  readonly onDeleteRecipe?: ((id: string) => void) | undefined;
+}
+
+const SavedRecipeRow = memo(function SavedRecipeRow({
+  recipe,
+  activeFeedCount,
+  language,
+  dmLabel,
+  exportPdfLabel,
+  openLabel,
+  deletePrefix,
+  translateY,
+  onExportPdf,
+  onLoadRecipe,
+  onDeleteRecipe,
+}: SavedRecipeRowProps) {
+  const rowStyle: CSSProperties =
+    translateY !== undefined
+      ? {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: `${RECIPE_ROW_HEIGHT_PX}px`,
+          transform: `translate3d(0, ${translateY}px, 0)`,
+          contain: "strict",
+        }
+      : {
+          height: `${RECIPE_ROW_HEIGHT_PX}px`,
+          contain: "strict",
+        };
+
+  return (
+    <tr
+      role="row"
+      style={rowStyle}
+      className="flex w-full items-center border-b border-[var(--border-subtle)] transition-colors hover:bg-[var(--bg-sunken)]"
+    >
+      <td
+        role="cell"
+        style={RECIPE_COL_STYLES.name}
+        className="min-w-0 overflow-hidden px-3.5 py-2"
+      >
+        <div className="truncate font-bold text-[var(--text-primary)]">{recipe.name}</div>
+        {recipe.notes && (
+          <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">{recipe.notes}</div>
+        )}
+      </td>
+      <td
+        role="cell"
+        style={RECIPE_COL_STYLES.standard}
+        className="min-w-0 truncate px-3 py-2 font-medium text-[var(--text-secondary)]"
+      >
+        {language === "id"
+          ? recipe.requirement.name
+          : (recipe.requirement.nameEn ?? recipe.requirement.name)}
+      </td>
+      <td
+        role="cell"
+        style={RECIPE_COL_STYLES.feeds}
+        className="px-2.5 py-2 text-center tabular-nums text-[var(--text-secondary)]"
+      >
+        {activeFeedCount}
+      </td>
+      <td
+        role="cell"
+        style={RECIPE_COL_STYLES.basis}
+        className="flex justify-center px-2.5 py-2 text-center"
+      >
+        <Badge tone={recipe.config?.activeBasis === "dry_matter" ? "emerald" : "sky"}>
+          {recipe.config?.activeBasis === "dry_matter" ? dmLabel : "As-Fed"}
+        </Badge>
+      </td>
+      <td
+        role="cell"
+        style={RECIPE_COL_STYLES.actions}
+        className="flex justify-end px-3.5 py-2 text-right"
+      >
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onExportPdf(recipe)}
+            className="min-h-11 shrink-0 px-3 text-[11px] whitespace-nowrap md:min-h-7 md:px-2.5"
+          >
+            <FileText
+              className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]"
+              aria-hidden="true"
+            />
+            <span>{exportPdfLabel}</span>
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => onLoadRecipe(recipe.id)}
+            className="min-h-11 shrink-0 px-3 text-[11px] whitespace-nowrap md:min-h-7 md:px-2.5"
+          >
+            <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{openLabel}</span>
+          </Button>
+          {onDeleteRecipe && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`${deletePrefix} ${recipe.name}`}
+              onClick={() => onDeleteRecipe(recipe.id)}
+              className="min-h-11 min-w-11 px-2.5 text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] md:min-h-7 md:min-w-0 md:px-2"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+});
+
 /**
  * Halaman Project Resep yang sederhana & praktis untuk peternak,
- * dengan ekspor khusus ke format PDF yang rapi.
+ * dengan ekspor khusus ke format PDF yang rapi serta virtualisasi otomatis untuk daftar panjang.
  */
 export const SavedRecipesPage = memo(function SavedRecipesPage({
   recipes,
@@ -38,51 +190,204 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
   onLoadRecipe,
   onOpenSaveCurrent,
   onOpenExport,
+  onImportFeedJson,
   onDeleteRecipe,
 }: SavedRecipesPageProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [notice, setNotice] = useState<{
     readonly tone: "success" | "error";
     readonly text: string;
   } | null>(null);
 
-  const handleExportRecipePdf = (recipe: Recipe) => {
-    try {
-      const mergedMap = new Map<string, Nutrient>(nutrientsCatalog.map((n) => [n.id, n]));
-      for (const custom of recipe.config?.customNutrients ?? []) {
-        if (!mergedMap.has(custom.id)) {
-          mergedMap.set(custom.id, custom);
+  const handleImportFileChange = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file || !onImportFeedJson) return;
+      try {
+        const rawText = await file.text();
+        const outcome = onImportFeedJson(rawText);
+        if (!outcome.ok) {
+          setNotice({
+            tone: "error",
+            text:
+              outcome.errors.join(" ") ||
+              pickLang(language, "Gagal mengimpor file resep.", "Failed to import recipe file."),
+          });
+          return;
         }
-      }
-      const bytes = generateRecipePdf({
-        recipe,
-        nutrientsCatalog: Array.from(mergedMap.values()),
-        decimalPlaces,
-      });
-      const filename = `${sanitizeFilenameSlug(recipe.name)}.pdf`;
-      downloadBinaryFile(bytes, filename, "application/pdf");
-      setNotice({
-        tone: "success",
-        text: pickLang(
-          language,
-          `Resep "${recipe.name}" berhasil diekspor ke ${filename}.`,
-          `Recipe "${recipe.name}" exported to ${filename}.`,
-        ),
-      });
-    } catch (err) {
-      setNotice({
-        tone: "error",
-        text:
-          err instanceof Error
-            ? err.message
+        const { recipe, wasIdRenamed } = outcome.data;
+        setNotice({
+          tone: "success",
+          text: wasIdRenamed
+            ? pickLang(
+                language,
+                `Resep "${recipe.name}" berhasil diimpor (ID baru dibuat otomatis agar tidak menimpa resep lama).`,
+                `Recipe "${recipe.name}" imported (assigned a new ID to avoid overwriting an existing recipe).`,
+              )
             : pickLang(
                 language,
-                `Gagal mengekspor PDF untuk resep "${recipe.name}".`,
-                `Failed to export PDF for recipe "${recipe.name}".`,
+                `Resep "${recipe.name}" berhasil diimpor.`,
+                `Recipe "${recipe.name}" imported successfully.`,
               ),
-      });
-    }
-  };
+        });
+      } catch (err) {
+        setNotice({
+          tone: "error",
+          text:
+            err instanceof Error
+              ? err.message
+              : pickLang(language, "Gagal membaca file resep.", "Failed to read recipe file."),
+        });
+      }
+    },
+    [language, onImportFeedJson],
+  );
+
+  const handleExportRecipePdf = useCallback(
+    async (recipe: Recipe) => {
+      try {
+        const mergedMap = new Map<string, Nutrient>(nutrientsCatalog.map((n) => [n.id, n]));
+        for (const custom of recipe.config?.customNutrients ?? []) {
+          if (!mergedMap.has(custom.id)) {
+            mergedMap.set(custom.id, custom);
+          }
+        }
+        const { generateRecipePdf } = await import("../../storage/exportPdf");
+        const bytes = generateRecipePdf({
+          recipe,
+          nutrientsCatalog: Array.from(mergedMap.values()),
+          decimalPlaces,
+        });
+        const filename = `${sanitizeFilenameSlug(recipe.name)}.pdf`;
+        downloadBinaryFile(bytes, filename, "application/pdf");
+        setNotice({
+          tone: "success",
+          text: pickLang(
+            language,
+            `Resep "${recipe.name}" berhasil diekspor ke ${filename}.`,
+            `Recipe "${recipe.name}" exported to ${filename}.`,
+          ),
+        });
+      } catch (err) {
+        setNotice({
+          tone: "error",
+          text:
+            err instanceof Error
+              ? err.message
+              : pickLang(
+                  language,
+                  `Gagal mengekspor PDF untuk resep "${recipe.name}".`,
+                  `Failed to export PDF for recipe "${recipe.name}".`,
+                ),
+        });
+      }
+    },
+    [decimalPlaces, language, nutrientsCatalog],
+  );
+
+  const handleExportRecipePdfClick = useCallback(
+    (recipe: Recipe) => {
+      void handleExportRecipePdf(recipe);
+    },
+    [handleExportRecipePdf],
+  );
+
+  const observeElementOffset = useCallback(
+    (
+      instance: { scrollElement: HTMLElement | null },
+      cb: (offset: number, isScrolling: boolean) => void,
+    ) => {
+      const el = instance.scrollElement;
+      if (!el) return undefined;
+      let lastOffset = el.scrollTop;
+      let lastCommitTs = 0;
+      let rafId: number | null = null;
+      let endTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const emit = (isScrolling: boolean, force = false) => {
+        const nextTop = el.scrollTop;
+        const delta = Math.abs(nextTop - lastOffset);
+        if (!force && isScrolling) {
+          if (delta < 160) return;
+          // Time-gate every in-flight commit (flings included); the 65ms scroll-end
+          // timer always commits the exact resting offset.
+          const now = performance.now();
+          if (now - lastCommitTs < 80) return;
+          lastCommitTs = now;
+        }
+        lastOffset = nextTop;
+        if (isScrolling && !force) {
+          startTransition(() => cb(nextTop, true));
+        } else {
+          cb(nextTop, isScrolling);
+        }
+      };
+
+      emit(false, true);
+
+      const onScroll = () => {
+        if (rafId === null) {
+          rafId = requestAnimationFrame(() => {
+            rafId = null;
+            emit(true, false);
+          });
+        }
+        if (endTimer !== null) clearTimeout(endTimer);
+        endTimer = setTimeout(() => {
+          endTimer = null;
+          emit(false, true);
+        }, 65);
+      };
+
+      el.addEventListener("scroll", onScroll, { passive: true });
+      return () => {
+        el.removeEventListener("scroll", onScroll);
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        if (endTimer !== null) clearTimeout(endTimer);
+      };
+    },
+    [],
+  );
+
+  const recipeRows = useMemo(
+    () =>
+      recipes.map((r) => {
+        let activeFeedCount = 0;
+        for (let i = 0; i < r.ingredients.length; i++) {
+          if (r.ingredients[i]!.isActive !== false) activeFeedCount += 1;
+        }
+        return { recipe: r, activeFeedCount };
+      }),
+    [recipes],
+  );
+
+  const useVirtual = recipeRows.length > RECIPE_VIRTUAL_THRESHOLD;
+  const rowVirtualizer = useVirtualizer({
+    count: useVirtual ? recipeRows.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => RECIPE_ROW_HEIGHT_PX,
+    overscan: RECIPE_OVERSCAN,
+    initialRect: { width: 880, height: 540 },
+    observeElementOffset,
+  });
+
+  const virtualRows = useVirtual ? rowVirtualizer.getVirtualItems() : [];
+  const recipePoolSize = getRecyclePoolSize(
+    rowVirtualizer.scrollRect?.height ?? 540,
+    RECIPE_ROW_HEIGHT_PX,
+    RECIPE_OVERSCAN,
+    virtualRows.length,
+  );
+  const totalVirtualSize = useVirtual ? rowVirtualizer.getTotalSize() : 0;
+  const usePositionedVirtual = useVirtual && virtualRows.length > 0;
+
+  const dmLabel = pickLang(language, "BK", "DM");
+  const exportPdfLabel = pickLang(language, "Ekspor PDF", "Export PDF");
+  const openLabel = pickLang(language, "Buka", "Open");
+  const deletePrefix = pickLang(language, "Hapus resep", "Delete recipe");
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-5">
@@ -101,6 +406,24 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {onImportFeedJson && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,.feed.json,application/json"
+                aria-label={pickLang(language, "Pilih file resep", "Choose recipe file")}
+                onChange={(e) => {
+                  void handleImportFileChange(e);
+                }}
+                className="hidden"
+              />
+              <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{pickLang(language, "Impor Resep", "Import Recipe")}</span>
+              </Button>
+            </>
+          )}
           <Button variant="secondary" size="sm" onClick={onOpenExport}>
             <FileText className="h-3.5 w-3.5 text-[var(--status-success)]" aria-hidden="true" />
             <span>{pickLang(language, "Ekspor PDF Aktif", "Export Current PDF")}</span>
@@ -149,95 +472,113 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
           </Button>
         </Card>
       ) : (
-        <Card interactive={false} className="selectable-panel overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead className="bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]">
-                <tr>
-                  <th className="border-b border-[var(--border-subtle)] px-3.5 py-2.5">
+        <Card interactive={false} className="contain-panel selectable-panel overflow-hidden">
+          <div
+            ref={scrollRef}
+            style={{ touchAction: "pan-x pan-y" }}
+            className={cn(
+              "custom-scrollbar overflow-x-auto overscroll-x-contain",
+              useVirtual && "max-h-[68vh] overflow-y-auto overscroll-y-auto",
+            )}
+          >
+            <table
+              role="table"
+              style={{ minWidth: `${RECIPE_TABLE_MIN_WIDTH_PX}px` }}
+              className="block w-full border-collapse text-left text-xs"
+            >
+              <thead
+                role="rowgroup"
+                className="sticky top-0 z-10 block w-full bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]"
+              >
+                <tr
+                  role="row"
+                  className="flex w-full items-center border-b border-[var(--border-subtle)]"
+                >
+                  <th role="columnheader" style={RECIPE_COL_STYLES.name} className="px-3.5 py-2.5">
                     {pickLang(language, "Nama Project Resep", "Recipe Project Name")}
                   </th>
-                  <th className="border-b border-[var(--border-subtle)] px-3 py-2.5">
+                  <th
+                    role="columnheader"
+                    style={RECIPE_COL_STYLES.standard}
+                    className="px-3 py-2.5"
+                  >
                     {pickLang(language, "Standar Ternak", "Livestock Standard")}
                   </th>
-                  <th className="border-b border-[var(--border-subtle)] px-2.5 py-2.5 text-center">
+                  <th
+                    role="columnheader"
+                    style={RECIPE_COL_STYLES.feeds}
+                    className="px-2.5 py-2.5 text-center"
+                  >
                     {pickLang(language, "Bahan", "Feeds")}
                   </th>
-                  <th className="border-b border-[var(--border-subtle)] px-2.5 py-2.5 text-center">
-                    Basis
+                  <th
+                    role="columnheader"
+                    style={RECIPE_COL_STYLES.basis}
+                    className="px-2.5 py-2.5 text-center"
+                  >
+                    {pickLang(language, "Basis", "Basis")}
                   </th>
-                  <th className="border-b border-[var(--border-subtle)] px-3.5 py-2.5 text-right">
+                  <th
+                    role="columnheader"
+                    style={RECIPE_COL_STYLES.actions}
+                    className="px-3.5 py-2.5 text-right"
+                  >
                     {pickLang(language, "Aksi", "Actions")}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
-                {recipes.map((r) => {
-                  const activeFeedCount = r.ingredients.filter((i) => i.isActive !== false).length;
-                  return (
-                    <tr key={r.id} className="transition-colors hover:bg-[var(--bg-sunken)]">
-                      <td className="px-3.5 py-2.5">
-                        <div className="font-bold text-[var(--text-primary)]">{r.name}</div>
-                        {r.notes && (
-                          <div className="mt-0.5 max-w-md truncate text-[11px] text-[var(--text-muted)]">
-                            {r.notes}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 font-medium text-[var(--text-secondary)]">
-                        {language === "id"
-                          ? r.requirement.name
-                          : (r.requirement.nameEn ?? r.requirement.name)}
-                      </td>
-                      <td className="px-2.5 py-2.5 text-center tabular-nums text-[var(--text-secondary)]">
-                        {activeFeedCount}
-                      </td>
-                      <td className="px-2.5 py-2.5 text-center">
-                        <Badge tone={r.config?.activeBasis === "dry_matter" ? "emerald" : "sky"}>
-                          {r.config?.activeBasis === "dry_matter"
-                            ? pickLang(language, "BK", "DM")
-                            : "As-Fed"}
-                        </Badge>
-                      </td>
-                      <td className="px-3.5 py-2.5 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleExportRecipePdf(r)}
-                            className="min-h-11 shrink-0 px-3 text-[11px] whitespace-nowrap md:min-h-7 md:px-2.5"
-                          >
-                            <FileText
-                              className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]"
-                              aria-hidden="true"
-                            />
-                            <span>{pickLang(language, "Ekspor PDF", "Export PDF")}</span>
-                          </Button>
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => onLoadRecipe(r.id)}
-                            className="min-h-11 shrink-0 px-3 text-[11px] whitespace-nowrap md:min-h-7 md:px-2.5"
-                          >
-                            <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>{pickLang(language, "Buka", "Open")}</span>
-                          </Button>
-                          {onDeleteRecipe && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`${pickLang(language, "Hapus resep", "Delete recipe")} ${r.name}`}
-                              onClick={() => onDeleteRecipe(r.id)}
-                              className="min-h-11 min-w-11 px-2.5 text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)] md:min-h-7 md:min-w-0 md:px-2"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+              <tbody
+                role="rowgroup"
+                style={
+                  usePositionedVirtual
+                    ? {
+                        display: "block",
+                        position: "relative",
+                        width: "100%",
+                        height: `${totalVirtualSize}px`,
+                        contain: "strict",
+                      }
+                    : { display: "block", width: "100%" }
+                }
+              >
+                {usePositionedVirtual
+                  ? virtualRows.map((vr) => {
+                      const row = recipeRows[vr.index];
+                      if (!row) return null;
+                      return (
+                        <SavedRecipeRow
+                          key={`rec-slot-${vr.index % recipePoolSize}`}
+                          recipe={row.recipe}
+                          activeFeedCount={row.activeFeedCount}
+                          language={language}
+                          dmLabel={dmLabel}
+                          exportPdfLabel={exportPdfLabel}
+                          openLabel={openLabel}
+                          deletePrefix={deletePrefix}
+                          translateY={vr.start}
+                          onExportPdf={handleExportRecipePdfClick}
+                          onLoadRecipe={onLoadRecipe}
+                          onDeleteRecipe={onDeleteRecipe}
+                        />
+                      );
+                    })
+                  : (useVirtual ? recipeRows.slice(0, RECIPE_VIRTUAL_THRESHOLD) : recipeRows).map(
+                      ({ recipe, activeFeedCount }) => (
+                        <SavedRecipeRow
+                          key={recipe.id}
+                          recipe={recipe}
+                          activeFeedCount={activeFeedCount}
+                          language={language}
+                          dmLabel={dmLabel}
+                          exportPdfLabel={exportPdfLabel}
+                          openLabel={openLabel}
+                          deletePrefix={deletePrefix}
+                          onExportPdf={handleExportRecipePdfClick}
+                          onLoadRecipe={onLoadRecipe}
+                          onDeleteRecipe={onDeleteRecipe}
+                        />
+                      ),
+                    )}
               </tbody>
             </table>
           </div>

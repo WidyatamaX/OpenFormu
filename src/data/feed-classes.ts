@@ -1,3 +1,4 @@
+import { pickLang } from "../i18n";
 import type { AppLanguage, FeedClassCode, Ingredient, IngredientCategory } from "../types";
 
 export interface FeedClassDefinition {
@@ -171,14 +172,10 @@ export function getFeedClassLabel(
 ): string {
   const meta = getFeedClassMeta(code);
   const label = options?.short
-    ? language === "id"
-      ? meta.shortId
-      : meta.shortEn
-    : language === "id"
-      ? meta.nameId
-      : meta.nameEn;
+    ? pickLang(language, meta.shortId, meta.shortEn)
+    : pickLang(language, meta.nameId, meta.nameEn);
   if (options?.includeNumber === false) {
     return label;
   }
-  return language === "id" ? `Kelas ${code} · ${label}` : `Class ${code} · ${label}`;
+  return pickLang(language, `Kelas ${code} · ${label}`, `Class ${code} · ${label}`);
 }

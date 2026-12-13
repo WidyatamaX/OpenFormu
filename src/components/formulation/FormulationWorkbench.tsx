@@ -1,19 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronDown,
-  ChevronUp,
-  Layers,
-  Plus,
-  Search,
-  SlidersHorizontal,
-  Table,
-} from "lucide-react";
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { ChevronDown, Layers, Plus, Search, SlidersHorizontal, Table } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { FEED_CLASSES, getFeedClassLabel, resolveFeedClass } from "../../data/feed-classes";
+import { FEED_CLASSES, getFeedClassLabel } from "../../data/feed-classes";
+import { getFeedClassCached } from "../database/ingredientIndexCache";
+import { useLiquidScrollSource } from "../../hooks/use-liquid-scroll";
+import { useIsDesktopLayout } from "../../hooks/use-media-query";
 import type { PrototypeStore } from "../../hooks/use-prototype-store";
 import { getFormulationStatusLabel, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
-import type { FeedClassCode, Ingredient, TableViewTier } from "../../types";
+import type { ConflictDiagnostic, FeedClassCode, Ingredient, TableViewTier } from "../../types";
 import { cn } from "../../utils/cn";
 import { formatCurrencyIdr } from "../../utils/locale-number";
 import {
@@ -50,26 +55,48 @@ export interface FormulationWorkbenchProps {
   readonly onOpenAddIngredient: () => void;
 }
 
-const WORKBENCH_STAGGER = {
-  hidden: {},
-  visible: {
-    transition: {
-      delayChildren: 0.06,
-      staggerChildren: 0.03,
-    },
-  },
-} as const;
+const EMPTY_CONFLICTS: readonly ConflictDiagnostic[] = [];
+const catalogHaystackCache = new WeakMap<
+  Ingredient,
+  Map<string, { readonly feedClass: FeedClassCode; readonly haystack: string }>
+>();
 
-const WORKBENCH_PANEL_ITEM = {
-  hidden: { opacity: 0, y: 8 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const },
-  },
-} as const;
+function getCatalogSearchEntry(
+  ing: Ingredient,
+  language: string,
+  classLabelByCode: ReadonlyMap<FeedClassCode, string>,
+): { readonly feedClass: FeedClassCode; readonly haystack: string } {
+  let byLang = catalogHaystackCache.get(ing);
+  if (!byLang) {
+    byLang = new Map();
+    catalogHaystackCache.set(ing, byLang);
+  }
+  const existing = byLang.get(language);
+  if (existing) return existing;
+  const feedClass = getFeedClassCached(ing);
+  const entry = {
+    feedClass,
+    haystack:
+      `${ing.name} ${ing.nameEn ?? ""} ${ing.source} ${classLabelByCode.get(feedClass) ?? ""}`.toLowerCase(),
+  };
+  byLang.set(language, entry);
+  return entry;
+}
 
-export function FormulationWorkbench({
+/** Freezes hidden keep-alive mobile step subtrees so background tabs skip React re-renders. */
+const KeepAliveStepFreeze = memo(
+  function KeepAliveStepFreeze({
+    children,
+  }: {
+    readonly active: boolean;
+    readonly children: ReactNode;
+  }) {
+    return <>{children}</>;
+  },
+  (_prev, next) => !next.active,
+);
+
+export const FormulationWorkbench = memo(function FormulationWorkbench({
   store,
   resultSubTab,
   onResultSubTabChange,
@@ -83,47 +110,100 @@ export function FormulationWorkbench({
 }: FormulationWorkbenchProps) {
   const [localMobileStep, setLocalMobileStep] = useState<MobileStep>("ingredients");
   const activeMobileStep = controlledMobileStep ?? localMobileStep;
+  const [visitedMobileSteps, setVisitedMobileSteps] = useState<readonly MobileStep[]>([
+    activeMobileStep,
+  ]);
+  if (!visitedMobileSteps.includes(activeMobileStep)) {
+    setVisitedMobileSteps([...visitedMobileSteps, activeMobileStep]);
+  }
   const [catalogSearch, setCatalogSearch] = useState("");
+  const deferredCatalogSearch = useDeferredValue(catalogSearch);
   const [catalogClassFilter, setCatalogClassFilter] = useState<"all" | FeedClassCode>("all");
   const [catalogExpanded, setCatalogExpanded] = useState(true);
   const [mobileTableMode, setMobileTableMode] = useState(false);
   const [editingIngredientId, setEditingIngredientId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [mobileControlsCollapsed, setMobileControlsCollapsed] = useState(false);
-  const [mobileScrolledCompact, setMobileScrolledCompact] = useState(false);
+  const isDesktopLayout = useIsDesktopLayout();
 
   const mobileScrollRef = useRef<HTMLDivElement | null>(null);
+  const desktopMainScrollRef = useRef<HTMLDivElement | null>(null);
   const toolbarWrapRef = useRef<HTMLDivElement | null>(null);
+  const toolbarSentinelRef = useRef<HTMLDivElement | null>(null);
+  const compactOverlayRef = useRef<HTMLDivElement | null>(null);
+  const compactControlsBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  const handleMobileScroll = useCallback(() => {
-    const el = mobileScrollRef.current;
-    if (!el) return;
-    const top = el.scrollTop;
-    const toolbarHeight = toolbarWrapRef.current?.offsetHeight ?? 150;
-    const enterThreshold = Math.max(48, Math.min(84, toolbarHeight - 12));
-    const exitThreshold = Math.max(20, Math.min(36, toolbarHeight - 56));
-    setMobileScrolledCompact((prev) => {
-      if (!prev && top > enterThreshold) return true;
-      if (prev && top < exitThreshold) return false;
-      return prev;
-    });
-  }, []);
-
+  // Zero-CLS, Zero-React-Re-Render compact summary overlay via Two-Observer Hysteresis (24px deadband).
+  // Works reliably for both 1px/frame slow finger drag and fast flicks without scroll listeners.
   useEffect(() => {
-    if (typeof document === "undefined") return;
-    const root = document.documentElement;
-    if (mobileScrolledCompact) {
-      root.setAttribute("data-landscape-scrolled", "true");
-    } else {
-      root.removeAttribute("data-landscape-scrolled");
-    }
-    return () => {
-      root.removeAttribute("data-landscape-scrolled");
+    if (isDesktopLayout) return undefined;
+    const scroller = mobileScrollRef.current;
+    const sentinel = toolbarSentinelRef.current;
+    const overlay = compactOverlayRef.current;
+    if (!scroller || !sentinel || !overlay) return undefined;
+
+    let isVisible = false;
+    const applyCompactState = (visible: boolean) => {
+      isVisible = visible;
+      overlay.dataset.compactVisible = visible ? "true" : "false";
+      overlay.setAttribute("aria-hidden", visible ? "false" : "true");
+      (overlay as HTMLDivElement & { inert?: boolean }).inert = !visible;
+      if (compactControlsBtnRef.current) {
+        compactControlsBtnRef.current.tabIndex = visible ? 0 : -1;
+      }
     };
-  }, [mobileScrolledCompact]);
+
+    applyCompactState(false);
+
+    if (typeof IntersectionObserver !== "function") {
+      return undefined;
+    }
+
+    // Show once sentinel has scrolled >= 24px past scroller top (rootMargin +24px expands top edge upward)
+    const showObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry || isVisible) return;
+        const rootTop = entry.rootBounds?.top ?? 0;
+        if (!entry.isIntersecting && entry.boundingClientRect.top <= rootTop + 1) {
+          applyCompactState(true);
+        }
+      },
+      {
+        root: scroller,
+        rootMargin: "24px 0px 0px 0px",
+        threshold: 0,
+      },
+    );
+
+    // Hide once sentinel returns into view at scroller top (24px hysteresis prevents oscillation/blink)
+    const hideObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry || !isVisible) return;
+        const rootTop = entry.rootBounds?.top ?? 0;
+        if (entry.isIntersecting || entry.boundingClientRect.top > rootTop) {
+          applyCompactState(false);
+        }
+      },
+      {
+        root: scroller,
+        rootMargin: "0px 0px 0px 0px",
+        threshold: 0,
+      },
+    );
+
+    showObserver.observe(sentinel);
+    hideObserver.observe(sentinel);
+    return () => {
+      showObserver.disconnect();
+      hideObserver.disconnect();
+    };
+  }, [isDesktopLayout]);
 
   const handleMobileStepChange = useCallback(
     (nextStep: MobileStep) => {
+      setVisitedMobileSteps((prev) => (prev.includes(nextStep) ? prev : [...prev, nextStep]));
       if (onMobileStepChange) {
         onMobileStepChange(nextStep);
       } else {
@@ -135,11 +215,13 @@ export function FormulationWorkbench({
         if (scroller.scrollTop > toolbarHeight) {
           scroller.scrollTop = toolbarHeight;
         }
-        requestAnimationFrame(() => handleMobileScroll());
       }
     },
-    [onMobileStepChange, handleMobileScroll],
+    [onMobileStepChange],
   );
+
+  const isMobileStepMounted = (step: MobileStep) =>
+    activeMobileStep === step || visitedMobileSteps.includes(step);
 
   const handleOpenMobileControls = useCallback(() => {
     setMobileControlsCollapsed(false);
@@ -179,8 +261,47 @@ export function FormulationWorkbench({
     setCatalogClassFilter("all");
   }, []);
 
+  const handleToggleMobileCollapsed = useCallback(() => {
+    setMobileControlsCollapsed((prev) => !prev);
+  }, []);
+
+  const handleShowResultsStep = useCallback(() => {
+    handleMobileStepChange("results");
+  }, [handleMobileStepChange]);
+
+  const handleCloseDetail = useCallback(() => {
+    setEditingIngredientId(null);
+  }, []);
+
+  const handleCatalogClassChange = useCallback((val: string) => {
+    setCatalogClassFilter(val === "all" ? "all" : (Number(val) as FeedClassCode));
+  }, []);
+
+  const handleToggleCatalogExpanded = useCallback(() => {
+    setCatalogExpanded((prev) => !prev);
+  }, []);
+
+  const handleToggleMobileTableMode = useCallback(() => {
+    setMobileTableMode((v) => !v);
+  }, []);
+
   const language = store.preferences.language;
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const themeCtx = useOptionalThemeContext();
+  const uiMode = themeCtx?.uiMode ?? "enhanced";
+  const isAntiSlop = uiMode === "profesional";
+  const isEnhanced = uiMode === "enhanced";
+  const isInstantMode = themeCtx?.motionEngine === "css_native";
+
+  useLiquidScrollSource(
+    mobileScrollRef,
+    isEnhanced && !isInstantMode && !isDesktopLayout,
+    activeMobileStep,
+  );
+  useLiquidScrollSource(
+    desktopMainScrollRef,
+    isEnhanced && !isInstantMode && isDesktopLayout,
+    catalogExpanded ? 1 : 0,
+  );
   const simpleMode = store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients;
   const showNdf = store.config.showNdf === true;
   const showBetn = store.config.showBetn === true;
@@ -210,22 +331,49 @@ export function FormulationWorkbench({
     [store.ingredients],
   );
 
-  // Tabel 2: Daftar semua bahan (dapat dicari & difilter berdasarkan 8 kelas bahan pakan)
+  const catalogClassLabelMap = useMemo(() => {
+    const map = new Map<FeedClassCode, string>();
+    for (const fc of FEED_CLASSES) {
+      map.set(fc.code, getFeedClassLabel(language, fc.code));
+    }
+    return map;
+  }, [language]);
+
+  // Tabel 2: Daftar semua bahan (hanya dihitung pada Desktop ketika katalog aktif/terlihat)
   const allCatalogFiltered = useMemo(() => {
-    const q = catalogSearch.trim().toLowerCase();
-    return store.ingredients.filter((ing) => {
-      const feedClass = resolveFeedClass(ing);
-      const matchesClass = catalogClassFilter === "all" || feedClass === catalogClassFilter;
-      if (!matchesClass) return false;
-      if (!q) return true;
-      return (
-        ing.name.toLowerCase().includes(q) ||
-        (ing.nameEn?.toLowerCase().includes(q) ?? false) ||
-        ing.source.toLowerCase().includes(q) ||
-        getFeedClassLabel(language, feedClass).toLowerCase().includes(q)
-      );
-    });
-  }, [store.ingredients, catalogSearch, catalogClassFilter, language]);
+    if (!isDesktopLayout) return store.ingredients;
+    const q = deferredCatalogSearch.trim().toLowerCase();
+    if (!q && catalogClassFilter === "all") return store.ingredients;
+    const matched: Ingredient[] = [];
+    for (let i = 0; i < store.ingredients.length; i++) {
+      const ing = store.ingredients[i]!;
+      const entry = getCatalogSearchEntry(ing, language, catalogClassLabelMap);
+      if (catalogClassFilter !== "all" && entry.feedClass !== catalogClassFilter) continue;
+      if (q && !entry.haystack.includes(q)) continue;
+      matched.push(ing);
+    }
+    return matched;
+  }, [
+    isDesktopLayout,
+    store.ingredients,
+    deferredCatalogSearch,
+    catalogClassFilter,
+    language,
+    catalogClassLabelMap,
+  ]);
+
+  const mobileStepOptions = useMemo(
+    () => [
+      {
+        value: "ingredients" as const,
+        label: pickLang(language, "1. Bahan", "1. Feeds"),
+        badge: usedIngredients.length,
+      },
+      { value: "targets" as const, label: pickLang(language, "2. Target", "2. Targets") },
+      { value: "results" as const, label: pickLang(language, "3. Hasil", "3. Results") },
+    ],
+    [language, usedIngredients.length],
+  );
 
   const editingIngredient: Ingredient | null = useMemo(
     () => store.ingredients.find((i) => i.id === editingIngredientId) ?? null,
@@ -254,7 +402,7 @@ export function FormulationWorkbench({
       enableStochastic={store.config.enableStochasticSlp === true}
       onToggleDigestible={store.toggleDigestibleBasis}
       nutrientResults={store.result.nutrients}
-      conflicts={store.result.conflicts ?? []}
+      conflicts={store.result.conflicts ?? EMPTY_CONFLICTS}
       language={language}
       onUpdateConstraint={store.updateConstraint}
       onAddCustomNutrient={store.addCustomNutrient}
@@ -289,8 +437,7 @@ export function FormulationWorkbench({
   return (
     <div
       ref={mobileScrollRef}
-      onScroll={handleMobileScroll}
-      className="custom-scrollbar flex h-full flex-col overflow-y-auto overscroll-contain lg:overflow-hidden"
+      className="custom-scrollbar mobile-scroll-y flex h-full touch-pan-y flex-col overflow-y-auto overscroll-contain lg:overflow-hidden"
     >
       <div ref={toolbarWrapRef} className="shrink-0">
         <WorkbenchToolbar
@@ -301,7 +448,7 @@ export function FormulationWorkbench({
           language={language}
           inspectorOpen={inspectorOpen}
           mobileCollapsed={mobileControlsCollapsed}
-          onToggleMobileCollapsed={() => setMobileControlsCollapsed((prev) => !prev)}
+          onToggleMobileCollapsed={handleToggleMobileCollapsed}
           onToggleInspector={handleToggleInspector}
           onSelectPreset={store.selectPreset}
           onApplyDynamicRequirement={store.applyDynamicRequirement}
@@ -313,64 +460,94 @@ export function FormulationWorkbench({
           onResetMock={store.resetAllMock}
         />
       </div>
+      {!isDesktopLayout && (
+        <div
+          ref={toolbarSentinelRef}
+          aria-hidden="true"
+          className="pointer-events-none h-px w-full shrink-0 lg:hidden"
+        />
+      )}
 
-      <AnimatePresence>
-        {store.isSolving &&
-          (isAntiSlop ? (
-            <div
-              role="status"
-              aria-live="polite"
-              data-solving-toast="top-right"
-              className="pointer-events-none fixed top-14 right-4 z-50 flex items-center gap-2 rounded-lg border border-[var(--status-success-border)] bg-[var(--bg-surface-elevated)] px-3.5 py-2 shadow-[var(--shadow-neu-elevated)]"
-            >
-              <span
-                aria-hidden="true"
-                className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--status-success)]"
-              />
-              <span className="text-[11px] font-bold whitespace-nowrap text-[var(--status-success)]">
-                {pickLang(language, "Menghitung formula optimal…", "Computing optimal ration…")}
-              </span>
-            </div>
-          ) : (
-            <motion.div
-              key="solving-toast"
-              role="status"
-              aria-live="polite"
-              data-solving-toast="top-right"
-              initial={{ opacity: 0, y: -10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.96 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="acrylic-panel pointer-events-none fixed top-14 right-4 z-50 flex items-center gap-2.5 rounded-2xl border border-[var(--status-success-border)] px-3.5 py-2 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.28)] backdrop-blur-xl"
-            >
-              <span
-                aria-hidden="true"
-                className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--status-success)] shadow-[0_0_8px_var(--status-success)]"
-              />
-              <span className="text-[11px] font-bold whitespace-nowrap text-[var(--status-success)]">
-                {pickLang(language, "Menghitung formula optimal…", "Computing optimal ration…")}
-              </span>
-              <div className="skeleton-shimmer h-1.5 w-14 shrink-0 rounded-full" />
-            </motion.div>
-          ))}
-      </AnimatePresence>
+      {(() => {
+        const solvingToast = (
+          <AnimatePresence>
+            {store.isSolving &&
+              (isAntiSlop ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-solving-toast="top-right"
+                  className="pointer-events-none fixed top-14 right-4 z-[60] flex items-center gap-2 rounded-lg border border-[var(--status-success-border)] bg-[var(--bg-surface-elevated)] px-3.5 py-2 shadow-[var(--shadow-neu-elevated)]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--status-success)]"
+                  />
+                  <span className="text-[11px] font-bold whitespace-nowrap text-[var(--status-success)]">
+                    {pickLang(language, "Menghitung formula optimal…", "Computing optimal ration…")}
+                  </span>
+                </div>
+              ) : (
+                <motion.div
+                  key="solving-toast"
+                  role="status"
+                  aria-live="polite"
+                  data-solving-toast="top-right"
+                  initial={{ opacity: 0, y: -10, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.96 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                  className="acrylic-panel pointer-events-none fixed top-14 right-4 z-[60] flex items-center gap-2.5 rounded-2xl border border-[var(--status-success-border)] px-3.5 py-2 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.28)]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--status-success)] shadow-[0_0_8px_var(--status-success)]"
+                  />
+                  <span className="text-[11px] font-bold whitespace-nowrap text-[var(--status-success)]">
+                    {pickLang(language, "Menghitung formula optimal…", "Computing optimal ration…")}
+                  </span>
+                  <div className="skeleton-shimmer h-1.5 w-14 shrink-0 rounded-full" />
+                </motion.div>
+              ))}
+          </AnimatePresence>
+        );
+        return !isDesktopLayout && typeof document !== "undefined"
+          ? createPortal(solvingToast, document.body)
+          : solvingToast;
+      })()}
 
-      {/* Mobile & Tablet Sticky Stepper (< lg): tetap menempel saat kontrol atas tergulir keluar */}
-      <div
-        className={cn(
-          "sticky top-0 z-20 shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 lg:hidden",
-          !isAntiSlop && "shadow-[0_2px_10px_rgba(0,0,0,0.06)]",
-        )}
-      >
-        {mobileScrolledCompact && (
-          <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
+      {/* Mobile & Tablet Sticky Stepper (< lg): CONSTANT height (0 CLS) + GPU overlay compact bar */}
+      {!isDesktopLayout && (
+        <div
+          className={cn(
+            "sticky top-0 z-20 shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 lg:hidden",
+            !isAntiSlop && "shadow-[0_2px_10px_rgba(0,0,0,0.06)]",
+          )}
+        >
+          <SegmentedTabs
+            ariaLabel={pickLang(language, "Tahapan formulasi mobile", "Mobile formulation steps")}
+            value={activeMobileStep}
+            onChange={handleMobileStepChange}
+            options={mobileStepOptions}
+          />
+
+          {/* Out-of-flow GPU-only opaque Solid Glass status & controls pill (0 CLS, 0 scroll blur, 0 re-renders) */}
+          <div
+            ref={compactOverlayRef}
+            data-compact-visible="false"
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute top-full right-3 left-3 z-20 flex items-center justify-between gap-2 border px-3 py-1 text-[11px] opacity-0 -translate-y-2 transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] data-[compact-visible=true]:pointer-events-auto data-[compact-visible=true]:translate-y-1.5 data-[compact-visible=true]:opacity-100 motion-reduce:transition-none",
+              isAntiSlop
+                ? "rounded-md border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] shadow-[0_6px_16px_-6px_rgba(0,0,0,0.22)]"
+                : "acrylic-control-capsule rounded-full shadow-[0_8px_20px_-8px_rgba(0,0,0,0.26)]",
+            )}
+          >
             <div className="flex min-w-0 items-center gap-1.5 truncate">
               <span className="font-bold tabular-nums text-[var(--status-warning)]">
                 {store.result.costPerKg !== null
                   ? `${formatCurrencyIdr(store.result.costPerKg)}/kg`
-                  : isAntiSlop
-                    ? "-"
-                    : "-"}
+                  : "-"}
               </span>
               <Badge
                 tone={
@@ -385,13 +562,15 @@ export function FormulationWorkbench({
               </Badge>
             </div>
             <button
+              ref={compactControlsBtnRef}
               type="button"
+              tabIndex={-1}
               onClick={handleOpenMobileControls}
               className={cn(
-                "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold text-[var(--text-primary)] md:min-h-7",
+                "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-[var(--text-primary)] md:min-h-7",
                 isAntiSlop
-                  ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)]"
-                  : "neu-pill-btn",
+                  ? "rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--color-primary)]"
+                  : "neu-pill-btn rounded-full",
               )}
             >
               <SlidersHorizontal
@@ -401,354 +580,367 @@ export function FormulationWorkbench({
               <span>{pickLang(language, "Kontrol", "Controls")}</span>
             </button>
           </div>
-        )}
-        <SegmentedTabs
-          ariaLabel={pickLang(language, "Tahapan formulasi mobile", "Mobile formulation steps")}
-          value={activeMobileStep}
-          onChange={handleMobileStepChange}
-          options={[
-            {
-              value: "ingredients",
-              label: pickLang(language, "1. Bahan", "1. Feeds"),
-              badge: usedIngredients.length,
-            },
-            { value: "targets", label: pickLang(language, "2. Target", "2. Targets") },
-            { value: "results", label: pickLang(language, "3. Hasil", "3. Results") },
-          ]}
-        />
-      </div>
+        </div>
+      )}
 
-      {/* Desktop Workspace: Kiri (Tabel Pakan Digunakan + Tabel Semua Bahan + Hasil) & Kanan (Target Nutrien) */}
-      <motion.div
-        {...(isAntiSlop
-          ? {}
-          : {
-              variants: WORKBENCH_STAGGER,
-              initial: "hidden",
-              animate: "visible",
-            })}
-        className={cn(
-          "hidden min-h-0 flex-1 gap-3.5 p-3 lg:grid lg:px-4",
-          inspectorOpen ? "lg:grid-cols-[minmax(0,2.7fr)_352px]" : "lg:grid-cols-[minmax(0,1fr)]",
-        )}
-      >
-        {/* Area Kerja Utama dengan scrollbar lebar khusus (.workspace-main-scrollbar) agar jelas dibedakan dari tabel */}
-        <div className="workspace-main-scrollbar flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-2">
-          <motion.div
-            {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
-            className="shrink-0"
+      {/* Desktop Workspace (>= 1024px ONLY — avoids mounting hidden desktop tables on mobile) */}
+      {isDesktopLayout && (
+        <div
+          className={cn(
+            "grid min-h-0 flex-1 gap-3.5 p-3 lg:px-4",
+            !isAntiSlop && "route-pane-enter",
+            inspectorOpen ? "lg:grid-cols-[minmax(0,2.7fr)_352px]" : "lg:grid-cols-[minmax(0,1fr)]",
+          )}
+        >
+          {/* Area Kerja Utama dengan scrollbar lebar khusus (.workspace-main-scrollbar) agar jelas dibedakan dari tabel */}
+          <div
+            ref={desktopMainScrollRef}
+            className="workspace-main-scrollbar flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-2"
           >
-            <Card
-              interactive={false}
-              aria-label={pickLang(language, "Panel Bahan Pakan", "Feed Ingredients Panel")}
-              className={cn(
-                "selectable-panel flex flex-col overflow-hidden p-3.5",
-                !isAntiSlop && "acrylic-panel",
-              )}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "inline-flex h-7 w-7 shrink-0 items-center justify-center border border-[var(--status-success-border)] bg-[var(--status-success-soft)] text-[var(--status-success)]",
-                      isAntiSlop
-                        ? "rounded-lg"
-                        : "rounded-xl shadow-[0_0_12px_var(--glow-success-pill,transparent)]",
-                    )}
+            <div className="shrink-0">
+              <Card
+                interactive={false}
+                aria-label={pickLang(language, "Panel Bahan Pakan", "Feed Ingredients Panel")}
+                className={cn(
+                  "contain-panel selectable-panel flex flex-col overflow-hidden p-3.5",
+                  !isAntiSlop && "acrylic-panel",
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "inline-flex h-7 w-7 shrink-0 items-center justify-center border border-[var(--status-success-border)] bg-[var(--status-success-soft)] text-[var(--status-success)]",
+                        isAntiSlop
+                          ? "rounded-lg"
+                          : "rounded-xl shadow-[0_0_12px_var(--glow-success-pill,transparent)]",
+                      )}
+                    >
+                      <Layers className="h-4 w-4" />
+                    </span>
+                    <h2 className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
+                      {pickLang(language, "Pakan yang Digunakan", "Used Feed Ingredients")}
+                    </h2>
+                    <Badge tone="emerald">
+                      {usedIngredients.length} {pickLang(language, "bahan", "feeds")}
+                    </Badge>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={onOpenAddIngredient}
+                    className={cn(!isAntiSlop && "acrylic-control-capsule rounded-xl")}
                   >
-                    <Layers className="h-4 w-4" />
-                  </span>
-                  <h2 className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
-                    {pickLang(language, "Pakan yang Digunakan", "Used Feed Ingredients")}
-                  </h2>
-                  <Badge tone="emerald">
-                    {usedIngredients.length} {pickLang(language, "bahan", "feeds")}
-                  </Badge>
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={onOpenAddIngredient}
-                  className={cn(!isAntiSlop && "acrylic-control-capsule rounded-xl")}
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
-                </Button>
-              </div>
-
-              {usedIngredients.length === 0 ? (
-                <div className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-4 py-8 text-center text-xs text-[var(--text-secondary)]">
-                  <p>
-                    {pickLang(
-                      language,
-                      'Belum ada bahan aktif. Centang bahan pada tabel "Daftar Semua Bahan" di bawah atau tambahkan bahan baru.',
-                      'No active ingredients yet. Check feeds in the "All Ingredients" table below or add a new feed.',
-                    )}
-                  </p>
-                  <Button variant="primary" size="sm" onClick={onOpenAddIngredient}>
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
                   </Button>
                 </div>
-              ) : (
-                <IngredientDesktopTable
-                  ingredients={usedIngredients}
-                  allIngredients={store.ingredients}
-                  allNutrients={store.allNutrients}
-                  composition={store.result.composition}
-                  activeSpecies={activeSpecies}
-                  activeBasis={store.config.activeBasis}
-                  showAdvanceColumns={store.config.enableAdvanceNutrients}
-                  showNdf={showNdf}
-                  showBetn={showBetn}
-                  tableViewTier={tableViewTier}
-                  onChangeTableViewTier={store.setTableViewTier}
-                  decimalPlaces={decimalPlaces}
-                  simpleMode={simpleMode}
-                  scrollMaxHeightClass="max-h-[296px]"
-                  language={language}
-                  sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
-                  onUpdateIngredient={store.updateIngredient}
-                  onResetPriceOverride={store.resetPriceOverride}
-                  onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
-                  onOpenDetail={handleOpenDetail}
-                  onBatchIngredientsUpdate={store.batchUpdateSessionIngredients}
-                />
-              )}
-            </Card>
-          </motion.div>
 
-          <motion.div
-            {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
-            className="shrink-0"
-          >
-            <Card
-              interactive={false}
-              aria-label={pickLang(
-                language,
-                "Tabel Semua Bahan Pakan",
-                "All Feed Ingredients Table",
-              )}
-              className={cn(
-                "selectable-panel flex flex-col overflow-hidden p-3.5",
-                !isAntiSlop && "acrylic-panel",
-              )}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
-                    {pickLang(language, "Daftar Semua Bahan", "All Ingredients Catalog")}
-                  </h2>
-                  <Badge tone="neutral">
-                    {allCatalogFiltered.length} {pickLang(language, "bahan", "feeds")}
-                  </Badge>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative w-48">
-                    <Search
-                      className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
-                      aria-hidden="true"
-                    />
-                    <Input
-                      type="search"
-                      value={catalogSearch}
-                      onChange={(e) => setCatalogSearch(e.target.value)}
-                      placeholder={pickLang(language, "Cari semua bahan…", "Search all feeds…")}
-                      aria-label={pickLang(
+                {usedIngredients.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-4 py-8 text-center text-xs text-[var(--text-secondary)]">
+                    <p>
+                      {pickLang(
                         language,
-                        "Cari semua bahan pakan",
-                        "Search all feed ingredients",
+                        'Belum ada bahan aktif. Centang bahan pada tabel "Daftar Semua Bahan" di bawah atau tambahkan bahan baru.',
+                        'No active ingredients yet. Check feeds in the "All Ingredients" table below or add a new feed.',
                       )}
-                      className="min-h-11 pl-8 text-xs md:h-8 md:min-h-8"
-                    />
+                    </p>
+                    <Button variant="primary" size="sm" onClick={onOpenAddIngredient}>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
+                    </Button>
                   </div>
-                  <div className="w-52">
-                    <ThemedSelect
-                      ariaLabel={pickLang(
-                        language,
-                        "Filter kelas bahan pakan",
-                        "Filter feed classification",
-                      )}
-                      modalTitle={pickLang(
-                        language,
-                        "Filter Kelas Bahan Pakan",
-                        "Filter Feed Class",
-                      )}
-                      value={String(catalogClassFilter)}
-                      options={catalogClassOptions}
-                      language={language}
-                      popoverMinWidthPx={250}
-                      onChange={(val) => {
-                        setCatalogClassFilter(
-                          val === "all" ? "all" : (Number(val) as FeedClassCode),
-                        );
-                      }}
-                      className="min-h-11 py-0 text-[11px] md:h-8 md:min-h-8"
-                    />
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setCatalogExpanded((prev) => !prev)}
-                    aria-expanded={catalogExpanded}
-                    className="min-h-11 px-2.5 text-xs md:min-h-8 md:px-2"
-                  >
-                    {catalogExpanded ? (
-                      <>
-                        <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{pickLang(language, "Tutup", "Hide")}</span>
-                      </>
-                    ) : (
-                      <>
-                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{pickLang(language, "Buka", "Show")}</span>
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
-
-              {catalogExpanded && (
-                <AllIngredientsCatalogTable
-                  items={allCatalogFiltered}
-                  allNutrients={store.allNutrients}
-                  language={language}
-                  activeSpecies={activeSpecies}
-                  tableViewTier={tableViewTier}
-                  showNdf={showNdf}
-                  showBetn={showBetn}
-                  decimalPlaces={decimalPlaces}
-                  simpleMode={simpleMode}
-                  searchQuery={catalogSearch}
-                  onToggleActive={handleToggleCatalogActive}
-                  onOpenDetail={handleOpenDetail}
-                  onResetFilter={handleResetCatalogFilter}
-                />
-              )}
-            </Card>
-          </motion.div>
-
-          <motion.section
-            {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
-            aria-label={pickLang(language, "Panel Hasil Formulasi", "Formulation Results Panel")}
-            className="min-h-[260px] shrink-0"
-          >
-            {resultsPanel}
-          </motion.section>
-        </div>
-
-        {inspectorOpen && (
-          <motion.section
-            {...(isAntiSlop ? {} : { variants: WORKBENCH_PANEL_ITEM })}
-            aria-label={pickLang(language, "Panel Target Nutrien", "Nutrient Targets Panel")}
-            className="min-h-0 w-[352px]"
-          >
-            {targetPanel}
-          </motion.section>
-        )}
-      </motion.div>
-
-      {/* Mobile & Tablet Stepper Content (< 1024px): menyatu dengan scroll utama halaman + padding bawah lega */}
-      <div className="landscape-workbench-scroll p-3 pb-36 md:p-4 md:pb-8 lg:hidden">
-        {activeMobileStep === "ingredients" && (
-          <div className="selectable-panel space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-[var(--text-primary)]">
-                  {pickLang(language, "Pakan yang Digunakan", "Used Feed Ingredients")}
-                </h2>
-                <Badge tone="emerald">{usedIngredients.length}</Badge>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-pressed={mobileTableMode}
-                  onClick={() => setMobileTableMode((v) => !v)}
-                  className={cn(
-                    "min-h-11 min-w-11 px-0 md:min-h-8 md:min-w-8",
-                    !isAntiSlop && "neu-pill-btn rounded-lg",
-                  )}
-                  aria-label={pickLang(
-                    language,
-                    "Ganti tampilan Kartu atau Tabel Kompak",
-                    "Toggle Card or Compact Table View",
-                  )}
-                >
-                  <Table className="h-4 w-4" aria-hidden="true" />
-                </Button>
-                <Button variant="secondary" size="sm" onClick={onOpenAddIngredient}>
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{pickLang(language, "Tambah", "Add")}</span>
-                </Button>
-              </div>
+                ) : (
+                  <IngredientDesktopTable
+                    ingredients={usedIngredients}
+                    allIngredients={store.ingredients}
+                    allNutrients={store.allNutrients}
+                    composition={store.result.composition}
+                    activeSpecies={activeSpecies}
+                    activeBasis={store.config.activeBasis}
+                    showAdvanceColumns={store.config.enableAdvanceNutrients}
+                    showNdf={showNdf}
+                    showBetn={showBetn}
+                    tableViewTier={tableViewTier}
+                    onChangeTableViewTier={store.setTableViewTier}
+                    decimalPlaces={decimalPlaces}
+                    simpleMode={simpleMode}
+                    scrollMaxHeightClass="max-h-[296px]"
+                    language={language}
+                    sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
+                    onUpdateIngredient={store.updateIngredient}
+                    onResetPriceOverride={store.resetPriceOverride}
+                    onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
+                    onOpenDetail={handleOpenDetail}
+                    onBatchIngredientsUpdate={store.batchUpdateSessionIngredients}
+                  />
+                )}
+              </Card>
             </div>
 
-            {usedIngredients.length === 0 ? (
+            <div className="shrink-0">
               <Card
                 interactive={false}
-                className="p-6 text-center text-xs text-[var(--text-secondary)]"
+                aria-label={pickLang(
+                  language,
+                  "Tabel Semua Bahan Pakan",
+                  "All Feed Ingredients Table",
+                )}
+                className={cn(
+                  "contain-panel selectable-panel flex flex-col overflow-hidden p-3.5",
+                  !isAntiSlop && "acrylic-panel",
+                )}
               >
-                <p>
-                  {pickLang(
-                    language,
-                    "Belum ada bahan aktif dalam formulasi. Tambahkan bahan baru atau aktifkan dari Database Bahan.",
-                    "No active feeds in this formulation yet. Add a new feed or enable feeds from the Ingredient Database.",
-                  )}
-                </p>
-                <Button variant="primary" size="sm" onClick={onOpenAddIngredient} className="mt-3">
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
-                </Button>
-              </Card>
-            ) : mobileTableMode ? (
-              <div className="landscape-table-box h-[55dvh]">
-                <IngredientDesktopTable
-                  ingredients={usedIngredients}
-                  allIngredients={store.ingredients}
-                  allNutrients={store.allNutrients}
-                  composition={store.result.composition}
-                  activeSpecies={activeSpecies}
-                  activeBasis={store.config.activeBasis}
-                  showAdvanceColumns={store.config.enableAdvanceNutrients}
-                  showNdf={showNdf}
-                  showBetn={showBetn}
-                  tableViewTier={tableViewTier}
-                  onChangeTableViewTier={store.setTableViewTier}
-                  decimalPlaces={decimalPlaces}
-                  simpleMode={simpleMode}
-                  language={language}
-                  sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
-                  onUpdateIngredient={store.updateIngredient}
-                  onResetPriceOverride={store.resetPriceOverride}
-                  onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
-                  onOpenDetail={handleOpenDetail}
-                  onBatchIngredientsUpdate={store.batchUpdateSessionIngredients}
-                />
-              </div>
-            ) : (
-              <IngredientMobileCards
-                ingredients={usedIngredients}
-                activeSpecies={activeSpecies}
-                activeBasis={store.config.activeBasis}
-                decimalPlaces={decimalPlaces}
-                simpleMode={simpleMode}
-                language={language}
-                sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
-                onUpdateIngredient={store.updateIngredient}
-                onResetPriceOverride={store.resetPriceOverride}
-                onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
-                onOpenDetail={handleOpenDetail}
-              />
-            )}
-          </div>
-        )}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
+                      {pickLang(language, "Daftar Semua Bahan", "All Ingredients Catalog")}
+                    </h2>
+                    <Badge tone="neutral">
+                      {allCatalogFiltered.length} {pickLang(language, "bahan", "feeds")}
+                    </Badge>
+                  </div>
 
-        {activeMobileStep === "targets" && targetPanel}
-        {activeMobileStep === "results" && resultsPanel}
-      </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative w-48">
+                      <Search
+                        className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                        aria-hidden="true"
+                      />
+                      <Input
+                        type="search"
+                        value={catalogSearch}
+                        onChange={(e) => setCatalogSearch(e.target.value)}
+                        placeholder={pickLang(language, "Cari semua bahan…", "Search all feeds…")}
+                        aria-label={pickLang(
+                          language,
+                          "Cari semua bahan pakan",
+                          "Search all feed ingredients",
+                        )}
+                        className="min-h-11 pl-8 text-xs md:h-8 md:min-h-8"
+                      />
+                    </div>
+                    <div className="w-52">
+                      <ThemedSelect
+                        ariaLabel={pickLang(
+                          language,
+                          "Filter kelas bahan pakan",
+                          "Filter feed classification",
+                        )}
+                        modalTitle={pickLang(
+                          language,
+                          "Filter Kelas Bahan Pakan",
+                          "Filter Feed Class",
+                        )}
+                        value={String(catalogClassFilter)}
+                        options={catalogClassOptions}
+                        language={language}
+                        popoverMinWidthPx={250}
+                        onChange={handleCatalogClassChange}
+                        className="min-h-11 py-0 text-[11px] md:h-8 md:min-h-8"
+                      />
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleToggleCatalogExpanded}
+                      aria-expanded={catalogExpanded}
+                      className="min-h-11 px-2.5 text-xs md:min-h-8 md:px-2"
+                    >
+                      <ChevronDown
+                        data-open={catalogExpanded ? "true" : "false"}
+                        className="mi-accordion-chevron h-3.5 w-3.5"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {catalogExpanded
+                          ? pickLang(language, "Tutup", "Hide")
+                          : pickLang(language, "Buka", "Show")}
+                      </span>
+                    </Button>
+                  </div>
+                </div>
+
+                {catalogExpanded && (
+                  <AllIngredientsCatalogTable
+                    items={allCatalogFiltered}
+                    allNutrients={store.allNutrients}
+                    language={language}
+                    activeSpecies={activeSpecies}
+                    tableViewTier={tableViewTier}
+                    showNdf={showNdf}
+                    showBetn={showBetn}
+                    decimalPlaces={decimalPlaces}
+                    simpleMode={simpleMode}
+                    searchQuery={deferredCatalogSearch}
+                    onToggleActive={handleToggleCatalogActive}
+                    onOpenDetail={handleOpenDetail}
+                    onResetFilter={handleResetCatalogFilter}
+                  />
+                )}
+              </Card>
+            </div>
+
+            <section
+              aria-label={pickLang(language, "Panel Hasil Formulasi", "Formulation Results Panel")}
+              className="min-h-[260px] shrink-0"
+            >
+              {resultsPanel}
+            </section>
+          </div>
+
+          {inspectorOpen && (
+            <section
+              aria-label={pickLang(language, "Panel Target Nutrien", "Nutrient Targets Panel")}
+              className="min-h-0 w-[352px]"
+            >
+              {targetPanel}
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Mobile & Tablet Stepper Content (< 1024px ONLY — keep-alive steps for instant GPU switches) */}
+      {!isDesktopLayout && (
+        <div className="mobile-workbench-scroll landscape-workbench-scroll p-3 md:p-4 lg:hidden">
+          {isMobileStepMounted("ingredients") && (
+            <div
+              data-mobile-step-pane="ingredients"
+              hidden={activeMobileStep !== "ingredients"}
+              aria-hidden={activeMobileStep !== "ingredients" || undefined}
+              className={
+                activeMobileStep === "ingredients"
+                  ? "route-pane-enter selectable-panel space-y-3"
+                  : "hidden"
+              }
+            >
+              <KeepAliveStepFreeze active={activeMobileStep === "ingredients"}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                      {pickLang(language, "Pakan yang Digunakan", "Used Feed Ingredients")}
+                    </h2>
+                    <Badge tone="emerald">{usedIngredients.length}</Badge>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={mobileTableMode}
+                      onClick={handleToggleMobileTableMode}
+                      className={cn(
+                        "min-h-11 min-w-11 px-0 md:min-h-8 md:min-w-8",
+                        !isAntiSlop && "neu-pill-btn rounded-lg",
+                      )}
+                      aria-label={pickLang(
+                        language,
+                        "Ganti tampilan Kartu atau Tabel Kompak",
+                        "Toggle Card or Compact Table View",
+                      )}
+                    >
+                      <Table className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={onOpenAddIngredient}>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{pickLang(language, "Tambah", "Add")}</span>
+                    </Button>
+                  </div>
+                </div>
+
+                {usedIngredients.length === 0 ? (
+                  <Card
+                    interactive={false}
+                    className="p-6 text-center text-xs text-[var(--text-secondary)]"
+                  >
+                    <p>
+                      {pickLang(
+                        language,
+                        "Belum ada bahan aktif dalam formulasi. Tambahkan bahan baru atau aktifkan dari Database Bahan.",
+                        "No active feeds in this formulation yet. Add a new feed or enable feeds from the Ingredient Database.",
+                      )}
+                    </p>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={onOpenAddIngredient}
+                      className="mt-3"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{pickLang(language, "Tambah Bahan Baru", "Add New Feed")}</span>
+                    </Button>
+                  </Card>
+                ) : mobileTableMode ? (
+                  <div className="landscape-table-box h-[55dvh]">
+                    <IngredientDesktopTable
+                      ingredients={usedIngredients}
+                      allIngredients={store.ingredients}
+                      allNutrients={store.allNutrients}
+                      composition={store.result.composition}
+                      activeSpecies={activeSpecies}
+                      activeBasis={store.config.activeBasis}
+                      showAdvanceColumns={store.config.enableAdvanceNutrients}
+                      showNdf={showNdf}
+                      showBetn={showBetn}
+                      tableViewTier={tableViewTier}
+                      onChangeTableViewTier={store.setTableViewTier}
+                      decimalPlaces={decimalPlaces}
+                      simpleMode={simpleMode}
+                      language={language}
+                      sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
+                      onUpdateIngredient={store.updateIngredient}
+                      onResetPriceOverride={store.resetPriceOverride}
+                      onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
+                      onOpenDetail={handleOpenDetail}
+                      onBatchIngredientsUpdate={store.batchUpdateSessionIngredients}
+                    />
+                  </div>
+                ) : (
+                  <IngredientMobileCards
+                    ingredients={usedIngredients}
+                    activeSpecies={activeSpecies}
+                    activeBasis={store.config.activeBasis}
+                    decimalPlaces={decimalPlaces}
+                    simpleMode={simpleMode}
+                    language={language}
+                    sessionModifiedIngredientIds={store.sessionModifiedIngredientIds}
+                    onUpdateIngredient={store.updateIngredient}
+                    onResetPriceOverride={store.resetPriceOverride}
+                    onResetIngredientSessionEdit={store.resetIngredientSessionEdit}
+                    onOpenDetail={handleOpenDetail}
+                  />
+                )}
+              </KeepAliveStepFreeze>
+            </div>
+          )}
+
+          {isMobileStepMounted("targets") && (
+            <div
+              data-mobile-step-pane="targets"
+              hidden={activeMobileStep !== "targets"}
+              aria-hidden={activeMobileStep !== "targets" || undefined}
+              className={activeMobileStep === "targets" ? "route-pane-enter" : "hidden"}
+            >
+              <KeepAliveStepFreeze active={activeMobileStep === "targets"}>
+                {targetPanel}
+              </KeepAliveStepFreeze>
+            </div>
+          )}
+
+          {isMobileStepMounted("results") && (
+            <div
+              data-mobile-step-pane="results"
+              hidden={activeMobileStep !== "results"}
+              aria-hidden={activeMobileStep !== "results" || undefined}
+              className={activeMobileStep === "results" ? "route-pane-enter" : "hidden"}
+            >
+              <KeepAliveStepFreeze active={activeMobileStep === "results"}>
+                {resultsPanel}
+              </KeepAliveStepFreeze>
+            </div>
+          )}
+        </div>
+      )}
 
       <MobileStickyActionBar
         status={store.result.status}
@@ -756,26 +948,25 @@ export function FormulationWorkbench({
         activeStep={activeMobileStep}
         language={language}
         isSolving={store.isSolving}
-        onShowResults={() => handleMobileStepChange("results")}
-        onRecalculate={store.recalculate}
+        onShowResults={handleShowResultsStep}
       />
 
-      <IngredientDetailSheet
-        ingredient={editingIngredient}
-        allNutrients={store.allNutrients}
-        open={editingIngredient !== null}
-        stochasticEnabled={store.config.enableStochasticSlp === true}
-        globalZeroInclusion={store.config.globalZeroInclusion}
-        decimalPlaces={decimalPlaces}
-        isSessionModified={
-          editingIngredient ? store.sessionModifiedIngredientIds.has(editingIngredient.id) : false
-        }
-        onClose={() => setEditingIngredientId(null)}
-        onUpdate={store.updateIngredient}
-        onResetPrice={store.resetPriceOverride}
-        onResetToDatabase={store.resetIngredientSessionEdit}
-        language={language}
-      />
+      {editingIngredient !== null && (
+        <IngredientDetailSheet
+          ingredient={editingIngredient}
+          allNutrients={store.allNutrients}
+          open
+          stochasticEnabled={store.config.enableStochasticSlp === true}
+          globalZeroInclusion={store.config.globalZeroInclusion}
+          decimalPlaces={decimalPlaces}
+          isSessionModified={store.sessionModifiedIngredientIds.has(editingIngredient.id)}
+          onClose={handleCloseDetail}
+          onUpdate={store.updateIngredient}
+          onResetPrice={store.resetPriceOverride}
+          onResetToDatabase={store.resetIngredientSessionEdit}
+          language={language}
+        />
+      )}
     </div>
   );
-}
+});

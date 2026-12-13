@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import {
   FEED_CLASSES,
   feedClassToCategory,
@@ -6,10 +6,10 @@ import {
   resolveFeedClass,
 } from "../../data/feed-classes";
 import { pickLang } from "../../i18n";
-import { isCustomIngredient } from "../../storage";
+import { isCustomIngredient } from "../../storage/catalogSync";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Basis, FeedClassCode, Ingredient } from "../../types";
-import { normalizeIngredientToBasis } from "../../utils/basis";
+import { convertNutrientValue, normalizeIngredientToBasis } from "../../utils/basis";
 import { cn } from "../../utils/cn";
 import {
   BASIC_NUTRIENT_IDS,
@@ -101,7 +101,14 @@ function buildInitialFormState(editingIngredient?: Ingredient | null): ModalForm
   };
 }
 
-export function AddEditIngredientModal({
+export const AddEditIngredientModal = memo(function AddEditIngredientModal(
+  props: AddEditIngredientModalProps,
+) {
+  if (!props.open) return null;
+  return <AddEditIngredientModalBody {...props} />;
+});
+
+function AddEditIngredientModalBody({
   open,
   language = "id",
   editingIngredient = null,
@@ -109,7 +116,7 @@ export function AddEditIngredientModal({
   onClose,
   onSave,
 }: AddEditIngredientModalProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const fieldId = useId();
   const initial = buildInitialFormState(open ? editingIngredient : null);
 
@@ -121,9 +128,14 @@ export function AddEditIngredientModal({
   const [basicNutrients, setBasicNutrients] = useState<BasicNutrientValues>(initial.basicNutrients);
   const [source, setSource] = useState(initial.source);
   const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   const syncKey = open ? (editingIngredient ? `edit:${editingIngredient.id}` : "new") : "closed";
   const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+
+  useEffect(() => {
+    submittingRef.current = false;
+  }, [syncKey]);
 
   if (prevSyncKey !== syncKey) {
     setPrevSyncKey(syncKey);
@@ -155,6 +167,7 @@ export function AddEditIngredientModal({
     : null;
 
   const handleClose = () => {
+    submittingRef.current = false;
     setError(null);
     onClose();
   };
@@ -163,7 +176,38 @@ export function AddEditIngredientModal({
     setBasicNutrients((prev) => ({ ...prev, [id]: val }));
   };
 
+  const handleBasisChange = (nextBasis: Basis) => {
+    if (nextBasis === basis) return;
+    const parsedDm = parseLocaleDecimal(dryMatter);
+    const effectiveDm =
+      parsedDm !== null && parsedDm > 0 && parsedDm <= 100
+        ? parsedDm
+        : editingIngredient?.dryMatter &&
+            editingIngredient.dryMatter > 0 &&
+            editingIngredient.dryMatter <= 100
+          ? editingIngredient.dryMatter
+          : 88;
+    setBasicNutrients((prev) => {
+      const converted: BasicNutrientValues = { ...prev };
+      for (const nutId of BASIC_NUTRIENT_IDS) {
+        const rawVal = prev[nutId].trim();
+        if (rawVal === "") continue;
+        const parsedVal = parseLocaleDecimal(rawVal, {
+          treatSingleThousandDot: isThousandGroupedNutrient(nutId),
+        });
+        if (parsedVal === null || !Number.isFinite(parsedVal) || parsedVal < 0) continue;
+        const nextVal = convertNutrientValue(parsedVal, basis, nextBasis, effectiveDm);
+        if (nextVal !== null && Number.isFinite(nextVal)) {
+          converted[nutId] = String(nextVal === 0 ? 0 : Number(nextVal.toPrecision(6)));
+        }
+      }
+      return converted;
+    });
+    setBasis(nextBasis);
+  };
+
   const handleSubmit = () => {
+    if (submittingRef.current) return;
     const trimmedName = name.trim();
     const parsedPrice = parseLocaleDecimal(price, { treatSingleThousandDot: true });
     const parsedDm = parseLocaleDecimal(dryMatter);
@@ -171,6 +215,28 @@ export function AddEditIngredientModal({
     if (!trimmedName) {
       setError(pickLang(language, "Nama bahan wajib diisi.", "Ingredient name is required."));
       return;
+    }
+    if (!isDuplicatingRoot) {
+      const normalizedTarget = trimmedName.toLowerCase();
+      const duplicateExists = existingIngredients.some((item) => {
+        if (isEditingCustom && editingIngredient && item.id === editingIngredient.id) {
+          return false;
+        }
+        return (
+          item.name.trim().toLowerCase() === normalizedTarget ||
+          (item.nameEn !== undefined && item.nameEn.trim().toLowerCase() === normalizedTarget)
+        );
+      });
+      if (duplicateExists) {
+        setError(
+          pickLang(
+            language,
+            `Nama bahan "${trimmedName}" sudah ada di database. Gunakan nama lain.`,
+            `Feed name "${trimmedName}" already exists in the database. Please use another name.`,
+          ),
+        );
+        return;
+      }
     }
     if (parsedPrice === null || parsedPrice < 0) {
       setError(pickLang(language, "Harga/kg harus angka >= 0.", "Price/kg must be a number >= 0."));
@@ -232,14 +298,10 @@ export function AddEditIngredientModal({
 
     const normalizedEditingBase =
       editingIngredient && basis !== editingIngredient.basis
-        ? normalizeIngredientToBasis(
-            editingIngredient.basis === "dry_matter"
-              ? { ...editingIngredient, dryMatter: parsedDm }
-              : editingIngredient,
-            basis,
-          )
+        ? normalizeIngredientToBasis({ ...editingIngredient, dryMatter: parsedDm }, basis)
         : editingIngredient;
 
+    submittingRef.current = true;
     if (isDuplicatingRoot && editingIngredient && normalizedEditingBase) {
       const {
         priceOverride: _removedPriceOverride,
@@ -477,7 +539,7 @@ export function AddEditIngredientModal({
               value={basis}
               language={language}
               popoverMinWidthPx={190}
-              onChange={(val) => setBasis(val as Basis)}
+              onChange={(val) => handleBasisChange(val as Basis)}
               options={[
                 { value: "as_fed", label: "As-Fed" },
                 {
@@ -529,7 +591,7 @@ export function AddEditIngredientModal({
                   htmlFor={`${fieldId}-${nutId}`}
                   className="mb-1 block font-medium text-[var(--text-primary)]"
                 >
-                  {language === "id" ? meta.labelId : meta.labelEn}
+                  {pickLang(language, meta.labelId, meta.labelEn)}
                 </label>
                 <Input
                   id={`${fieldId}-${nutId}`}

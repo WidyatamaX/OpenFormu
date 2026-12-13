@@ -1,6 +1,6 @@
 import { Lock } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
-import { pickLang } from "../../i18n";
+import { getNutrientFullName, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Nutrient, RatioConstraint } from "../../types";
 import { cn } from "../../utils/cn";
@@ -21,7 +21,7 @@ export function RatioConstraintsSection({
   nutrientsCatalog = MOCK_NUTRIENTS,
   language = "id",
 }: RatioConstraintsSectionProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   if (ratios.length === 0) return null;
   const emptyVal = isAntiSlop ? "-" : "-";
 
@@ -44,16 +44,8 @@ export function RatioConstraintsSection({
           const actualRatio = den > 1e-6 ? num / den : null;
           const numMeta = nutrientsCatalog.find((n) => n.id === ratio.numerator);
           const denMeta = nutrientsCatalog.find((n) => n.id === ratio.denominator);
-          const numLabel = numMeta
-            ? language === "id"
-              ? numMeta.name
-              : (numMeta.nameEn ?? numMeta.name)
-            : ratio.numerator;
-          const denLabel = denMeta
-            ? language === "id"
-              ? denMeta.name
-              : (denMeta.nameEn ?? denMeta.name)
-            : ratio.denominator;
+          const numLabel = numMeta ? getNutrientFullName(numMeta, language) : ratio.numerator;
+          const denLabel = denMeta ? getNutrientFullName(denMeta, language) : ratio.denominator;
           const isMet =
             actualRatio !== null &&
             (ratio.min === undefined || actualRatio >= ratio.min - 1e-4) &&

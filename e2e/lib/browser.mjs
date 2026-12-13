@@ -78,7 +78,13 @@ const H = {
     const vp = page.viewportSize() || { width: 1440, height: 900 };
 
     if (vp.width >= 1024) {
-      const sidebar = page.locator('aside nav[aria-label="Menu modul"]');
+      const byData = page.locator('aside nav button[data-nav-route="' + routeKey + '"]');
+      if ((await byData.count()) > 0) {
+        await byData.first().click();
+        await page.waitForTimeout(180);
+        return;
+      }
+      const sidebar = page.locator("aside nav");
       const btn = sidebar.locator("button").filter({
         hasText: new RegExp("^(" + H.escapeRe(meta.id) + "|" + H.escapeRe(meta.en) + ")$"),
       });
@@ -95,7 +101,13 @@ const H = {
     }
 
     if (vp.width < 768 && (routeKey === "formulation" || routeKey === "ingredients" || routeKey === "recipes")) {
-      const bottomNav = page.locator('nav[aria-label="Navigasi bawah mobile"]');
+      const bottomNav = page.locator("nav[data-mobile-nav-style]");
+      const byData = bottomNav.locator('button[data-nav-route="' + routeKey + '"]');
+      if ((await byData.count()) > 0) {
+        await byData.first().click();
+        await page.waitForTimeout(180);
+        return;
+      }
       const btn = bottomNav.locator("button").filter({
         hasText: new RegExp("^(" + H.escapeRe(meta.shortId) + "|" + H.escapeRe(meta.shortEn) + ")$"),
       });
@@ -105,19 +117,21 @@ const H = {
     }
 
     if (vp.width < 768) {
-      const moreBtn = page
-        .locator('nav[aria-label="Navigasi bawah mobile"]')
-        .getByRole("button", { name: /Menu/i });
+      const moreBtn = page.locator('nav[data-mobile-nav-style] button[data-nav-drawer-trigger="true"]');
       await moreBtn.first().click();
     } else {
-      const tabletBtn = page
-        .locator("header")
-        .getByRole("button", { name: /menu navigasi|navigation menu/i });
+      const tabletBtn = page.locator('header button[data-tablet-nav-trigger="true"]');
       await tabletBtn.first().click();
     }
 
     const dialog = page.locator('[role="dialog"]');
     await dialog.first().waitFor({ state: "visible", timeout: 5000 });
+    const byData = dialog.locator('button[data-nav-route="' + routeKey + '"]');
+    if ((await byData.count()) > 0) {
+      await byData.first().click();
+      await page.waitForTimeout(200);
+      return;
+    }
     const routeBtn = dialog.locator("button").filter({
       hasText: new RegExp("^(" + H.escapeRe(meta.id) + "|" + H.escapeRe(meta.en) + ")$"),
     });
@@ -153,17 +167,27 @@ const H = {
     await H.navigateTo(page, "settings");
     await H.ensureSettingsBasicTab(page);
 
-    const exactRe = new RegExp("^" + H.escapeRe(modeLabel) + "(?:\\\\b|$)", "i");
-    const radio = page.getByRole("radio", { name: exactRe });
-    if ((await radio.count()) > 0) {
-      await radio.first().click();
+    const normalized = String(modeLabel).trim().toLowerCase();
+    const mappedValue =
+      normalized === "anti-slop" || normalized === "profesional" || normalized === "professional"
+        ? "profesional"
+        : normalized === "enhance" || normalized === "enhanced"
+          ? "enhanced"
+          : normalized === "biasa" || normalized === "standar" || normalized === "standard"
+            ? "biasa"
+            : normalized;
+
+    const byData = page.locator('[data-theme-control="ui-mode"][data-ui-mode-value="' + mappedValue + '"]');
+    if ((await byData.count()) > 0) {
+      await byData.first().click();
       await page.waitForTimeout(180);
       return;
     }
 
-    const byData = page.locator('[data-theme-control="ui-mode"][data-ui-mode-value="' + modeLabel.toLowerCase() + '"]');
-    if ((await byData.count()) > 0) {
-      await byData.first().click();
+    const exactRe = new RegExp("^" + H.escapeRe(modeLabel) + "(?:\\\\b|$)", "i");
+    const radio = page.getByRole("radio", { name: exactRe });
+    if ((await radio.count()) > 0) {
+      await radio.first().click();
       await page.waitForTimeout(180);
       return;
     }
@@ -193,16 +217,22 @@ const H = {
     const current = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
     if (current === paletteId) return;
     const nextBtn = page
-      .getByRole("button", { name: /Tema berikutnya|Next theme/i })
-      .or(page.locator('[data-theme-control="palette-next"]'));
+      .locator('[data-theme-control="palette-next"]')
+      .or(page.getByRole("button", { name: /Tema berikutnya|Next theme/i }));
     if ((await nextBtn.count()) === 0) {
       throw new Error('Palette stepper button "Next theme" not found.');
     }
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       await nextBtn.first().click();
       await page.waitForTimeout(120);
-      const theme = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
-      if (theme === paletteId) {
+      const state = await page.evaluate(() => ({
+        theme: document.documentElement.dataset.theme ?? null,
+        currentAttr:
+          document
+            .querySelector('[data-theme-control="palette-current"]')
+            ?.getAttribute("data-palette-id") ?? null,
+      }));
+      if (state.theme === paletteId && (!state.currentAttr || state.currentAttr === paletteId)) {
         await page.waitForTimeout(80);
         return;
       }
@@ -210,45 +240,31 @@ const H = {
     throw new Error('Palette "' + paletteId + '" could not be selected via palette stepper.');
   },
 
-  async setAmoled(page, enabled) {
-    await H.ensureSettingsAdvancedTab(page);
-    const sw = page
-      .getByRole("switch", { name: /Android OLED/i })
-      .or(page.locator('[data-theme-control="amoled"]'));
-    if ((await sw.count()) === 0) {
-      throw new Error("AMOLED toggle switch not found in Advanced Settings.");
-    }
-    const current = (await sw.first().getAttribute("aria-checked")) === "true";
-    if (current !== enabled) {
-      await sw.first().click();
-      await page.waitForTimeout(180);
-    }
-  },
-
   async getCurrentLanguage(page) {
     return await page.evaluate(() => {
-      const btn = document.querySelector(
-        'header button[aria-label="Ganti bahasa ke English"], header button[aria-label="Switch language to Indonesian"]',
-      );
-      if (btn) {
-        return btn.getAttribute("aria-label") === "Switch language to Indonesian" ? "en" : "id";
-      }
-      return document.documentElement.lang || "id";
+      const lang = document.documentElement.lang;
+      if (lang) return lang;
+      return "id";
     });
   },
 
   async setLanguage(page, lang) {
     const currentLang = await H.getCurrentLanguage(page);
     if (currentLang === lang) return;
-    const toggle = page.locator(
-      'header button[aria-label="Ganti bahasa ke English"], header button[aria-label="Switch language to Indonesian"]',
-    );
-    if ((await toggle.count()) > 0) {
-      await toggle.first().click();
-      await page.waitForTimeout(180);
-      return;
+    const trigger = page.locator('header button[data-header-control="language"]');
+    if ((await trigger.count()) > 0) {
+      await trigger.first().click();
+      await page.waitForTimeout(120);
+      const option = page.locator(
+        '[data-language-menu="true"] [data-lang-option="' + lang + '"]',
+      );
+      if ((await option.count()) > 0) {
+        await option.first().click();
+        await page.waitForTimeout(180);
+        return;
+      }
     }
-    throw new Error("Header language toggle button not found.");
+    throw new Error('Header language selector or option "' + lang + '" not found.');
   },
 
   async selectThemedOption(page, comboboxSelectorOrAria, optionTextRe) {
@@ -765,12 +781,26 @@ const H = {
 
 function parseConsoleErrorOutput(raw) {
   const text = (raw ?? "").trim();
-  const match = /Total messages:\s*(\d+)\s*\(Errors:\s*(\d+),\s*Warnings:\s*(\d+)\)/i.exec(text);
-  const errorCount = match ? Number(match[2]) : 0;
+  const totalMatch = /Total messages:\s*(\d+)\s*\(Errors:\s*(\d+),\s*Warnings:\s*(\d+)\)/i.exec(
+    text,
+  );
+  const returningMatch = /Returning\s+(\d+)\s+messages?\s+for\s+level\s+["']?error["']?/i.exec(
+    text,
+  );
+  const errorCount = totalMatch
+    ? Number(totalMatch[2])
+    : returningMatch
+      ? Number(returningMatch[1])
+      : 0;
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith("Total messages:"));
+    .filter(
+      (line) =>
+        line.length > 0 &&
+        !/^Total messages:/i.test(line) &&
+        !/^Returning\s+\d+\s+messages?\s+for\s+level\b/i.test(line),
+    );
   return {
     errorCount,
     lines,

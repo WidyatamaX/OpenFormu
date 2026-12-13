@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -10,7 +10,7 @@ import {
   Scale,
   Sliders,
 } from "lucide-react";
-import { pickLang } from "../../i18n";
+import { getNutrientFullName, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type {
   AppLanguage,
@@ -188,7 +188,14 @@ function PrecisionPracticalGuide({
   );
 }
 
-export function PrecisionEngineDialog({
+export const PrecisionEngineDialog = memo(function PrecisionEngineDialog(
+  props: PrecisionEngineDialogProps,
+) {
+  if (!props.open) return null;
+  return <PrecisionEngineDialogBody {...props} />;
+});
+
+function PrecisionEngineDialogBody({
   open,
   onClose,
   config,
@@ -201,7 +208,7 @@ export function PrecisionEngineDialog({
   onJumpToRumenEvaluator,
   onUpdatePrecision,
 }: PrecisionEngineDialogProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const activeEnzymes = config.enzymes ?? [];
   const capPsi = config.enzymeSubAdditiveCap ?? 1;
   const rubberBandStrength: RubberBandStrength = config.rubberBandStrength ?? "balanced";
@@ -212,20 +219,16 @@ export function PrecisionEngineDialog({
           "Dijeda otomatis saat Optimasi Biaya per Nutrien aktif.",
           "Auto-paused while Cost-per-Nutrient fractional optimization is active.",
         )
-      : config.targetInputMode === "single"
+      : config.optimizationMode === 5
         ? pickLang(
             language,
-            "Dijeda otomatis pada Mode Target 1 Angka (menggunakan pendekatan target tunggal).",
-            "Auto-paused in Single-Target mode (uses direct single-target balancing).",
+            "Dijeda otomatis pada Mode 5 (Chebyshev Minimax).",
+            "Auto-paused in Mode 5 (Chebyshev Minimax).",
           )
-        : config.optimizationMode === 5
-          ? pickLang(
-              language,
-              "Dijeda otomatis pada Mode 5 (Chebyshev Minimax).",
-              "Auto-paused in Mode 5 (Chebyshev Minimax).",
-            )
-          : null;
+        : null;
   const isRubberBandBypassed = rubberBandStrength !== "off" && rubberBandBypassReason !== null;
+  const isRubberBandSingleTargetActive =
+    rubberBandStrength !== "off" && !isRubberBandBypassed && config.targetInputMode === "single";
   const fractionalRef = useRef<HTMLDivElement | null>(null);
   const stochasticRef = useRef<HTMLDivElement | null>(null);
   const enzymeRef = useRef<HTMLDivElement | null>(null);
@@ -322,10 +325,7 @@ export function PrecisionEngineDialog({
         {/* Rubber Band: Soft-Target Deviation Penalty */}
         <div
           data-precision-section="rubber-band"
-          className={cn(
-            "modal-section-card p-3.5 transition-shadow duration-200",
-            isAntiSlop ? "rounded-xl" : "rounded-2xl",
-          )}
+          className={cn("modal-section-card p-3.5", isAntiSlop ? "rounded-xl" : "rounded-2xl")}
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -417,6 +417,15 @@ export function PrecisionEngineDialog({
               {rubberBandBypassReason}
             </p>
           )}
+          {isRubberBandSingleTargetActive && (
+            <p role="status" className="mt-2 text-[11px] font-medium text-[var(--status-info)]">
+              {pickLang(
+                language,
+                "Aktif dengan redaman halus bersama pendekatan Mode Target 1 Angka (SK memakai zona band khusus spesies).",
+                "Active with gentle damping alongside Single-Target balancing (CF uses the species-specific fiber band).",
+              )}
+            </p>
+          )}
           <PrecisionPracticalGuide
             language={language}
             isAntiSlop={isAntiSlop}
@@ -479,7 +488,7 @@ export function PrecisionEngineDialog({
           onPointerDown={() => dismissSpotlightIfMatched("fractional")}
           onKeyDown={() => dismissSpotlightIfMatched("fractional")}
           className={cn(
-            "modal-section-card p-3.5 transition-shadow duration-200",
+            "modal-section-card p-3.5",
             isAntiSlop ? "rounded-xl" : "rounded-2xl",
             focusSection === "fractional" &&
               (isAntiSlop
@@ -547,7 +556,7 @@ export function PrecisionEngineDialog({
               },
               ...allNutrients.map((nut) => ({
                 value: nut.id,
-                label: `${pickLang(language, "Biaya /", "Cost /")} ${language === "id" ? nut.name : (nut.nameEn ?? nut.name)} (${nut.unit})`,
+                label: `${pickLang(language, "Biaya /", "Cost /")} ${getNutrientFullName(nut, language)} (${nut.unit})`,
                 group: pickLang(language, "Biaya per Unit Nutrien", "Cost per Nutrient Unit"),
               })),
             ]}
@@ -606,7 +615,7 @@ export function PrecisionEngineDialog({
           onPointerDown={() => dismissSpotlightIfMatched("stochastic")}
           onKeyDown={() => dismissSpotlightIfMatched("stochastic")}
           className={cn(
-            "modal-section-card p-3.5 transition-shadow duration-200",
+            "modal-section-card p-3.5",
             isAntiSlop ? "rounded-xl" : "rounded-2xl",
             focusSection === "stochastic" &&
               (isAntiSlop
@@ -771,7 +780,7 @@ export function PrecisionEngineDialog({
           onPointerDown={() => dismissSpotlightIfMatched("enzyme")}
           onKeyDown={() => dismissSpotlightIfMatched("enzyme")}
           className={cn(
-            "modal-section-card p-3.5 transition-shadow duration-200",
+            "modal-section-card p-3.5",
             isAntiSlop ? "rounded-xl" : "rounded-2xl",
             focusSection === "enzyme" &&
               (isAntiSlop
@@ -822,7 +831,7 @@ export function PrecisionEngineDialog({
                       onChange={() => toggleEnzymePreset(preset)}
                       className="h-4 w-4 cursor-pointer rounded border-[var(--border-subtle)] accent-[var(--color-primary)]"
                     />
-                    <span>{language === "id" ? preset.labelId : preset.labelEn}</span>
+                    <span>{pickLang(language, preset.labelId, preset.labelEn)}</span>
                   </label>
 
                   {active && (

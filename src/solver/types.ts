@@ -66,6 +66,19 @@ export type LpRowMeta =
       readonly nutrientId: string;
       readonly softMin: number;
       readonly referenceValue: number;
+    }
+  | {
+      readonly kind: "single_target_fiber_band_under";
+      readonly nutrientId: string;
+      readonly threshold: number;
+      readonly target: number;
+    }
+  | {
+      readonly kind: "single_target_fiber_band_over";
+      readonly nutrientId: string;
+      readonly threshold: number;
+      readonly upperMediumMax?: number;
+      readonly target: number;
     };
 
 export interface LpRow {
@@ -86,7 +99,9 @@ export type LpVariableRole =
   | "elastic_neg"
   | "chebyshev"
   | "rubber_band_over"
-  | "rubber_band_under";
+  | "rubber_band_under"
+  | "fiber_band_over"
+  | "fiber_band_under";
 
 export interface LpVariable {
   readonly varName: string;

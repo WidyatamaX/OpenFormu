@@ -24,7 +24,7 @@ const ANTI_SLOP_HIGHLIGHT_CLASS: Record<CardHighlight, string> = {
 };
 
 export function Card({ interactive = true, highlight = "none", className, ...rest }: CardProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
 
   return (
     <div

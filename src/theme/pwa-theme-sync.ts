@@ -1,17 +1,17 @@
 /**
  * Portable Multi-Theme Design System - PWA Dynamic Meta & Manifest Sync
  * Updates <meta name="theme-color">, Apple iOS status bar style, and MS tile nav color
- * cleanly whenever any of the 14 theme variants or AMOLED override changes.
+ * cleanly whenever any of the 12 theme variants change.
  */
 
 import type { ResolvedThemeMode, ThemeModeSetting, ThemePaletteId } from "../types";
+import { normalizePaletteId } from "./palettes";
 
 export type { ResolvedThemeMode, ThemeModeSetting, ThemePaletteId };
 
 export interface PwaThemeSyncOptions {
   readonly paletteId?: ThemePaletteId;
   readonly mode?: ResolvedThemeMode;
-  readonly amoledPureBlack?: boolean;
   readonly appName?: string;
   readonly shortName?: string;
 }
@@ -22,25 +22,29 @@ interface PaletteCanvasPair {
 }
 
 export const PALETTE_FALLBACK_HEX: Readonly<Record<ThemePaletteId, PaletteCanvasPair>> = {
+  "template-04": {
+    light: { canvas: "#DFECEF", surface: "#D1E3E8", primary: "#1A2B44" },
+    dark: { canvas: "#111824", surface: "#182233", primary: "#C8FF3C" },
+  },
   "original-default": {
-    light: { canvas: "#F5F4EF", surface: "#E7EBE6", primary: "#142B27" },
-    dark: { canvas: "#0F1A18", surface: "#172623", primary: "#3A6E5E" },
+    light: { canvas: "#E5EBE2", surface: "#D7E1D4", primary: "#132A25" },
+    dark: { canvas: "#0E1816", surface: "#162522", primary: "#52CE96" },
   },
   "template-01": {
-    light: { canvas: "#F7F7F5", surface: "#ECECE8", primary: "#111111" },
-    dark: { canvas: "#111111", surface: "#1D1D1D", primary: "#F5F378" },
+    light: { canvas: "#EAE8DE", surface: "#DEDBD0", primary: "#141412" },
+    dark: { canvas: "#111111", surface: "#1B1B1B", primary: "#F5F378" },
   },
-  "template-03": {
-    light: { canvas: "#F8F7F4", surface: "#ECEAE4", primary: "#0E0F0B" },
-    dark: { canvas: "#0E0F0B", surface: "#181A14", primary: "#FE813C" },
+  "terrakota-lempung": {
+    light: { canvas: "#EFE4D6", surface: "#E4D4C2", primary: "#86341A" },
+    dark: { canvas: "#171210", surface: "#221B17", primary: "#F0936E" },
   },
-  "template-04": {
-    light: { canvas: "#EEFEFE", surface: "#E0F3F5", primary: "#202D41" },
-    dark: { canvas: "#141B26", surface: "#202D41", primary: "#C8FF3C" },
+  "kobalt-pesisir": {
+    light: { canvas: "#E2EAF4", surface: "#D3DFEE", primary: "#184484" },
+    dark: { canvas: "#0E141E", surface: "#16202F", primary: "#6EA8FE" },
   },
-  "template-05": {
-    light: { canvas: "#F3F6EC", surface: "#E4E9D5", primary: "#144425" },
-    dark: { canvas: "#0B1F12", surface: "#144425", primary: "#D3FA53" },
+  "bordeaux-arsip": {
+    light: { canvas: "#EFE3E6", surface: "#E4D4D9", primary: "#691932" },
+    dark: { canvas: "#171014", surface: "#23181E", primary: "#F08AA8" },
   },
 };
 
@@ -78,11 +82,10 @@ export function resolveActiveThemeColors(
   const paletteAttr = options.paletteId ?? rootEl?.getAttribute("data-theme");
   const paletteId: ThemePaletteId = isValidPaletteKey(paletteAttr)
     ? paletteAttr
-    : "original-default";
+    : normalizePaletteId(paletteAttr, "original-default");
 
   const modeAttr = options.mode ?? rootEl?.getAttribute("data-mode");
   const mode: ResolvedThemeMode = modeAttr === "dark" ? "dark" : "light";
-  const amoled = options.amoledPureBlack ?? rootEl?.getAttribute("data-amoled") === "true";
 
   const fallback = PALETTE_FALLBACK_HEX[paletteId][mode];
   let canvasHex = fallback.canvas;
@@ -102,11 +105,6 @@ export function resolveActiveThemeColors(
     } catch {
       // Fall back to static palette table
     }
-  }
-
-  if (mode === "dark" && amoled) {
-    canvasHex = "#000000";
-    surfaceHex = "#09090b";
   }
 
   return { paletteId, mode, canvasHex, surfaceHex, primaryHex };

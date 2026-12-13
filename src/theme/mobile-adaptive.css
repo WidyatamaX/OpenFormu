@@ -1,5 +1,4 @@
-/* Portable Multi-Theme Design System: Android / Capacitor / PWA mobile adaptive styles. */
-/* Calibrated for OLED / AMOLED displays, notch safe-areas, and 44px touch targets. */
+/* Mobile / Android WebView / Capacitor adaptive styles, safe areas, and >= 44px touch targets */
 
 :root {
   --touch-target-min: 44px;
@@ -12,6 +11,7 @@
   --safe-area-bottom: max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px));
   --safe-area-left: max(env(safe-area-inset-left, 0px), var(--android-inset-left, 0px));
   --mobile-gutter: 16px;
+  --mobile-dock-nav-h: 3.75rem;
 }
 
 /* Safe-Area Aware Shell Helpers */
@@ -23,10 +23,10 @@
 }
 
 .safe-area-header {
-  padding-top: calc(var(--safe-area-top) + 0.45rem);
-  padding-right: max(0.875rem, var(--safe-area-right));
-  padding-bottom: 0.65rem;
-  padding-left: max(0.875rem, var(--safe-area-left));
+  padding-top: calc(var(--safe-area-top) + 0.35rem);
+  padding-right: max(0.75rem, var(--safe-area-right));
+  padding-bottom: 0.45rem;
+  padding-left: max(0.75rem, var(--safe-area-left));
   min-height: calc(56px + var(--safe-area-top));
 }
 
@@ -46,15 +46,45 @@
 }
 
 .safe-area-bottom-nav {
-  padding-right: max(0.5rem, var(--safe-area-right));
+  padding-right: max(0.75rem, var(--safe-area-right));
+  padding-bottom: calc(var(--safe-area-bottom) + 0.35rem);
+  padding-left: max(0.75rem, var(--safe-area-left));
+}
+
+/* Exact-height docked mobile bottom nav (Standar & Profesional) so sticky action bar docks 0px flush above it */
+.safe-area-bottom-nav-dock {
+  height: calc(var(--mobile-dock-nav-h) + var(--safe-area-bottom));
+  padding-top: 0.25rem;
+  padding-right: max(0.375rem, var(--safe-area-right));
   padding-bottom: calc(var(--safe-area-bottom) + 0.25rem);
-  padding-left: max(0.5rem, var(--safe-area-left));
+  padding-left: max(0.375rem, var(--safe-area-left));
 }
 
 .safe-area-sticky-bar {
-  bottom: calc(3.5rem + var(--safe-area-bottom));
-  padding-right: max(1rem, var(--safe-area-right));
-  padding-left: max(1rem, var(--safe-area-left));
+  bottom: calc(var(--mobile-dock-nav-h) + var(--safe-area-bottom));
+  padding-right: max(0.875rem, var(--safe-area-right));
+  padding-left: max(0.875rem, var(--safe-area-left));
+}
+
+[data-ui-mode="enhanced"] .safe-area-sticky-bar {
+  bottom: calc(4.55rem + var(--safe-area-bottom));
+}
+
+/* Guarantee hidden keep-alive mobile steps and route panes never bleed through */
+[data-mobile-step-pane][hidden],
+[data-route-pane][hidden] {
+  display: none !important;
+}
+
+/* Mobile Formulation workbench bottom scroll clearance above sticky bar + bottom nav */
+.mobile-workbench-scroll {
+  padding-bottom: calc(9.5rem + var(--safe-area-bottom));
+}
+
+@media (min-width: 768px) {
+  .mobile-workbench-scroll {
+    padding-bottom: 2rem;
+  }
 }
 
 .safe-area-dialog-backdrop {
@@ -64,12 +94,17 @@
   padding-left: var(--safe-area-left);
 }
 
-/* Enforce WCAG / Material Touch Target Minimums on Coarse Pointers */
+/* Universal WCAG / Material 44px Touch Target Floor across ALL 3 Modes on Mobile & Coarse Pointers */
 @media (pointer: coarse), (max-width: 767px) {
-  .neu-button,
-  .theme-touch-target,
-  button[data-theme-control]:not([role="switch"]),
-  [role="tab"] {
+  :is(button, a[href], select, summary, [role="button"], [role="tab"], [role="radio"]):not(
+    [data-compact-control="true"]
+  ) {
+    min-height: var(--touch-target-min);
+  }
+
+  [role="switch"] {
+    position: relative;
+    min-width: var(--touch-target-min);
     min-height: var(--touch-target-min);
   }
 
@@ -77,84 +112,66 @@
     min-width: var(--touch-target-min);
     min-height: var(--touch-target-min);
   }
+}
 
-  /* Disable sticky hover highlights on touchscreens */
-  .neu-button:hover {
-    transform: none;
+/* Prevent iOS Safari / mobile WebView focus zoom on standard form inputs */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+      [data-compact-input="true"]
+    ),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
   }
 }
 
-/* OLED / AMOLED Anti-Banding Soft-UI Shadow Calibration (Android WebView / Chrome) */
-@media (max-width: 767px) {
-  [data-mode="dark"] {
-    /* Slightly tighter blur radii prevent 8-bit OLED banding on large mobile surfaces */
-    --shadow-neu-flat:
-      4px 4px 10px var(--shadow-dark), -3px -3px 8px var(--shadow-light),
-      inset 0 1px 0 rgba(255, 255, 255, 0.07);
-    --shadow-neu-elevated:
-      8px 8px 20px var(--shadow-dark), -4px -4px 12px var(--shadow-light),
-      inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  }
-
-  [data-mode="dark"][data-amoled="true"] .neu-flat,
-  [data-mode="dark"][data-amoled="true"] .neu-elevated,
-  [data-mode="dark"][data-amoled="true"] .glass-card {
-    /* Crisp 1px specular hairline keeps card separation visible on pure #000000 OLED */
-    border-color: rgba(255, 255, 255, 0.14);
-  }
-}
-
-/* Prevent Android Pull-to-Refresh / Overscroll Bounce inside Modal Drawers */
+/* Prevent Android Pull-to-Refresh / Overscroll Bounce inside Modal Drawers & Scrollables */
 .mobile-drawer-scroll {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
-/* Disable Android WebView default blue tap flash in favor of Tactile Neumorphism press */
-.neu-button,
+.mobile-scroll-y {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+.mobile-scroll-x {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+
+/* Disable Android WebView default blue tap flash globally */
+button,
+a,
+[role="button"],
+[role="tab"],
+[role="radio"],
+[role="switch"],
 [data-theme-control] {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Android / Lightweight Engine Scroll & Paint Optimization without sacrificing visual polish */
+/* Lightweight Engine Paint Containment */
 [data-engine-mode="crisp"] .glass-card,
 [data-engine-mode="crisp"] .acrylic-panel,
 [data-engine-mode="crisp"] .acrylic-subcard {
   contain: style;
 }
 
-[data-engine-mode="crisp"] .glass-card-interactive:hover {
-  transform: none;
-}
-
-/* Android & Phone Landscape Mode (compact vertical chrome + full playable ergonomics) */
+/* Phone Landscape Mode (compact ergonomics WITHOUT scroll-triggered height collapse / CLS) */
 @media (orientation: landscape) and (max-height: 540px) {
+  :root {
+    --mobile-dock-nav-h: 3.125rem;
+  }
+
   .landscape-compact-header {
-    min-height: calc(44px + var(--safe-area-top));
-    padding-top: calc(var(--safe-area-top) + 0.25rem);
-    padding-bottom: 0.35rem;
-    transition:
-      max-height 180ms ease,
-      min-height 180ms ease,
-      padding 180ms ease,
-      opacity 150ms ease;
-    max-height: 96px;
-  }
-
-  /* Saat di-scroll ke bawah di mode lanskap Android, sembunyikan header logo agar tab Bahan/Target/Hasil menempel di paling atas */
-  html[data-landscape-scrolled="true"] .landscape-compact-header {
-    max-height: 0 !important;
-    min-height: 0 !important;
-    padding-top: 0 !important;
-    padding-bottom: 0 !important;
-    border-bottom-width: 0 !important;
-    opacity: 0 !important;
-    overflow: hidden !important;
-    pointer-events: none !important;
-  }
-
-  html[data-landscape-scrolled="true"] .landscape-compact-toolbar {
-    display: none !important;
+    min-height: calc(46px + var(--safe-area-top));
+    padding-top: calc(var(--safe-area-top) + 0.2rem);
+    padding-bottom: 0.25rem;
   }
 
   .landscape-compact-toolbar {
@@ -173,18 +190,27 @@
     padding-bottom: calc(var(--safe-area-bottom) + 2px);
   }
 
+  .safe-area-bottom-nav-dock {
+    padding-top: 2px;
+    padding-bottom: calc(var(--safe-area-bottom) + 2px);
+  }
+
   .landscape-bottom-nav-btn {
     flex-direction: row !important;
     gap: 0.375rem;
-    min-height: 34px !important;
+    min-height: var(--touch-target-min) !important;
     padding-top: 0.2rem;
     padding-bottom: 0.2rem;
   }
 
   .safe-area-sticky-bar {
-    bottom: calc(2.4rem + var(--safe-area-bottom));
-    padding-top: 0.2rem;
-    padding-bottom: 0.2rem;
+    bottom: calc(var(--mobile-dock-nav-h) + var(--safe-area-bottom));
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  [data-ui-mode="enhanced"] .safe-area-sticky-bar {
+    bottom: calc(4rem + var(--safe-area-bottom));
   }
 
   .landscape-sticky-meta {
@@ -194,14 +220,10 @@
   }
 
   .landscape-sticky-cta {
-    min-height: 34px !important;
+    min-height: var(--touch-target-min) !important;
     padding-top: 0.25rem !important;
     padding-bottom: 0.25rem !important;
     font-size: 0.75rem !important;
-  }
-
-  .landscape-workbench-scroll {
-    padding-bottom: 5.75rem;
   }
 
   .landscape-table-box {
@@ -223,9 +245,10 @@
   .landscape-dialog-foot {
     padding: 0.5rem 1rem;
   }
+}
 
-  [data-ui-mode="anti-slop"] .landscape-bottom-nav-btn,
-  [data-ui-mode="anti-slop"] .landscape-sticky-cta {
-    min-height: var(--touch-target-min) !important;
+@media (max-width: 767px) and (orientation: landscape) and (max-height: 540px) {
+  .landscape-workbench-scroll {
+    padding-bottom: calc(8rem + var(--safe-area-bottom));
   }
 }

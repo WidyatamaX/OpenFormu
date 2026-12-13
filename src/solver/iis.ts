@@ -67,7 +67,7 @@ function rowToCandidate(row: LpRow, singleTargetMode: boolean): IisCandidate | n
           constraints: state.requirement.constraints.flatMap((c) => {
             if (c.nutrientId !== m.nutrientId) return [c];
             if (singleTargetMode) {
-              const eff = resolveEffectiveConstraintBounds(c, true);
+              const eff = resolveEffectiveConstraintBounds(c, true, state.requirement.species);
               const matchesBound =
                 (bound === "min" && eff.min !== undefined) ||
                 (bound === "max" && eff.max !== undefined) ||
@@ -331,7 +331,7 @@ async function isStateInfeasible(
 
   if (!stateHasStochasticData(state)) {
     const model = buildLpModel(state.ingredients, state.requirement, state.config, buildOpts);
-    const out = await solveLp(toLpString(model));
+    const out = await solveLp(toLpString(model), { includeRanging: false });
     if (out.solution.Status !== "Optimal") {
       return true;
     }
@@ -348,7 +348,7 @@ async function isStateInfeasible(
 
   // PR-04: cek kelayakan SLP stokastik (seed deterministik + iterasi linearisasi Munford).
   const seedModel = buildLpModel(state.ingredients, state.requirement, state.config, buildOpts);
-  const seedOut = await solveLp(toLpString(seedModel));
+  const seedOut = await solveLp(toLpString(seedModel), { includeRanging: false });
   if (seedOut.solution.Status !== "Optimal") {
     return true;
   }
@@ -376,7 +376,7 @@ async function isStateInfeasible(
       ...buildOpts,
       stochastic: { xPrev, rubberBandAnchorX: seedX },
     });
-    const linOut = await solveLp(toLpString(linModel));
+    const linOut = await solveLp(toLpString(linModel), { includeRanging: false });
     lastModel = linModel;
     lastOut = linOut;
     if (linOut.solution.Status !== "Optimal") {
@@ -440,7 +440,9 @@ export async function findMinimalIis(
       row.meta.kind === "goal_deviation" ||
       row.meta.kind === "chebyshev" ||
       row.meta.kind === "rubber_band_over" ||
-      row.meta.kind === "rubber_band_under"
+      row.meta.kind === "rubber_band_under" ||
+      row.meta.kind === "single_target_fiber_band_over" ||
+      row.meta.kind === "single_target_fiber_band_under"
     ) {
       continue;
     }

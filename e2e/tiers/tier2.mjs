@@ -1,9 +1,10 @@
 const ALL_PALETTES = [
+  "template-04",
   "original-default",
   "template-01",
-  "template-03",
-  "template-04",
-  "template-05",
+  "terrakota-lempung",
+  "kobalt-pesisir",
+  "bordeaux-arsip",
 ];
 
 const ALL_ROUTES = [
@@ -99,23 +100,23 @@ export const tier2Cases = [
     id: "T2-F1-05",
     tier: 2,
     feature: "F1",
-    title: "Rapid mode toggling Biasa -> Anti-Slop -> Enhanced -> Anti-Slop leaves clean state",
+    title: "Rapid mode toggling Biasa -> Profesional -> Enhance -> Profesional leaves clean state",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
         await H.selectUiMode(page, "Biasa");
-        await H.selectUiMode(page, "Anti-Slop");
-        await H.selectUiMode(page, "Enhanced");
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
+        await H.selectUiMode(page, "Enhance");
+        await H.selectUiMode(page, "Profesional");
         return await page.evaluate(() => ({
           uiMode: document.documentElement.dataset.uiMode ?? null,
           uiEnhancer: document.documentElement.dataset.uiEnhancer ?? null,
           stored: localStorage.getItem("openformu-ui-mode"),
         }));
       });
-      assert.equal(state.uiMode, "anti-slop");
+      assert.equal(state.uiMode, "profesional");
       assert.equal(state.uiEnhancer, "false");
-      assert.equal(state.stored, "anti-slop");
+      assert.equal(state.stored, "profesional");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F1-05");
     },
   },
@@ -129,11 +130,11 @@ export const tier2Cases = [
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const modeAfterNav = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.navigateTo(page, "formulation");
         return await page.evaluate(() => document.documentElement.dataset.uiMode ?? null);
       });
-      assert.equal(modeAfterNav, "anti-slop");
+      assert.equal(modeAfterNav, "profesional");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-01");
     },
   },
@@ -145,19 +146,19 @@ export const tier2Cases = [
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.ensureSettingsAdvancedTab(page);
         await H.setLanguage(page, "en");
         await H.ensureSettingsBasicTab(page);
         const checked = await page
-          .getByRole("radio", { name: /^Anti-Slop\b/i })
+          .locator('[data-theme-control="ui-mode"][data-ui-mode-value="profesional"]')
           .first()
           .getAttribute("aria-checked");
         const uiMode = await page.evaluate(() => document.documentElement.dataset.uiMode ?? null);
         return { checked, uiMode };
       });
       assert.equal(res.checked, "true");
-      assert.equal(res.uiMode, "anti-slop");
+      assert.equal(res.uiMode, "profesional");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-02");
     },
   },
@@ -165,15 +166,15 @@ export const tier2Cases = [
     id: "T2-F2-03",
     tier: 2,
     feature: "F2",
-    title: "Repeated click on already-selected Anti-Slop radio is idempotent",
+    title: "Repeated click on already-selected Profesional radio is idempotent",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
+        await H.selectUiMode(page, "Profesional");
         return await page.evaluate(() => document.documentElement.dataset.uiMode ?? null);
       });
-      assert.equal(res, "anti-slop");
+      assert.equal(res, "profesional");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-03");
     },
   },
@@ -181,24 +182,23 @@ export const tier2Cases = [
     id: "T2-F2-04",
     tier: 2,
     feature: "F2",
-    title: "Anti-Slop persists across Light -> Dark -> System -> AMOLED changes",
+    title: "Profesional persists across Light -> Dark -> System -> Dark changes",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.setColorMode(page, "dark");
         await H.setColorMode(page, "system");
         await H.setColorMode(page, "dark");
-        await H.setAmoled(page, true);
         return await page.evaluate(() => ({
           uiMode: document.documentElement.dataset.uiMode ?? null,
           colorMode: document.documentElement.dataset.mode ?? null,
           amoled: document.documentElement.dataset.amoled ?? null,
         }));
       });
-      assert.equal(state.uiMode, "anti-slop");
+      assert.equal(state.uiMode, "profesional");
       assert.equal(state.colorMode, "dark");
-      assert.equal(state.amoled, "true");
+      assert.equal(state.amoled, null);
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-04");
     },
   },
@@ -210,7 +210,7 @@ export const tier2Cases = [
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.ensureSettingsAdvancedTab(page);
         const resetBtn = page
           .getByRole("button", { name: /Reset Data Bawaan|Reset Sample Data/i })
@@ -221,12 +221,12 @@ export const tier2Cases = [
           uiMode: document.documentElement.dataset.uiMode ?? null,
         }));
       });
-      assert.ok(["biasa", "enhanced", "anti-slop"].includes(state.uiMode));
+      assert.ok(["biasa", "enhanced", "profesional"].includes(state.uiMode));
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F2-05");
     },
   },
 
-  // F3: Full 5-Palette × Light/Dark/AMOLED Contrast & Reduced Motion
+  // F3: Full 6-Palette × Light/Dark Contrast, Settings Cleanup & Reduced Motion
   {
     id: "T2-F3-01",
     tier: 2,
@@ -293,31 +293,57 @@ export const tier2Cases = [
     id: "T2-F3-03",
     tier: 2,
     feature: "F3",
-    title: "Anti-Slop Dark + AMOLED (#000000) passes WCAG AA contrast across all 5 palettes",
+    title:
+      "Settings cleanup: palette subtitle & AMOLED toggle removed, concise nutrient abbreviation label",
     run: async ({ session, assert }) => {
-      await session.resetToFreshApp();
-      const results = await session.runScript(
-        async (page, arg, H) => {
-          await H.selectUiMode(page, "Anti-Slop");
-          await H.setColorMode(page, "dark");
-          await H.setAmoled(page, true);
-          const out = [];
-          for (const pid of arg.palettes) {
-            await H.navigateTo(page, "settings");
-            await H.ensureSettingsBasicTab(page);
-            await H.setPaletteId(page, pid);
-            const settingsPairs = await H.sampleContrastPairs(page);
-            await H.navigateTo(page, "formulation");
-            const formPairs = await H.sampleContrastPairs(page);
-            out.push({ pid, pairs: [...settingsPairs, ...formPairs] });
-          }
-          return out;
+      await session.resetToFreshApp({
+        seedStorage: {
+          "openformu-theme-mode": "dark",
+          "openformu-theme-amoled": "true",
         },
-        { palettes: ALL_PALETTES },
+      });
+      const res = await session.runScript(async (page, _arg, H) => {
+        await H.navigateTo(page, "settings");
+        await H.ensureSettingsBasicTab(page);
+        const basicText = await page.locator("main").innerText();
+        const basicAmoledCount = await page.locator('[data-theme-control="amoled"]').count();
+        await H.ensureSettingsAdvancedTab(page);
+        const advancedText = await page.locator("main").innerText();
+        const advancedAmoledCount = await page.locator('[data-theme-control="amoled"]').count();
+        const dataAmoled = await page.evaluate(() =>
+          document.documentElement.getAttribute("data-amoled"),
+        );
+        return {
+          basicText,
+          advancedText,
+          basicAmoledCount,
+          advancedAmoledCount,
+          dataAmoled,
+        };
+      });
+      assert.equal(res.dataAmoled, null, "Legacy openformu-theme-amoled must not set data-amoled");
+      assert.equal(res.basicAmoledCount, 0, "AMOLED control must not exist in Basic Settings");
+      assert.equal(
+        res.advancedAmoledCount,
+        0,
+        "AMOLED control must not exist in Advanced Settings",
       );
-      for (const item of results) {
-        await assert.checkContrastPairs(item.pairs, `Anti-Slop AMOLED ${item.pid}`);
-      }
+      assert.ok(
+        !/Palet × Terang \/ Gelap|Palettes × Light \/ Dark/i.test(res.basicText),
+        "Palette subtitle must be removed",
+      );
+      assert.ok(
+        !/Android OLED/i.test(res.advancedText),
+        "Android OLED text must be removed from Advanced Settings",
+      );
+      assert.ok(
+        /Singkatan Nama Nutrien|Nutrient Name Abbreviations/i.test(res.basicText),
+        "Concise nutrient abbreviation label must be present",
+      );
+      assert.ok(
+        !/\(PK, EM, LK, SK\)|\(CP, ME, EE, CF\)/i.test(res.basicText),
+        "Nutrient abbreviation parenthetical must be removed",
+      );
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F3-03");
     },
   },
@@ -329,11 +355,13 @@ export const tier2Cases = [
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const probes = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         const out = [];
         for (const mode of ["light", "dark"]) {
           await H.setColorMode(page, mode);
-          const radio = page.getByRole("radio", { name: /^Anti-Slop\b/i }).first();
+          const radio = page
+            .locator('[data-theme-control="ui-mode"][data-ui-mode-value="profesional"]')
+            .first();
           await radio.focus();
           await page.keyboard.press("Tab");
           await page.waitForTimeout(80);
@@ -784,18 +812,16 @@ export const tier2Cases = [
     id: "T2-F6-03",
     tier: 2,
     feature: "F6",
-    title:
-      "Switching Anti-Slop -> Biasa -> Enhanced preserves active palette, language, and AMOLED",
+    title: "Switching Anti-Slop -> Biasa -> Enhanced preserves active palette and language",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const state = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.setLanguage(page, "en");
         await H.setColorMode(page, "dark");
-        await H.setPaletteId(page, "template-03");
-        await H.setAmoled(page, true);
+        await H.setPaletteId(page, "terrakota-lempung");
         await H.selectUiMode(page, "Biasa");
-        await H.selectUiMode(page, "Enhanced");
+        await H.selectUiMode(page, "Enhance");
         const currentLang = await H.getCurrentLanguage(page);
         return await page.evaluate(
           (langVal) => ({
@@ -809,9 +835,9 @@ export const tier2Cases = [
         );
       });
       assert.equal(state.uiMode, "enhanced");
-      assert.equal(state.theme, "template-03");
+      assert.equal(state.theme, "terrakota-lempung");
       assert.equal(state.mode, "dark");
-      assert.equal(state.amoled, "true");
+      assert.equal(state.amoled, null);
       assert.equal(state.lang, "en");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F6-03");
     },
@@ -820,28 +846,35 @@ export const tier2Cases = [
     id: "T2-F6-04",
     tier: 2,
     feature: "F6",
-    title: "Rendering & Motion Engine Smooth/Standard works cleanly alongside Biasa and Enhanced",
+    title: "Visual Effects & Animations single toggle works cleanly alongside Biasa and Enhanced",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
         await H.selectUiMode(page, "Biasa");
-        await page.locator('[data-engine-preset="standard"]').first().click();
-        await page.waitForTimeout(100);
-        const stdChecked = await page
-          .locator('[data-engine-preset="standard"]')
-          .first()
-          .getAttribute("aria-checked");
+        const toggle = page.locator('[data-setting-control="visual-effects"]').first();
+        await toggle.click();
+        await page.waitForTimeout(120);
+        const offChecked = await toggle.getAttribute("aria-checked");
+        const offEngine = await page.evaluate(() => ({
+          engine: document.documentElement.getAttribute("data-engine-mode"),
+          motion: document.documentElement.getAttribute("data-motion-engine"),
+        }));
         await H.selectUiMode(page, "Enhanced");
-        await page.locator('[data-engine-preset="smooth"]').first().click();
-        await page.waitForTimeout(100);
-        const smoothChecked = await page
-          .locator('[data-engine-preset="smooth"]')
-          .first()
-          .getAttribute("aria-checked");
-        return { stdChecked, smoothChecked };
+        await toggle.click();
+        await page.waitForTimeout(120);
+        const onChecked = await toggle.getAttribute("aria-checked");
+        const onEngine = await page.evaluate(() => ({
+          engine: document.documentElement.getAttribute("data-engine-mode"),
+          motion: document.documentElement.getAttribute("data-motion-engine"),
+        }));
+        return { offChecked, offEngine, onChecked, onEngine };
       });
-      assert.equal(res.stdChecked, "true");
-      assert.equal(res.smoothChecked, "true");
+      assert.equal(res.offChecked, "false");
+      assert.equal(res.offEngine.engine, "crisp");
+      assert.equal(res.offEngine.motion, "css_native");
+      assert.equal(res.onChecked, "true");
+      assert.equal(res.onEngine.engine, "ultra");
+      assert.equal(res.onEngine.motion, "gpu_flip");
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F6-04");
     },
   },
@@ -963,20 +996,23 @@ export const tier2Cases = [
     id: "T2-F7-04",
     tier: 2,
     feature: "F7",
-    title: "Display decimal places (0, 1, 2) update formatting without breaking LP optimality",
+    title:
+      "Display decimal places switch (OFF=0 / ON=2) updates formatting without breaking LP optimality",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp();
       const res = await session.runScript(async (page, _arg, H) => {
-        async function readMacroShareCells() {
+        async function readMacroInclusionCells() {
           await H.navigateTo(page, "formulation");
           await H.waitForSolverIdle(page);
           return await page.evaluate(() => {
-            const resultsPanel = document.querySelector(
-              'section[aria-label="Panel Hasil Formulasi"], section[aria-label="Formulation Results Panel"]',
+            const feedPanel = document.querySelector(
+              '[aria-label="Panel Bahan Pakan"], [aria-label="Feed Ingredients Panel"]',
             );
             const main = document.querySelector("main");
             const shareCells = Array.from(
-              (resultsPanel || document).querySelectorAll("table tbody tr td:nth-child(2)"),
+              (feedPanel || document).querySelectorAll(
+                'table tbody tr td[title*="dalam total ransum"], table tbody tr td[title*="share in the total 100% ration"]',
+              ),
             )
               .map((td) => (td.textContent || "").trim())
               .filter((txt) => {
@@ -991,28 +1027,38 @@ export const tier2Cases = [
         }
 
         await H.selectUiMode(page, "Anti-Slop");
-        const dec0 = await readMacroShareCells();
+        const decimalSwitch = page.locator('[data-setting-control="decimal-places"]').first();
+        const initialChecked = await decimalSwitch.getAttribute("aria-checked");
+        const dec0 = await readMacroInclusionCells();
 
         await H.navigateTo(page, "settings");
         await H.ensureSettingsBasicTab(page);
-        await H.selectThemedOption(
-          page,
-          /Desimal Tampilan Angka|Display Decimal Places/i,
-          /1 desimal|1 decimal/i,
-        );
-        const dec1 = await readMacroShareCells();
+        await decimalSwitch.click();
+        await page.waitForTimeout(160);
+        const onChecked = await decimalSwitch.getAttribute("aria-checked");
+        const dec2 = await readMacroInclusionCells();
 
         await H.navigateTo(page, "settings");
         await H.ensureSettingsBasicTab(page);
-        await H.selectThemedOption(
-          page,
-          /Desimal Tampilan Angka|Display Decimal Places/i,
-          /2 desimal|2 decimals/i,
-        );
-        const dec2 = await readMacroShareCells();
+        await decimalSwitch.click();
+        await page.waitForTimeout(160);
+        const offChecked = await decimalSwitch.getAttribute("aria-checked");
+        const decBack0 = await readMacroInclusionCells();
 
-        return { dec0, dec1, dec2 };
+        return { initialChecked, onChecked, offChecked, dec0, dec2, decBack0 };
       });
+
+      assert.equal(
+        res.initialChecked,
+        "false",
+        "Decimal switch should default to OFF (0 decimals)",
+      );
+      assert.equal(res.onChecked, "true", "Clicking decimal switch should enable 2 decimals");
+      assert.equal(
+        res.offChecked,
+        "false",
+        "Clicking decimal switch again should restore integer mode",
+      );
 
       assert.ok(res.dec0.hasOptimal, "Default 0-decimal state should be Optimal");
       assert.ok(
@@ -1024,16 +1070,20 @@ export const tier2Cases = [
         `0-decimal mode must format macro >= 2% rows as integers, got: ${res.dec0.shareCells.join(", ")}`,
       );
 
-      assert.ok(res.dec1.hasOptimal, "1-decimal state should remain Optimal");
-      assert.ok(
-        res.dec1.shareCells.every((c) => /^\d+[.,]\d{1}\s*%$/.test(c)),
-        `1-decimal mode must format macro >= 2% rows with 1 decimal, got: ${res.dec1.shareCells.join(", ")}`,
-      );
-
       assert.ok(res.dec2.hasOptimal, "2-decimal state should remain Optimal");
+      assert.ok(
+        res.dec2.shareCells.length > 0,
+        "Expected macro >= 2% composition rows in 2-decimal state",
+      );
       assert.ok(
         res.dec2.shareCells.every((c) => /^\d+[.,]\d{2}\s*%$/.test(c)),
         `2-decimal mode must format macro >= 2% rows with 2 decimals, got: ${res.dec2.shareCells.join(", ")}`,
+      );
+
+      assert.ok(res.decBack0.hasOptimal, "Toggling decimal switch OFF should keep Optimal");
+      assert.ok(
+        res.decBack0.shareCells.every((c) => /^\d+\s*%$/.test(c)),
+        `Toggled-off decimal mode must format macro >= 2% rows as integers, got: ${res.decBack0.shareCells.join(", ")}`,
       );
       assert.noConsoleErrors(await session.getConsoleErrors(), "T2-F7-04");
     },
@@ -1048,7 +1098,9 @@ export const tier2Cases = [
       const res = await session.runScript(async (page, _arg, H) => {
         await H.selectUiMode(page, "Anti-Slop");
         const sw = page
-          .getByRole("switch", { name: /Singkatan Nama Nutrien|Abbreviated Nutrient Names/i })
+          .getByRole("switch", {
+            name: /Singkatan Nama Nutrien|Nutrient Name Abbreviations|Abbreviated Nutrient Names/i,
+          })
           .first();
         await sw.click();
         await H.navigateTo(page, "formulation");

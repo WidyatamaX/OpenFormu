@@ -2,6 +2,7 @@ export {
   buildLpModel,
   CRUDE_FIBER_MAX_OVER_TOLERANCE,
   MAX_BOUND_OVER_TOLERANCE,
+  RATIO_DENOMINATOR_FLOOR,
 } from "./buildModel";
 export { computeCriticalRegionStepping, type CriticalStep } from "./criticalStepping";
 export { computeEnzymeUplift, computeIngredientEnzymeUplift } from "./enzymes";
@@ -19,7 +20,9 @@ export {
   evaluateNutrientTargetStatus,
   isAnfOrPhysicalMaxNutrient,
   isCeilingOnlyMaxNutrient,
+  isHardZeroMaxTolerance,
   isUpperBoundOnlyNutrient,
+  normalizeConstraintTier,
   resolveEffectiveConstraintBounds,
   resolveSingleTargetValue,
   TARGET_STATUS_TOLERANCE,
@@ -44,6 +47,16 @@ export {
   type ResolvedConstraintRubberBand,
   type RubberBandSideSpec,
 } from "./rubberBand";
+export {
+  computeSingleTargetFiberBand,
+  resolveSingleTargetFiberCommodity,
+  SINGLE_TARGET_CF_POULTRY_BAND,
+  SINGLE_TARGET_CF_RUMINANT_BAND,
+  type ComputeSingleTargetFiberBandInput,
+  type SingleTargetFiberBandRatios,
+  type SingleTargetFiberBandSpec,
+  type SingleTargetFiberCommodity,
+} from "./singleTargetFiberBand";
 export { solveFormulationWithRunner, type SolveOptions } from "./solveFormulation";
 export {
   computeCriticalPriceLadder,

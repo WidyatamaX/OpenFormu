@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Cpu,
@@ -9,15 +9,15 @@ import {
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
-  Smartphone,
   Trash2,
-  Zap,
 } from "lucide-react";
+import { resetLiquidScrollProgress } from "../../hooks/use-liquid-scroll";
 import type { PwaStatus } from "../../hooks/use-pwa-status";
-import { pickLang } from "../../i18n";
+import { SUPPORTED_LANGUAGES, pickLang } from "../../i18n";
 import type { StorageStats } from "../../storage";
 import { useOptionalThemeContext } from "../../theme";
 import type {
+  AppLanguage,
   Basis,
   FormulationConfig,
   MotionEngineMode,
@@ -94,7 +94,7 @@ export const SettingsPage = memo(function SettingsPage({
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<"reset" | "clear" | null>(null);
   const themeCtx = useOptionalThemeContext();
-  const isAntiSlop = themeCtx?.uiMode === "anti-slop";
+  const isAntiSlop = themeCtx?.uiMode === "profesional";
 
   const lang = preferences.language;
   const activeTier: TableViewTier =
@@ -103,8 +103,8 @@ export const SettingsPage = memo(function SettingsPage({
   const isNdfEnabled = config ? config.showNdf === true || config.enableAdvanceNutrients : false;
   const isBetnEnabled = config?.showBetn === true;
   const decimalPlaces: 0 | 1 | 2 = preferences.decimalPlaces ?? 0;
+  const isDecimalEnabled = decimalPlaces > 0;
   const isNutrientAbbreviated: boolean = preferences.simpleMode ?? true;
-  const amoledEnabled = themeCtx?.amoledPureBlack ?? Boolean(preferences.amoledPureBlack);
   const antiNolEnabled = config ? config.globalZeroInclusion.enforceNonZero : true;
   const antiNolMinPct =
     config?.globalZeroInclusion.minIfSelected ?? preferences.zeroInclusionDefaultPct ?? 1;
@@ -134,53 +134,89 @@ export const SettingsPage = memo(function SettingsPage({
     }
   };
 
-  const handleToggleAmoled = (checked: boolean) => {
-    themeCtx?.setAmoledPureBlack(checked);
-    onUpdate({ amoledPureBlack: checked });
-  };
-
-  const handleThemeChange = (next: ThemeChangePayload) => {
-    onUpdate({
-      theme: next.resolvedMode,
-      themePalette: next.paletteId,
-      themeModeSetting: next.modeSetting,
-      amoledPureBlack: next.amoledPureBlack,
-      ...(next.uiMode !== undefined ? { uiMode: next.uiMode } : {}),
-      ...(next.uiEnhancer !== undefined ? { uiEnhancer: next.uiEnhancer } : {}),
-    });
-  };
+  const handleThemeChange = useCallback(
+    (next: ThemeChangePayload) => {
+      onUpdate({
+        theme: next.resolvedMode,
+        themePalette: next.paletteId,
+        themeModeSetting: next.modeSetting,
+        ...(next.uiMode !== undefined ? { uiMode: next.uiMode } : {}),
+        ...(next.uiEnhancer !== undefined ? { uiEnhancer: next.uiEnhancer } : {}),
+      });
+    },
+    [onUpdate],
+  );
 
   const activeEngineMode: RenderingEngineMode =
     themeCtx?.renderingEngine ?? preferences.renderingEngine ?? "ultra";
   const activeMotionEngine: MotionEngineMode =
     themeCtx?.motionEngine ?? preferences.motionEngine ?? "gpu_flip";
-  const isSmoothEnginePreset = activeEngineMode !== "crisp" && activeMotionEngine === "gpu_flip";
+  const isVisualEffectsEnabled = activeEngineMode !== "crisp" && activeMotionEngine === "gpu_flip";
 
-  const handleSelectEnginePreset = (preset: "smooth" | "standard") => {
-    if (preset === "smooth") {
-      themeCtx?.setRenderingEngine("ultra");
-      themeCtx?.setMotionEngine("gpu_flip");
-      themeCtx?.setGlassBlurPx(20);
-      themeCtx?.setGlowIntensityPct(100);
+  const handleToggleVisualEffects = useCallback(
+    (enabled: boolean) => {
+      if (enabled) {
+        themeCtx?.setRenderingEngine("ultra");
+        themeCtx?.setMotionEngine("gpu_flip");
+        themeCtx?.setGlassBlurPx(12);
+        themeCtx?.setGlowIntensityPct(100);
+        onUpdate({
+          renderingEngine: "ultra",
+          motionEngine: "gpu_flip",
+          glassBlurPx: 12,
+          glowIntensityPct: 100,
+        });
+        return;
+      }
+      resetLiquidScrollProgress(0);
+      themeCtx?.setRenderingEngine("crisp");
+      themeCtx?.setMotionEngine("css_native");
+      themeCtx?.setGlassBlurPx(0);
+      themeCtx?.setGlowIntensityPct(0);
       onUpdate({
-        renderingEngine: "ultra",
-        motionEngine: "gpu_flip",
-        glassBlurPx: 20,
-        glowIntensityPct: 100,
+        renderingEngine: "crisp",
+        motionEngine: "css_native",
+        glassBlurPx: 0,
+        glowIntensityPct: 0,
       });
-      return;
-    }
-    themeCtx?.setRenderingEngine("crisp");
-    themeCtx?.setMotionEngine("css_native");
-    themeCtx?.setGlassBlurPx(0);
-    themeCtx?.setGlowIntensityPct(60);
-    onUpdate({
-      renderingEngine: "crisp",
-      motionEngine: "css_native",
-      glassBlurPx: 0,
-      glowIntensityPct: 60,
-    });
-  };
+    },
+    [onUpdate, themeCtx],
+  );
+
+  const settingsTabOptions = useMemo(
+    () => [
+      {
+        value: "basic" as const,
+        label: pickLang(lang, "Pengaturan Dasar", "Basic Settings"),
+      },
+      {
+        value: "advanced" as const,
+        label: pickLang(lang, "Pengaturan Lanjutan", "Advanced Settings"),
+        badge: activePrecisionCount > 0 ? activePrecisionCount : undefined,
+      },
+    ],
+    [lang, activePrecisionCount],
+  );
+
+  const languageOptions = useMemo(
+    () =>
+      SUPPORTED_LANGUAGES.map((item) => ({
+        value: item.code,
+        label: item.nativeName,
+      })),
+    [],
+  );
+
+  const basisOptions = useMemo(
+    () => [
+      { value: "as_fed", label: "As-Fed" },
+      {
+        value: "dry_matter",
+        label: pickLang(lang, "Bahan Kering (BK)", "Dry Matter (DM)"),
+      },
+    ],
+    [lang],
+  );
 
   const handleResetSamples = async () => {
     if (!onResetSampleData) return;
@@ -235,160 +271,84 @@ export const SettingsPage = memo(function SettingsPage({
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-5">
-      <div className="flex items-start gap-3.5">
+      <div className="flex items-center gap-3.5">
         <GlossySquircleIcon
           tone="petrol"
           size="md"
           icon={<SlidersHorizontal className="h-5 w-5" />}
         />
-        <div>
-          <h1 className="text-xl font-bold tracking-[-0.025em] text-[var(--text-primary)]">
-            {pickLang(lang, "Pengaturan Aplikasi", "Application Settings")}
-          </h1>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            {pickLang(
-              lang,
-              "Terbagi menjadi Pengaturan Dasar (harian) dan Pengaturan Lanjutan (formulasi presisi & data).",
-              "Organized into Basic Settings (daily use) and Advanced Settings (precision formulation & data).",
-            )}
-          </p>
-        </div>
+        <h1 className="text-xl font-bold tracking-[-0.025em] text-[var(--text-primary)]">
+          {pickLang(lang, "Pengaturan Aplikasi", "Application Settings")}
+        </h1>
       </div>
 
       <SegmentedTabs
         value={settingsTab}
         onChange={setSettingsTab}
         ariaLabel={pickLang(lang, "Kategori Pengaturan", "Settings Categories")}
-        options={[
-          {
-            value: "basic",
-            label: pickLang(lang, "Pengaturan Dasar", "Basic Settings"),
-          },
-          {
-            value: "advanced",
-            label: pickLang(lang, "Pengaturan Lanjutan", "Advanced Settings"),
-            badge: activePrecisionCount > 0 ? activePrecisionCount : undefined,
-          },
-        ]}
+        options={settingsTabOptions}
       />
 
       {settingsTab === "basic" ? (
         <div className="space-y-5">
           {/* Kartu 1: Preferensi Umum & Tampilan Angka */}
-          <Card interactive={false} className="divide-y divide-[var(--border-subtle)]">
+          <Card interactive={false} className="contain-card divide-y divide-[var(--border-subtle)]">
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-[var(--text-primary)]">
                   {pickLang(lang, "Bahasa Antarmuka", "Interface Language")}
                 </p>
-                <p className="text-xs text-[var(--text-muted)]">Bahasa Indonesia / English</p>
               </div>
-              <div className="w-44">
+              <div className="w-full sm:w-48">
                 <ThemedSelect
                   ariaLabel={pickLang(lang, "Pilih bahasa", "Select language")}
                   modalTitle={pickLang(lang, "Pilih Bahasa Antarmuka", "Select Interface Language")}
                   value={preferences.language}
                   language={lang}
-                  popoverMinWidthPx={190}
-                  onChange={(val) => onUpdate({ language: val as "id" | "en" })}
-                  options={[
-                    { value: "id", label: "Bahasa Indonesia" },
-                    { value: "en", label: "English" },
-                  ]}
+                  popoverMinWidthPx={210}
+                  onChange={(val) => onUpdate({ language: val as AppLanguage })}
+                  options={languageOptions}
                 />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-              <div className="max-w-md">
+              <div className="flex max-w-md flex-wrap items-center gap-2">
                 <p className="text-sm font-semibold text-[var(--text-primary)]">
                   {pickLang(lang, "Desimal Tampilan Angka", "Display Decimal Places")}
                 </p>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {pickLang(
-                    lang,
-                    "Mengatur tampilan % makro & hasil racikan. Angka mikro (<2%) seperti Ca, P, dan Asam Amino tetap menjaga 2 desimal.",
-                    "Controls macro % and formula display decimals. Micro values (<2%) such as Ca, P, and amino acids preserve 2 decimals.",
-                  )}
-                </p>
+                <Badge tone={isDecimalEnabled ? "emerald" : "neutral"}>
+                  {isDecimalEnabled
+                    ? pickLang(lang, "2 Desimal", "2 Decimals")
+                    : pickLang(lang, "Bulat", "Integer")}
+                </Badge>
               </div>
-              <div className="w-56">
-                <ThemedSelect
-                  ariaLabel={pickLang(lang, "Desimal Tampilan Angka", "Display Decimal Places")}
-                  modalTitle={pickLang(lang, "Desimal Tampilan Angka", "Display Decimal Places")}
-                  value={String(decimalPlaces)}
-                  language={lang}
-                  popoverMinWidthPx={260}
-                  onChange={(val) => handleSetDecimalPlaces(Number(val) as 0 | 1 | 2)}
-                  options={[
-                    {
-                      value: "0",
-                      label: pickLang(
-                        lang,
-                        "0 desimal (Bulat, contoh 18%)",
-                        "0 decimals (Integer, e.g. 18%)",
-                      ),
-                    },
-                    {
-                      value: "1",
-                      label: pickLang(
-                        lang,
-                        isAntiSlop
-                          ? "1 desimal (xx,0, contoh 18,5%)"
-                          : "1 desimal (xx,0 - contoh 18,5%)",
-                        isAntiSlop
-                          ? "1 decimal (xx.0, e.g. 18.5%)"
-                          : "1 decimal (xx.0 - e.g. 18.5%)",
-                      ),
-                    },
-                    {
-                      value: "2",
-                      label: pickLang(
-                        lang,
-                        isAntiSlop
-                          ? "2 desimal (xx,00, contoh 18,50%)"
-                          : "2 desimal (xx,00 - contoh 18,50%)",
-                        isAntiSlop
-                          ? "2 decimals (xx.00, e.g. 18.50%)"
-                          : "2 decimals (xx.00 - e.g. 18.50%)",
-                      ),
-                    },
-                  ]}
-                />
-              </div>
+              <Switch
+                checked={isDecimalEnabled}
+                onCheckedChange={(checked) => handleSetDecimalPlaces(checked ? 2 : 0)}
+                data-setting-control="decimal-places"
+                label={pickLang(lang, "Desimal Tampilan Angka", "Display Decimal Places")}
+              />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-              <div className="max-w-md">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-[var(--text-primary)]">
-                    {pickLang(
-                      lang,
-                      "Singkatan Nama Nutrien (PK, EM, LK, SK)",
-                      "Abbreviate Nutrient Names (CP, ME, EE, CF)",
-                    )}
-                  </p>
-                  <Badge tone={isNutrientAbbreviated ? "emerald" : "sky"}>
-                    {isNutrientAbbreviated
-                      ? pickLang(lang, "Disingkat (Default)", "Abbreviated (Default)")
-                      : pickLang(lang, "Nama Lengkap", "Full Names")}
-                  </Badge>
-                </div>
-                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  {pickLang(
-                    lang,
-                    "Aktif (Default): menampilkan singkatan ringkas (PK, EM, LK, SK). Matikan untuk menampilkan nama lengkap (Protein Kasar, Energi Metabolis, Lemak Kasar, Serat Kasar).",
-                    "On (Default): displays compact abbreviations (CP, ME, EE, CF). Turn off to show full names (Crude Protein, Metabolizable Energy, Ether Extract, Crude Fiber).",
-                  )}
+              <div className="flex max-w-md flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
+                  {pickLang(lang, "Singkatan Nama Nutrien", "Nutrient Name Abbreviations")}
                 </p>
+                <Badge tone={isNutrientAbbreviated ? "emerald" : "sky"}>
+                  {isNutrientAbbreviated
+                    ? pickLang(lang, "Disingkat (Default)", "Abbreviated (Default)")
+                    : pickLang(lang, "Nama Lengkap", "Full Names")}
+                </Badge>
               </div>
               <Switch
                 checked={isNutrientAbbreviated}
                 onCheckedChange={(checked) => onUpdate({ simpleMode: checked })}
                 label={pickLang(
                   lang,
-                  "Gunakan Singkatan Nama Nutrien (PK, EM, LK, SK)",
-                  "Use Abbreviated Nutrient Names (CP, ME, EE, CF)",
+                  "Gunakan Singkatan Nama Nutrien",
+                  "Use Nutrient Name Abbreviations",
                 )}
               />
             </div>
@@ -418,13 +378,7 @@ export const SettingsPage = memo(function SettingsPage({
                   language={lang}
                   popoverMinWidthPx={210}
                   onChange={(val) => onUpdate({ defaultBasis: val as Basis })}
-                  options={[
-                    { value: "as_fed", label: "As-Fed" },
-                    {
-                      value: "dry_matter",
-                      label: pickLang(lang, "Bahan Kering (BK)", "Dry Matter (DM)"),
-                    },
-                  ]}
+                  options={basisOptions}
                 />
               </div>
             </div>
@@ -464,122 +418,30 @@ export const SettingsPage = memo(function SettingsPage({
           </Card>
 
           {/* Kartu 2: Tema, Palet Warna & Mode Tampilan Antarmuka */}
-          <Card interactive={false} className="overflow-hidden">
-            <ThemeSwitcherMenu
-              language={lang}
-              showAmoledToggle={false}
-              compact
-              onThemeChange={handleThemeChange}
-            />
+          <Card interactive={false} className="contain-card overflow-hidden">
+            <ThemeSwitcherMenu language={lang} compact onThemeChange={handleThemeChange} />
           </Card>
 
-          {/* Kartu 3: Performa & Animasi Tampilan (2 Opsi Ringkas) */}
-          <Card interactive={false} className="space-y-4 p-4 sm:p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
+          {/* Kartu 3: Efek Visual & Animasi (Toggle Tunggal Ringkas) */}
+          <Card interactive={false} className="contain-card p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <GlossySquircleIcon tone="mint" size="sm" icon={<Gauge className="h-4 w-4" />} />
-                <div>
-                  <h2 className="text-sm font-bold text-[var(--text-primary)]">
-                    {pickLang(
-                      lang,
-                      "Performa & Animasi Tampilan",
-                      "Display Animation & Performance",
-                    )}
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    {pickLang(
-                      lang,
-                      "Pilih tampilan animasi halus atau mode ringan hemat daya. Arahkan kursor ke opsi untuk detail.",
-                      "Choose smooth animated visuals or battery-friendly lightweight rendering. Hover an option for details.",
-                    )}
-                  </p>
-                </div>
+                <h2 className="truncate text-sm font-bold text-[var(--text-primary)]">
+                  {pickLang(lang, "Efek Visual & Animasi", "Visual Effects & Animations")}
+                </h2>
               </div>
-              <Badge tone="emerald">
-                <Zap className="h-3 w-3" />
-                <span>
-                  {isSmoothEnginePreset ? "Smooth" : pickLang(lang, "Ringan", "Lightweight")}
-                </span>
-              </Badge>
-            </div>
-
-            <div
-              role="radiogroup"
-              aria-label={pickLang(
-                lang,
-                "Profil Performa & Animasi Tampilan",
-                "Display Performance Profile",
-              )}
-              className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
-            >
-              {(
-                [
-                  {
-                    id: "smooth",
-                    titleId: "Smooth",
-                    titleEn: "Smooth",
-                    descId:
-                      "Efek kaca akrilik mulus, transisi 120 FPS FLIP Physics anti-hardcut, dan glow penuh (Default PC).",
-                    descEn:
-                      "Smooth acrylic glass depth, 120 FPS anti-hardcut FLIP motion, and full volumetric glow (PC Default).",
-                  },
-                  {
-                    id: "standard",
-                    titleId: "Ringan",
-                    titleEn: "Lightweight",
-                    descId:
-                      "Rendering ringan tanpa shader blur & transisi cepat untuk menghemat baterai atau GPU rendah (Default Android).",
-                    descEn:
-                      "Lightweight rendering without glass blur and fast transitions for battery saving or optimal Android performance (Android Default).",
-                  },
-                ] as const
-              ).map((profile) => {
-                const selected =
-                  profile.id === "smooth" ? isSmoothEnginePreset : !isSmoothEnginePreset;
-                const tooltipText = pickLang(lang, profile.descId, profile.descEn);
-                return (
-                  <button
-                    key={profile.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    data-engine-preset={profile.id}
-                    title={tooltipText}
-                    onClick={() => handleSelectEnginePreset(profile.id)}
-                    className={cn(
-                      "group relative flex min-h-11 cursor-pointer items-center justify-center border px-4 py-3 text-center transition-[transform,border-color,background-color,box-shadow] duration-150 motion-reduce:transform-none",
-                      isAntiSlop
-                        ? cn(
-                            "rounded-lg",
-                            selected
-                              ? "border-2 border-[var(--color-primary)] bg-[var(--status-success-soft)]"
-                              : "border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--color-primary)]",
-                          )
-                        : cn(
-                            "rounded-xl hover:-translate-y-0.5 active:scale-[0.98]",
-                            selected
-                              ? "border-[var(--status-success)] bg-[var(--status-success-soft)] shadow-[0_6px_18px_-6px_var(--glow-success-pill,rgba(16,185,129,0.28))]"
-                              : "acrylic-subcard",
-                          ),
-                    )}
-                  >
-                    <span className="text-xs font-bold text-[var(--text-primary)]">
-                      {pickLang(lang, profile.titleId, profile.titleEn)}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-2 w-64 -translate-x-1/2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-2.5 py-2 text-left text-[11px] font-normal leading-snug text-[var(--text-primary)] opacity-0 shadow-[var(--shadow-neu-elevated)] transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
-                    >
-                      {tooltipText}
-                    </span>
-                  </button>
-                );
-              })}
+              <Switch
+                checked={isVisualEffectsEnabled}
+                onCheckedChange={handleToggleVisualEffects}
+                data-setting-control="visual-effects"
+                label={pickLang(lang, "Efek Visual & Animasi", "Visual Effects & Animations")}
+              />
             </div>
           </Card>
 
           {/* Kartu 4: Pembaruan Aplikasi & Repositori GitHub */}
-          <Card interactive={false} className="p-4 sm:p-5">
+          <Card interactive={false} className="contain-card p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-start gap-3">
                 <GlossySquircleIcon tone="sky" size="sm" icon={<RefreshCw className="h-4 w-4" />} />
@@ -859,44 +721,6 @@ export const SettingsPage = memo(function SettingsPage({
                 </Button>
               </div>
             )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-              <div className="flex max-w-md items-start gap-2.5">
-                <Smartphone
-                  className={cn(
-                    "mt-0.5 h-4 w-4 shrink-0",
-                    isAntiSlop ? "text-[var(--text-secondary)]" : "text-[var(--color-secondary)]",
-                  )}
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="text-sm font-semibold text-[var(--text-primary)]">
-                    {pickLang(
-                      lang,
-                      "Android OLED Hitam Pekat (#000000)",
-                      "Android OLED Pure Black (#000000)",
-                    )}
-                  </p>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {pickLang(
-                      lang,
-                      "Menghemat baterai & mencegah color banding di layar AMOLED saat Mode Gelap aktif.",
-                      "Eliminates dark grey power draw & color banding on AMOLED screens when Dark mode is active.",
-                    )}
-                  </p>
-                </div>
-              </div>
-              <Switch
-                checked={amoledEnabled}
-                onCheckedChange={handleToggleAmoled}
-                data-theme-control="amoled"
-                label={pickLang(
-                  lang,
-                  "Aktifkan Android OLED Hitam Pekat",
-                  "Enable Android OLED Pure Black",
-                )}
-              />
-            </div>
           </Card>
 
           {/* Kartu 4: Penyimpanan Data Lokal */}

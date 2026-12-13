@@ -76,6 +76,58 @@ export default defineConfig(({ mode }) => {
           ]
         : []),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            const normalized = id.replace(/\\/g, "/");
+            if (normalized.includes("/node_modules/")) {
+              if (
+                normalized.includes("/react/") ||
+                normalized.includes("/react-dom/") ||
+                normalized.includes("/scheduler/")
+              ) {
+                return "vendor-react";
+              }
+              if (
+                normalized.includes("/motion/") ||
+                normalized.includes("/framer-motion/") ||
+                normalized.includes("/motion-dom/") ||
+                normalized.includes("/motion-utils/")
+              ) {
+                return "vendor-motion";
+              }
+              if (normalized.includes("/lucide-react/")) {
+                return "vendor-icons";
+              }
+              if (normalized.includes("/@tanstack/")) {
+                return "vendor-virtual";
+              }
+              if (normalized.includes("/idb/")) {
+                return "vendor-storage";
+              }
+              return undefined;
+            }
+            if (normalized.includes("i18n/locales/")) {
+              return "i18n-locales";
+            }
+            if (normalized.includes("/src/data/hartadi-feeds")) {
+              return "data-hartadi";
+            }
+            if (
+              normalized.includes("/src/data/kearl-requirements") ||
+              normalized.includes("/src/data/sni-requirements")
+            ) {
+              return "data-requirements";
+            }
+            // Export modules (exportPdf / exportCsvXlsx / pdfLogoAsset) are reached only via
+            // dynamic import(), so natural code-splitting keeps them in a lazy chunk. A manual
+            // group here would also capture shared app utilities and get modulepreloaded.
+            return undefined;
+          },
+        },
+      },
+    },
     worker: {
       format: "es",
     },

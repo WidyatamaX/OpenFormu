@@ -106,6 +106,12 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
   const customUnitMap = new Map<string, string>(
     (input.customNutrients ?? []).map((n) => [n.id, n.unit]),
   );
+  const customBasisMap = new Map<string, Basis>();
+  for (const n of input.customNutrients ?? []) {
+    if (n.defaultBasis !== undefined) {
+      customBasisMap.set(n.id, n.defaultBasis);
+    }
+  }
   let appliedCells = 0;
   let skippedCells = 0;
   let overflowCount = 0;
@@ -225,9 +231,10 @@ export function applyTsvGridPaste(input: TsvGridPasteInput): TsvGridPasteResult 
         skippedCells += 1;
         return;
       }
+      const targetStoredBasis = customBasisMap.get(colKey) ?? rowIng.basis;
       const storedValue =
-        input.activeBasis !== undefined && input.activeBasis !== rowIng.basis
-          ? (convertNutrientValue(parsed, input.activeBasis, rowIng.basis, effectiveRowDm) ??
+        input.activeBasis !== undefined && input.activeBasis !== targetStoredBasis
+          ? (convertNutrientValue(parsed, input.activeBasis, targetStoredBasis, effectiveRowDm) ??
             parsed)
           : parsed;
       rowIng = {

@@ -13,6 +13,7 @@ import type {
 } from "../types";
 import { computeAsFedFractions } from "../utils/basis";
 import { isDerivedNutrient } from "../utils/equations";
+import { isRuminantSpecies } from "../utils/species";
 import { MAX_BOUND_OVER_TOLERANCE, RATIO_DENOMINATOR_FLOOR } from "./buildModel";
 import type { LpSolveOutput } from "./highsTypes";
 import {
@@ -247,6 +248,7 @@ export function parseHighsResult(
   const rowViolations: string[] = [];
   let anyConstraintViolated = false;
   let anyOutsideToleranceViolated = false;
+  let anySoftSingleCfDeviated = false;
   const violatedDetails: ConflictDiagnostic[] = [];
 
   // Periksa slack elastis aktif pada seluruh baris (termasuk nutrien stokastik, rasio, dan grup)
@@ -418,7 +420,7 @@ export function parseHighsResult(
     const val = nutrientValues.get(nutId) ?? 0;
     const constraint = constraintMap.get(nutId);
     const effBounds = constraint
-      ? resolveEffectiveConstraintBounds(constraint, singleTargetMode)
+      ? resolveEffectiveConstraintBounds(constraint, singleTargetMode, requirement.species)
       : undefined;
     const min = effBounds?.min;
     const max = effBounds?.max;
@@ -452,6 +454,8 @@ export function parseHighsResult(
 
     let status: NutrientStatus = "unconstrained";
     let deviation: number | undefined;
+    const resolvedSingleTarget =
+      constraint && singleTargetMode ? resolveSingleTargetValue(constraint) : null;
 
     if (constraint) {
       const belowMin =
@@ -468,7 +472,7 @@ export function parseHighsResult(
         max,
         ...(constraint.idealTarget !== undefined ? { idealTarget: constraint.idealTarget } : {}),
         singleMode: singleTargetMode,
-        singleTarget: singleTargetMode ? resolveSingleTargetValue(constraint) : null,
+        singleTarget: resolvedSingleTarget,
         isUpperOnly: isUpperBoundOnlyNutrient(nutId, constraint),
         species: requirement.species,
         customNutrient: customNutrientMap.get(nutId),
@@ -538,6 +542,57 @@ export function parseHighsResult(
           });
         }
       }
+
+      // Khusus SK (cf) ruminansia pada Mode 1 Angka: `effBounds` hanya membatasi plafon atas `<= max`,
+      // namun status dievaluasi terhadap zona target tunggal [88% T, T + toleransi].
+      // Pada P1 selalu ditolak keras; pada mode toleransi aktif (default), deviasi di luar zona target
+      // ditandai sebagai `near_feasible` tanpa membatalkan kelayakan LP ketat (`enableElasticFallback: false`).
+      const isRuminantSingleCf =
+        singleTargetMode &&
+        nutId === "cf" &&
+        resolvedSingleTarget !== null &&
+        resolvedSingleTarget > 1e-9 &&
+        isRuminantSpecies(requirement.species);
+      if (isRuminantSingleCf) {
+        if (evaluated.status === "below_min" && !(belowMin && min !== undefined)) {
+          if (normalizeConstraintTier(constraint.tier) === "P1") {
+            hardP1Violated = true;
+            hardP1Messages.push(
+              `Kendala keras P1 "${nutId}" berada di bawah zona target tunggal (${(val - effectiveMargin).toFixed(4)} vs target ${resolvedSingleTarget.toFixed(4)}).`,
+            );
+          } else if (config.enableElasticFallback !== false) {
+            anySoftSingleCfDeviated = true;
+            rowViolations.push(
+              `${nutId} kurang (${val.toFixed(2)} vs target ${resolvedSingleTarget.toFixed(2)})`,
+            );
+            violatedDetails.push({
+              code: "NUTRIENT_UNREACHABLE",
+              severity: "warning",
+              targetId: nutId,
+              message: `Nutrien "${nutId}" berada di bawah zona target tunggal (${val.toFixed(2)} vs target ${resolvedSingleTarget.toFixed(2)}).`,
+            });
+          }
+        }
+        if (evaluated.status === "above_max" && !(aboveMax && max !== undefined)) {
+          if (normalizeConstraintTier(constraint.tier) === "P1") {
+            hardP1Violated = true;
+            hardP1Messages.push(
+              `Kendala keras P1 "${nutId}" melampaui target tunggal (${(val + effectiveMargin).toFixed(4)} vs target ${resolvedSingleTarget.toFixed(4)}).`,
+            );
+          } else if (config.enableElasticFallback !== false) {
+            anySoftSingleCfDeviated = true;
+            rowViolations.push(
+              `${nutId} berlebih (${val.toFixed(2)} vs target ${resolvedSingleTarget.toFixed(2)})`,
+            );
+            violatedDetails.push({
+              code: "NUTRIENT_UNREACHABLE",
+              severity: "warning",
+              targetId: nutId,
+              message: `Nutrien "${nutId}" melampaui target tunggal (${val.toFixed(2)} vs target ${resolvedSingleTarget.toFixed(2)}).`,
+            });
+          }
+        }
+      }
     }
 
     const shadowPrice = nutrientDualMap.get(nutId);
@@ -549,6 +604,7 @@ export function parseHighsResult(
       status,
       ...(min !== undefined ? { min } : {}),
       ...(max !== undefined ? { max } : {}),
+      ...(resolvedSingleTarget !== null ? { target: resolvedSingleTarget } : {}),
       ...(deviation !== undefined ? { deviation } : {}),
       ...(shadowPrice !== undefined ? { shadowPrice } : {}),
       ...(isDegenerate !== undefined ? { isDegenerate } : {}),
@@ -560,6 +616,7 @@ export function parseHighsResult(
   // Verifikasi rasio nutrien (termasuk larangan penyebut < RATIO_DENOMINATOR_FLOOR - VERIFY_TOL / 0/0)
   for (const ratio of requirement.ratios ?? []) {
     if (ratio.min === undefined && ratio.max === undefined) continue;
+    const isP1Ratio = normalizeConstraintTier(ratio.tier) === "P1";
     const numVal = nutrientValues.get(ratio.numerator) ?? 0;
     const denVal = nutrientValues.get(ratio.denominator) ?? 0;
     if (
@@ -569,6 +626,12 @@ export function parseHighsResult(
     ) {
       anyConstraintViolated = true;
       anyOutsideToleranceViolated = true;
+      if (isP1Ratio) {
+        hardP1Violated = true;
+        hardP1Messages.push(
+          `Kendala keras P1 rasio ${ratio.numerator}:${ratio.denominator} tidak valid (penyebut "${ratio.denominator}" < ${RATIO_DENOMINATOR_FLOOR}).`,
+        );
+      }
       rowViolations.push(
         `Rasio ${ratio.numerator}:${ratio.denominator} tidak valid (penyebut "${ratio.denominator}" < ${RATIO_DENOMINATOR_FLOOR})`,
       );
@@ -585,6 +648,12 @@ export function parseHighsResult(
     if (ratio.min !== undefined && numVal < ratio.min * denVal - VERIFY_TOL) {
       anyConstraintViolated = true;
       anyOutsideToleranceViolated = true;
+      if (isP1Ratio) {
+        hardP1Violated = true;
+        hardP1Messages.push(
+          `Kendala keras P1 rasio ${ratioTargetId} (${actualRatio.toFixed(2)}:1) di bawah batas minimum ${ratio.min}:1.`,
+        );
+      }
       rowViolations.push(`Rasio ${ratioTargetId} di bawah ${ratio.min}`);
       violatedDetails.push({
         code: "NUTRIENT_UNREACHABLE",
@@ -596,6 +665,12 @@ export function parseHighsResult(
     if (ratio.max !== undefined && numVal > ratio.max * denVal + VERIFY_TOL) {
       anyConstraintViolated = true;
       anyOutsideToleranceViolated = true;
+      if (isP1Ratio) {
+        hardP1Violated = true;
+        hardP1Messages.push(
+          `Kendala keras P1 rasio ${ratioTargetId} (${actualRatio.toFixed(2)}:1) melampaui batas maksimum ${ratio.max}:1.`,
+        );
+      }
       rowViolations.push(`Rasio ${ratioTargetId} melampaui ${ratio.max}`);
       violatedDetails.push({
         code: "NUTRIENT_UNREACHABLE",
@@ -800,7 +875,8 @@ export function parseHighsResult(
   composition.sort((a, b) => b.fraction - a.fraction);
   opportunityCosts.sort((a, b) => a.reducedCost - b.reducedCost);
 
-  const isNearFeasible = model.elasticMode && anyOutsideToleranceViolated;
+  const isNearFeasible =
+    (model.elasticMode && anyOutsideToleranceViolated) || anySoftSingleCfDeviated;
   const finalStatus: FormulationResult["status"] = isNearFeasible ? "near_feasible" : "optimal";
   const allConflicts: readonly ConflictDiagnostic[] = isNearFeasible
     ? [...precheckWarnings, ...violatedDetails]

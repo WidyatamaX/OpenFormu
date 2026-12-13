@@ -44,7 +44,7 @@ export function NeumorphicProgressTrack({
   showThumb = false,
   className,
 }: NeumorphicProgressTrackProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const clamped = Math.max(0, Math.min(100, percent));
 
   return (

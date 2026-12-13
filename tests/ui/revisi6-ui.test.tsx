@@ -151,7 +151,7 @@ describe("Revisi 6 — OpenFormu Branding, Dynamic 2-Decimal Target Details, Sim
     expect(document.documentElement.getAttribute("data-theme")).toBe("template-04");
   });
 
-  it("R6-05: MobileNavDrawer memakai Trakteer surface adaptive tanpa teks amber pudar di tema terang", () => {
+  it("R6-05: MobileNavDrawer memakai Trakteer surface adaptive tanpa teks amber pudar di tema terang dan tanpa subtitle cendol", () => {
     render(
       <MobileNavDrawer
         open
@@ -166,12 +166,12 @@ describe("Revisi 6 — OpenFormu Branding, Dynamic 2-Decimal Target Details, Sim
     );
 
     const trakteer = screen.getByRole("link", { name: /Dukung via Trakteer/i });
+    expect(trakteer).toHaveAttribute("href", "https://trakteer.id/reza_widyatamax");
     expect(trakteer.className).toContain("!from-amber-100/95");
     const primaryLabel = within(trakteer).getByText(/Dukung via Trakteer/i);
-    const subLabel = within(trakteer).getByText(/Traktir cendol kreator/i);
+    expect(within(trakteer).queryByText(/Traktir cendol/i)).toBeNull();
     expect(primaryLabel.className).toContain("text-amber-950");
     expect(primaryLabel.className).not.toMatch(/(?:^|\s)text-amber-100(?:\s|$)/);
-    expect(subLabel.className).toContain("text-amber-900/85");
   });
 
   it("R6-06: openExternalUrl membuka tab baru di Web browser dan mendeteksi Tauri runtime secara akurat", async () => {

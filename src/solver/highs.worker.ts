@@ -4,7 +4,12 @@ import { executeHighsInstance, type LpSolveOutput } from "./highsTypes";
 
 export type SolverWorkerRequest =
   | { readonly id: number; readonly type: "prewarm" }
-  | { readonly id: number; readonly type: "solve"; readonly lpString: string };
+  | {
+      readonly id: number;
+      readonly type: "solve";
+      readonly lpString: string;
+      readonly includeRanging?: boolean;
+    };
 
 export type SolverWorkerResponse =
   | { readonly id: number; readonly ok: true; readonly type: "prewarm" }
@@ -54,7 +59,11 @@ self.addEventListener("message", (event: MessageEvent<SolverWorkerRequest>) => {
 
   void getWorkerHighs()
     .then((highs) => {
-      const output = executeHighsInstance(highs, req.lpString);
+      const output = executeHighsInstance(
+        highs,
+        req.lpString,
+        req.includeRanging !== undefined ? { includeRanging: req.includeRanging } : undefined,
+      );
       reply({ id: req.id, ok: true, type: "solve", output });
     })
     .catch((err: unknown) => {

@@ -25,13 +25,21 @@ function localizeFallbackMessage(
 ): string {
   if (language === "id") return msg;
   if (/mode toleransi target|mendekati/i.test(msg)) {
-    return "Closest-fit ration found under Flexible Bounds (check red nutrient badges).";
+    return pickLang(
+      language,
+      msg,
+      "Closest-fit ration found under Flexible Bounds (check red nutrient badges).",
+    );
   }
   if (/tidak ditemukan|infeasible|kendala|terlalu tinggi/i.test(msg)) {
-    return "No feasible formulation found under current constraints.";
+    return pickLang(language, msg, "No feasible formulation found under current constraints.");
   }
   if (/kesalahan.*solver|tak terduga/i.test(msg)) {
-    return "An unexpected solver error occurred while optimizing the ration.";
+    return pickLang(
+      language,
+      msg,
+      "An unexpected solver error occurred while optimizing the ration.",
+    );
   }
   return kind === "error" ? msg : msg;
 }
@@ -46,7 +54,7 @@ export function ConflictDiagnosticsBanner({
   onClearManualLocks,
   language = "id",
 }: ConflictDiagnosticsBannerProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const errors = conflicts.filter((c) => c.severity === "error");
   const warnings = conflicts.filter(
     (c) => c.severity === "warning" && c.code !== "ADVANCE_NULL_DATA",

@@ -84,8 +84,10 @@ describe("Mode Pendekatan 1 Angka (Single-Target Precision) & Saran Bahan Indone
     expect(cpSingle.value).toBeGreaterThanOrEqual(20 - 1e-6);
     expect(cfSingle.status).toBe("met");
     expect(cfSingle.value).toBeLessThanOrEqual(5.5 + 1e-6);
-    // Pendekatan 1 angka membawa SK lebih dekat (atau sama dekat) ke batas 5.5% tanpa melampauinya
-    expect(cfSingle.value).toBeGreaterThanOrEqual(cfRange.value - 1e-4);
+    // Pendekatan 1 angka pada unggas menjaga SK di zona prioritas 83%-93% dari target 5.5% tanpa melampauinya
+    expect(cfSingle.value).toBeGreaterThanOrEqual(5.5 * 0.83 - 1e-4);
+    expect(cfSingle.value).toBeLessThanOrEqual(5.5 * 0.93 + 1e-4);
+    expect(cfRange.value).toBeLessThanOrEqual(5.5 + 1e-6);
     // Ca mendekati 0.95 (tidak melompat jauh)
     expect(caSingle.value).toBeGreaterThanOrEqual(0.95 - 1e-6);
   });

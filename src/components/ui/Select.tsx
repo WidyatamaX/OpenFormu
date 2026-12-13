@@ -7,7 +7,7 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 export function Select({ invalid, className, children, ...rest }: SelectProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const hasCustomWidth = typeof className === "string" && /(?:^|\s)w-\S+/.test(className);
   return (
     <select

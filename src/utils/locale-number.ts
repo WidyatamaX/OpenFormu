@@ -3,6 +3,24 @@
  * serta mata uang IDR. Pembulatan hanya dilakukan di fungsi format tampilan.
  */
 
+import type { AppLanguage } from "../types";
+
+const INTL_LOCALE_MAP: Readonly<Record<AppLanguage, string>> = {
+  id: "id-ID",
+  en: "en-US",
+  es: "es-ES",
+  fr: "fr-FR",
+  de: "de-DE",
+  "zh-CN": "zh-CN",
+  ja: "ja-JP",
+  ko: "ko-KR",
+};
+
+/** Memetakan kode bahasa aplikasi ke BCP-47 Intl locale untuk pemformatan angka. */
+export function getIntlLocaleForLanguage(language: AppLanguage): string {
+  return INTL_LOCALE_MAP[language] ?? "id-ID";
+}
+
 export interface ParseLocaleOptions {
   /**
    * Perlakukan pola satu pemisah ribuan seperti "5.500" atau "5,500" sebagai 5500
@@ -197,6 +215,52 @@ export function resolveIdrFractionDigits(value: number, unit?: string): number {
   return isSmallUnit ? 2 : 0;
 }
 
+const MAX_FORMATTER_CACHE = 64;
+const cachedNumberFormatters = new Map<string, Intl.NumberFormat>();
+const cachedIdrFormatters = new Map<string, Intl.NumberFormat>();
+
+function getCachedNumberFormatter(locale: string, fractionDigits: number): Intl.NumberFormat {
+  const safeDigits = Math.max(0, Math.min(20, Math.trunc(fractionDigits)));
+  const key = `${locale}|${safeDigits}`;
+  let formatter = cachedNumberFormatters.get(key);
+  if (!formatter) {
+    if (cachedNumberFormatters.size >= MAX_FORMATTER_CACHE) {
+      cachedNumberFormatters.clear();
+    }
+    formatter = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: safeDigits,
+      maximumFractionDigits: safeDigits,
+    });
+    cachedNumberFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+function getCachedIdrFormatter(locale: string, digits: number | null): Intl.NumberFormat {
+  const key = digits === null ? `${locale}|int` : `${locale}|${digits}`;
+  let formatter = cachedIdrFormatters.get(key);
+  if (!formatter) {
+    if (cachedIdrFormatters.size >= MAX_FORMATTER_CACHE) {
+      cachedIdrFormatters.clear();
+    }
+    formatter =
+      digits === null
+        ? new Intl.NumberFormat(locale, {
+            style: "currency",
+            currency: "IDR",
+            maximumFractionDigits: 0,
+          })
+        : new Intl.NumberFormat(locale, {
+            style: "currency",
+            currency: "IDR",
+            minimumFractionDigits: digits,
+            maximumFractionDigits: digits,
+          });
+    cachedIdrFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Memformat rupiah secara adaptif: bilangan bulat untuk harga besar,
  * dan 2–4 desimal untuk nilai kecil (0 < |val| < 100) atau satuan kecil (kcal/kg, mg/kg, mEq/kg, IU/kg).
@@ -204,7 +268,7 @@ export function resolveIdrFractionDigits(value: number, unit?: string): number {
 export function formatCurrencyIdrAdaptive(
   value: number,
   options: {
-    readonly locale?: "id-ID" | "en-US" | undefined;
+    readonly locale?: string | undefined;
     readonly unit?: string | undefined;
     readonly showSign?: boolean | undefined;
   } = {},
@@ -214,12 +278,7 @@ export function formatCurrencyIdrAdaptive(
   }
   const locale = options.locale ?? "id-ID";
   const digits = resolveIdrFractionDigits(value, options.unit);
-  const absFormatted = new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "IDR",
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(Math.abs(value));
+  const absFormatted = getCachedIdrFormatter(locale, digits).format(Math.abs(value));
   if (value < 0) {
     return `-${absFormatted}`;
   }
@@ -229,27 +288,16 @@ export function formatCurrencyIdrAdaptive(
   return absFormatted;
 }
 
-export function formatNumberLocale(
-  value: number,
-  fractionDigits = 2,
-  locale: "id-ID" | "en-US" = "id-ID",
-): string {
+export function formatNumberLocale(value: number, fractionDigits = 2, locale = "id-ID"): string {
   if (!Number.isFinite(value)) {
     return "-";
   }
-  return new Intl.NumberFormat(locale, {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  }).format(value);
+  return getCachedNumberFormatter(locale, fractionDigits).format(value);
 }
 
-export function formatCurrencyIdr(value: number, locale: "id-ID" | "en-US" = "id-ID"): string {
+export function formatCurrencyIdr(value: number, locale = "id-ID"): string {
   if (!Number.isFinite(value)) {
     return "-";
   }
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(value);
+  return getCachedIdrFormatter(locale, null).format(value);
 }

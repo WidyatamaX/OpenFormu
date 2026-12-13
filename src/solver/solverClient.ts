@@ -7,7 +7,7 @@ import type {
 } from "../types";
 import { computeCriticalRegionStepping, type CriticalStep } from "./criticalStepping";
 import type { SolverWorkerRequest, SolverWorkerResponse } from "./highs.worker";
-import type { LpSolveOutput } from "./highsTypes";
+import type { LpSolveOutput, LpSolveRunOptions } from "./highsTypes";
 import {
   recommendIngredientsForGapsVerified,
   type IngredientSuggestion,
@@ -70,11 +70,14 @@ function getOrCreateWorker(): Worker {
   return workerSingleton;
 }
 
-async function runLpThroughWorker(lpString: string): Promise<LpSolveOutput> {
+async function runLpThroughWorker(
+  lpString: string,
+  options?: LpSolveRunOptions,
+): Promise<LpSolveOutput> {
   // Lingkungan tanpa Web Worker (mis. Vitest JSDOM / SSR): jalankan instance HiGHS Node langsung.
   if (typeof Worker === "undefined") {
     const { solveLpInNode } = await import("./highsNodeRunner");
-    return solveLpInNode(lpString);
+    return solveLpInNode(lpString, options);
   }
 
   const worker = getOrCreateWorker();
@@ -92,7 +95,12 @@ async function runLpThroughWorker(lpString: string): Promise<LpSolveOutput> {
       reject,
     });
 
-    const request: SolverWorkerRequest = { id, type: "solve", lpString };
+    const request: SolverWorkerRequest = {
+      id,
+      type: "solve",
+      lpString,
+      ...(options?.includeRanging !== undefined ? { includeRanging: options.includeRanging } : {}),
+    };
     worker.postMessage(request);
   });
 }

@@ -6,28 +6,28 @@ Closes #
 
 ## Jenis Perubahan
 
-- [ ] ✨ Fitur baru
-- [ ] 🐞 Perbaikan bug
-- [ ] 🧮 Solver / matematika formulasi
-- [ ] 🌽 Data bahan pakan / profil nutrien
-- [ ] 🎨 UI / UX
-- [ ] 📝 Dokumentasi
-- [ ] ♻️ Refactor / chore
+- [ ] Fitur baru
+- [ ] Perbaikan bug
+- [ ] Solver / matematika formulasi
+- [ ] Data bahan pakan / profil nutrien
+- [ ] UI / UX
+- [ ] Dokumentasi
+- [ ] Refactor / chore
 
 ## Checklist Sebelum Merge
 
 ### Umum
 
 - [ ] Judul PR mengikuti Conventional Commits
-- [ ] `npm run lint`, `npm run test`, dan `npm run build` lulus
-- [ ] Tidak ada `any` / `@ts-ignore` tanpa justifikasi
+- [ ] `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test`, dan `npm run build` lulus
+- [ ] Tidak ada `any` / `@ts-ignore` tanpa alasan jelas
 - [ ] Tidak menambah ketergantungan runtime ke jaringan (offline-first tetap terjaga)
 
 ### Akurasi Formulasi (jika relevan)
 
-- [ ] Unit test mencakup kasus feasible **dan** infeasible
+- [ ] Unit test mencakup kasus feasible dan infeasible
 - [ ] Basis As-Fed / BK konsisten dan satuan benar
-- [ ] Hasil diverifikasi terhadap hitungan manual / referensi
+- [ ] Hasil diverifikasi terhadap hitungan manual atau referensi
 
 ### Data (jika relevan)
 
@@ -36,10 +36,10 @@ Closes #
 
 ### UI (jika relevan)
 
-- [ ] Responsif di mobile & desktop
-- [ ] Aksesibel (label, kontras, keyboard)
-- [ ] Screenshot/GIF dilampirkan
+- [ ] Responsif di mobile dan desktop
+- [ ] Aksesibel (label, kontras, navigasi keyboard)
+- [ ] Screenshot atau rekaman singkat dilampirkan
 
 ### Dokumentasi
 
-- [ ] `README.md` / `docs/ROADMAP.md` / `docs/` diperbarui sesuai perubahan
+- [ ] `README.md`, `CHANGELOG.md`, atau dokumen terkait di `docs/` sudah disesuaikan

@@ -62,7 +62,7 @@ export function GlossySquircleIcon({
   icon,
   className,
 }: GlossySquircleIconProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
 
   if (isAntiSlop) {
     return (

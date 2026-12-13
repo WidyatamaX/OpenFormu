@@ -182,7 +182,7 @@ export const AdvancedModulesPreview = memo(function AdvancedModulesPreview({
   onOpenWorkbench,
   onOpenShortcut,
 }: AdvancedModulesPreviewProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const handleSelectTool = (target: AdvancedShortcutTarget) => {
     if (onOpenShortcut) {
       onOpenShortcut(target);
@@ -230,9 +230,9 @@ export const AdvancedModulesPreview = memo(function AdvancedModulesPreview({
               type="button"
               onClick={() => handleSelectTool(tool.target)}
               className={cn(
-                "group flex cursor-pointer flex-col justify-between rounded-xl p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
+                "group flex cursor-pointer flex-col justify-between rounded-xl p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
                 isAntiSlop
-                  ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:border-[var(--color-primary)] hover:bg-[var(--bg-surface)]"
+                  ? "border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--bg-surface)]"
                   : "glass-card glass-card-interactive glass-card-emerald",
               )}
             >
@@ -241,17 +241,17 @@ export const AdvancedModulesPreview = memo(function AdvancedModulesPreview({
                   <GlossySquircleIcon tone={tool.tone} size="md" icon={renderIcon(tool.id)} />
                   <div className="min-w-0 flex-1">
                     <h3 className="text-sm leading-snug font-bold text-[var(--text-primary)]">
-                      {language === "id" ? tool.titleId : tool.titleEn}
+                      {pickLang(language, tool.titleId, tool.titleEn)}
                     </h3>
                   </div>
                 </div>
                 <p className="mt-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {language === "id" ? tool.summaryId : tool.summaryEn}
+                  {pickLang(language, tool.summaryId, tool.summaryEn)}
                 </p>
               </div>
 
               <div className="mt-3.5 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5 text-xs font-semibold text-[var(--status-success)]">
-                <span>{language === "id" ? tool.actionId : tool.actionEn}</span>
+                <span>{pickLang(language, tool.actionId, tool.actionEn)}</span>
                 {!isAntiSlop && (
                   <ArrowRight
                     className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-1 motion-reduce:transform-none"
@@ -284,13 +284,13 @@ export const AdvancedModulesPreview = memo(function AdvancedModulesPreview({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-xs leading-snug font-bold text-[var(--text-primary)]">
-                      {language === "id" ? item.titleId : item.titleEn}
+                      {pickLang(language, item.titleId, item.titleEn)}
                     </h3>
                   </div>
                 </div>
               </div>
               <p className="mt-2.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
-                {language === "id" ? item.summaryId : item.summaryEn}
+                {pickLang(language, item.summaryId, item.summaryEn)}
               </p>
             </Card>
           ))}

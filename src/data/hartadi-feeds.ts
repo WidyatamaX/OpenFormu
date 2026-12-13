@@ -7262,9 +7262,7 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
     nutrients: makeHartadiNutrients({ betn: 0 }),
     source: "Hartadi et al. (1980) Tabel 15 #087/088 (IFN 6-05-555), suplemen mineral basis BK",
   },
-  // =========================================================================
-  // KALIBRASI TAMBAHAN BEBAS-DUPLIKAT: KEARL (1982) TABLES 26 & 27 (20 BAHAN)
-  // =========================================================================
+  // Tambahan bebas-duplikat: Kearl (1982) Tables 26 & 27 (20 bahan)
   {
     id: "kearl-t26-bamboo-leaves",
     name: "Bambu, daun segar (Bambusa spp.)",
@@ -7718,9 +7716,7 @@ export const HARTADI_FEEDS: readonly Ingredient[] = [
     source: "Kearl (1982) Table 26 & 27 (IFN 5-29-677), biji leguminosa basis 100% BK",
   },
 
-  // =========================================================================
-  // KALIBRASI TAMBAHAN BEBAS-DUPLIKAT: NRC (1994) POULTRY 9TH ED. (20 BAHAN)
-  // =========================================================================
+  // Tambahan bebas-duplikat: NRC (1994) Poultry 9th Ed. (20 bahan)
   {
     id: "nrc94-alfalfa-meal-17",
     name: "Tepung Alfalfa Kering 17% PK (NRC 1994)",

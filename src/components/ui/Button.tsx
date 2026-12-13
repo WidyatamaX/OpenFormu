@@ -47,16 +47,28 @@ export function Button({
   type = "button",
   ...rest
 }: ButtonProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const themeCtx = useOptionalThemeContext();
+  const uiMode = themeCtx?.uiMode ?? "enhanced";
+  const isAntiSlop = uiMode === "profesional";
+  const isEnhancedGlass =
+    uiMode === "enhanced" &&
+    themeCtx?.renderingEngine !== "crisp" &&
+    themeCtx?.motionEngine !== "css_native" &&
+    (variant === "primary" || variant === "secondary");
   const hasExplicitPx =
     typeof className === "string" && /(?:^|\s)(?:[a-z0-9-]+:)*px-(?:\[|\d|auto)/.test(className);
   const sizeClass = isAntiSlop ? ANTI_SLOP_SIZE_CLASSES[size] : SIZE_CLASSES[size];
 
+  const usesSpringClass = !isAntiSlop && (variant === "primary" || variant === "secondary");
+
   return (
     <button
       type={type}
+      data-liquid-button={isEnhancedGlass ? variant : undefined}
       className={cn(
-        "inline-flex cursor-pointer items-center justify-center gap-1.5 font-semibold transition-[transform,background-color,border-color,box-shadow,opacity] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transform-none",
+        "inline-flex cursor-pointer items-center justify-center gap-1.5 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transform-none",
+        !usesSpringClass &&
+          "transition-[transform,background-color,border-color,opacity] duration-150",
         isAntiSlop ? "rounded-md" : "rounded-lg",
         isAntiSlop ? ANTI_SLOP_VARIANT_CLASSES[variant] : VARIANT_CLASSES[variant],
         hasExplicitPx ? sizeClass.replace(/\b(?:[a-z0-9-]+:)*px-[^\s]+/g, "") : sizeClass,

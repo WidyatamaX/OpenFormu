@@ -16,13 +16,13 @@ import type {
   UiMode,
 } from "../types";
 import { syncAndroidSystemBars } from "./android-theme-bridge";
-import { isThemePaletteId } from "./palettes";
+import { initLiquidSpringCurves } from "./liquid-motion";
+import { isThemePaletteId, normalizePaletteId } from "./palettes";
 import { syncPwaThemeMeta } from "./pwa-theme-sync";
 
 export const THEME_STORAGE_KEYS = {
   id: "openformu-theme-id",
   mode: "openformu-theme-mode",
-  amoled: "openformu-theme-amoled",
   uiMode: "openformu-ui-mode",
   uiEnhancer: "openformu-theme-enhancer",
   renderingEngine: "openformu-engine-mode",
@@ -34,7 +34,6 @@ export const THEME_STORAGE_KEYS = {
 const LEGACY_STORAGE_KEYS: Readonly<Record<keyof typeof THEME_STORAGE_KEYS, readonly string[]>> = {
   id: ["app-theme-id"],
   mode: ["app-theme-mode"],
-  amoled: ["app-theme-amoled"],
   uiMode: [],
   uiEnhancer: [],
   renderingEngine: [],
@@ -43,8 +42,17 @@ const LEGACY_STORAGE_KEYS: Readonly<Record<keyof typeof THEME_STORAGE_KEYS, read
   glowIntensityPct: [],
 };
 
-export function isUiMode(value: string | null): value is UiMode {
-  return value === "biasa" || value === "enhanced" || value === "anti-slop";
+export function isUiMode(value: string | null | undefined): value is UiMode {
+  return value === "biasa" || value === "enhanced" || value === "profesional";
+}
+
+export function normalizeUiMode(
+  value: string | null | undefined,
+  fallback: UiMode = "enhanced",
+): UiMode {
+  if (isUiMode(value)) return value;
+  if (value === "anti-slop") return "profesional";
+  return fallback;
 }
 
 export interface PlatformThemeDefaults {
@@ -87,10 +95,10 @@ export function resolvePlatformThemeDefaults(
       palette: "template-04",
       mode: "light",
       uiMode: "enhanced",
-      renderingEngine: "crisp",
-      motionEngine: "css_native",
-      glassBlurPx: 0,
-      glowIntensityPct: 60,
+      renderingEngine: "ultra",
+      motionEngine: "gpu_flip",
+      glassBlurPx: 12,
+      glowIntensityPct: 100,
     };
   }
   return {
@@ -99,7 +107,7 @@ export function resolvePlatformThemeDefaults(
     uiMode: "enhanced",
     renderingEngine: "ultra",
     motionEngine: "gpu_flip",
-    glassBlurPx: 20,
+    glassBlurPx: 12,
     glowIntensityPct: 100,
   };
 }
@@ -107,10 +115,8 @@ export function resolvePlatformThemeDefaults(
 export interface UsePortableThemeOptions {
   readonly storageKeyId?: string;
   readonly storageKeyMode?: string;
-  readonly storageKeyAmoled?: string;
   readonly defaultPalette?: ThemePaletteId;
   readonly defaultMode?: ThemeModeSetting;
-  readonly defaultAmoled?: boolean;
   readonly defaultUiMode?: UiMode;
   readonly defaultUiEnhancer?: boolean;
   readonly defaultRenderingEngine?: RenderingEngineMode;
@@ -125,7 +131,6 @@ export interface PortableThemeState {
   readonly paletteId: ThemePaletteId;
   readonly modeSetting: ThemeModeSetting;
   readonly resolvedMode: ResolvedThemeMode;
-  readonly amoledPureBlack: boolean;
   readonly uiMode: UiMode;
   readonly uiEnhancer: boolean;
   readonly renderingEngine: RenderingEngineMode;
@@ -134,7 +139,6 @@ export interface PortableThemeState {
   readonly glowIntensityPct: number;
   readonly setPaletteId: (id: ThemePaletteId) => void;
   readonly setModeSetting: (mode: ThemeModeSetting) => void;
-  readonly setAmoledPureBlack: (enabled: boolean) => void;
   readonly setUiMode: (mode: UiMode) => void;
   readonly setUiEnhancer: (enabled: boolean) => void;
   readonly setRenderingEngine: (mode: RenderingEngineMode) => void;
@@ -142,6 +146,7 @@ export interface PortableThemeState {
   readonly setGlassBlurPx: (px: number) => void;
   readonly setGlowIntensityPct: (pct: number) => void;
   readonly toggleLightDark: () => void;
+  readonly resetThemeToDefaults: () => void;
 }
 
 export type ThemeContextValue = PortableThemeState;
@@ -186,7 +191,6 @@ function getSystemDarkPreference(): boolean {
 function applyThemeToDocument(
   paletteId: ThemePaletteId,
   resolvedMode: ResolvedThemeMode,
-  amoledPureBlack: boolean,
   uiMode: UiMode,
   renderingEngine: RenderingEngineMode,
   motionEngine: MotionEngineMode,
@@ -194,6 +198,7 @@ function applyThemeToDocument(
   glowIntensityPct: number,
 ): void {
   if (typeof document === "undefined") return;
+  initLiquidSpringCurves();
   const root = document.documentElement;
   const isEnhanced = uiMode === "enhanced";
   root.setAttribute("data-theme", paletteId);
@@ -203,18 +208,10 @@ function applyThemeToDocument(
   root.setAttribute("data-engine-mode", renderingEngine);
   root.setAttribute("data-motion-engine", motionEngine);
   root.classList.toggle("dark", resolvedMode === "dark");
-  if (resolvedMode === "dark" && amoledPureBlack) {
-    root.setAttribute("data-amoled", "true");
-  } else {
-    root.removeAttribute("data-amoled");
-  }
+  root.classList.toggle("ui-mode-profesional", uiMode === "profesional");
+  root.removeAttribute("data-amoled");
 
-  const effectiveBlur =
-    !isEnhanced || renderingEngine === "crisp"
-      ? 0
-      : renderingEngine === "balanced"
-        ? Math.min(glassBlurPx, 12)
-        : glassBlurPx;
+  const effectiveBlur = !isEnhanced || renderingEngine === "crisp" ? 0 : Math.min(glassBlurPx, 12);
   const effectiveGlowScale = !isEnhanced
     ? 0
     : renderingEngine === "crisp"
@@ -232,10 +229,8 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
   const {
     storageKeyId = THEME_STORAGE_KEYS.id,
     storageKeyMode = THEME_STORAGE_KEYS.mode,
-    storageKeyAmoled = THEME_STORAGE_KEYS.amoled,
     defaultPalette = platformDefaults.palette,
     defaultMode = platformDefaults.mode,
-    defaultAmoled = false,
     defaultUiMode,
     defaultUiEnhancer = true,
     defaultRenderingEngine = platformDefaults.renderingEngine,
@@ -248,7 +243,12 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
 
   const [paletteId, setPaletteIdState] = useState<ThemePaletteId>(() => {
     const saved = readStoredValue(storageKeyId, LEGACY_STORAGE_KEYS.id);
-    return isThemePaletteId(saved) ? saved : defaultPalette;
+    if (saved === null) return defaultPalette;
+    const normalized = normalizePaletteId(saved, defaultPalette);
+    if (!isThemePaletteId(saved)) {
+      writeStoredValue(storageKeyId, normalized);
+    }
+    return normalized;
   });
 
   const [modeSetting, setModeSettingState] = useState<ThemeModeSetting>(() => {
@@ -257,19 +257,16 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     return defaultMode;
   });
 
-  const [amoledPureBlack, setAmoledState] = useState<boolean>(() => {
-    const saved = readStoredValue(storageKeyAmoled, LEGACY_STORAGE_KEYS.amoled);
-    if (saved === "true") return true;
-    if (saved === "false") return false;
-    return defaultAmoled;
-  });
-
   const resolvedDefaultUiMode: UiMode =
     defaultUiMode ?? (defaultUiEnhancer === false ? "biasa" : platformDefaults.uiMode);
 
   const [uiMode, setUiModeState] = useState<UiMode>(() => {
     const savedUiMode = readStoredValue(THEME_STORAGE_KEYS.uiMode, LEGACY_STORAGE_KEYS.uiMode);
     if (isUiMode(savedUiMode)) return savedUiMode;
+    if (savedUiMode === "anti-slop") {
+      writeStoredValue(THEME_STORAGE_KEYS.uiMode, "profesional");
+      return "profesional";
+    }
     const legacyEnhancer = readStoredValue(
       THEME_STORAGE_KEYS.uiEnhancer,
       LEGACY_STORAGE_KEYS.uiEnhancer,
@@ -413,7 +410,6 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     applyThemeToDocument(
       paletteId,
       resolvedMode,
-      amoledPureBlack,
       uiMode,
       renderingEngine,
       motionEngine,
@@ -441,23 +437,22 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
       });
     }
 
-    const pwaKey = `${paletteId}|${resolvedMode}|${amoledPureBlack}`;
+    const pwaKey = `${paletteId}|${resolvedMode}`;
     let syncedCanvasHex: string | undefined;
     if (syncPwa && lastSyncedPwaKeyRef.current !== pwaKey) {
-      const synced = syncPwaThemeMeta({ paletteId, mode: resolvedMode, amoledPureBlack });
+      const synced = syncPwaThemeMeta({ paletteId, mode: resolvedMode });
       syncedCanvasHex = synced.canvasHex;
       lastSyncedPwaKeyRef.current = pwaKey;
     } else if (!syncPwa) {
       lastSyncedPwaKeyRef.current = null;
     }
 
-    const barKey = `${paletteId}|${resolvedMode}|${amoledPureBlack}|${uiMode === "biasa" && resolvedMode === "light" ? "biasa-light" : "canvas"}`;
+    const barKey = `${paletteId}|${resolvedMode}|${uiMode === "biasa" && resolvedMode === "light" ? "biasa-light" : "canvas"}`;
     if (syncAndroid && lastSyncedBarKeyRef.current !== barKey) {
       lastSyncedBarKeyRef.current = barKey;
       void syncAndroidSystemBars({
         paletteId,
         mode: resolvedMode,
-        amoledPureBlack,
         uiMode,
         uiEnhancer,
         ...(syncedCanvasHex !== undefined ? { resolvedCanvasHex: syncedCanvasHex } : {}),
@@ -472,7 +467,6 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
   }, [
     paletteId,
     resolvedMode,
-    amoledPureBlack,
     uiMode,
     uiEnhancer,
     renderingEngine,
@@ -499,14 +493,6 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
       writeStoredValue(storageKeyMode, mode);
     },
     [storageKeyMode],
-  );
-
-  const setAmoledPureBlack = useCallback(
-    (enabled: boolean) => {
-      setAmoledState(enabled);
-      writeStoredValue(storageKeyAmoled, String(enabled));
-    },
-    [storageKeyAmoled],
   );
 
   const setUiMode = useCallback(
@@ -538,11 +524,11 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     setRenderingEngineState(mode);
     writeStoredValue(THEME_STORAGE_KEYS.renderingEngine, mode);
     if (mode === "ultra") {
-      setGlassBlurPxState(20);
-      writeStoredValue(THEME_STORAGE_KEYS.glassBlurPx, "20");
-    } else if (mode === "balanced") {
       setGlassBlurPxState(12);
       writeStoredValue(THEME_STORAGE_KEYS.glassBlurPx, "12");
+    } else if (mode === "balanced") {
+      setGlassBlurPxState(10);
+      writeStoredValue(THEME_STORAGE_KEYS.glassBlurPx, "10");
     }
   }, []);
 
@@ -568,28 +554,89 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     setModeSetting(next);
   }, [resolvedMode, setModeSetting]);
 
-  return {
-    paletteId,
-    modeSetting,
-    resolvedMode,
-    amoledPureBlack,
-    uiMode,
-    uiEnhancer,
-    renderingEngine,
-    motionEngine,
-    glassBlurPx,
-    glowIntensityPct,
-    setPaletteId,
-    setModeSetting,
-    setAmoledPureBlack,
-    setUiMode,
-    setUiEnhancer,
-    setRenderingEngine,
-    setMotionEngine,
-    setGlassBlurPx,
-    setGlowIntensityPct,
-    toggleLightDark,
-  };
+  const resetThemeToDefaults = useCallback(() => {
+    if (typeof window !== "undefined") {
+      try {
+        for (const key of Object.values(THEME_STORAGE_KEYS)) {
+          window.localStorage.removeItem(key);
+        }
+        window.localStorage.removeItem(storageKeyId);
+        window.localStorage.removeItem(storageKeyMode);
+        for (const legacyList of Object.values(LEGACY_STORAGE_KEYS)) {
+          for (const lk of legacyList) {
+            window.localStorage.removeItem(lk);
+          }
+        }
+      } catch {
+        // Ignore private-mode storage errors
+      }
+    }
+    const defaults = resolvePlatformThemeDefaults();
+    currentUiModeRef.current = defaults.uiMode;
+    setPaletteIdState(defaults.palette);
+    setModeSettingState(defaults.mode);
+    setUiModeState(defaults.uiMode);
+    setRenderingEngineState(defaults.renderingEngine);
+    setMotionEngineState(defaults.motionEngine);
+    setGlassBlurPxState(defaults.glassBlurPx);
+    setGlowIntensityPctState(defaults.glowIntensityPct);
+    const nextResolved: ResolvedThemeMode =
+      defaults.mode === "system" ? (getSystemDarkPreference() ? "dark" : "light") : defaults.mode;
+    applyThemeToDocument(
+      defaults.palette,
+      nextResolved,
+      defaults.uiMode,
+      defaults.renderingEngine,
+      defaults.motionEngine,
+      defaults.glassBlurPx,
+      defaults.glowIntensityPct,
+    );
+  }, [storageKeyId, storageKeyMode]);
+
+  return useMemo<PortableThemeState>(
+    () => ({
+      paletteId,
+      modeSetting,
+      resolvedMode,
+      uiMode,
+      uiEnhancer,
+      renderingEngine,
+      motionEngine,
+      glassBlurPx,
+      glowIntensityPct,
+      setPaletteId,
+      setModeSetting,
+      setUiMode,
+      setUiEnhancer,
+      setRenderingEngine,
+      setMotionEngine,
+      setGlassBlurPx,
+      setGlowIntensityPct,
+      toggleLightDark,
+      resetThemeToDefaults,
+    }),
+    [
+      paletteId,
+      modeSetting,
+      resolvedMode,
+      uiMode,
+      uiEnhancer,
+      renderingEngine,
+      motionEngine,
+      glassBlurPx,
+      glowIntensityPct,
+      setPaletteId,
+      setModeSetting,
+      setUiMode,
+      setUiEnhancer,
+      setRenderingEngine,
+      setMotionEngine,
+      setGlassBlurPx,
+      setGlowIntensityPct,
+      toggleLightDark,
+      resetThemeToDefaults,
+    ],
+  );
 }
 
 export const ThemeContext = createContext<PortableThemeState | null>(null);
@@ -598,16 +645,14 @@ const FALLBACK_THEME_STATE: PortableThemeState = {
   paletteId: "template-04",
   modeSetting: "dark",
   resolvedMode: "dark",
-  amoledPureBlack: false,
   uiMode: "enhanced",
   uiEnhancer: true,
   renderingEngine: "ultra",
   motionEngine: "gpu_flip",
-  glassBlurPx: 20,
+  glassBlurPx: 12,
   glowIntensityPct: 100,
   setPaletteId: () => {},
   setModeSetting: () => {},
-  setAmoledPureBlack: () => {},
   setUiMode: () => {},
   setUiEnhancer: () => {},
   setRenderingEngine: () => {},
@@ -615,6 +660,7 @@ const FALLBACK_THEME_STATE: PortableThemeState = {
   setGlassBlurPx: () => {},
   setGlowIntensityPct: () => {},
   toggleLightDark: () => {},
+  resetThemeToDefaults: () => {},
 };
 
 /**

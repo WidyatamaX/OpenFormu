@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Info, TrendingUp } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
@@ -57,7 +57,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
   simpleMode = true,
   language = "id",
 }: ShadowPriceTabProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const emptyDash = "-";
   const isDryMatter = config?.activeBasis === "dry_matter";
   const isRubberBandActive =
@@ -85,6 +85,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
   const [ladderSteps, setLadderSteps] = useState<readonly CriticalStep[] | null>(null);
   const [ladderLoading, setLadderLoading] = useState(false);
   const [ladderError, setLadderError] = useState<string | null>(null);
+  const ladderRequestIdRef = useRef(0);
 
   const effectiveTargetId = useMemo(() => {
     if (activeIngredients.some((i) => i.id === selectedIngId)) return selectedIngId;
@@ -92,12 +93,21 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
   }, [activeIngredients, composition, selectedIngId]);
 
   useEffect(() => {
+    ladderRequestIdRef.current += 1;
+    setLadderLoading(false);
     setLadderSteps(null);
     setLadderError(null);
   }, [effectiveTargetId, requirement, config, ingredients]);
 
+  useEffect(() => {
+    return () => {
+      ladderRequestIdRef.current += 1;
+    };
+  }, []);
+
   const handleComputeLadder = async () => {
     if (!requirement || !config || !effectiveTargetId) return;
+    const reqId = ++ladderRequestIdRef.current;
     setLadderLoading(true);
     setLadderError(null);
     try {
@@ -107,8 +117,10 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
         config,
         effectiveTargetId,
       );
+      if (reqId !== ladderRequestIdRef.current) return;
       setLadderSteps(steps);
     } catch (err) {
+      if (reqId !== ladderRequestIdRef.current) return;
       setLadderSteps(null);
       setLadderError(
         err instanceof Error
@@ -120,7 +132,9 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
             ),
       );
     } finally {
-      setLadderLoading(false);
+      if (reqId === ladderRequestIdRef.current) {
+        setLadderLoading(false);
+      }
     }
   };
 
@@ -298,7 +312,7 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
             </div>
 
             {/* Desktop Table (>= md) */}
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto md:block">
               <table className="w-full border-collapse">
                 <thead className="border-b border-[var(--border-subtle)] text-[11px] font-bold text-[var(--text-secondary)]">
                   <tr>
@@ -530,7 +544,10 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                   )}
                 </p>
               )}
-              <div style={{ touchAction: "pan-x pan-y" }} className="overflow-x-auto">
+              <div
+                style={{ touchAction: "pan-x pan-y" }}
+                className="overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto"
+              >
                 <table className="w-full border-collapse">
                   <thead className="border-b border-[var(--border-subtle)] text-[11px] font-bold text-[var(--text-secondary)]">
                     <tr>
@@ -790,7 +807,8 @@ export const ShadowPriceTab = memo(function ShadowPriceTab({
                     className="flex justify-between gap-2 text-[11px] tabular-nums text-[var(--text-secondary)]"
                   >
                     <span className="min-w-0 truncate">
-                      {ingLabel} ({bd.boundHit === "min" ? "Min" : "Maks"})
+                      {ingLabel} (
+                      {bd.boundHit === "min" ? "Min" : pickLang(language, "Maks", "Max")})
                     </span>
                     <span className="shrink-0">
                       {formatNumberLocale(bd.dualValue, resolveIdrFractionDigits(bd.dualValue))}{" "}

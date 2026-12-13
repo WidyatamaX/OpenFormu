@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes } from "react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
+import { hapticLight } from "../../utils/haptics";
 
 export interface SwitchProps extends Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
@@ -22,7 +23,9 @@ export function Switch({
   className,
   ...rest
 }: SwitchProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const uiMode = useOptionalThemeContext()?.uiMode ?? "enhanced";
+  const isAntiSlop = uiMode === "profesional";
+  const isEnhanced = uiMode === "enhanced";
 
   return (
     <button
@@ -32,7 +35,10 @@ export function Switch({
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
-      onClick={() => onCheckedChange(!checked)}
+      onClick={() => {
+        hapticLight();
+        onCheckedChange(!checked);
+      }}
       className={cn(
         "inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transform-none",
         isAntiSlop ? "md:min-h-9 md:min-w-11" : "active:scale-[0.96] md:min-h-6 md:min-w-9",
@@ -44,6 +50,7 @@ export function Switch({
         aria-hidden="true"
         className={cn(
           "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition-[background-color,border-color] duration-150",
+          isEnhanced && "liquid-switch-track",
           checked
             ? "border-[var(--color-primary)] bg-[var(--color-primary)]"
             : isAntiSlop
@@ -53,8 +60,9 @@ export function Switch({
       >
         <span
           className={cn(
-            "pointer-events-none block h-3.5 w-3.5 rounded-full transition-transform duration-150 motion-reduce:transition-none",
-            !isAntiSlop && "shadow-xs",
+            "pointer-events-none block h-3.5 w-3.5 rounded-full motion-reduce:transition-none",
+            isEnhanced ? "liquid-switch-thumb origin-center" : "transition-transform duration-150",
+            !isAntiSlop && !isEnhanced && "shadow-xs",
             checked
               ? "translate-x-4 bg-[var(--text-on-primary)]"
               : isAntiSlop

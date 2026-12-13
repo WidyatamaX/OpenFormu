@@ -1,9 +1,12 @@
-import type { ReactNode } from "react";
+import type { ReactNode, TouchEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { useOptionalThemeContext } from "../../theme";
+import { pickLang } from "../../i18n";
+import { engageDynamicWillChange, useOptionalThemeContext } from "../../theme";
+import type { AppLanguage } from "../../types";
 import { cn } from "../../utils/cn";
+import { hapticLight } from "../../utils/haptics";
 
 export interface SheetDialogProps {
   readonly open: boolean;
@@ -13,6 +16,29 @@ export interface SheetDialogProps {
   readonly children: ReactNode;
   readonly footer?: ReactNode;
   readonly variant?: "bottom-sheet" | "dialog" | "responsive";
+  readonly language?: AppLanguage | undefined;
+}
+
+const VALID_DOC_LANGS: ReadonlySet<string> = new Set([
+  "id",
+  "en",
+  "es",
+  "fr",
+  "de",
+  "zh-CN",
+  "ja",
+  "ko",
+]);
+
+function resolveDialogLanguage(propLang?: AppLanguage): AppLanguage {
+  if (propLang) return propLang;
+  if (typeof document !== "undefined") {
+    const docLang = document.documentElement.lang;
+    if (VALID_DOC_LANGS.has(docLang)) {
+      return docLang as AppLanguage;
+    }
+  }
+  return "id";
 }
 
 const FOCUSABLE_SELECTOR =
@@ -53,13 +79,135 @@ function SheetDialogImpl({
   children,
   footer,
   variant = "responsive",
+  language,
 }: SheetDialogProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const themeCtx = useOptionalThemeContext();
+  const uiMode = themeCtx?.uiMode ?? "enhanced";
+  const isAntiSlop = uiMode === "profesional";
+  const isInstantMode = themeCtx?.motionEngine === "css_native";
+  const resolvedLang = resolveDialogLanguage(language);
   const dialogId = useId();
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const snapTimerRef = useRef<number | null>(null);
+  const dragRef = useRef<{
+    startY: number;
+    lastY: number;
+    lastTs: number;
+    velocityY: number;
+    dragging: boolean;
+  }>({
+    startY: 0,
+    lastY: 0,
+    lastTs: 0,
+    velocityY: 0,
+    dragging: false,
+  });
   // Capture trigger pre-commit so autoFocus children do not overwrite the return target.
   const [returnTarget] = useState<HTMLElement | null>(captureActiveElement);
   const onCloseRef = useRef(onClose);
+
+  const supportsSheetDrag = variant === "bottom-sheet" || variant === "responsive";
+
+  const handleHeaderTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (!supportsSheetDrag) return;
+    if (variant === "responsive" && typeof window !== "undefined" && window.innerWidth >= 768) {
+      return;
+    }
+    const touch = event.touches[0];
+    if (!touch) return;
+    if (snapTimerRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = null;
+    }
+    const now = performance.now();
+    dragRef.current = {
+      startY: touch.clientY,
+      lastY: touch.clientY,
+      lastTs: now,
+      velocityY: 0,
+      dragging: true,
+    };
+    const panel = panelRef.current;
+    if (panel) {
+      panel.style.transition = "none";
+      if (!isInstantMode) {
+        engageDynamicWillChange(panel, 600);
+      }
+    }
+  };
+
+  const handleHeaderTouchMove = (event: TouchEvent<HTMLDivElement>) => {
+    if (!dragRef.current.dragging) return;
+    const touch = event.touches[0];
+    const panel = panelRef.current;
+    if (!touch || !panel) return;
+    const now = performance.now();
+    const dt = Math.max(4, now - dragRef.current.lastTs);
+    const instantVy = (touch.clientY - dragRef.current.lastY) / dt;
+    dragRef.current.velocityY = dragRef.current.velocityY * 0.4 + instantVy * 0.6;
+    dragRef.current.lastY = touch.clientY;
+    dragRef.current.lastTs = now;
+    const dy = touch.clientY - dragRef.current.startY;
+
+    if (dy >= 0) {
+      panel.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
+      if (backdropRef.current) {
+        backdropRef.current.style.opacity = String(Math.max(0.25, 1 - dy / 360));
+      }
+    } else {
+      // Elastic rubber-band resistance when pulling upward past rest
+      const damped = -Math.pow(Math.abs(dy), 0.72) * 0.35;
+      panel.style.transform = `translate3d(0, ${damped.toFixed(1)}px, 0)`;
+    }
+  };
+
+  const finishHeaderTouch = (event: TouchEvent<HTMLDivElement>, cancelled: boolean) => {
+    if (!dragRef.current.dragging) return;
+    dragRef.current.dragging = false;
+    const panel = panelRef.current;
+    const endY = event.changedTouches[0]?.clientY ?? dragRef.current.lastY;
+    const dy = endY - dragRef.current.startY;
+    const staleMs = performance.now() - dragRef.current.lastTs;
+    const effectiveVelocity = staleMs > 120 ? 0 : dragRef.current.velocityY;
+
+    if (!cancelled && (dy > 105 || (dy > 32 && effectiveVelocity > 0.5))) {
+      if (panel) {
+        panel.style.transition = "";
+        panel.style.transform = "";
+      }
+      if (backdropRef.current) {
+        backdropRef.current.style.opacity = "";
+      }
+      onCloseRef.current();
+      return;
+    }
+
+    if (panel) {
+      if (isInstantMode) {
+        panel.style.transition = "";
+        panel.style.transform = "";
+      } else {
+        engageDynamicWillChange(panel, 380);
+        panel.style.transition =
+          "transform var(--duration-spring, 340ms) var(--ease-spring-soft, cubic-bezier(0.22, 1, 0.36, 1))";
+        panel.style.transform = "translate3d(0, 0, 0)";
+        if (snapTimerRef.current !== null) {
+          window.clearTimeout(snapTimerRef.current);
+        }
+        snapTimerRef.current = window.setTimeout(() => {
+          snapTimerRef.current = null;
+          if (panel.isConnected) {
+            panel.style.transition = "";
+            panel.style.transform = "";
+          }
+        }, 360);
+      }
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.opacity = "";
+    }
+  };
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -67,6 +215,7 @@ function SheetDialogImpl({
 
   useEffect(() => {
     openDialogStack.push(dialogId);
+    hapticLight();
 
     const panel = panelRef.current;
     if (panel && !panel.contains(document.activeElement)) {
@@ -118,6 +267,10 @@ function SheetDialogImpl({
 
     window.addEventListener("keydown", handleKey);
     return () => {
+      if (snapTimerRef.current !== null && typeof window !== "undefined") {
+        window.clearTimeout(snapTimerRef.current);
+        snapTimerRef.current = null;
+      }
       window.removeEventListener("keydown", handleKey);
       const idx = openDialogStack.lastIndexOf(dialogId);
       if (idx !== -1) openDialogStack.splice(idx, 1);
@@ -149,9 +302,10 @@ function SheetDialogImpl({
 
   const dialogNode = (
     <div
+      ref={backdropRef}
       data-sheet-dialog="true"
       className={cn(
-        "safe-area-dialog-backdrop fixed inset-0 z-[90] flex bg-black/50",
+        "safe-area-dialog-backdrop sheet-backdrop-enter fixed inset-0 z-[90] flex bg-black/50",
         containerMode,
       )}
       role="dialog"
@@ -166,7 +320,7 @@ function SheetDialogImpl({
         ref={panelRef}
         tabIndex={-1}
         className={cn(
-          "landscape-dialog-panel flex w-full flex-col overflow-hidden overscroll-contain border bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] focus:outline-none",
+          "landscape-dialog-panel sheet-panel-enter flex w-full flex-col overflow-hidden overscroll-contain border bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] focus:outline-none",
           isAntiSlop
             ? "border-[var(--border-strong)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.28)]"
             : "border-[var(--border-subtle)] shadow-[0_24px_54px_-14px_rgba(0,0,0,0.34),0_4px_16px_-4px_rgba(0,0,0,0.14)]",
@@ -174,28 +328,45 @@ function SheetDialogImpl({
         )}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="landscape-dialog-head flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-5 py-3.5">
-          <div className="min-w-0">
-            <h2 className="truncate text-base font-bold tracking-tight text-[var(--text-primary)]">
-              {title}
-            </h2>
-            {subtitle !== undefined && (
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>
-            )}
+        <div
+          onTouchStart={handleHeaderTouchStart}
+          onTouchMove={handleHeaderTouchMove}
+          onTouchEnd={(e) => finishHeaderTouch(e, false)}
+          onTouchCancel={(e) => finishHeaderTouch(e, true)}
+          className={cn(
+            "landscape-dialog-head flex flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-5 pb-3.5",
+            supportsSheetDrag ? "touch-none pt-2 md:touch-auto md:pt-3.5" : "pt-3.5",
+          )}
+        >
+          {supportsSheetDrag && (
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-2 h-1 w-10 rounded-full bg-[var(--border-strong)] opacity-75 md:hidden"
+            />
+          )}
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="truncate text-base font-bold tracking-tight text-[var(--text-primary)]">
+                {title}
+              </h2>
+              {subtitle !== undefined && (
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={pickLang(resolvedLang, "Tutup panel", "Close panel")}
+              className={cn(
+                "inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
+                isAntiSlop
+                  ? "rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-sunken)]"
+                  : "neu-pill-btn rounded-full text-[var(--text-secondary)] md:min-h-8 md:min-w-8",
+              )}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup panel"
-            className={cn(
-              "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
-              isAntiSlop
-                ? "rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-sunken)]"
-                : "neu-pill-btn rounded-full text-[var(--text-secondary)] md:min-h-8 md:min-w-8",
-            )}
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
         </div>
 
         <div className="custom-scrollbar mobile-drawer-scroll landscape-dialog-body flex-1 overflow-y-auto overscroll-contain bg-[var(--bg-canvas)] p-5">

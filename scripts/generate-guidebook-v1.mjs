@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * Generator Booklet Panduan Lengkap OpenFormu v1.0.0 (HTML + CSS + SVG -> Headless Edge Skia/PDF).
- * Menggunakan format editorial modern setara edisi v0.9.1 namun diperluas penuh ke v1.0.0
- * dengan 3 diagram arsitektur vektor SVG lengkap & pembahasan seluruh fitur secara mendalam.
+ * Generator Booklet Panduan Lengkap OpenFormu v1.4.0 (HTML + CSS + SVG + Retina Screenshots -> Edge Skia/PDF).
+ *
+ * Penggunaan:
+ *   node scripts/generate-guidebook-v1.mjs --shots-dir="<folder-png>"
+ *   atau atur environment variable GUIDEBOOK_SHOTS_DIR.
  *
  * Output: docs/OpenFormu-Booklet-Panduan-Lengkap.pdf
  */
@@ -17,41 +19,113 @@ const ROOT = path.resolve(__dirname, "..");
 const LOGO_PATH = path.join(ROOT, "src", "assets", "logo-squircle.png");
 const OUT_PDF = path.join(ROOT, "docs", "OpenFormu-Booklet-Panduan-Lengkap.pdf");
 
-const logoDataUri = `data:image/png;base64,${fs.readFileSync(LOGO_PATH).toString("base64")}`;
+function resolveShotsDir() {
+  const cliArg = process.argv.find((arg) => arg.startsWith("--shots-dir="));
+  if (cliArg) {
+    return path.resolve(cliArg.slice("--shots-dir=".length).replace(/^["']|["']$/g, ""));
+  }
+  const flagIdx = process.argv.indexOf("--shots-dir");
+  if (flagIdx !== -1 && process.argv[flagIdx + 1]) {
+    return path.resolve(process.argv[flagIdx + 1]);
+  }
+  if (process.env.GUIDEBOOK_SHOTS_DIR) {
+    return path.resolve(process.env.GUIDEBOOK_SHOTS_DIR);
+  }
+  return path.join(os.tmpdir(), "openformu-guidebook-shots");
+}
+
+const SHOTS_DIR = resolveShotsDir();
+
+function loadImageDataUri(filePath) {
+  if (!fs.existsSync(filePath)) {
+    throw new Error(
+      `Gambar tidak ditemukan: ${filePath}. Jalankan capture screenshot terlebih dahulu dan berikan --shots-dir.`,
+    );
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  const mime = ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "image/png";
+  return `data:${mime};base64,${fs.readFileSync(filePath).toString("base64")}`;
+}
+
+function shotUri(baseName) {
+  const stem = baseName.replace(/\.(png|jpe?g)$/i, "");
+  for (const ext of [".jpg", ".jpeg", ".png"]) {
+    const candidate = path.join(SHOTS_DIR, `${stem}${ext}`);
+    if (fs.existsSync(candidate)) {
+      return loadImageDataUri(candidate);
+    }
+  }
+  return loadImageDataUri(path.join(SHOTS_DIR, baseName));
+}
+
+const logoDataUri = loadImageDataUri(LOGO_PATH);
+
+const SHOTS = {
+  workbenchBroiler: shotUri("01-workbench-broiler.png"),
+  resultsBatch: shotUri("02-results-batch.png"),
+  resultsCharts: shotUri("03-results-charts.png"),
+  shadowPrice: shotUri("04a-shadow-price.png"),
+  whatIfLock: shotUri("04b-whatif-lock.png"),
+  cattleDairy: shotUri("05-cattle-dynamic-dairy.png"),
+  dbFeeds: shotUri("06a-database-feeds.png"),
+  editFeedModal: shotUri("06b-edit-feed-modal.png"),
+  reqProfiles: shotUri("07-requirements-profiles.png"),
+  savedRecipes: shotUri("08a-saved-recipes.png"),
+  exportDialog: shotUri("08b-export-dialog.png"),
+  settingsGeneral: shotUri("09a-settings-general.png"),
+  settingsThemes: shotUri("09b-settings-themes.png"),
+  precisionDialog: shotUri("09c-precision-dialog.png"),
+  mobileForm: shotUri("10a-mobile-formulation.png"),
+  mobileResults: shotUri("10b-mobile-results.png"),
+  mobileDb: shotUri("10c-mobile-database.png"),
+};
 
 function findEdgeBinary() {
   const candidates = [
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "/usr/bin/microsoft-edge",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
   ];
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
   }
-  throw new Error("Microsoft Edge / Chrome tidak ditemukan untuk rendering Skia/PDF.");
+  throw new Error("Microsoft Edge atau Chrome tidak ditemukan untuk rendering PDF.");
 }
 
 function pageFrame(pageNum, totalPages, innerHtml) {
   return `
   <section class="page">
     <header class="run-head">
-      <span>OpenFormu v1.0.0 - Booklet Panduan Lengkap &amp; Spesifikasi Teknis</span>
-      <span>Offline-First Least-Cost Ration Engine</span>
+      <span>OpenFormu v1.4.0 · Panduan Penggunaan &amp; Referensi Formulasi Pakan</span>
+      <span>100% Offline · HiGHS WebAssembly</span>
     </header>
     <div class="page-body">
       ${innerHtml}
     </div>
     <footer class="run-foot">
-      <span>WidyatamaX / OpenFormu | MIT Open Source</span>
+      <span>github.com/WidyatamaX/OpenFormu · Lisensi Terbuka MIT</span>
       <strong>Halaman ${pageNum} dari ${totalPages}</strong>
     </footer>
   </section>`;
 }
 
-const TOTAL_PAGES = 13;
+function figureBlock(src, caption, imgClass = "shot-img") {
+  return `
+  <figure class="shot-figure">
+    <div class="shot-frame">
+      <img src="${src}" alt="${caption.replace(/"/g, "&quot;")}" class="${imgClass}" />
+    </div>
+    <figcaption>${caption}</figcaption>
+  </figure>`;
+}
+
+const TOTAL_PAGES = 16;
 
 const pages = [
-  // ================= PAGE 1: FULL-BLEED COVER =================
+  // ================= HALAMAN 1: SAMPUL =================
   `
   <section class="page cover-page">
     <div class="cover-top">
@@ -59,860 +133,1015 @@ const pages = [
         <img src="${logoDataUri}" alt="Logo OpenFormu" class="cover-logo" />
         <div>
           <div class="cover-wordmark">Open<span>Formu</span></div>
-          <div class="cover-sub">Precision Feed Formulation Engine</div>
+          <div class="cover-sub">Aplikasi Formulasi Ransum Pakan Ternak Offline</div>
         </div>
       </div>
-      <div class="cover-pill">Edisi Resmi - v1.0.0</div>
+      <div class="cover-pill">Edisi Resmi · v1.4.0</div>
     </div>
 
     <div class="cover-divider"></div>
 
     <div class="cover-hero">
-      <div class="cover-eyebrow">BOOKLET SPESIFIKASI, ARSITEKTUR &amp; PANDUAN SELURUH FITUR</div>
-      <h1>Panduan Lengkap<br/>Formulasi Ransum Presisi<br/>OpenFormu v1.0.0</h1>
+      <div class="cover-eyebrow">BUKU PANDUAN PENGGUNA, NUTRISI &amp; OPERASIONAL KANDANG</div>
+      <h1>Panduan Lengkap<br/>Menyusun Ransum<br/>dengan OpenFormu</h1>
       <p class="cover-lead">
-        Referensi menyeluruh dari arsitektur komputasi <em>offline-first</em>, diagram alur mesin solver
-        Linear Programming (<strong>HiGHS WASM</strong>), penjelasan detail setiap kolom &amp; tombol antarmuka
-        (termasuk <strong>Min/Max %</strong>, <strong>Inklusi %</strong>, <strong>Bahan Custom</strong>,
-        <strong>Update Database GitHub</strong>, dan <strong>Ref. Literatur EE/CF</strong>), hingga panduan
-        keputusan fitur <em>Advance</em> dan praktik terbaik di kandang.
+        Buku saku praktis untuk peternak, formulator pakan, dan mahasiswa peternakan.
+        Membahas langkah demi langkah mulai dari membaca perbedaan basis <strong>As-Fed</strong>
+        dan <strong>Bahan Kering (BK)</strong>, memilih standar unggas atau kalkulator dinamis sapi,
+        menafsirkan status hasil dan prioritas <strong>P1-P5</strong>, hingga menimbang adukan di gudang
+        serta mengekspor lembar kerja PDF dan Excel tanpa koneksi internet.
       </p>
 
       <div class="cover-metrics">
         <div class="metric-card">
           <div class="metric-val">HiGHS<br/>WASM</div>
-          <div class="metric-desc">Solver LP Lokal di Web Worker (Verifikasi 1e-6)</div>
+          <div class="metric-desc">Mesin Linear Programming lokal di perangkat (cek ulang 1e-6)</div>
         </div>
         <div class="metric-card">
-          <div class="metric-val">344 Bahan</div>
-          <div class="metric-desc">8 Kelas IFN + Bahan Custom &amp; GitHub Sync</div>
+          <div class="metric-val">355 Bahan</div>
+          <div class="metric-desc">8 kelas pakan IFN + bahan kustom &amp; sinkron katalog GitHub</div>
         </div>
         <div class="metric-card">
-          <div class="metric-val">161+ Profil</div>
-          <div class="metric-desc">SNI, Kearl 82, NRC 88/94 + Rentang EE &amp; CF</div>
+          <div class="metric-val">166 Profil</div>
+          <div class="metric-desc">SNI, NRC 1994, Kearl 1982, NRC 1988 + Sapi Dinamis</div>
         </div>
         <div class="metric-card">
           <div class="metric-val">100%<br/>Offline</div>
-          <div class="metric-desc">Web PWA, Windows .exe &amp; Android .apk</div>
+          <div class="metric-desc">Web PWA, Windows .exe, Linux, dan Android .apk</div>
         </div>
       </div>
 
       <div class="cover-callout">
-        <div class="cover-callout-title">Apa yang dibahas lengkap dalam booklet v1.0.0 ini?</div>
+        <div class="cover-callout-title">Cakupan isi panduan edisi v1.4.0</div>
         <p>
-          1) Arsitektur sistem lengkap dengan 3 diagram SVG (Multi-Platform, Mesin LP, &amp; Ekosistem GitHub Sync) ·
-          2) Cara kerja konversi basis As-Fed/BK, Mode Optimasi 1-5 &amp; pengaman matematis <code>1e-6</code> ·
-          3) Kamus lengkap seluruh elemen UI, Min/Max %, Inklusi %, Bahan Custom, dan catatan kadar air lapangan ·
-          4) Panduan keputusan fitur <em>Advance</em> (Harga Bayangan, Tangga Harga, What-If, Stokastik SLP, Fraksional,
-          Multi-Enzim, Evaluator Rumen &amp; Minimal IIS) · 5) Panduan praktis maintainer GitHub &amp; ekspor laporan.
+          (1) Cara kerja mesin hitung offline dan garis pengaman perhitungan ·
+          (2) Perbedaan As-Fed vs BK dan pemilihan 5 Mode Optimasi ·
+          (3) Panduan layar Formulasi, Target Nutrien (Rentang vs 1 Angka), prioritas P1 ketat 0%, dan Rasio Ca:P ·
+          (4) Kalkulator Batch Mixer, Grafik, Harga Bayangan, What-If, dan Sapi Dinamis Kearl/NRC ·
+          (5) Database 355 bahan, Impor Resep, Ekspor PDF/Excel, Pengaturan 6 palet &amp; 8 bahasa, serta pemakaian di Android.
         </p>
       </div>
     </div>
 
     <div class="cover-footer">
       <span>Repositori: github.com/WidyatamaX/OpenFormu</span>
-      <span>Lisensi Terbuka MIT - Dokumen Referensi Pengguna &amp; Formulator</span>
+      <span>Lisensi MIT · Disusun untuk Peternak, Formulator &amp; Akademisi</span>
     </div>
   </section>`,
 
-  // ================= PAGE 2: TABLE OF CONTENTS =================
+  // ================= HALAMAN 2: DAFTAR ISI =================
   pageFrame(
     2,
     TOTAL_PAGES,
     `
     <div class="chapter-banner">
-      <div class="ch-eyebrow">NAVIGASI DOKUMEN</div>
-      <h2>Daftar Isi Lengkap (Edisi v1.0.0)</h2>
+      <div class="ch-eyebrow">NAVIGASI BUKU PANDUAN</div>
+      <h2>Daftar Isi Edisi v1.4.0</h2>
     </div>
 
     <div class="toc-box">
       <div class="toc-group">
-        <div class="toc-main"><span>BAB 1</span><strong>Spesifikasi Sistem, Arsitektur Lengkap &amp; Pustaka Data</strong><em>3</em></div>
-        <div class="toc-sub"><span>1.1</span>Platform, Stack Teknologi &amp; Prinsip 100% Offline-First<em>3</em></div>
-        <div class="toc-sub"><span>1.2</span>Diagram Arsitektur Sistem End-to-End (Multi-Platform &amp; Sync)<em>3</em></div>
-        <div class="toc-sub"><span>1.3</span>Pustaka 344 Bahan, 161+ Standar + Kelengkapan EE/CF (Ref. Literatur)<em>4</em></div>
-        <div class="toc-sub"><span>1.4</span>Aturan Akurasi Matematis &amp; Garis Pengaman (Safety Guards)<em>4</em></div>
+        <div class="toc-main"><span>BAB 1</span><strong>Mengenal OpenFormu &amp; Cara Kerja Offline-First</strong><em>3</em></div>
+        <div class="toc-sub"><span>1.1</span>Platform, penyimpanan lokal &amp; arsitektur aplikasi<em>3</em></div>
+        <div class="toc-sub"><span>1.2</span>Lima garis pengaman perhitungan yang selalu dijaga<em>3</em></div>
       </div>
 
       <div class="toc-group">
-        <div class="toc-main"><span>BAB 2</span><strong>Cara Kerja Mesin Formulasi HiGHS WASM &amp; Mode 1-5</strong><em>5</em></div>
-        <div class="toc-sub"><span>2.1</span>Diagram Alur Solver LP, Konversi Basis &amp; Sensitivitas Ekonomi<em>5</em></div>
-        <div class="toc-sub"><span>2.2</span>Rumus Model LP, Basis As-Fed vs Bahan Kering (BK / DM)<em>5</em></div>
-        <div class="toc-sub"><span>2.3</span>Lima Mode Optimasi (1. Hemat hingga 5. Presisi Tinggi)<em>6</em></div>
+        <div class="toc-main"><span>BAB 2</span><strong>Basis As-Fed vs Bahan Kering (BK) &amp; 5 Mode Optimasi</strong><em>4</em></div>
+        <div class="toc-sub"><span>2.1</span>Alur kerja mesin solver HiGHS WASM di belakang layar<em>4</em></div>
+        <div class="toc-sub"><span>2.2</span>Kapan memakai As-Fed dan kapan wajib Bahan Kering (BK)<em>4</em></div>
+        <div class="toc-sub"><span>2.3</span>Memilih 5 Mode Optimasi (1. Biaya Minimum hingga 5. Presisi Tinggi)<em>4</em></div>
       </div>
 
       <div class="toc-group">
-        <div class="toc-main"><span>BAB 3</span><strong>Panduan Lengkap Seluruh Elemen UI, Min/Max &amp; Hasil</strong><em>7</em></div>
-        <div class="toc-sub"><span>3.1</span>Contoh Nyata: Apa Itu Inklusi %, Min/Max %, dan Anti-Nol?<em>7</em></div>
-        <div class="toc-sub"><span>3.2</span>Elemen Toolbar Formulasi &amp; Kalkulator Dinamis Sapi<em>7</em></div>
-        <div class="toc-sub"><span>3.3</span>Tabel Bahan Pakan, Target Nutrien (Rentang vs 1 Angka) &amp; Panel Hasil<em>8</em></div>
-        <div class="toc-sub"><span>3.4</span>Catatan Penting Lapangan: Variasi Bahan &amp; Kadar Air (BK)<em>8</em></div>
+        <div class="toc-main"><span>BAB 3</span><strong>Layar Utama Formulasi Ransum</strong><em>5</em></div>
+        <div class="toc-sub"><span>3.1</span>Mengenal toolbar, tabel bahan aktif, Inklusi %, Min/Max % &amp; Anti-Nol<em>5</em></div>
       </div>
 
       <div class="toc-group">
-        <div class="toc-main"><span>BAB 4</span><strong>Fitur Lanjutan (Advance): Kapan Efektif &amp; Tidak Efektif</strong><em>9</em></div>
-        <div class="toc-sub"><span>4.1</span>Harga Bayangan (Shadow Price), Rentang Aman &amp; Tangga Harga Beli<em>9</em></div>
-        <div class="toc-sub"><span>4.2</span>Simulasi What-If (Manual Lock &amp; Tukar Bahan Cepat)<em>9</em></div>
-        <div class="toc-sub"><span>4.3</span>Mode Lanjutan (AA, SID Lys, AvP, NDF, BETN) &amp; Nutrien Kustom<em>10</em></div>
-        <div class="toc-sub"><span>4.4</span>Optimasi Fraksional (Biaya / Nutrien) &amp; Keseimbangan dEB/DCAD<em>10</em></div>
-        <div class="toc-sub"><span>4.5</span>Formulasi Stokastik SLP (Varians Bahan &amp; Kurva Cantelli)<em>10</em></div>
-        <div class="toc-sub"><span>4.6</span>Matriks Multi-Enzim Sub-Aditif &amp; Evaluator Biologis Rumen<em>11</em></div>
-        <div class="toc-sub"><span>4.7</span>Diagnostik Konflik (Minimal IIS) &amp; Toleransi Target (cf +15%)<em>11</em></div>
+        <div class="toc-main"><span>BAB 4</span><strong>Target Nutrien, Prioritas P1-P5, Mode 1 Angka &amp; Status Hasil</strong><em>6</em></div>
+        <div class="toc-sub"><span>4.1</span>Membaca status Optimal, Mendekati Target &amp; Formula Tidak Ditemukan<em>6</em></div>
+        <div class="toc-sub"><span>4.2</span>Prioritas P1 ketat 0% vs P2-P5, Toleransi Target, Rasio Ca:P &amp; Mode 1 Angka<em>6</em></div>
       </div>
 
       <div class="toc-group">
-        <div class="toc-main"><span>BAB 5</span><strong>Database Bahan Custom, Ekosistem Update GitHub &amp; Ekspor</strong><em>12</em></div>
-        <div class="toc-sub"><span>5.1</span>Diagram Ekosistem Update Database via GitHub (Tanpa Backend)<em>12</em></div>
-        <div class="toc-sub"><span>5.2</span>Bahan Custom (Highlight Kuning &amp; Filter) + Update Link Trakteer<em>12</em></div>
-        <div class="toc-sub"><span>5.3</span>Ekspor PDF Profesional Berlogo, Excel 4-Sheet &amp; Optimasi Android<em>12</em></div>
+        <div class="toc-main"><span>BAB 5</span><strong>Panel Hasil, Batch Mixer &amp; Konsumsi Harian Ternak</strong><em>7</em></div>
       </div>
 
       <div class="toc-group">
-        <div class="toc-main"><span>LAMPIRAN</span><strong>Matriks Keputusan Cepat Lapangan &amp; Checklist Gudang</strong><em>13</em></div>
+        <div class="toc-main"><span>BAB 6</span><strong>Grafik Komposisi, Harga Bayangan &amp; Simulasi What-If</strong><em>8 - 9</em></div>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-main"><span>BAB 7</span><strong>Kalkulator Sapi Dinamis (Kearl 1982 / NRC 1988) &amp; Rumen</strong><em>10</em></div>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-main"><span>BAB 8</span><strong>Database 355 Bahan Pakan, Bahan Custom &amp; Update GitHub</strong><em>11</em></div>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-main"><span>BAB 9</span><strong>Profil 166 Standar, Resep Tersimpan, Impor Resep &amp; Ekspor Offline</strong><em>12 - 13</em></div>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-main"><span>BAB 10</span><strong>Empat Modul Presisi LP &amp; Diagnostik Minimal IIS</strong><em>13</em></div>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-main"><span>BAB 11</span><strong>Pengaturan Tampilan, 6 Palet Warna, 8 Bahasa &amp; Data Lokal</strong><em>14</em></div>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-main"><span>BAB 12</span><strong>Pemakaian di HP Android &amp; Tampilan Lapangan</strong><em>15</em></div>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-main"><span>LAMPIRAN</span><strong>Matriks Keputusan Lapangan &amp; Checklist Pencampuran Gudang</strong><em>16</em></div>
       </div>
     </div>
 
     <div class="info-box blue">
-      <div class="box-title">Apa yang Baru di Rilis Stabil OpenFormu v1.0.0?</div>
+      <div class="box-title">Pembaruan penting di edisi v1.4.0</div>
       <p>
-        <strong>(1) Update Database via GitHub tanpa server</strong> dengan proteksi penuh <strong>Bahan Custom</strong> (highlight kuning &amp; tab khusus) ·
-        <strong>(2) Perbaikan matematis Harga Bayangan &amp; Tangga Harga</strong> bebas distorsi Mode 2-5 ·
-        <strong>(3) Kelengkapan rentang normal Lemak Kasar (EE) &amp; Serat Kasar (CF)</strong> bertanda <code>Ref. Literatur</code> ·
-        <strong>(4) Ekspor PDF profesional berlogo APK</strong> + catatan lapangan kadar air ·
-        <strong>(5) Perbaikan Android</strong> (modal portal bebas tertindih header &amp; auto-collapse header lanskap saat scroll).
+        Edisi ini merangkum seluruh penyempurnaan terbaru OpenFormu: 355 bahan pakan terkalibrasi dan 166 profil ternak,
+        kunci batas ketat <strong>0%</strong> pada prioritas <strong>P1</strong> serta parameter ANF/toksin walau Toleransi Target aktif,
+        penyelarasan <strong>Keseimbangan Nutrien (Rubber Band)</strong> pada mode <strong>1 Angka</strong> beserta zona aman serat kasar ruminansia,
+        konversi basis otomatis <code>As-Fed &lt;-&gt; BK</code> saat mengedit bahan, tombol hapus khusus bahan kustom, tombol
+        <strong>Impor Resep</strong>, pilihan <strong>3 mode tampilan</strong> (Standar/Biasa, Enhance, Profesional), <strong>6 palet warna</strong>,
+        dan dukungan <strong>8 bahasa</strong>.
       </p>
     </div>
 
     <div class="info-box slate">
-      <div class="box-title">Cara Membaca Booklet Ini</div>
+      <div class="box-title">Mulai membaca dari mana?</div>
       <p>
-        <strong>Peternak &amp; Operator Harian:</strong> Fokus pada <strong>Bab 2</strong>, <strong>Bab 3</strong> (contoh Inklusi %, Min/Max %, catatan kadar air), dan <strong>Lampiran</strong>.<br/>
-        <strong>Formulator, Konsultan &amp; Maintainer:</strong> Pelajari <strong>Bab 1</strong>, <strong>Bab 4</strong> (matriks keputusan fitur <em>Advance</em>), serta <strong>Bab 5</strong> (pengelolaan katalog GitHub &amp; ekspor).
+        Bila Anda meracik pakan harian di kandang, cukup fokus dulu pada <strong>Bab 2, Bab 3, Bab 5</strong>, dan <strong>Lampiran</strong> di halaman terakhir.
+        Bila Anda konsultan pakan, pengelola pabrik kecil, atau mahasiswa peternakan yang sedang menyusun ransum riset dan analisis biaya,
+        lanjutkan ke <strong>Bab 4, Bab 6, Bab 7</strong>, dan <strong>Bab 10</strong>.
       </p>
     </div>`,
   ),
 
-  // ================= PAGE 3: BAB 1.1 & 1.2 (FULL ARCHITECTURE SVG) =================
+  // ================= HALAMAN 3: BAB 1 (ARSITEKTUR & SAFETY GUARDS) =================
   pageFrame(
     3,
     TOTAL_PAGES,
     `
     <div class="chapter-banner">
-      <div class="ch-eyebrow">BAB 1</div>
-      <h2>Spesifikasi Sistem, Arsitektur Lengkap &amp; Pustaka Data</h2>
+      <div class="ch-eyebrow">BAB 1 · FONDASI APLIKASI</div>
+      <h2>Mengenal OpenFormu &amp; Cara Kerja Offline-First</h2>
     </div>
 
-    <h3>1.1 Platform, Stack Teknologi &amp; Prinsip 100% Offline-First</h3>
+    <h3>1.1 Platform, penyimpanan lokal, dan arsitektur aplikasi</h3>
     <p>
-      <strong>OpenFormu</strong> adalah mesin formulasi ransum pakan ternak biaya termurah (<em>least-cost ration formulation</em>)
-      yang berjalan <strong>100% lokal di perangkat</strong>. Tidak ada akun cloud, tidak ada API solver berbayar, dan tidak ada data
-      formula yang dikirim ke server luar. Internet hanya digunakan secara opsional bila pengguna menekan tombol <code>Update Database</code>.
+      OpenFormu menghitung racikan pakan biaya terendah (<em>least-cost ration formulation</em>) langsung di perangkat Anda.
+      Tidak perlu membuat akun, tidak ada biaya langganan, dan data resep tidak pernah dikirim ke server luar.
+      Semua daftar bahan, harga pasar lokal, bahan kustom, standar ternak, serta resep tersimpan aman di penyimpanan lokal
+      perangkat (<code>IndexedDB</code>). Internet hanya dibutuhkan jika Anda sendiri menekan tombol <code>Update Database</code>
+      untuk mengambil tambahan katalog bahan dari GitHub.
     </p>
-
-    <table class="data-table">
-      <thead>
-        <tr><th style="width:20%">Komponen</th><th style="width:36%">Teknologi &amp; Spesifikasi Aktual</th><th>Peran bagi Pengguna</th></tr>
-      </thead>
-      <tbody>
-        <tr><td><strong>Mesin Solver LP</strong></td><td><code>highs</code> (HiGHS WebAssembly) di Web Worker</td><td>Menghitung solusi LP optimal presisi ganda (Dual Simplex) di background tanpa membuat UI lag.</td></tr>
-        <tr><td><strong>Frontend &amp; Tipe</strong></td><td>React 19, TypeScript (<code>strict: true</code>), Tailwind CSS v4</td><td>Antarmuka responsif PC &amp; Android dengan validasi skema ketat bebas pembulatan internal.</td></tr>
-        <tr><td><strong>Penyimpanan Lokal</strong></td><td>IndexedDB (<code>openformu-db</code>) via <code>idb</code> + <code>localStorage</code></td><td>Katalog bahan, Bahan Custom, harga lokal, profil ternak, dan resep tersimpan aman offline.</td></tr>
-        <tr><td><strong>Platform Target</strong></td><td>Web PWA (Service Worker precache), Windows <code>.exe</code> (Tauri v2), Android <code>.apk</code> (Capacitor 8)</td><td>Jalan mulus di browser, PC pabrik/gudang pakan, maupun HP Android langsung di kandang.</td></tr>
-        <tr><td><strong>Katalog &amp; Ekspor</strong></td><td>GitHub Static JSON Sync, PDF 1.4 Berlogo, Excel <code>.xlsx</code> 4-Sheet, CSV, TSV, <code>.feed.json</code></td><td>Pembaruan katalog gratis tanpa backend + dokumen siap cetak profesional &amp; kompatibel Excel.</td></tr>
-      </tbody>
-    </table>
-
-    <h3>1.2 Diagram Arsitektur Sistem Lengkap (End-to-End Offline-First)</h3>
-    <p>Diagram berikut memetakan seluruh lapisan arsitektur OpenFormu v1.0.0 dari perangkat pengguna hingga ekosistem katalog statis GitHub:</p>
-
-    <div class="diagram-card">
-      <svg viewBox="0 0 740 278" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, system-ui, sans-serif">
-        <defs>
-          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
-          </marker>
-          <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
-          </marker>
-        </defs>
-
-        <!-- Layer 1: Platforms -->
-        <rect x="8" y="8" width="724" height="52" rx="8" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
-        <text x="18" y="23" font-size="8.5" font-weight="700" fill="#475569">LAPISAN 1 - PLATFORM RUNTIME (100% LOKAL DI PERANGKAT)</text>
-        <rect x="18" y="29" width="222" height="24" rx="5" fill="#0F3D3E"/>
-        <text x="129" y="44" font-size="9.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">Web PWA (Service Worker + Cache)</text>
-        <rect x="256" y="29" width="226" height="24" rx="5" fill="#1E293B"/>
-        <text x="369" y="44" font-size="9.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">Windows Desktop .exe (Tauri v2)</text>
-        <rect x="498" y="29" width="224" height="24" rx="5" fill="#065F46"/>
-        <text x="610" y="44" font-size="9.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">Android .apk (Capacitor 8 + Edge2Edge)</text>
-
-        <!-- Arrows L1 -> L2 -->
-        <line x1="370" y1="60" x2="370" y2="76" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
-
-        <!-- Layer 2: UI + Pure Domain -->
-        <rect x="8" y="78" width="724" height="64" rx="8" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1"/>
-        <text x="18" y="93" font-size="8.5" font-weight="700" fill="#0F3D3E">LAPISAN 2 - ANTARMUKA REACT 19 &amp; LOGIKA DOMAIN MURNI (BEBAS REACT)</text>
-        <rect x="18" y="100" width="166" height="34" rx="6" fill="#EFF6FF" stroke="#93C5FD"/>
-        <text x="101" y="114" font-size="9" font-weight="700" fill="#1E3A8A" text-anchor="middle">Workbench &amp; Database UI</text>
-        <text x="101" y="126" font-size="7.8" fill="#3B82F6" text-anchor="middle">8 Kelas, Custom, Target, Hasil</text>
-
-        <rect x="196" y="100" width="170" height="34" rx="6" fill="#ECFDF5" stroke="#6EE7B7"/>
-        <text x="281" y="114" font-size="9" font-weight="700" fill="#065F46" text-anchor="middle">Normalizer &amp; Kalkulator</text>
-        <text x="281" y="126" font-size="7.8" fill="#047857" text-anchor="middle">As-Fed &lt;-&gt; BK | Kearl/NRC | EE/CF</text>
-
-        <rect x="378" y="100" width="168" height="34" rx="6" fill="#FEFCE8" stroke="#FCD34D"/>
-        <text x="462" y="114" font-size="9" font-weight="700" fill="#854D0E" text-anchor="middle">LP Model Builder &amp; IIS</text>
-        <text x="462" y="126" font-size="7.8" fill="#A16207" text-anchor="middle">Mode 1-5, SLP, Enzim, Rumen</text>
-
-        <rect x="558" y="100" width="164" height="34" rx="6" fill="#F5F3FF" stroke="#C4B5FD"/>
-        <text x="640" y="114" font-size="9" font-weight="700" fill="#4C1D95" text-anchor="middle">Generator Ekspor Offline</text>
-        <text x="640" y="126" font-size="7.8" fill="#6D28D9" text-anchor="middle">PDF Berlogo, .xlsx 4-Sheet, JSON</text>
-
-        <!-- Arrows L2 -> L3 -->
-        <line x1="281" y1="142" x2="281" y2="158" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
-        <line x1="462" y1="142" x2="462" y2="158" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
-
-        <!-- Layer 3: Web Worker + Local Storage -->
-        <rect x="8" y="160" width="358" height="54" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1.2"/>
-        <text x="20" y="176" font-size="8.5" font-weight="700" fill="#BEF264">LAPISAN 3A - KOMPUTASI BACKGROUND (WEB WORKER)</text>
-        <text x="20" y="191" font-size="9.5" font-weight="700" fill="#FFFFFF">HiGHS WebAssembly (highs.wasm)</text>
-        <text x="20" y="204" font-size="7.8" fill="#CBD5E1">Dual Simplex + Ranging + Stale-Ticket Cancel + Verifikasi 1e-6</text>
-
-        <rect x="378" y="160" width="354" height="54" rx="8" fill="#F8FAFC" stroke="#0F3D3E" stroke-width="1.2"/>
-        <text x="390" y="176" font-size="8.5" font-weight="700" fill="#0F3D3E">LAPISAN 3B - PENYIMPANAN LOKAL PERANGKAT</text>
-        <text x="390" y="191" font-size="9.5" font-weight="700" fill="#0F172A">IndexedDB (openformu-db) + Service Worker</text>
-        <text x="390" y="204" font-size="7.8" fill="#475569">Katalog 344 Bahan, Bahan Custom, Resep, Preferensi &amp; Cache WASM</text>
-
-        <!-- Arrow L3B <-> L4 (Optional Online) -->
-        <line x1="555" y1="214" x2="555" y2="230" stroke="#059669" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrGreen)" marker-start="url(#arrGreen)"/>
-
-        <!-- Layer 4: Optional GitHub Static Ecosystem -->
-        <rect x="8" y="232" width="724" height="40" rx="8" fill="#ECFDF5" stroke="#10B981" stroke-width="1" stroke-dasharray="5 3"/>
-        <text x="20" y="247" font-size="8.2" font-weight="700" fill="#065F46">LAPISAN 4 (OPSIONAL SAAT ONLINE) - EKOSISTEM STATIS GITHUB (TANPA BACKEND / HOSTING)</text>
-        <text x="20" y="261" font-size="8.2" fill="#047857">GitHub Pages / Raw CDN: public/catalog/manifest.json + feeds-catalog.json (Non-Destructive Sync) | public/support.html (Redirect Trakteer)</text>
-      </svg>
-    </div>`,
-  ),
-
-  // ================= PAGE 4: BAB 1.3 & 1.4 =================
-  pageFrame(
-    4,
-    TOTAL_PAGES,
-    `
-    <h3>1.3 Pustaka Bahan Pakan &amp; Standar Kebutuhan Ternak (v1.0.0)</h3>
-    <ul class="clean-list">
-      <li>
-        <strong>344 Bahan Pakan Terkalibrasi (<code>HARTADI_FEEDS</code>):</strong> Menggabungkan Hartadi et al. (1980) Tabel 12-15,
-        pakan tropis Kearl (1982) Tabel 26/27/32, serta konsentrat &amp; asam amino NRC (1994) dengan <strong>0 duplikat IFN</strong>.
-        Tersusun dalam <strong>8 kelas bahan pakan standar internasional</strong> (1. Hijauan Kering, 2. Hijauan Segar, 3. Silase,
-        4. Sumber Energi, 5. Sumber Protein, 6. Sumber Mineral, 7. Sumber Vitamin, 8. Aditif) lengkap dengan 25 parameter nutrien
-        (<code>SID Lys</code>, <code>AvP</code>, <code>Na</code>, <code>K</code>, <code>Cl</code>, <code>S</code>, <code>NDF</code>, <code>ADF</code>, <code>BETN</code>).
-      </li>
-      <li>
-        <strong>161+ Standar Kebutuhan Ternak Bawaan:</strong> 22 profil <strong>SNI</strong> (unggas &amp; ruminansia),
-        17 profil <strong>NRC 1994</strong> unggas (Broiler, Layer, Breeder, Kalkun, Itik Pekin, Puyuh, Angsa),
-        98 profil <strong>Kearl 1982</strong> ruminansia (Sapi, Domba, Kambing, Kerbau), dan 24 profil <strong>NRC 1988</strong> sapi perah.
-      </li>
-      <li>
-        <strong>Kelengkapan Rentang Normal Lemak Kasar (EE) &amp; Serat Kasar (CF) - Baru di v1.0.0:</strong>
-        Tabel primer seperti Kearl (1982), NRC (1988), dan NRC (1994) tidak mencantumkan kolom EE/CF di tabel utamanya.
-        OpenFormu v1.0.0 melengkapi kolom kosong tersebut dengan rentang fisiologis resmi dari literatur ilmiah dan menandainya
-        secara transparan menggunakan lencana <code>Ref. Literatur</code> beserta sitasinya:
-      </li>
-    </ul>
 
     <table class="data-table compact">
       <thead>
-        <tr><th>Kelompok Ternak</th><th>Lemak Kasar (EE)</th><th>Serat Kasar (CF)</th><th>Sumber Literatur Resmi</th></tr>
+        <tr><th style="width:22%">Bagian</th><th style="width:36%">Teknologi di Balik Layar</th><th>Manfaat Langsung di Lapangan</th></tr>
       </thead>
       <tbody>
-        <tr><td><strong>Sapi Perah (TMR BK)</strong></td><td>2,0 - 7,0% BK</td><td>15,0 - 28,0% BK</td><td>NASEM (2021) Dairy Cattle 8th Ed. &amp; NRC (1988)</td></tr>
-        <tr><td><strong>Sapi Potong (TMR BK)</strong></td><td>2,0 - 6,0% BK</td><td>12,0 - 30,0% BK</td><td>NASEM (2016) Beef Cattle 8th Ed. &amp; SNI 3148-2:2017</td></tr>
-        <tr><td><strong>Domba &amp; Kambing (BK)</strong></td><td>2,0 - 6,0% BK</td><td>14,0 - 32,0% BK</td><td>NRC (2007) Small Ruminants &amp; SNI 8819:2019</td></tr>
-        <tr><td><strong>Kerbau (BK)</strong></td><td>2,0 - 6,0% BK</td><td>16,0 - 32,0% BK</td><td>Kearl (1982) &amp; ICAR (2013) Buffaloes</td></tr>
-        <tr><td><strong>Konsentrat Ruminansia</strong></td><td>2,0 - 6,0%</td><td>Maks 14,0%</td><td>SNI 3148:2017 &amp; SNI 8819:2019</td></tr>
-        <tr><td><strong>Broiler / Layer / Itik (AF)</strong></td><td>2,5 - 8,0% AF</td><td>Maks 5,0 - 7,0% AF</td><td>SNI 8173/8290/3908 &amp; Leeson &amp; Summers (2005)</td></tr>
+        <tr><td><strong>Mesin Solver LP</strong></td><td><code>HiGHS</code> WebAssembly di Web Worker</td><td>Menghitung solusi Linear Programming di jalur terpisah agar layar tidak macet saat harga diubah.</td></tr>
+        <tr><td><strong>Antarmuka</strong></td><td>React 19, TypeScript ketat, Tailwind CSS v4</td><td>Nyaman dipakai di layar lebar PC gudang maupun HP Android satu tangan di dekat kandang.</td></tr>
+        <tr><td><strong>Data Offline</strong></td><td>IndexedDB (<code>openformu-db</code>) + Service Worker</td><td>Aplikasi tetap terbuka dan menghitung normal walau kandang berada di daerah tanpa sinyal.</td></tr>
+        <tr><td><strong>Perangkat</strong></td><td>Web PWA, Windows <code>.exe</code>, Linux, Android <code>.apk</code></td><td>Satu pengalaman kerja yang sama lintas komputer kantor, laptop, dan ponsel Android.</td></tr>
+        <tr><td><strong>Dokumen Ekspor</strong></td><td>PDF Laporan Lengkap, Lembar Timbang, Excel <code>.xlsx</code></td><td>Menghasilkan dokumen siap cetak dan file 4-sheet Excel 100% lokal tanpa internet.</td></tr>
       </tbody>
     </table>
 
-    <h3>1.4 Aturan Akurasi Matematis &amp; Garis Pengaman (Safety Guards)</h3>
+    <div class="diagram-card">
+      <svg viewBox="0 0 740 218" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, system-ui, sans-serif">
+        <defs>
+          <marker id="arr1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+          </marker>
+          <marker id="arr1g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+          </marker>
+        </defs>
+        <rect x="6" y="6" width="728" height="46" rx="8" fill="#F1F5F9" stroke="#CBD5E1"/>
+        <text x="16" y="20" font-size="8.2" font-weight="700" fill="#475569">PERANGKAT PENGGUNA (BERJALAN 100% LOKAL)</text>
+        <rect x="16" y="25" width="168" height="21" rx="5" fill="#1A2B44"/>
+        <text x="100" y="39" font-size="8.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">Web PWA (Browser Offline)</text>
+        <rect x="194" y="25" width="174" height="21" rx="5" fill="#1E293B"/>
+        <text x="281" y="39" font-size="8.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">Windows .exe (Tauri v2)</text>
+        <rect x="378" y="25" width="168" height="21" rx="5" fill="#334155"/>
+        <text x="462" y="39" font-size="8.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">Linux .deb / .AppImage</text>
+        <rect x="556" y="25" width="168" height="21" rx="5" fill="#115E3E"/>
+        <text x="640" y="39" font-size="8.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">Android .apk (Capacitor 8)</text>
+
+        <line x1="370" y1="52" x2="370" y2="66" stroke="#475569" stroke-width="1.4" marker-end="url(#arr1)"/>
+
+        <rect x="6" y="68" width="728" height="50" rx="8" fill="#FFFFFF" stroke="#94A3B8"/>
+        <text x="16" y="82" font-size="8.2" font-weight="700" fill="#1A2B44">ANTARMUKA &amp; LOGIKA NUTRISI</text>
+        <rect x="16" y="88" width="168" height="24" rx="5" fill="#EEF2FF" stroke="#A5B4FC"/>
+        <text x="100" y="103" font-size="8.5" font-weight="700" fill="#312E81" text-anchor="middle">Formulasi, Bahan &amp; Target</text>
+        <rect x="194" y="88" width="174" height="24" rx="5" fill="#ECFDF5" stroke="#6EE7B7"/>
+        <text x="281" y="103" font-size="8.5" font-weight="700" fill="#065F46" text-anchor="middle">Konversi As-Fed &lt;-&gt; BK &amp; Kearl</text>
+        <rect x="378" y="88" width="168" height="24" rx="5" fill="#FFFBEB" stroke="#FCD34D"/>
+        <text x="462" y="103" font-size="8.5" font-weight="700" fill="#92400E" text-anchor="middle">LP Builder, P1-P5 &amp; IIS</text>
+        <rect x="556" y="88" width="168" height="24" rx="5" fill="#F8FAFC" stroke="#94A3B8"/>
+        <text x="640" y="103" font-size="8.5" font-weight="700" fill="#0F172A" text-anchor="middle">PDF Berlogo &amp; Excel 4-Sheet</text>
+
+        <line x1="230" y1="118" x2="230" y2="132" stroke="#475569" stroke-width="1.4" marker-end="url(#arr1)"/>
+        <line x1="510" y1="118" x2="510" y2="132" stroke="#475569" stroke-width="1.4" marker-end="url(#arr1)"/>
+
+        <rect x="6" y="134" width="356" height="44" rx="8" fill="#0F172A" stroke="#334155"/>
+        <text x="18" y="149" font-size="8" font-weight="700" fill="#BEF264">WEB WORKER (HITUNG DI BELAKANG LAYAR)</text>
+        <text x="18" y="164" font-size="9" font-weight="700" fill="#FFFFFF">HiGHS WASM · Dual Simplex + Verifikasi 1e-6</text>
+
+        <rect x="376" y="134" width="358" height="44" rx="8" fill="#F8FAFC" stroke="#1A2B44"/>
+        <text x="388" y="149" font-size="8" font-weight="700" fill="#1A2B44">PENYIMPANAN LOKAL (INDEXEDDB)</text>
+        <text x="388" y="164" font-size="8.8" font-weight="700" fill="#0F172A">355 Bahan, Bahan Custom, 166 Profil &amp; Resep</text>
+
+        <line x1="555" y1="178" x2="555" y2="190" stroke="#059669" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr1g)" marker-start="url(#arr1g)"/>
+
+        <rect x="6" y="191" width="728" height="23" rx="6" fill="#ECFDF5" stroke="#10B981" stroke-dasharray="4 3"/>
+        <text x="370" y="206" font-size="8" font-weight="700" fill="#065F46" text-anchor="middle">OPSIONAL SAAT ONLINE: Tombol Update Database mengambil JSON katalog statis GitHub tanpa menghapus Bahan Custom atau harga lokal Anda</text>
+      </svg>
+    </div>
+
+    <h3>1.2 Lima garis pengaman perhitungan yang selalu dijaga</h3>
+    <p>
+      Di lapangan, kesalahan kecil pada satuan atau pembulatan bisa membuat biaya bengkak atau ternak kekurangan gizi.
+      Karena itu OpenFormu menerapkan lima aturan pengaman ketat setiap kali Anda menghitung ransum:
+    </p>
     <div class="info-box amber">
-      <div class="box-title">Garis Pengaman Matematis Wajib OpenFormu</div>
       <ul class="clean-list tight">
-        <li><strong>Basis As-Fed &amp; BK Tidak Pernah Dicampur:</strong> Semua kandungan &amp; harga dinormalisasi dulu ke satu basis model sebelum masuk ke solver HiGHS.</li>
-        <li><strong>Pembedaan Ketat <code>0</code> vs <code>N/A (null)</code>:</strong> Data lab kosong (<code>null</code>) tidak pernah diam-diam dianggap nol; mode Lanjutan memunculkan peringatan <code>ADVANCE_NULL_DATA</code>.</li>
-        <li><strong>Verifikasi Pasca-Solve (<code>1e-6</code>):</strong> Setiap solusi HiGHS dihitung ulang secara manual dari <code>x_i</code>; bila menyimpang &gt; <code>1e-6</code> atau gagal, solusi ditolak.</li>
-        <li><strong>Plafon Keras Serat Kasar (<code>cf &lt;= max * 1.15</code>):</strong> Saat <em>Toleransi Target</em> aktif, kekurangan serat di bawah <code>min</code> boleh longgar, namun kelebihan di atas <code>max</code> dibatasi mutlak maksimal +15%.</li>
-        <li><strong>Sensitivitas Ekonomi Murni (v1.0.0):</strong> Pada Mode 2-5, Harga Bayangan &amp; Tangga Harga dievaluasi pada objektif biaya murni (Mode 1) agar angka Rupiah/kg tidak pernah terdistorsi bobot deviasi Chebyshev.</li>
+        <li><strong>Basis As-Fed dan BK tidak pernah dicampur.</strong> Sebelum masuk ke solver, semua kandungan nutrien (termasuk nutrien kustom) dan harga per kg dikonversi dulu ke satu basis yang sama.</li>
+        <li><strong>Data kosong (<code>N/A</code>) berbeda dari nol (<code>0</code>).</strong> Nilai uji lab yang belum ada tidak pernah dianggap nol secara diam-diam agar tidak menipu hasil.</li>
+        <li><strong>Hitung ulang manual pasca-solve (<code>1e-6</code>).</strong> Setiap hasil dari HiGHS dicek ulang dari proporsi bahan <code>x_i</code>. Jika ada batas wajib yang meleset, aplikasi melaporkannya secara jujur dan tidak memalsukan status <code>Optimal</code>.</li>
+        <li><strong>Batas P1 dan ANF/toksin terkunci 0%.</strong> Meski tombol <code>Toleransi Target</code> dinyalakan, batas maksimal prioritas <code>P1</code> serta zat antinutrisi (tanin, mikotoksin, mimosin, HCN, lemak cair) tetap tidak boleh terlampaui.</li>
+        <li><strong>Biaya pakan selalu murni.</strong> Penalti keseimbangan <em>Rubber Band</em> dan bobot pendekatan target tidak pernah dicampur ke angka Rupiah per kg pakan atau Harga Bayangan.</li>
       </ul>
     </div>`,
   ),
 
-  // ================= PAGE 5: BAB 2.1 & 2.2 (SOLVER PIPELINE SVG) =================
+  // ================= HALAMAN 4: BAB 2 (AS-FED VS BK & 5 MODE) =================
   pageFrame(
-    5,
+    4,
     TOTAL_PAGES,
     `
     <div class="chapter-banner">
-      <div class="ch-eyebrow">BAB 2</div>
-      <h2>Cara Kerja Mesin Formulasi HiGHS WASM &amp; Mode 1-5</h2>
+      <div class="ch-eyebrow">BAB 2 · LOGIKA NUTRISI &amp; OPTIMASI</div>
+      <h2>Basis As-Fed vs Bahan Kering (BK) &amp; 5 Mode Optimasi</h2>
     </div>
 
-    <h3>2.1 Diagram Alur Mesin Solver &amp; Sensitivitas Ekonomi</h3>
-    <p>
-      Setiap kali Anda mengubah harga, batas <code>Min/Max %</code>, target nutrien, atau mencentang bahan aktif, OpenFormu
-      menjalankan pipeline formulasi otomatis (<em>debounced</em> dengan pembatalan tiket usang agar hasil lama tidak menimpa hasil terbaru):
-    </p>
-
+    <h3>2.1 Alur kerja mesin formulasi HiGHS WASM</h3>
     <div class="diagram-card">
-      <svg viewBox="0 0 740 165" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, system-ui, sans-serif">
+      <svg viewBox="0 0 740 142" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, system-ui, sans-serif">
         <defs>
           <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#433CD0"/>
           </marker>
           <marker id="a2g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
             <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
           </marker>
         </defs>
+        <rect x="6" y="10" width="130" height="52" rx="7" fill="#EEF2FF" stroke="#6366F1"/>
+        <text x="71" y="27" font-size="8.8" font-weight="700" fill="#312E81" text-anchor="middle">1. Input Pengguna</text>
+        <text x="71" y="40" font-size="7.6" fill="#334155" text-anchor="middle">Bahan aktif, harga,</text>
+        <text x="71" y="51" font-size="7.6" fill="#334155" text-anchor="middle">Min/Max &amp; target</text>
+        <line x1="136" y1="36" x2="152" y2="36" stroke="#433CD0" stroke-width="1.5" marker-end="url(#a2)"/>
 
-        <!-- Row 1: Main Pipeline -->
-        <rect x="8" y="14" width="128" height="58" rx="8" fill="#EFF6FF" stroke="#3B82F6" stroke-width="1.2"/>
-        <text x="72" y="31" font-size="9" font-weight="700" fill="#1D4ED8" text-anchor="middle">1. Input Pengguna</text>
-        <text x="72" y="45" font-size="7.8" fill="#334155" text-anchor="middle">Bahan Aktif, Harga,</text>
-        <text x="72" y="57" font-size="7.8" fill="#334155" text-anchor="middle">Min/Max &amp; Target</text>
+        <rect x="154" y="10" width="132" height="52" rx="7" fill="#ECFDF5" stroke="#10B981"/>
+        <text x="220" y="27" font-size="8.8" font-weight="700" fill="#065F46" text-anchor="middle">2. Samakan Basis</text>
+        <text x="220" y="40" font-size="7.6" fill="#334155" text-anchor="middle">As-Fed &lt;-&gt; BK (DM)</text>
+        <text x="220" y="51" font-size="7.6" fill="#334155" text-anchor="middle">Cek awal &amp; enzim</text>
+        <line x1="286" y1="36" x2="302" y2="36" stroke="#433CD0" stroke-width="1.5" marker-end="url(#a2)"/>
 
-        <line x1="136" y1="43" x2="154" y2="43" stroke="#2563EB" stroke-width="1.6" marker-end="url(#a2)"/>
+        <rect x="304" y="10" width="134" height="52" rx="7" fill="#0F172A" stroke="#334155"/>
+        <text x="371" y="27" font-size="8.8" font-weight="700" fill="#BEF264" text-anchor="middle">3. Susun Model LP</text>
+        <text x="371" y="40" font-size="7.6" fill="#E2E8F0" text-anchor="middle">Mode 1-5, Rasio Ca:P</text>
+        <text x="371" y="51" font-size="7.6" fill="#E2E8F0" text-anchor="middle">P1-P5 &amp; Rubber Band</text>
+        <line x1="438" y1="36" x2="454" y2="36" stroke="#433CD0" stroke-width="1.5" marker-end="url(#a2)"/>
 
-        <rect x="156" y="14" width="132" height="58" rx="8" fill="#ECFDF5" stroke="#10B981" stroke-width="1.2"/>
-        <text x="222" y="31" font-size="9" font-weight="700" fill="#047857" text-anchor="middle">2. Normalisasi Basis</text>
-        <text x="222" y="45" font-size="7.8" fill="#334155" text-anchor="middle">As-Fed &lt;-&gt; BK (DM)</text>
-        <text x="222" y="57" font-size="7.8" fill="#334155" text-anchor="middle">Precheck &amp; Enzim</text>
+        <rect x="456" y="10" width="130" height="52" rx="7" fill="#EEF2FF" stroke="#6366F1"/>
+        <text x="521" y="27" font-size="8.8" font-weight="700" fill="#312E81" text-anchor="middle">4. HiGHS WASM</text>
+        <text x="521" y="40" font-size="7.6" fill="#334155" text-anchor="middle">Cari solusi termurah</text>
+        <text x="521" y="51" font-size="7.6" fill="#334155" text-anchor="middle">di Web Worker lokal</text>
+        <line x1="586" y1="36" x2="602" y2="36" stroke="#433CD0" stroke-width="1.5" marker-end="url(#a2)"/>
 
-        <line x1="288" y1="43" x2="306" y2="43" stroke="#2563EB" stroke-width="1.6" marker-end="url(#a2)"/>
+        <rect x="604" y="10" width="130" height="52" rx="7" fill="#ECFDF5" stroke="#059669" stroke-width="1.3"/>
+        <text x="669" y="27" font-size="8.8" font-weight="700" fill="#065F46" text-anchor="middle">5. Cek Ulang 1e-6</text>
+        <text x="669" y="40" font-size="7.6" fill="#334155" text-anchor="middle">Konversi ke kg segar</text>
+        <text x="669" y="51" font-size="7.6" fill="#334155" text-anchor="middle">Batch &amp; Evaluasi Rumen</text>
 
-        <rect x="308" y="14" width="132" height="58" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1.2"/>
-        <text x="374" y="31" font-size="9" font-weight="700" fill="#BEF264" text-anchor="middle">3. LP Model Builder</text>
-        <text x="374" y="45" font-size="7.8" fill="#E2E8F0" text-anchor="middle">CPLEX LP + Rasio Ca:P</text>
-        <text x="374" y="57" font-size="7.8" fill="#E2E8F0" text-anchor="middle">Mode 1-5 &amp; Plafon CF</text>
+        <line x1="669" y1="62" x2="669" y2="82" stroke="#059669" stroke-width="1.4" marker-end="url(#a2g)"/>
+        <rect x="378" y="84" width="356" height="48" rx="7" fill="#FFFBEB" stroke="#F59E0B"/>
+        <text x="390" y="99" font-size="8.2" font-weight="700" fill="#92400E">ANALISIS EKONOMI MURNI (BIAYA MINIMUM)</text>
+        <text x="390" y="112" font-size="7.6" fill="#78350F">Menghitung Harga Bayangan, Rentang Harga Aman, Harga Impas,</text>
+        <text x="390" y="123" font-size="7.6" fill="#78350F">dan Peta Tangga Harga Beli dalam Rupiah/kg tanpa distorsi mode.</text>
 
-        <line x1="440" y1="43" x2="458" y2="43" stroke="#2563EB" stroke-width="1.6" marker-end="url(#a2)"/>
-
-        <rect x="460" y="14" width="132" height="58" rx="8" fill="#EEF2FF" stroke="#6366F1" stroke-width="1.2"/>
-        <text x="526" y="31" font-size="9" font-weight="700" fill="#4338CA" text-anchor="middle">4. Web Worker</text>
-        <text x="526" y="45" font-size="7.8" fill="#334155" text-anchor="middle">HiGHS WASM Offline</text>
-        <text x="526" y="57" font-size="7.8" fill="#334155" text-anchor="middle">(Anti-Lag + Batal Usang)</text>
-
-        <line x1="592" y1="43" x2="610" y2="43" stroke="#2563EB" stroke-width="1.6" marker-end="url(#a2)"/>
-
-        <rect x="612" y="14" width="120" height="58" rx="8" fill="#ECFDF5" stroke="#059669" stroke-width="1.4"/>
-        <text x="672" y="31" font-size="9" font-weight="700" fill="#065F46" text-anchor="middle">5. Verifikasi 1e-6</text>
-        <text x="672" y="45" font-size="7.8" fill="#334155" text-anchor="middle">Cek Ulang Manual</text>
-        <text x="672" y="57" font-size="7.8" fill="#334155" text-anchor="middle">Inklusi %, Batch, Rumen</text>
-
-        <!-- Row 2: Economic Sensitivity & IIS branches -->
-        <line x1="672" y1="72" x2="672" y2="96" stroke="#059669" stroke-width="1.4" marker-end="url(#a2g)"/>
-        <rect x="380" y="98" width="352" height="54" rx="8" fill="#FEFCE8" stroke="#F59E0B" stroke-width="1"/>
-        <text x="394" y="115" font-size="8.5" font-weight="700" fill="#92400E">PASS SENSITIVITAS EKONOMI MURNI (MODE 1 LEAST-COST)</text>
-        <text x="394" y="129" font-size="7.9" fill="#78350F">Mengekstrak Shadow Price, Rentang Harga Aman, Harga Impas &amp; Peta Tangga Harga</text>
-        <text x="394" y="141" font-size="7.9" fill="#78350F">dalam Rp/kg akurat (bebas distorsi skala penalti Mode 2-5 / Chebyshev).</text>
-
-        <rect x="8" y="98" width="354" height="54" rx="8" fill="#FEF2F2" stroke="#EF4444" stroke-width="1"/>
-        <text x="22" y="115" font-size="8.5" font-weight="700" fill="#991B1B">CABANG KONFLIK (BILA INFEASIBLE)</text>
-        <text x="22" y="129" font-size="7.9" fill="#7F1D1D">Chinneck Minimal IIS mengisolasi tepat kendala yang bentrok + Saran Bahan Indonesia.</text>
-        <text x="22" y="141" font-size="7.9" fill="#7F1D1D">Jika Toleransi Target ON: relaksasi L1 bertingkat (Tier 1-3) dengan plafon CF &lt;= 1.15x.</text>
+        <rect x="6" y="84" width="358" height="48" rx="7" fill="#FEF2F2" stroke="#EF4444"/>
+        <text x="18" y="99" font-size="8.2" font-weight="700" fill="#991B1B">DIAGNOSTIK KONFLIK (JIKA FORMULA TIDAK DITEMUKAN)</text>
+        <text x="18" y="112" font-size="7.6" fill="#7F1D1D">Minimal IIS menunjukkan kendala yang saling bertabrakan + Saran Bahan.</text>
+        <text x="18" y="123" font-size="7.6" fill="#7F1D1D">Saat Toleransi Target aktif: relaksasi P2-P5 (P1 &amp; ANF tetap 0% ketat).</text>
       </svg>
     </div>
 
-    <h3>2.2 Rumus Model Linear Programming &amp; Konversi Basis As-Fed vs BK</h3>
-    <div class="code-box">
-      <div><strong>Model LP Standar:</strong>  Minimalkan Biaya  Z = Σ (c_i · x_i)</div>
-      <div><strong>Kendala Total:</strong>     Σ x_i = 1   (Total proporsi = 100%, dengan L_i &lt;= x_i &lt;= U_i)</div>
-      <div><strong>Kendala Nutrien:</strong>   b_k^min &lt;= Σ (a_ki · x_i) &lt;= b_k^max   |   <strong>Rasio Ca:P:</strong> Σ (Ca_i - R·P_i)·x_i &gt;= 0</div>
-      <div><strong>Konversi Basis:</strong>    a^DM = a^AF · (100 / BK_i)   |   x_i^AF = (x_i / BK_i) / Σ (x_j / BK_j)</div>
+    <h3>2.2 Kapan memakai As-Fed dan kapan wajib Bahan Kering (BK)?</h3>
+    <p>
+      <strong>Basis As-Fed (apa adanya)</strong> dipakai saat hampir semua bahan berbentuk kering dengan kadar air seragam,
+      seperti pakan ayam broiler, ayam petelur, itik, dan puyuh (kadar BK sekitar 87%-90%). Angka persentase pada tabel
+      langsung sama dengan berat karung yang Anda timbang.
+    </p>
+    <p>
+      <strong>Basis Bahan Kering (BK / Dry Matter)</strong> wajib dipakai untuk sapi potong, sapi perah, kambing, domba, dan kerbau
+      yang menggabungkan hijauan segar basah dengan konsentrat kering. Bayangkan mencampur <strong>Rumput Gajah segar (BK 20%)</strong>
+      dengan <strong>Pollard gandum (BK 89%)</strong>. Dalam 10 kg rumput segar, 8 kg di antaranya hanyalah air dan hanya 2 kg yang berupa bahan kering bergizi.
+      Jika dihitung dengan As-Fed, rumput seolah tampak sangat mendominasi porsi pakan padahal sumbangan gizinya kecil.
+      Dengan basis <code>BK</code>, OpenFormu menyetarakan gizi ke kondisi bebas air (<code>a_BK = a_AF x 100 / BK%</code>),
+      menemukan komposisi BK terbaik, lalu otomatis mengonversinya kembali menjadi <strong>takaran timbang segar (As-Fed kg)</strong>
+      di Kalkulator Batch Mixer supaya operator kandang langsung bisa menimbang tanpa menghitung manual.
+    </p>
+
+    <h3>2.3 Memilih 5 Mode Optimasi</h3>
+    <table class="data-table compact">
+      <thead>
+        <tr><th style="width:19%">Mode di Toolbar</th><th style="width:33%">Cara Kerja Solver</th><th style="width:26%">Cocok Dipakai Saat</th><th style="width:22%">Sebaiknya Hindari Saat</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>1. Biaya Minimum</strong><br/><span class="muted">(Least-Cost)</span></td>
+          <td>Menekan harga per kg serendah mungkin (100% bobot biaya) selama semua batas aktif terpenuhi.</td>
+          <td>Harga bahan naik tajam, margin sempit, atau mencari harga lantai terendah.</td>
+          <td>Ingin gizi berada agak di tengah rentang, bukan mepet batas bawah.</td>
+        </tr>
+        <tr>
+          <td><strong>2. Efisien</strong><br/><span class="muted">(Cost-Efficient)</span></td>
+          <td>70% bobot biaya, 30% kedekatan target. Tetap hemat dengan cadangan gizi tipis di atas batas minimal.</td>
+          <td>Produksi harian komersial yang ingin hemat namun tetap punya margin aman.</td>
+          <td>Menguji harga termurah absolut untuk tender bahan baku.</td>
+        </tr>
+        <tr>
+          <td><strong>3. Seimbang</strong><br/><span class="muted">(Bawaan / Default)</span></td>
+          <td>50% biaya dan 50% kedekatan target. Jalan tengah antara efisiensi ongkos dan kualitas gizi.</td>
+          <td>Pemakaian rutin sebagian besar peternakan unggas maupun ruminansia.</td>
+          <td>Riset pakan laboratorium ketat atau pemangkasan biaya ekstrem.</td>
+        </tr>
+        <tr>
+          <td><strong>4. Presisi</strong><br/><span class="muted">(Precision)</span></td>
+          <td>20% biaya, 80% kedekatan target. Mengutamakan akurasi gizi di atas penghematan harga.</td>
+          <td>Fase rawan seperti DOC pre-starter, indukan, atau sapi perah puncak laktasi.</td>
+          <td>Anggaran pakan sangat terbatas.</td>
+        </tr>
+        <tr>
+          <td><strong>5. Presisi Tinggi</strong><br/><span class="muted">(Chebyshev)</span></td>
+          <td>Memperkecil selisih terjauh ke titik tengah target, hampir tidak memedulikan harga bahan.</td>
+          <td>Uji coba penelitian kampus atau formulasi target tunggal tanpa kompromi gizi.</td>
+          <td>Jangan dipakai untuk mencari biaya pakan termurah harian.</td>
+        </tr>
+      </tbody>
+    </table>`,
+  ),
+
+  // ================= HALAMAN 5: BAB 3 (WORKBENCH BROILER SCREENSHOT) =================
+  pageFrame(
+    5,
+    TOTAL_PAGES,
+    `
+    <div class="chapter-banner">
+      <div class="ch-eyebrow">BAB 3 · RUANG KERJA UTAMA</div>
+      <h2>Layar Utama Formulasi Ransum</h2>
     </div>
 
+    ${figureBlock(
+      SHOTS.workbenchBroiler,
+      "Gambar 3.1. Layar Formulasi Ransum (Broiler Starter 0-21 hari, Mode 3. Seimbang, basis As-Fed). Di kiri terdapat menu navigasi, di tengah tabel Pakan yang Digunakan dan Daftar Semua Bahan (355 bahan), dan di kanan panel Target Nutrien beserta indikator pemenuhan.",
+      "shot-img shot-hero",
+    )}
+
+    <h3>3.1 Memahami bagian penting di layar Formulasi</h3>
     <p>
-      <strong>Mengapa konversi basis sangat penting?</strong> Pada unggas, pakan kering umumnya diformulasi pada basis
-      <strong>As-Fed</strong> (apa adanya sesuai berat karung). Sebaliknya, pada ruminansia (sapi/kambing/domba/kerbau) yang
-      mencampur hijauan basah (<code>BK ~18-22%</code>) dengan konsentrat kering (<code>BK ~88%</code>), formulasi wajib memakai
-      basis <strong>Bahan Kering (BK / DM)</strong> agar perbandingan gizi tidak bias oleh kadar air. Setelah solver menemukan
-      komposisi optimal dalam BK, OpenFormu otomatis mengonversi hasilnya ke <strong>As-Fed %</strong> dan <strong>Takaran Segar (kg)</strong>
-      supaya operator gudang langsung menimbang bahan fisiknya.
+      Setiap kali Anda membuka OpenFormu, layar langsung menampilkan contoh ransum yang sudah siap dihitung.
+      Dari bagian atas ke bawah, alur kerjanya selalu sama: pilih <strong>Standar Ternak</strong> dan fasenya,
+      pastikan sakelar basis (<code>As-Fed</code> atau <code>BK</code>) sesuai jenis ternak, atur harga atau batas bahan,
+      lalu baca biaya dan status di baris ringkasan. Tombol <strong>Reset</strong> (ikon panah memutar di kanan atas)
+      kini dilengkapi dialog konfirmasi dan hanya mengembalikan sesi formulasi ke awal; bahan kustom serta resep tersimpan Anda tetap aman.
+    </p>
+
+    <div class="info-box green">
+      <div class="box-title">Arti Inklusi %, Min/Max %, dan Anti-Nol dengan contoh hitungan</div>
+      <p>
+        Kolom <strong>Inklusi %</strong> menunjukkan porsi tiap bahan dalam <strong>100% total ransum</strong> hasil hitungan solver.
+        Pada Gambar 3.1 di atas, Jagung Giling masuk sekitar <code>60%</code>, Bungkil Kedelai <code>29%</code>, Tepung Ikan <code>6%</code>,
+        Minyak Sawit <code>1,865%</code>, serta sisanya dedak, kapur, DCP, dan premiks. Artinya untuk 1 adukan <strong>100 kg</strong>,
+        Anda menimbang sekitar 60 kg jagung, 29 kg SBM, 6 kg tepung ikan, dan seterusnya hingga tepat 100 kg.
+      </p>
+      <ul class="clean-list tight">
+        <li><strong><code>Min %</code> (batas minimal):</strong> memaksa bahan masuk minimal sekian persen (contoh: Premix <code>Min 0,5%</code> agar vitamin selalu hadir). Pastikan jumlah semua <code>Min %</code> tidak melebihi 100%.</li>
+        <li><strong><code>Max %</code> (batas maksimal):</strong> membatasi bahan yang punya antinutrisi, kurang disukai ternak, atau tinggi serat (contoh: Dedak Padi <code>Max 15%</code>, Molases <code>Max 8%</code>). Jumlah semua <code>Max %</code> minimal harus 100%.</li>
+        <li><strong>Aturan <code>Anti-Nol</code>:</strong> menjaga agar bahan makro (energi, protein, hijauan) yang sudah Anda centang tidak tiba-tiba bernilai <code>0,1%</code> yang merepotkan saat ditimbang. Bahan mikro (mineral, premiks, asam amino) otomatis dikecualikan agar tidak dipaksa masuk berlebihan.</li>
+      </ul>
+    </div>
+
+    <p class="small-note">
+      <strong>Tips input cepat:</strong> Semua kolom harga dan nutrien menerima koma (<code>12,5</code>) maupun titik (<code>12.5</code>),
+      serta format ribuan Indonesia seperti <code>3.100</code> untuk energi 3.100 kcal/kg. Anda juga bisa menyalin beberapa angka
+      dari Excel lalu langsung menempelnya (<em>paste</em>) ke tabel bahan. Beralihlah ke tampilan kolom <code>Standar</code> untuk
+      mengedit <code>BK %</code> dan <code>Min/Max %</code>, atau <code>Lanjutan</code> untuk membuka asam amino, <code>AvP</code>, <code>NDF</code>, <code>BETN</code>, dan elektrolit.
     </p>`,
   ),
 
-  // ================= PAGE 6: BAB 2.3 (5 MODES) =================
+  // ================= HALAMAN 6: BAB 4 (TARGET, P1-P5, 1 ANGKA & STATUS) =================
   pageFrame(
     6,
     TOTAL_PAGES,
     `
-    <h3>2.3 Lima Mode Optimasi (1. Hemat hingga 5. Presisi Tinggi)</h3>
-    <p>
-      Pemilih <strong>Mode</strong> di toolbar mengatur keseimbangan antara penekanan biaya pakan per kg dan seberapa rapat
-      hasil nutrisi mendekati titik tengah ideal standar ternak:
-    </p>
+    <div class="chapter-banner">
+      <div class="ch-eyebrow">BAB 4 · ATURAN TARGET &amp; STATUS</div>
+      <h2>Target Nutrien, Prioritas P1-P5, Mode 1 Angka &amp; Status</h2>
+    </div>
 
-    <table class="data-table">
+    <h3>4.1 Cara membaca tiga status hasil formulasi</h3>
+    <table class="data-table compact">
       <thead>
-        <tr><th style="width:16%">Mode</th><th style="width:32%">Perilaku Matematis Solver</th><th style="width:27%">Kapan Efektif Dipakai</th><th style="width:25%">Kapan Sebaiknya Dihindari</th></tr>
+        <tr><th style="width:24%">Lencana Status di Layar</th><th style="width:41%">Artinya bagi Ransum Anda</th><th>Langkah yang Perlu Dilakukan</th></tr>
       </thead>
       <tbody>
         <tr>
-          <td><strong>1. Hemat</strong><br/><span class="muted">(Least-Cost)</span></td>
-          <td>Objektif biaya murni (100% biaya). Menekan harga per kg serendah mungkin selama seluruh batas terpenuhi.</td>
-          <td>Formulasi komersial harian saat harga bahan fluktuatif atau margin usaha ketat.</td>
-          <td>Jika ingin gizi selalu berada di tengah rentang (bukan menempel batas minimal).</td>
+          <td><span class="badge-pill green">Optimal</span></td>
+          <td>Seluruh target nutrien aktif, rasio <code>Ca:P</code>, dan batas <code>Min/Max %</code> bahan terpenuhi pada biaya terbaik sesuai mode yang dipilih.</td>
+          <td>Langsung lanjut ke panel <strong>Komposisi &amp; Batch</strong> untuk menimbang atau mencetak dokumen.</td>
         </tr>
         <tr>
-          <td><strong>2. Agak Hemat</strong><br/><span class="muted">(Cost-Aware)</span></td>
-          <td>Bobot 70% biaya / 30% kedekatan target. Tetap hemat namun mulai memberi margin keamanan nutrisi ringan.</td>
-          <td>Produksi harian ekonomis dengan cadangan keamanan nutrisi moderat.</td>
-          <td>Saat ingin mengaudit harga termurah absolut.</td>
+          <td><span class="badge-pill amber">Mendekati Target</span><br/><span class="muted">(Mendekati Layak)</span></td>
+          <td>Tidak ada kombinasi yang 100% pas di dalam batas asli, sehingga solver memberi racikan terdekat (biasanya saat <code>Toleransi Target</code> aktif atau target tunggal serat ruminansia sedikit meleset).</td>
+          <td>Periksa baris nutrien berwarna kuning/merah di panel Target. Putuskan apakah selisihnya masih aman di kandang, atau tambah bahan pelengkap.</td>
         </tr>
         <tr>
-          <td><strong>3. Seimbang</strong><br/><span class="muted">(Default)</span></td>
-          <td>Bobot 50% biaya / 50% deviasi target. Kompromi seimbang antara efisiensi biaya dan kualitas gizi.</td>
-          <td>Pemakaian umum sehari-hari untuk sebagian besar peternakan unggas maupun ruminansia.</td>
-          <td>Saat riset laboratorium ketat atau pemangkasan biaya ekstrem.</td>
-        </tr>
-        <tr>
-          <td><strong>4. Presisi</strong><br/><span class="muted">(Precision)</span></td>
-          <td>Bobot 20% biaya / 80% deviasi target. Akurasi gizi menjadi prioritas utama di atas penghematan harga.</td>
-          <td>Fase kritis (pre-starter, indukan, sapi perah puncak laktasi) yang sensitif selisih gizi.</td>
-          <td>Saat anggaran bahan baku sangat terbatas.</td>
-        </tr>
-        <tr>
-          <td><strong>5. Presisi Tinggi</strong><br/><span class="muted">(Chebyshev)</span></td>
-          <td>Minimasi deviasi terbesar (<em>Chebyshev minimax</em>) ke midpoint target, nyaris mengabaikan harga bahan.</td>
-          <td>Riset akademik, uji coba pakan lab, atau formulasi target 1 angka tanpa kompromi gizi.</td>
-          <td>Jangan dipakai untuk mencari harga pakan termurah komersial.</td>
+          <td><span class="badge-pill red">Formula Tidak Ditemukan</span><br/><span class="muted">(Tidak Layak)</span></td>
+          <td>Batas saling bertabrakan dan mustahil dipenuhi bersama (misalnya butuh PK 22% tapi semua bahan aktif PK-nya di bawah 16%, atau batas keras P1/ANF/Ca:P terlanggar).</td>
+          <td>Baca kotak merah <strong>Diagnostik Konflik (Minimal IIS)</strong> di panel Hasil dan coba <strong>Saran Bahan</strong> yang direkomendasikan sistem.</td>
         </tr>
       </tbody>
     </table>
 
-    <div class="info-box green">
-      <div class="box-title">Tips Pemilihan Mode Optimal</div>
-      <p>
-        Mulailah dari <strong>Mode 1 (Hemat)</strong> untuk mengetahui batas bawah biaya ransum Anda, lalu bandingkan dengan
-        <strong>Mode 3 (Seimbang)</strong>. Jika selisih biayanya kecil (mis. Rp 50-150/kg) tetapi profil nutrisinya jauh lebih aman,
-        Mode 3 biasanya memberikan keseimbangan performa ternak dan keuntungan usaha terbaik.
-      </p>
+    <h3>4.2 Lima skala prioritas (P1-P5) dan sakelar Toleransi Target</h3>
+    <p>
+      Klik baris nutrien mana saja di panel <strong>Target Nutrien</strong> untuk membuka batas Min/Max dan pemilih prioritasnya.
+      Skala <strong>P1 sampai P5</strong> memberi tahu solver nutrien mana yang tidak boleh ditawar dan mana yang boleh mengalah lebih dulu saat bahan baku sedang terbatas:
+    </p>
+
+    <table class="data-table compact">
+      <thead>
+        <tr><th style="width:18%">Prioritas</th><th style="width:44%">Perilaku Saat Toleransi Target MATI vs NYALA</th><th>Contoh Pemakaian Nyata</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>P1 · Mutlak</strong></td>
+          <td><strong>Ketat 0% di semua kondisi.</strong> Batas minimal maupun maksimal P1 tidak pernah dilonggarkan. Jika gagal dipenuhi, status langsung <code>Formula Tidak Ditemukan</code>.</td>
+          <td>Protein minimal pre-starter, rasio <code>Ca:P</code> kritis, serta seluruh batas toksin/ANF.</td>
+        </tr>
+        <tr>
+          <td><strong>P2 · Tinggi</strong></td>
+          <td>Dijaga sangat ketat; menjadi batas terakhir yang dilonggarkan bila <code>Toleransi Target</code> dinyalakan (plafon maks +2,5%).</td>
+          <td>Energi metabolis (EM) broiler atau TDN sapi perah laktasi.</td>
+        </tr>
+        <tr>
+          <td><strong>P3 · Standar</strong></td>
+          <td>Prioritas seimbang bawaan antara ketepatan gizi dan efisiensi biaya ransum.</td>
+          <td>Sebagian besar nutrien dasar harian (PK, LK, Ca, P).</td>
+        </tr>
+        <tr>
+          <td><strong>P4 · Fleksibel</strong></td>
+          <td>Memberi ruang geser lebih longgar ketika harga bahan sedang melambung.</td>
+          <td>Target lemak kasar atau parameter tambahan non-kritis.</td>
+        </tr>
+        <tr>
+          <td><strong>P5 · Minimal</strong></td>
+          <td>Paling awal mengalah demi mempertahankan kelayakan racikan saat bahan terbatas.</td>
+          <td>Parameter pelengkap opsional atau pemantauan riset.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="two-col">
+      <div class="info-box blue compact-box">
+        <div class="box-title">Mode Rentang vs Mode 1 Angka &amp; Zona SK</div>
+        <p>
+          <strong>Mode Rentang</strong> memakai batas <code>Min-Max</code> standar (misal PK 21%-23%).
+          <strong>Mode 1 Angka</strong> cocok jika Anda terbiasa menuliskan satu angka target saja (misal PK 21%, EM 3.000).
+          Untuk unggas, Serat Kasar (<code>SK</code>) dijaga sebagai plafon atas (<code>&lt;= target</code>).
+          Khusus sapi, kambing, dan domba (ruminansia), <code>SK</code> pada Mode 1 Angka memakai <strong>zona aman internal 88%-100% dari target</strong>
+          agar serat cukup merangsang rumen tanpa membuat formula gagal; jika keluar zona, status langsung ditandai secara transparan.
+        </p>
+      </div>
+      <div class="info-box amber compact-box">
+        <div class="box-title">Rasio Ca:P, ANF 0% &amp; Nutrien Kustom</div>
+        <p>
+          OpenFormu menjaga <strong>Rasio Ca:P</strong> secara linier (<code>Ca - R x P &gt;= 0</code>) dengan pelindung pembagi nol.
+          Bila rasio gagal terpenuhi, lencana peringatan muncul jelas di Panel Hasil dan Dialog Ekspor.
+          Seluruh batas ANF/fisik (<code>Tanin</code>, <code>Lemak Cair</code>, abu, kadar air, mikotoksin, mimosin, HCN)
+          selalu dikunci <strong>0% over-allowance</strong>. Anda juga bisa menambah parameter sendiri lewat tombol <code>+ Kustom</code>
+          (mendukung satuan <code>%</code>, <code>kcal/kg</code>, <code>mg/kg</code>, <code>mEq/kg</code> dan pilihan basis <code>As-Fed</code>/<code>BK</code>).
+        </p>
+      </div>
     </div>`,
   ),
 
-  // ================= PAGE 7: BAB 3.1 & 3.2 =================
+  // ================= HALAMAN 7: BAB 5 (PANEL HASIL & BATCH MIXER) =================
   pageFrame(
     7,
     TOTAL_PAGES,
     `
     <div class="chapter-banner">
-      <div class="ch-eyebrow">BAB 3</div>
-      <h2>Panduan Lengkap Seluruh Elemen UI, Min/Max &amp; Hasil</h2>
+      <div class="ch-eyebrow">BAB 5 · PENIMBANGAN &amp; KONSUMSI HARIAN</div>
+      <h2>Panel Hasil, Kalkulator Batch Mixer &amp; Konsumsi Harian</h2>
     </div>
 
-    <h3>3.1 Contoh Nyata: Apa Itu <code>Inklusi %</code>, <code>Min/Max %</code>, dan <code>Anti-Nol</code>?</h3>
-    <div class="info-box green">
-      <div class="box-title">Penjelasan &amp; Contoh Hitungan Praktis Inklusi % vs Min/Max %</div>
-      <p>
-        <strong>Arti <code>Inklusi %</code>:</strong> Persentase porsi setiap bahan pakan dalam <strong>100% total ransum</strong>
-        hasil perhitungan otomatis solver. Jumlah seluruh kolom <code>Inklusi %</code> selalu tepat <strong>100,00%</strong>.
-      </p>
-      <p>
-        <strong>Contoh Hitungan:</strong> Untuk membuat <strong>100 kg</strong> pakan Broiler Starter, solver menghasilkan:
-        <code>Jagung Giling 50,00%</code> + <code>Bungkil Kedelai 35,00%</code> + <code>Dedak Padi 10,00%</code> +
-        <code>Minyak/Mineral/Premiks 5,00%</code>. Artinya untuk 1 adukan 100 kg, operator menimbang <strong>50 kg Jagung + 35 kg SBM + 10 kg Dedak + 5 kg lainnya</strong>.
-        Jika skala adukan diubah ke <strong>500 kg</strong>, semua berat otomatis dikalikan 5.
-      </p>
-      <ul class="clean-list tight">
-        <li><strong><code>Min %</code> (Batas Minimal):</strong> Memaksa bahan masuk minimal sekian persen (mis. Premiks <code>Min 0,5%</code>, Garam <code>Min 0,25%</code>, atau menghabiskan stok wajib pakai). <em>Hati-hati:</em> total semua <code>Min %</code> tidak boleh &gt; 100%.</li>
-        <li><strong><code>Max %</code> (Batas Maksimal):</strong> Membatasi pemakaian tertinggi demi palatabilitas/antinutrisi (mis. Dedak Padi <code>Max 15%</code>, Molases <code>Max 8%</code>, Urea <code>Max 1%</code>). <em>Hati-hati:</em> total semua <code>Max %</code> tidak boleh &lt; 100%.</li>
-        <li><strong><code>Anti-Nol</code>:</strong> Mencegah bahan makro terpilih dalam porsi terlalu kecil untuk ditimbang (mis. 0,1%). Otomatis hanya berlaku bagi bahan makro agar mineral/premix tidak terpaksa masuk berlebihan.</li>
-      </ul>
-    </div>
+    ${figureBlock(
+      SHOTS.resultsBatch,
+      "Gambar 5.1. Panel Hasil pada sub-tab Komposisi & Batch: pemilih Skala Adukan (50-1.000 kg atau angka kustom), Mode Operator, estimasi Konsumsi BK & Segar Harian, tabel takaran per bahan beserta kontribusi biaya, dan ringkasan Capaian Nutrien (6/6 Terpenuhi).",
+      "shot-img shot-tall",
+    )}
 
-    <h3>3.2 Elemen Toolbar Formulasi &amp; Kalkulator Dinamis Sapi</h3>
-    <table class="data-table compact">
-      <thead>
-        <tr><th style="width:24%">Elemen UI</th><th style="width:38%">Fungsi &amp; Arti</th><th>Cara Menggunakan / Catatan Praktis</th></tr>
-      </thead>
-      <tbody>
-        <tr><td><strong>Standar Ternak &amp; Fase</strong></td><td>Memilih kelompok komoditas (Ayam Pedaging, Petelur, Sapi Potong, Sapi Perah, Lainnya) &amp; profilnya.</td><td>Memilih standar ruminansia otomatis beralih ke basis <code>BK</code> dan mengaktifkan bahan starter yang sesuai.</td></tr>
-        <tr><td><strong>BB, PBBH, Susu, Lemak, Kering</strong></td><td>Input dinamis sapi: Bobot Badan (<code>kg</code>), Pertambahan Bobot (<code>kg/hr</code>), Susu (<code>L</code>), Lemak (<code>%</code>), &amp; Kering Kandang.</td><td>Setiap angka diubah, target <code>CP</code>, <code>TDN</code>, <code>EE</code>, <code>CF</code>, <code>Ca</code>, <code>P</code>, <code>FCM 4%</code> &amp; <code>DMI</code> terkalibrasi otomatis via Kearl 82 / NRC 88.</td></tr>
-        <tr><td><strong>Sakelar <code>As-Fed</code> vs <code>BK</code></strong></td><td>Menentukan apakah target &amp; perhitungan dievaluasi berdasarkan berat segar atau bahan kering bebas air.</td><td>Gunakan <code>As-Fed</code> untuk pakan kering unggas; gunakan <code>BK (DM)</code> untuk sapi/kambing dengan hijauan basah.</td></tr>
-        <tr><td><strong>Toleransi Target</strong></td><td>Mengizinkan relaksasi lembut L1 jika target terlalu ketat agar solusi terdekat tetap keluar.</td><td>Aman dipakai saat darurat bahan terbatas; serat kasar (<code>cf</code>) tetap dikunci keras <code>&lt;= max * 1.15</code>.</td></tr>
-        <tr><td><strong>Biaya/kg &amp; Status</strong></td><td>Menampilkan harga pokok per kg, total biaya batch, serta status <code>Optimal</code> / <code>Mendekati Target</code> / <code>Formula Tidak Ditemukan</code>.</td><td>Jika <code>Formula Tidak Ditemukan</code>, cek banner merah diagnostik (IIS) di panel Hasil atau longgarkan batas.</td></tr>
-      </tbody>
-    </table>`,
+    <div class="two-col">
+      <div class="info-box green compact-box">
+        <div class="box-title">Menimbang praktis di gudang dengan Batch Mixer</div>
+        <p>
+          Pilih skala adukan cepat (<code>50</code>, <code>100</code>, <code>500</code>, atau <code>1.000 kg</code>) atau ketik kapasitas mixer Anda sendiri.
+          Berat timbang langsung dihitung dalam basis <strong>segar (As-Fed)</strong> lengkap dengan ketelitian desimal agar bahan mikro di bawah 1 kg
+          (seperti Premix <code>0,50 kg</code> = 500 gram atau Tepung Kapur <code>0,84 kg</code> = 840 gram) tidak hilang karena pembulatan kasar.
+          Centang <strong>Mode Operator</strong> bila ingin menyembunyikan seluruh kolom harga saat lembar kerja diberikan ke petugas gudang.
+        </p>
+      </div>
+      <div class="info-box amber compact-box">
+        <div class="box-title">Konsumsi harian, konsentrat murni &amp; kadar air</div>
+        <p>
+          Kartu <strong>Total Konsumsi Harian Ternak</strong> memperkirakan jatah makan per ekor per hari dalam satuan <strong>BK</strong> dan <strong>Segar (As-Fed)</strong>.
+          Khusus standar <strong>Konsentrat Ruminansia</strong> (SNI 3148 / SNI 8819), estimasi dibatasi ~40% BK disertai peringatan wajib menambahkan 55%-65% hijauan agar sapi tidak terkena asidosis.
+          Ingat pula bahwa kadar air hijauan segar mudah berubah antara musim hujan dan kemarau: layukan rumput secara konsisten dan perbarui angka <code>BK %</code> bila kondisi bahan jauh lebih basah dari biasanya.
+        </p>
+      </div>
+    </div>`,
   ),
 
-  // ================= PAGE 8: BAB 3.3 & 3.4 (MOISTURE DISCLAIMER) =================
+  // ================= HALAMAN 8: BAB 6 (GRAFIK KOMPOSISI) =================
   pageFrame(
     8,
     TOTAL_PAGES,
     `
-    <h3>3.3 Tabel Bahan Pakan, Panel Target Nutrien &amp; Panel Hasil</h3>
-    <table class="data-table compact">
-      <thead>
-        <tr><th style="width:24%">Elemen UI</th><th>Fungsi, Arti &amp; Perilaku Lengkap</th></tr>
-      </thead>
-      <tbody>
-        <tr><td><strong>Pakan Digunakan vs Semua Bahan</strong></td><td>Tabel atas berisi bahan yang dicentang aktif dan masuk ke solver. Panel bawah memuat 344+ katalog bahan; mencentang bahan di bawah memindahkannya ke tabel aktif.</td></tr>
-        <tr><td><strong>Edit Harga/kg, BK % &amp; Paste TSV</strong></td><td>Semua angka dapat dikosongkan lalu diketik desimal (koma <code>,</code> atau titik <code>.</code>) hingga presisi <code>0,00x</code>. Mendukung copy-paste multi-sel langsung dari Excel/Google Sheets.</td></tr>
-        <tr><td><strong>Tampilan Kolom &amp; Popover <code>Kolom</code></strong></td><td><code>Dasar</code> tampil ringkas; <code>Standar</code> menampilkan BK % &amp; Min/Max; <code>Lanjutan</code> membuka Asam Amino (<code>SID Lys</code>, <code>Met</code>), <code>AvP</code>, <code>NDF</code>, <code>BETN</code>, Elektrolit &amp; ANF.</td></tr>
-        <tr><td><strong>Target Nutrien: <code>Rentang</code> vs <code>1 Angka</code></strong></td><td><code>Rentang</code> memakai batas Min-Max; <code>1 Angka</code> menargetkan satu nilai pendekatan ideal (khusus SK dijaga <code>&lt;= target</code>). Dilengkapi tombol <code>0,00</code>, <code>Rincian Hitung</code>, lencana <code>Ref. Literatur</code> (EE/CF), rasio <code>Ca:P</code>, <code>+ Kustom</code>, dan Saran Bahan Indonesia.</td></tr>
-        <tr><td><strong>Batch Mixer &amp; Konsumsi Harian</strong></td><td>Menghitung takaran timbang otomatis untuk skala <code>50 / 100 / 500 / 1.000 kg</code> atau kustom dengan presisi 2 desimal, dilengkapi kartu <strong>Konsumsi BK/Hari</strong> &amp; <strong>Konsumsi Segar (As-Fed)/Hari</strong> serta sakelar Mode Operator.</td></tr>
-        <tr><td><strong>Grafik, Harga Bayangan &amp; What-If</strong></td><td>Sub-tab di panel Hasil untuk melihat komposisi visual, porsi biaya (%), sensitivitas ekonomi per 1 kg ransum, serta simulasi kunci porsi bahan secara instan.</td></tr>
-      </tbody>
-    </table>
+    <div class="chapter-banner">
+      <div class="ch-eyebrow">BAB 6 · ANALISIS VISUAL &amp; EKONOMI</div>
+      <h2>Grafik Komposisi, Harga Bayangan &amp; Simulasi What-If</h2>
+    </div>
 
-    <h3>3.4 Catatan Penting Lapangan: Variasi Bahan &amp; Kadar Air (Bahan Kering)</h3>
-    <div class="info-box amber">
-      <div class="box-title">Mengapa Hasil Lapangan Bisa Sedikit Berbeda dari Angka Tabel?</div>
+    <h3>6.1 Membaca sub-tab Grafik dalam sekali lihat</h3>
+    ${figureBlock(
+      SHOTS.resultsCharts,
+      "Gambar 6.1. Sub-tab Grafik menampilkan Radar Target Ideal vs Aktual (kiri atas), perbandingan Porsi Berat % vs Porsi Biaya % (kanan atas), serta Indikator Rentang Pencapaian Nutrien Min-Max di bagian bawah.",
+      "shot-img shot-wide",
+    )}
+
+    <p>
+      Angka di tabel kadang terasa datar saat Anda sedang buru-buru mengevaluasi racikan. Sub-tab <strong>Grafik</strong>
+      merangkum kesehatan racikan menjadi tiga bagian visual yang cepat dibaca:
+    </p>
+    <ul class="clean-list">
+      <li>
+        <strong>Radar Target Ideal vs Aktual:</strong> garis putus-putus menandai target ideal, sedangkan bidang hijau adalah hasil aktual racikan Anda.
+        Semakin berimpit bentuknya, semakin seimbang profil nutrisinya. Sudut yang menjorok terlalu keluar atau ke dalam langsung terlihat tanpa perlu menyisir tabel baris demi baris.
+      </li>
+      <li>
+        <strong>Porsi Berat (%) vs Porsi Biaya (%):</strong> sangat membantu untuk menemukan bahan paling boros.
+        Pada Gambar 6.1, Jagung Giling mengisi <code>60%</code> berat pakan tetapi hanya menyumbang <code>47%</code> biaya.
+        Sebaliknya, Tepung Ikan hanya <code>6%</code> berat pakan tetapi menyerap <code>12%</code> biaya ransum.
+        Dari sini Anda tahu bahan mana yang paling berdampak bila dicari penggantinya atau dinegosiasikan harganya ke pemasok.
+      </li>
+      <li>
+        <strong>Indikator Rentang Pencapaian Nutrien (Min-Max):</strong> titik hijau menunjukkan posisi aktual nutrien di antara batas minimal dan maksimal.
+        Titik yang menempel ketat di pinggir batas minimal menandakan batas tersebut sedang menahan solver (artinya sangat memengaruhi biaya pakan).
+      </li>
+    </ul>
+
+    <div class="info-box slate">
+      <div class="box-title">Langkah lanjut setelah melihat grafik</div>
       <p>
-        Mulai v1.0.0, OpenFormu menyertakan <strong>Catatan Lapangan</strong> baik di panel Hasil maupun di dokumen PDF ekspor.
-        Perlu dipahami bahwa seluruh perhitungan formulasi berbasis tabel komposisi bahan merupakan <strong>estimasi ilmiah</strong>:
+        Begitu Anda melihat bahan berbiaya tinggi atau nutrien yang menempel batas di sub-tab Grafik, pindah ke sub-tab
+        <strong>Harga Bayangan</strong> (halaman berikutnya) untuk mengecek berapa harga layak beli bahan pengganti,
+        atau buka sub-tab <strong>What-If</strong> untuk menguji langsung dampak biaya saat porsi bahan diubah.
       </p>
-      <ul class="clean-list tight">
-        <li><strong>Variasi Alami Bahan (+/- 0,5%):</strong> Kadar protein, energi, dan mineral tanaman dapat sedikit berbeda tergantung varietas, kesuburan tanah, musim, dan umur panen.</li>
-        <li><strong>Faktor Paling Berpengaruh - KADAR AIR (Bahan Kering):</strong> Peternak umumnya tidak mengukur kadar air bahan segar secara langsung saat menimbang. Padahal perubahan kadar air hijauan segar (mis. rumput gajah saat musim hujan BK 16% vs kemarau BK 23%) atau ampas tahu dapat menggeser keseimbangan porsi Bahan Kering secara drastis dibanding variasi nutrien lainnya.</li>
-        <li><strong>Langkah Praktis:</strong> Lakukan pelayuan hijauan secara konsisten (mis. 6-12 jam sebelum dicacah) dan perbarui angka <code>BK %</code> bahan di tabel jika kondisi bahan jauh lebih basah/kering dari biasanya.</li>
-      </ul>
     </div>`,
   ),
 
-  // ================= PAGE 9: BAB 4.1 & 4.2 =================
+  // ================= HALAMAN 9: BAB 6 LANJUTAN (HARGA BAYANGAN & WHAT-IF) =================
   pageFrame(
     9,
     TOTAL_PAGES,
     `
-    <div class="chapter-banner">
-      <div class="ch-eyebrow">BAB 4 - PANDUAN KEPUTUSAN PRAKTIS</div>
-      <h2>Fitur Lanjutan (Advance): Kapan Efektif &amp; Tidak Efektif</h2>
-    </div>
-    <p>
-      Fitur lanjutan di menu <strong>Modul Lanjutan</strong>, tab <strong>Hasil (Harga Bayangan / What-If)</strong>, dan dialog
-      <strong>Pengaturan Presisi LP</strong> dirancang untuk skenario khusus. Mengaktifkan semuanya tanpa kebutuhan justru bisa
-      memperlambat kerja atau memicu formula gagal (<code>infeasible</code>).
-    </p>
-
-    <div class="feature-card">
-      <div class="fc-head"><h4>4.1 Harga Bayangan (Shadow Price), Rentang Harga Aman &amp; Peta Tangga Harga</h4><span class="pill">Tab Hasil -&gt; Harga Bayangan</span></div>
-      <p class="fc-desc">
-        <strong>Apa Fungsinya (Berbasis per 1 kg Campuran Ransum):</strong> Menampilkan (a) <strong>Shadow Price</strong> kendala nutrien
-        (perubahan biaya Rp/kg ransum jika batas nutrien digeser 1 unit), (b) <strong>Rentang Harga Aman</strong> (selama harga pasar bahan terpilih
-        di dalam rentang ini, komposisi tidak perlu diubah; label <em>Tanpa batas atas</em> berarti bahan wajib ada tanpa pengganti setara),
-        (c) <strong>Harga Impas</strong> bahan yang belum dipakai (0%), dan (d) <strong>Peta Tangga Harga Beli</strong>. Mulai v1.0.0, seluruh nilai
-        dievaluasi pada basis biaya murni Mode 1 agar angka Rupiah akurat di semua mode.
-      </p>
-      <div class="two-col">
-        <div class="do-box">
-          <strong>Efektif Digunakan Saat:</strong>
-          <ul>
-            <li>Negosiasi harga pemasok untuk tahu harga batas impas bahan alternatif (mis. kapan Bungkil Kopra layak menggantikan SBM).</li>
-            <li>Mengaudit nutrien mana yang paling mahal biayanya agar targetnya dapat ditinjau ulang.</li>
-          </ul>
-        </div>
-        <div class="dont-box">
-          <strong>Tidak Efektif / Hindari Saat:</strong>
-          <ul>
-            <li>Status formula masih <code>Formula Tidak Ditemukan</code> (tidak ada basis optimal valid).</li>
-            <li>Terlalu banyak batas kunci manual sehingga tidak ada ruang substitusi antar bahan.</li>
-          </ul>
-        </div>
+    <h3>6.2 Harga Bayangan (Shadow Price) &amp; Simulasi What-If</h3>
+    <div class="two-col shot-pair">
+      <div>
+        ${figureBlock(
+          SHOTS.shadowPrice,
+          "Gambar 6.2. Tab Harga Bayangan menampilkan biaya setiap kendala nutrien (Mengikat Biaya vs Longgar) serta Peta Tangga Harga Beli bahan.",
+          "shot-img shot-pair-img",
+        )}
+      </div>
+      <div>
+        ${figureBlock(
+          SHOTS.whatIfLock,
+          "Gambar 6.3. Tab What-If saat Jagung Giling Kuning dikunci di 52%. Sisa bahan lain langsung dihitung ulang tanpa mengubah batas Min/Max asli.",
+          "shot-img shot-pair-img",
+        )}
       </div>
     </div>
 
     <div class="feature-card">
-      <div class="fc-head"><h4>4.2 Simulasi What-If (Manual Lock &amp; Tukar Bahan Cepat)</h4><span class="pill">Tab Hasil -&gt; What-If</span></div>
+      <div class="fc-head"><h4>Membaca Harga Bayangan, Rentang Harga Aman &amp; Tangga Harga Beli</h4><span class="pill">Tab Hasil -&gt; Harga Bayangan</span></div>
       <p class="fc-desc">
-        <strong>Apa Fungsinya:</strong> Mengunci persentase bahan tertentu (misal mengunci Dedak <code>15%</code> atau Jagung <code>45%</code>)
-        lalu memaksa solver menghitung ulang sisa bahan lainnya secara otomatis untuk melihat dampak biaya dan kecukupan gizi.
+        Semua angka Rupiah di tab ini dihitung per <strong>1 kg campuran ransum</strong> pada basis biaya termurah murni (Mode 1)
+        agar nilainya tidak pernah terdistorsi oleh bobot Mode 2-5 atau Rubber Band.
+        Contoh pada Gambar 6.2: Harga Bayangan <code>PK = Rp 156</code> berarti menurunkan target minimal protein 1% bisa menghemat sekitar Rp 156/kg pakan,
+        sedangkan <code>SK = Rp 0 (Longgar)</code> artinya syarat serat kasar sedang tidak menambah biaya.
+        Di bagian bawah, tekan <strong>Hitung Tangga Harga</strong> untuk melihat di titik harga berapa suatu bahan mulai naik atau turun porsinya,
+        lalu lihat kartu <strong>Harga Impas</strong> untuk tahu harga maksimal bahan yang belum terpakai (0%) agar layak masuk ke racikan.
       </p>
-      <div class="two-col">
-        <div class="do-box">
-          <strong>Efektif Digunakan Saat:</strong>
-          <ul>
-            <li>Menghabiskan stok gudang yang menumpuk atau menguji substitusi bahan sebelum produksi massal.</li>
-            <li>Mencari kompromi praktis lapangan antara resep teoretis dan ketersediaan fisik di kandang.</li>
-          </ul>
-        </div>
-        <div class="dont-box">
-          <strong>Tidak Efektif / Hindari Saat:</strong>
-          <ul>
-            <li>Mengunci terlalu banyak bahan hingga total kunci mendekati/melebihi <code>100%</code>.</li>
-            <li>Mengunci bahan rendah gizi terlalu tinggi sehingga target energi/protein mustahil tercapai.</li>
-          </ul>
-        </div>
-      </div>
+    </div>
+
+    <div class="feature-card">
+      <div class="fc-head"><h4>Uji skenario cepat dengan Kunci Porsi (What-If)</h4><span class="pill">Tab Hasil -&gt; What-If</span></div>
+      <p class="fc-desc">
+        Stok dedak atau jagung di gudang sedang menumpuk dan ingin segera dihabiskan? Geser slider atau ketik angka di tab <strong>What-If</strong>
+        (misalnya kunci Jagung Giling di <code>52%</code>). Solver langsung menyesuaikan sisa 48% porsi bahan lainnya dan memperlihatkan perubahan biaya
+        serta kecukupan gizinya. Bila ingin melepas kunci satu bahan, cukup <strong>kosongkan kotak angkanya</strong> lalu tekan Enter/klik di luar
+        (sistem melepas kunci ke bebas, bukan mengunci ke 0%), atau tekan <strong>Reset Semua Kunci</strong> untuk kembali normal.
+      </p>
     </div>`,
   ),
 
-  // ================= PAGE 10: BAB 4.3, 4.4 & 4.5 =================
+  // ================= HALAMAN 10: BAB 7 (SAPI DINAMIS KEARL/NRC & RUMEN) =================
   pageFrame(
     10,
     TOTAL_PAGES,
     `
-    <div class="feature-card">
-      <div class="fc-head"><h4>4.3 Mode Lanjutan (AA, SID Lys, AvP, NDF, BETN) &amp; Nutrien Kustom</h4><span class="pill">Kolom Lanjutan &amp; Pengaturan</span></div>
-      <p class="fc-desc">
-        <strong>Apa Fungsinya:</strong> Membuka kendala &amp; kolom nutrisi mendalam: Asam Amino total &amp; tercerna (<code>SID Lys</code>),
-        Fosfor tersedia (<code>AvP</code>), Serat <code>NDF/ADF</code>, <code>BETN</code>, Elektrolit (<code>Na/K/Cl/S</code>), <code>ANF</code>, serta nutrien kustom pengguna (<code>+ Kustom</code>).
-      </p>
-      <div class="two-col">
-        <div class="do-box">
-          <strong>Efektif Digunakan Saat:</strong>
-          <ul>
-            <li>Formulasi unggas komersial padat nutrisi (Broiler/Layer modern) yang memakai asam amino sintetis &amp; data lab SID/AvP lengkap.</li>
-            <li>Memantau batas toksin/ANF atau parameter khusus riset via Nutrien Kustom.</li>
-          </ul>
-        </div>
-        <div class="dont-box">
-          <strong>Tidak Efektif / Hindari Saat:</strong>
-          <ul>
-            <li>Banyak bahan lokal belum punya nilai <code>SID Lys</code> / <code>AvP</code> (memicu <code>ADVANCE_NULL_DATA</code>).</li>
-            <li>Formulasi sapi rakyat berbasis hijauan dasar (mode Dasar/Standar jauh lebih cepat &amp; tepat).</li>
-          </ul>
-        </div>
-      </div>
+    <div class="chapter-banner">
+      <div class="ch-eyebrow">BAB 7 · RUMINANSIA &amp; STANDAR LITERATUR</div>
+      <h2>Kalkulator Sapi Dinamis (Kearl 1982 / NRC 1988) &amp; Rumen</h2>
     </div>
 
-    <div class="feature-card">
-      <div class="fc-head"><h4>4.4 Optimasi Fraksional (Biaya per Energi / Nutrien) &amp; dEB/DCAD</h4><span class="pill">Pengaturan Presisi LP (PR-03)</span></div>
-      <p class="fc-desc">
-        <strong>Apa Fungsinya:</strong> Mengubah tujuan dari biaya termurah per kg pakan menjadi biaya termurah per unit nutrisi
-        (mis. <code>Rp / Mcal ME</code>) via iterasi Dinkelbach. Turunan <code>dEB / DCAD</code> menghitung keseimbangan elektrolit otomatis.
-      </p>
-      <div class="two-col">
-        <div class="do-box">
-          <strong>Efektif Digunakan Saat:</strong>
-          <ul>
-            <li>Meracik pakan unggas <em>ad libitum</em> dengan rentang energi lebar untuk mengejar efisiensi FCR per ekor.</li>
-          </ul>
-        </div>
-        <div class="dont-box">
-          <strong>Tidak Efektif / Hindari Saat:</strong>
-          <ul>
-            <li>Rentang nutrien penyebut dikunci sempit (<code>Min ~ Max</code>) atau ransum sapi dengan jatah BK tetap.</li>
-          </ul>
-        </div>
-      </div>
-    </div>
+    ${figureBlock(
+      SHOTS.cattleDairy,
+      "Gambar 7.1. Mode Sapi Perah Dinamis (BB 450 kg, Susu 15,0 L, Lemak 3,8%, standar Kearl 82). Basis otomatis pindah ke BK (DM), menampilkan FCM 14,6 kg dan DMI 12,9 kg hasil interpolasi, serta biaya dalam satuan BK maupun As-Fed.",
+      "shot-img shot-med",
+    )}
 
-    <div class="feature-card">
-      <div class="fc-head"><h4>4.5 Formulasi Stokastik SLP (Varians Bahan &amp; Kurva Cantelli)</h4><span class="pill">Pengaturan Presisi LP (PR-04)</span></div>
-      <p class="fc-desc">
-        <strong>Apa Fungsinya:</strong> Memperhitungkan fluktuasi kualitas bahan antar kiriman (<code>sigma</code> pada Detail Bahan) agar peluang
-        terpenuhinya gizi mencapai <code>90%-99%</code> menggunakan kuantil Gaussian atau batas bebas-distribusi Cantelli via SLP Munford.
-      </p>
-      <div class="two-col">
-        <div class="do-box">
-          <strong>Efektif Digunakan Saat:</strong>
-          <ul>
-            <li>Bahan baku berasal dari banyak pemasok dengan variasi protein/air tinggi dan Anda punya data <code>sigma</code> uji lab.</li>
-            <li>Menjamin keamanan mutu pakan komersial terhadap risiko gizi di bawah standar.</li>
-          </ul>
-        </div>
-        <div class="dont-box">
-          <strong>Tidak Efektif / Hindari Saat:</strong>
-          <ul>
-            <li>Nilai <code>sigma</code> bahan masih 0, atau memakai batas 99% Cantelli di banyak nutrien sekaligus (biaya melonjak/gagal).</li>
-          </ul>
-        </div>
-      </div>
-    </div>`,
+    <h3>7.1 Cara memakai Kalkulator Dinamis Sapi Potong &amp; Sapi Perah</h3>
+    <p>
+      Kebutuhan gizi sapi berubah sesuai bobot badan, target kenaikan bobot, dan produksi susu. Anda tidak perlu mencari
+      tabel manual satu per satu. Pilih <strong>Sapi Potong</strong> atau <strong>Sapi Perah</strong> pada pemilih Standar Ternak di toolbar:
+    </p>
+    <ul class="clean-list tight">
+      <li><strong>Sapi Potong (Kearl 1982):</strong> masukkan Bobot Badan (<code>BB</code> 80-900 kg), Pertambahan Bobot Harian (<code>PBBH</code> 0-1,5 kg/hari), dan kondisi fisiologis (tumbuh, dara bunting, induk bunting, kerja sedang/berat).</li>
+      <li><strong>Sapi Perah (Kearl 1982 / NRC 1988):</strong> masukkan <code>BB</code>, produksi <code>Susu</code> (liter/hari), kadar <code>Lemak %</code>, atau centang <code>Kering</code> untuk sapi kering kandang bunting. Tekan tombol <strong>Rincian Hitung</strong> di panel Target untuk melihat detail rumus interpolasi <code>FCM 4%</code> dan <code>DMI</code>.</li>
+      <li><strong>Evaluator Biologis Rumen:</strong> di bagian bawah panel Hasil khusus ruminansia, OpenFormu menghitung indikator kesehatan rumen (<code>peuNDF240</code>, laju alir pakan <code>kp</code>, estimasi protein mikroba <code>MCP</code>, metana <code>eCH4</code>, dan status risiko asidosis) berdasarkan CNCPS/NASEM.</li>
+    </ul>
+
+    <h3>7.2 Rentang Lemak Kasar (LK/EE) &amp; Serat Kasar (SK/CF) bertanda Ref. Literatur</h3>
+    <p class="small-note">
+      Tabel asli Kearl (1982), NRC (1988), dan NRC (1994) tidak mencantumkan kolom LK dan SK secara penuh.
+      OpenFormu melengkapinya dengan batas fisiologis aman dari pustaka ilmiah dan menandainya dengan lencana <code>Ref. Literatur</code>:
+    </p>
+    <table class="data-table compact">
+      <thead>
+        <tr><th>Kelompok Ternak</th><th>Lemak Kasar (LK / EE)</th><th>Serat Kasar (SK / CF)</th><th>Sumber Pustaka</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>Sapi Perah (TMR BK)</strong></td><td>2,0 - 7,0% BK</td><td>15,0 - 28,0% BK</td><td>NASEM (2021) Dairy Cattle &amp; NRC (1988)</td></tr>
+        <tr><td><strong>Sapi Potong (TMR BK)</strong></td><td>2,0 - 6,0% BK</td><td>12,0 - 30,0% BK</td><td>NASEM (2016) Beef Cattle &amp; SNI 3148-2:2017</td></tr>
+        <tr><td><strong>Domba, Kambing &amp; Kerbau</strong></td><td>2,0 - 6,0% BK</td><td>14,0 - 32,0% BK</td><td>NRC (2007), Kearl (1982) &amp; ICAR (2013)</td></tr>
+        <tr><td><strong>Konsentrat Ruminansia</strong></td><td>2,0 - 6,0%</td><td>Maks 14,0%</td><td>SNI 3148:2017 &amp; SNI 8819:2019</td></tr>
+        <tr><td><strong>Unggas (Broiler / Layer / Itik)</strong></td><td>2,5 - 8,0% AF</td><td>Maks 5,0 - 7,0% AF</td><td>SNI 8173 / 8290 / 3908 &amp; Leeson &amp; Summers (2005)</td></tr>
+      </tbody>
+    </table>`,
   ),
 
-  // ================= PAGE 11: BAB 4.6 & 4.7 =================
+  // ================= HALAMAN 11: BAB 8 (DATABASE 355 BAHAN & EDIT BASIS) =================
   pageFrame(
     11,
     TOTAL_PAGES,
     `
-    <div class="feature-card">
-      <div class="fc-head"><h4>4.6 Matriks Multi-Enzim Sub-Aditif &amp; Evaluator Biologis Rumen</h4><span class="pill">Presisi LP &amp; Hasil Ruminansia (PR-05)</span></div>
-      <p class="fc-desc">
-        <strong>Apa Fungsinya:</strong> <em>Multi-Enzim</em> menambahkan kontribusi pelepasan nutrien dari <code>Fitase</code>, <code>Xilanase</code>,
-        dan <code>Protease</code> yang dibatasi substrat (<code>phytateP</code>), Retensi Termal peleting (<code>50%-100%</code>), serta plafon anti hitung ganda.
-        <em>Evaluator Rumen</em> menghitung <code>peuNDF240</code>, laju alir <code>kp</code>, protein mikroba <code>MCP</code>, metana <code>eCH4</code>, dan risiko asidosis (CNCPS/NASEM).
-      </p>
-      <div class="two-col">
-        <div class="do-box">
-          <strong>Efektif Digunakan Saat:</strong>
-          <ul>
-            <li><strong>Multi-Enzim:</strong> Pada pakan unggas yang benar-benar mencampur enzim fisik di mixer dengan retensi termal terkalibrasi.</li>
-            <li><strong>Evaluator Rumen:</strong> Pada seluruh formulasi sapi, kambing, domba &amp; kerbau untuk mencegah asidosis rumen.</li>
-          </ul>
-        </div>
-        <div class="dont-box">
-          <strong>Tidak Efektif / Hindari Saat:</strong>
-          <ul>
-            <li><strong>Multi-Enzim:</strong> Diaktifkan di aplikasi tapi tidak dicampur fisik ke pakan (risiko defisiensi P/Ca!), atau dipakai pada sapi dewasa.</li>
-            <li><strong>Evaluator Rumen:</strong> Tidak berlaku pada unggas murni tanpa hijauan.</li>
-          </ul>
-        </div>
+    <div class="chapter-banner">
+      <div class="ch-eyebrow">BAB 8 · PUSTAKA BAHAN PAKAN</div>
+      <h2>Database 355 Bahan, Bahan Custom &amp; Update GitHub</h2>
+    </div>
+
+    <div class="two-col shot-pair">
+      <div>
+        ${figureBlock(
+          SHOTS.dbFeeds,
+          "Gambar 8.1. Halaman Database Bahan menampilkan 355 bahan pakan dalam 8 kelas IFN, tab Bahan Custom, pencarian cepat, dan tombol Update Database.",
+          "shot-img shot-pair-wide",
+        )}
+      </div>
+      <div>
+        ${figureBlock(
+          SHOTS.editFeedModal,
+          "Gambar 8.2. Dialog Edit & Gandakan Bahan Bawaan: katalog asli dilindungi (disimpan sebagai salinan Custom User) dengan konversi otomatis As-Fed <-> BK.",
+          "shot-img shot-pair-wide",
+        )}
       </div>
     </div>
 
-    <div class="feature-card">
-      <div class="fc-head"><h4>4.7 Diagnostik Konflik (Minimal IIS) &amp; Toleransi Target (Plafon cf +15%)</h4><span class="pill">Diagnostik &amp; Toolbar (PR-01)</span></div>
-      <p class="fc-desc">
-        <strong>Apa Fungsinya:</strong> Saat formulasi gagal, algoritma <em>Chinneck Deletion Filter</em> (<code>Minimal IIS</code>) mengisolasi
-        himpunan terkecil kendala yang bentrok. Sakelar <code>Toleransi Target</code> melonggarkan batas secara bertingkat (Tier 1-3)
-        sambil mengunci batas keras serat kasar <code>cf &lt;= max * 1.15</code>.
+    <h3>8.1 Susunan 8 kelas bahan pakan standar internasional (IFN)</h3>
+    <p>
+      Katalog bawaan berisi <strong>355 bahan pakan</strong> yang merangkum tabel Hartadi dkk. (1980), pakan tropis Kearl (1982),
+      dan konsentrat/asam amino NRC (1994) dalam 8 kelas standar: (1) Hijauan Kering &amp; Jerami, (2) Pastura &amp; Hijauan Segar,
+      (3) Silase, (4) Sumber Energi, (5) Sumber Protein, (6) Sumber Mineral, (7) Sumber Vitamin, dan (8) Aditif / Imbuhan Pakan.
+      Kolom yang belum memiliki angka hasil uji lab tampil jujur sebagai <code>N/A</code>.
+    </p>
+
+    <h3>8.2 Menambah, menyunting, dan menghapus Bahan Custom dengan aman</h3>
+    <ul class="clean-list tight">
+      <li><strong>Perlindungan data bawaan:</strong> saat Anda menekan tombol <code>Edit</code> pada bahan katalog bawaan, OpenFormu tidak menimpa data aslinya, melainkan membuat salinan baru bernama <code>Nama Bahan (Custom User 1)</code> yang ditandai lencana <code>Custom</code> dan terkumpul di tab <strong>Bahan Custom</strong>.</li>
+      <li><strong>Konversi basis otomatis di form edit:</strong> bila hasil lab Anda tertulis dalam <code>Bahan Kering (BK)</code> lalu Anda mengganti dropdown <em>Basis Data Lab</em> ke <code>As-Fed</code> (atau sebaliknya), nilai 7 nutrien dasar otomatis dikonversi sesuai angka <code>BK %</code> agar gizi tidak pernah tercampur antar-basis.</li>
+      <li><strong>Validasi nama ganda &amp; tombol Hapus:</strong> sistem mencegah nama bahan kustom yang kembar secara tidak sengaja. Bahan buatan Anda sendiri kini bisa dihapus langsung lewat tombol hapus pada baris bahan, sementara 355 bahan katalog bawaan tetap terkunci aman.</li>
+    </ul>
+
+    <div class="info-box green">
+      <div class="box-title">Cara kerja tombol Update Database via GitHub (tanpa server berbayar)</div>
+      <p>
+        Saat perangkat tersambung internet, tekan <strong>Update Database</strong> di kanan atas halaman Database Bahan.
+        Aplikasi mengunduh berkas katalog statis terbaru dari repositori GitHub secara <strong>non-destruktif</strong>:
+        bahan resmi baru ditambahkan ke katalog, sedangkan seluruh <strong>Bahan Custom</strong> dan <strong>harga pasar lokal</strong>
+        yang sudah Anda ketik tetap utuh dan tidak pernah terhapus.
       </p>
-      <div class="two-col">
-        <div class="do-box">
-          <strong>Efektif Digunakan Saat:</strong>
-          <ul>
-            <li>Status <code>Formula Tidak Ditemukan</code>: baca daftar IIS untuk tahu persis nutrien atau batas Min/Max pemicu bentrok.</li>
-            <li>Kondisi bahan darurat di lapangan agar peternak tetap mendapat racikan terdekat yang aman dicerna.</li>
-          </ul>
-        </div>
-        <div class="dont-box">
-          <strong>Tidak Efektif / Hindari Saat:</strong>
-          <ul>
-            <li>Produksi pakan komersial yang wajib mematuhi batas baku mutu ketat (matikan <code>Toleransi Target</code> agar pelanggaran langsung terlihat).</li>
-          </ul>
-        </div>
-      </div>
     </div>`,
   ),
 
-  // ================= PAGE 12: BAB 5 (GITHUB SYNC SVG + CUSTOM + EXPORT) =================
+  // ================= HALAMAN 12: BAB 9 (166 PROFIL & RESEP + IMPOR RESEP) =================
   pageFrame(
     12,
     TOTAL_PAGES,
     `
     <div class="chapter-banner">
-      <div class="ch-eyebrow">BAB 5 - EKOSISTEM v1.0.0</div>
-      <h2>Database Bahan Custom, Update GitHub &amp; Ekspor Profesional</h2>
+      <div class="ch-eyebrow">BAB 9 · STANDAR TERNAK, RESEP &amp; EKSPOR</div>
+      <h2>Profil 166 Standar, Resep Tersimpan &amp; Impor Resep</h2>
     </div>
 
-    <h3>5.1 Diagram Ekosistem Update Database via GitHub (Tanpa Backend / Hosting)</h3>
+    ${figureBlock(
+      SHOTS.reqProfiles,
+      "Gambar 9.1. Halaman Profil Kebutuhan Pakan Ternak memuat 166 profil bawaan (SNI, NRC 1994, Kearl 1982, NRC 1988). Filter berdasarkan Standar SNI, Unggas, atau Sapi & Ruminansia, lalu tekan Gunakan atau + Buat Profil Baru.",
+      "shot-img shot-half",
+    )}
+
+    ${figureBlock(
+      SHOTS.savedRecipes,
+      "Gambar 9.2. Halaman Project Resep Tersimpan lengkap dengan tombol Impor Resep, Ekspor PDF Aktif, + Simpan Sesi Saat Ini, serta tombol Ekspor PDF, Buka, dan Hapus di setiap baris resep.",
+      "shot-img shot-half",
+    )}
+
     <p>
-      OpenFormu tidak memerlukan server database atau hosting berbayar. Katalog bahan resmi disimpan sebagai file JSON statis di GitHub
-      dan diperbarui otomatis lewat GitHub Actions, sehingga aplikasi tetap <strong>100% offline-first</strong>:
+      Di halaman <strong>Profil Kebutuhan Ternak</strong>, Anda bisa mencari standar berdasarkan fase umur atau kode SNI
+      (misalnya <code>SNI 8173</code> untuk broiler atau <code>SNI 8290</code> untuk ayam petelur) lalu langsung memakainya dengan satu klik.
+      Bila peternakan Anda memakai standar nutrisi internal sendiri, klik <strong>+ Buat Profil Baru</strong> untuk menyimpan target buatan sendiri.
     </p>
-
-    <div class="diagram-card">
-      <svg viewBox="0 0 740 132" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, system-ui, sans-serif">
-        <defs>
-          <marker id="a5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F3D3E"/>
-          </marker>
-        </defs>
-        <rect x="8" y="16" width="162" height="98" rx="8" fill="#F8FAFC" stroke="#64748B" stroke-width="1.2"/>
-        <text x="89" y="34" font-size="8.8" font-weight="700" fill="#0F172A" text-anchor="middle">1. Maintainer (Web GitHub)</text>
-        <text x="89" y="50" font-size="7.8" fill="#334155" text-anchor="middle">Edit 1 baris di file:</text>
-        <text x="89" y="64" font-size="8" font-weight="700" fill="#0F3D3E" text-anchor="middle">catalog-source/additions.csv</text>
-        <text x="89" y="80" font-size="7.6" fill="#64748B" text-anchor="middle">(atau ubah link Trakteer di</text>
-        <text x="89" y="92" font-size="7.6" fill="#64748B" text-anchor="middle">support.html &amp; manifest.json)</text>
-
-        <line x1="170" y1="65" x2="192" y2="65" stroke="#0F3D3E" stroke-width="1.5" marker-end="url(#a5)"/>
-
-        <rect x="194" y="16" width="164" height="98" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1.2"/>
-        <text x="276" y="34" font-size="8.8" font-weight="700" fill="#BEF264" text-anchor="middle">2. GitHub Actions Otomatis</text>
-        <text x="276" y="50" font-size="7.8" fill="#E2E8F0" text-anchor="middle">sync-catalog.yml menjalankan</text>
-        <text x="276" y="64" font-size="8" font-weight="700" fill="#FFFFFF" text-anchor="middle">scripts/build-catalog.mjs</text>
-        <text x="276" y="80" font-size="7.6" fill="#94A3B8" text-anchor="middle">Validasi skema, cek IFN,</text>
-        <text x="276" y="92" font-size="7.6" fill="#94A3B8" text-anchor="middle">publish JSON ke GitHub Pages</text>
-
-        <line x1="358" y1="65" x2="380" y2="65" stroke="#0F3D3E" stroke-width="1.5" marker-end="url(#a5)"/>
-
-        <rect x="382" y="16" width="164" height="98" rx="8" fill="#ECFDF5" stroke="#10B981" stroke-width="1.2"/>
-        <text x="464" y="34" font-size="8.8" font-weight="700" fill="#065F46" text-anchor="middle">3. Tombol Update Database</text>
-        <text x="464" y="50" font-size="7.8" fill="#047857" text-anchor="middle">User (opsional saat online)</text>
-        <text x="464" y="64" font-size="7.8" fill="#047857" text-anchor="middle">klik Update Database di</text>
-        <text x="464" y="78" font-size="7.8" fill="#047857" text-anchor="middle">sebelah Tambah Bahan</text>
-        <text x="464" y="94" font-size="7.5" fill="#065F46" text-anchor="middle">(Offline tetap jalan 100%)</text>
-
-        <line x1="546" y1="65" x2="568" y2="65" stroke="#0F3D3E" stroke-width="1.5" marker-end="url(#a5)"/>
-
-        <rect x="570" y="16" width="162" height="98" rx="8" fill="#FEFCE8" stroke="#F59E0B" stroke-width="1.3"/>
-        <text x="651" y="34" font-size="8.8" font-weight="700" fill="#92400E" text-anchor="middle">4. Merge Non-Destruktif</text>
-        <text x="651" y="50" font-size="7.8" fill="#78350F" text-anchor="middle">+ Tambah bahan resmi baru</text>
-        <text x="651" y="64" font-size="7.8" fill="#78350F" text-anchor="middle">✓ Bahan Custom (kuning)</text>
-        <text x="651" y="78" font-size="7.8" fill="#78350F" text-anchor="middle">  TIDAK PERNAH DIHAPUS</text>
-        <text x="651" y="94" font-size="7.6" fill="#78350F" text-anchor="middle">✓ Harga lokal user aman</text>
-      </svg>
-    </div>
-
-    <h3>5.2 Bahan Custom (Highlight Kuning) &amp; Pembaruan Link Trakteer</h3>
-    <ul class="clean-list">
-      <li><strong>Bahan Custom:</strong> Setiap bahan yang ditambah manual via <code>Tambah Bahan</code> otomatis mendapat latar <strong>highlight kuning</strong>, lencana <code>Custom</code>, dan filter tab khusus <strong>Bahan Custom</strong>, sambil tetap dikelompokkan dalam kelas bahan pakannya (Kelas 1-8).</li>
-      <li><strong>Update Link Trakteer (<code>Traktir cendol kreator</code>):</strong> Tombol dukungan mengarah ke <code>public/support.html</code> (redirect GitHub Pages) &amp; membaca <code>supportUrl</code> dari <code>manifest.json</code>. Mengubah URL di GitHub langsung memperbarui tujuan seluruh APK/EXE lama tanpa perlu rilis ulang.</li>
-    </ul>
-
-    <h3>5.3 Ekspor Laporan PDF Profesional Berlogo, Excel 4-Sheet &amp; Optimasi Android</h3>
-    <ul class="clean-list">
-      <li><strong>PDF Laporan Formulasi &amp; Lembar Timbang Gudang:</strong> Kini menyertakan <strong>logo resmi OpenFormu tertanam di kop surat</strong>, 4 kartu KPI eksekutif (Biaya/kg, Total Batch, Konsumsi Harian, Status &amp; Basis), tabel penimbangan presisi &amp; bulat, profil nutrien, catatan kadar air lapangan, dan 3 kolom pengesahan.</li>
-      <li><strong>Excel <code>.xlsx</code> 4-Sheet &amp; <code>.feed.json</code>:</strong> Menyediakan workbook 4 lembar kerja lengkap termasuk matriks 25 nutrien seluruh bahan dan transfer resep portabel.</li>
-      <li><strong>Penyempurnaan Android v1.0.0:</strong> Seluruh dialog di-portal ke lapisan teratas agar tidak pernah tertindih header, serta mode lanskap Android otomatis menyembunyikan header logo saat di-scroll ke bawah agar menyisakan tab <code>Bahan | Target | Hasil</code> di paling atas.</li>
-    </ul>`,
+    <p>
+      Sementara itu, halaman <strong>Resep &amp; Ekspor</strong> menyimpan seluruh proyek racikan favorit Anda secara offline.
+      Mulai edisi ini tersedia tombol <strong>Impor Resep</strong> untuk membuka file resep portabel yang dibagikan rekan atau konsultan
+      dari perangkat lain; jika ID resep kebetulan sama dengan proyek lama, OpenFormu otomatis memberi ID baru supaya resep lama tidak tertimpa.
+    </p>`,
   ),
 
-  // ================= PAGE 13: LAMPIRAN =================
+  // ================= HALAMAN 13: BAB 9.2 (EKSPOR) & BAB 10 (PRESISI LP) =================
   pageFrame(
     13,
     TOTAL_PAGES,
     `
     <div class="chapter-banner">
-      <div class="ch-eyebrow">LAMPIRAN REFERENSI CEPAT</div>
-      <h2>Matriks Keputusan: Situasi Lapangan -&gt; Fitur yang Tepat</h2>
+      <div class="ch-eyebrow">BAB 9 (LANJUTAN) &amp; BAB 10 · EKSPOR &amp; MODUL PRESISI</div>
+      <h2>Ekspor Laporan Offline &amp; Empat Modul Presisi LP</h2>
     </div>
 
-    <table class="data-table">
+    <div class="two-col shot-pair">
+      <div>
+        ${figureBlock(
+          SHOTS.exportDialog,
+          "Gambar 9.3. Dialog Ekspor Hasil Formulasi: PDF Laporan Lengkap berlogo, Lembar Timbang Gudang khusus operator, dan Workbook Excel 4-Sheet.",
+          "shot-img shot-pair-wide",
+        )}
+      </div>
+      <div>
+        ${figureBlock(
+          SHOTS.precisionDialog,
+          "Gambar 10.1. Dialog Pengaturan Presisi LP (Lanjutan) memuat 4 modul presisi yang masing-masing dilengkapi Panduan Praktis di dalamnya.",
+          "shot-img shot-pair-wide",
+        )}
+      </div>
+    </div>
+
+    <h3>9.2 Tiga format dokumen offline siap pakai</h3>
+    <table class="data-table compact">
       <thead>
-        <tr><th style="width:27%">Situasi / Tujuan di Lapangan</th><th style="width:37%">Fitur yang Disarankan</th><th>Yang Sebaiknya Dihindari / Dimatikan</th></tr>
+        <tr><th style="width:26%">Pilihan Ekspor</th><th style="width:44%">Isi Dokumen</th><th>Cocok Dibagikan ke</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>Laporan Formula Lengkap (PDF)</strong></td><td>Kop resmi berlogo OpenFormu, 4 kartu ringkasan biaya &amp; batch, komposisi presisi, capaian nutrien, catatan kadar air/keamanan, dan kolom pengesahan.</td><td>Pemilik peternakan, manajer kandang, atau arsip laporan praktikum.</td></tr>
+        <tr><td><strong>Lembar Timbang Gudang (PDF)</strong></td><td>Daftar bahan, berat timbang kg/gram, kotak centang penimbangan, <strong>tanpa kolom harga bahan</strong>.</td><td>Operator mixer di gudang pakan agar fokus menimbang dengan akurat.</td></tr>
+        <tr><td><strong>Workbook Excel (.xlsx) 4-Sheet</strong></td><td>Komposisi &amp; takaran (presisi &amp; bulat), konsumsi harian BK/As-Fed, profil nutrien, Harga Bayangan, dan matriks nutrien lengkap.</td><td>Analisis lanjutan di Excel/LibreOffice, pembukuan, atau tugas kuliah.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>10.1 Empat modul Presisi LP (aktifkan hanya saat dibutuhkan)</h3>
+    <ul class="clean-list tight">
+      <li><strong>1. Keseimbangan Nutrien (Rubber Band):</strong> aktif bawaan pada tingkat <code>Seimbang</code>. Menahan nutrien agar tidak melenceng ekstrem (misalnya protein terlalu meluber atau serat terlalu jatuh) tanpa mengubah batas keras maupun biaya riil pakan. Berjalan selaras secara teredam juga pada Mode <code>1 Angka</code>, dan otomatis jeda pada Mode 5 Chebyshev atau Optimasi Fraksional.</li>
+      <li><strong>2. Sasaran Objektif Fraksional (Biaya / Nutrien):</strong> mencari biaya termurah per satuan energi (<code>Rp / Mcal</code>) atau per % nutrien, cocok untuk pakan unggas <em>ad libitum</em> dengan rentang energi lebar.</li>
+      <li><strong>3. Formulasi Stokastik SLP:</strong> memperhitungkan simpangan baku bahan (<code>sigma</code> di Detail Bahan) agar peluang pemenuhan gizi tetap <code>90%-99%</code> walau mutu kiriman bahan naik-turun. Matikan bila belum memiliki data uji lab <code>sigma</code>.</li>
+      <li><strong>4. Matriks Multi-Enzim Sub-Aditif:</strong> menghitung pelepasan nutrien dari <code>Fitase</code>, <code>Xilanase</code>, dan <code>Protease</code> yang dibatasi substrat serta retensi panas peleting. <strong>Penting:</strong> hanya aktifkan jika enzim fisik benar-benar dicampurkan ke mixer.</li>
+    </ul>`,
+  ),
+
+  // ================= HALAMAN 14: BAB 11 (PENGATURAN, 3 MODE, 6 PALET, 8 BAHASA) =================
+  pageFrame(
+    14,
+    TOTAL_PAGES,
+    `
+    <div class="chapter-banner">
+      <div class="ch-eyebrow">BAB 11 · PERSONALISASI &amp; DATA LOKAL</div>
+      <h2>Pengaturan Tampilan, 6 Palet Warna &amp; 8 Bahasa</h2>
+    </div>
+
+    <div class="two-col shot-pair">
+      <div>
+        ${figureBlock(
+          SHOTS.settingsGeneral,
+          "Gambar 11.1. Tab Pengaturan Dasar: pemilih 8 Bahasa Antarmuka, Desimal Angka, Singkatan Nutrien, Basis Default, dan Ukuran Batch Default.",
+          "shot-img shot-pair-wide",
+        )}
+      </div>
+      <div>
+        ${figureBlock(
+          SHOTS.settingsThemes,
+          "Gambar 11.2. Panel Tema & Palet Warna (Terang/Gelap/Sistem, 6 palet warna, 3 mode tampilan) serta sakelar tunggal Efek Visual & Animasi.",
+          "shot-img shot-pair-wide",
+        )}
+      </div>
+    </div>
+
+    <h3>11.1 Memilih Mode Tampilan, Palet Warna, dan Bahasa</h3>
+    <div class="two-col">
+      <div>
+        <p class="small-note"><strong>Tiga Mode Tampilan Antarmuka:</strong></p>
+        <ul class="clean-list tight">
+          <li><strong>Standar (<code>Biasa</code>):</strong> tampilan bersih bernuansa matte dengan animasi ringan.</li>
+          <li><strong>Enhance (Default):</strong> permukaan kaca solid (<em>Solid Glass</em>) dengan kapsul navigasi <em>Liquid Glass</em> halus.</li>
+          <li><strong>Profesional:</strong> garis batas datar berkontras tinggi tanpa efek blur atau pendar, nyaman untuk kerja tabel berjam-jam.</li>
+        </ul>
+        <p class="small-note" style="margin-top:6px;">
+          <strong>8 Bahasa Antarmuka:</strong> Bahasa Indonesia (<code>id</code>), English (<code>en</code>), Español (<code>es</code>),
+          Français (<code>fr</code>), Deutsch (<code>de</code>), 简体中文 (<code>zh-CN</code>), 日本語 (<code>ja</code>), dan 한국어 (<code>ko</code>).
+          Anda juga bisa beralih cepat dari ikon bahasa dan tema di pojok kanan atas layar.
+        </p>
+      </div>
+      <div>
+        <p class="small-note"><strong>Enam Palet Warna (masing-masing mendukung Terang &amp; Gelap):</strong></p>
+        <table class="data-table compact">
+          <thead>
+            <tr><th>Nama Palet</th><th>Karakter Visual</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Indigo Glasial</strong></td><td>Biru glasial sejuk &amp; navy analitik (bawaan)</td></tr>
+            <tr><td><strong>Botani Emas</strong></td><td>Hijau zamrud agraria &amp; linen hangat</td></tr>
+            <tr><td><strong>Karbon Sitrus</strong></td><td>Kontras tinggi karbon &amp; aksen kuning sitrus</td></tr>
+            <tr><td><strong>Terrakota Lempung</strong></td><td>Nuansa lempung hangat &amp; batu pasir alami</td></tr>
+            <tr><td><strong>Kobalt Pesisir</strong></td><td>Biru kobalt mineral &amp; alabaster bersih</td></tr>
+            <tr><td><strong>Bordeaux Arsip</strong></td><td>Merah anggur arsip &amp; gading tenang</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="info-box slate">
+      <div class="box-title">Preferensi kerja, Efek Visual &amp; cadangan data lokal</div>
+      <p>
+        Atur <strong>Basis Perhitungan Default</strong> (<code>As-Fed</code> / <code>BK</code>) dan <strong>Ukuran Batch Adukan Default (kg)</strong>
+        agar setiap sesi baru langsung memakai kebiasaan gudang Anda. Bila memakai perangkat lawas atau ingin hemat baterai,
+        matikan sakelar <strong>Efek Visual &amp; Animasi</strong>. Di tab <strong>Pengaturan Lanjutan</strong>, gunakan tombol
+        <strong>Unduh Cadangan Data</strong> secara berkala untuk menyimpan cadangan lokal; tombol <strong>Reset Data Bawaan</strong>
+        menjaga resep Anda tetap aman, sedangkan <strong>Hapus Semua Data Lokal</strong> mengembalikan seluruh data dan tema ke kondisi awal pabrik.
+      </p>
+    </div>`,
+  ),
+
+  // ================= HALAMAN 15: BAB 12 (MOBILE ANDROID & LAPANGAN) =================
+  pageFrame(
+    15,
+    TOTAL_PAGES,
+    `
+    <div class="chapter-banner">
+      <div class="ch-eyebrow">BAB 12 · PENGGUNAAN DI PONSEL ANDROID</div>
+      <h2>Tampilan Mobile Android &amp; Kerja Praktis di Kandang</h2>
+    </div>
+
+    <div class="mobile-trio">
+      <div class="phone-card">
+        <div class="phone-bezel">
+          <img src="${SHOTS.mobileForm}" alt="Tampilan Mobile Formulasi Ransum" class="phone-img" />
+        </div>
+        <div class="phone-cap"><strong>A. Formulasi Ransum</strong><br/>Toolbar ringkas, tab 1. Bahan / 2. Target / 3. Hasil, dan bar estimasi biaya.</div>
+      </div>
+      <div class="phone-card">
+        <div class="phone-bezel">
+          <img src="${SHOTS.mobileResults}" alt="Tampilan Mobile Panel Hasil dan Batch Mixer" class="phone-img" />
+        </div>
+        <div class="phone-cap"><strong>B. Panel Hasil &amp; Batch</strong><br/>Toolbar bisa diringkas agar tombol skala adukan &amp; konsumsi harian lega.</div>
+      </div>
+      <div class="phone-card">
+        <div class="phone-bezel">
+          <img src="${SHOTS.mobileDb}" alt="Tampilan Mobile Database Bahan" class="phone-img" />
+        </div>
+        <div class="phone-cap"><strong>C. Database 355 Bahan</strong><br/>Pencarian cepat, filter 8 kelas IFN &amp; Bahan Custom, serta navigasi Liquid Glass.</div>
+      </div>
+    </div>
+
+    <h3>12.1 Navigasi satu tangan &amp; kenyamanan di kandang</h3>
+    <p>
+      Saat dipakai di HP Android (baik lewat aplikasi <code>.apk</code> maupun browser PWA yang dipasang ke layar utama),
+      OpenFormu otomatis memakai tema <strong>Terang</strong> agar tetap terbaca jelas di bawah sinar matahari kandang.
+      Di bagian bawah layar terdapat <strong>4 tombol navigasi utama</strong> (<code>Formulasi</code>, <code>Bahan</code>, <code>Resep</code>, dan <code>Menu</code>
+      untuk membuka Profil Ternak, Modul Lanjutan, dan Pengaturan).
+    </p>
+    <ul class="clean-list tight">
+      <li><strong>Gestur tekan-geser Liquid Glass &amp; swipe layar:</strong> Anda bisa mengetuk tab bawah seperti biasa, atau menahan lalu menggeser kapsul indikator ke kiri/kanan untuk berpindah mulus antar-halaman <code>Formulasi</code>, <code>Bahan</code>, dan <code>Resep</code>.</li>
+      <li><strong>Alur 3 langkah di layar sempit:</strong> di halaman Formulasi, pekerjaan dibagi rapi menjadi tab <code>1. Bahan</code>, <code>2. Target</code>, dan <code>3. Hasil</code>, disertai bar bawah berisi status <code>Optimal</code> dan tombol cepat <strong>Lihat Hasil</strong>.</li>
+      <li><strong>Ringkas toolbar &amp; dialog aman:</strong> tekan ikon panah di kanan atas toolbar untuk meringkas kontrol saat memeriksa hasil timbangan. Seluruh dialog dan pemilih kolom tampil penuh di lapisan teratas sehingga tidak pernah terpotong atau tertutup menu bawah.</li>
+    </ul>`,
+  ),
+
+  // ================= HALAMAN 16: LAMPIRAN (MATRIKS & CHECKLIST) =================
+  pageFrame(
+    16,
+    TOTAL_PAGES,
+    `
+    <div class="chapter-banner">
+      <div class="ch-eyebrow">LAMPIRAN · LEMBAR REFERENSI CEPAT</div>
+      <h2>Matriks Keputusan Lapangan &amp; Checklist Gudang</h2>
+    </div>
+
+    <h3>A. Situasi di lapangan -&gt; fitur yang tepat dipakai</h3>
+    <table class="data-table compact">
+      <thead>
+        <tr><th style="width:27%">Situasi atau Tujuan</th><th style="width:38%">Fitur yang Disarankan</th><th>Yang Sebaiknya Dimatikan / Dihindari</th></tr>
       </thead>
       <tbody>
         <tr>
-          <td><strong>Racikan harian peternak mandiri (hemat &amp; praktis)</strong></td>
-          <td>Mode <code>1. Hemat</code> atau <code>3. Seimbang</code>, Kolom <code>Dasar/Standar</code>, Batch Mixer 2 desimal.</td>
-          <td>Matikan Stokastik SLP, Fraksional, dan Multi-Enzim bila tidak ada data lab <code>sigma</code> atau enzim fisik.</td>
+          <td><strong>Racikan harian peternak mandiri</strong></td>
+          <td>Mode <code>1. Biaya Minimum</code> atau <code>3. Seimbang</code>, kolom <code>Dasar/Standar</code>, Batch Mixer.</td>
+          <td>Matikan Stokastik SLP, Fraksional, dan Multi-Enzim bila tidak ada data <code>sigma</code> atau enzim fisik.</td>
         </tr>
         <tr>
-          <td><strong>Sapi perah laktasi / penggemukan sapi potong</strong></td>
-          <td>Basis <code>BK (DM)</code>, Kalkulator Dinamis BB / Susu / PBBH, cek lencana <code>Ref. Literatur</code> EE/CF &amp; Evaluator Rumen.</td>
-          <td>Jangan pakai basis <code>As-Fed</code> saat mencampur hijauan basah dengan konsentrat kering.</td>
+          <td><strong>Sapi perah atau penggemukan sapi potong</strong></td>
+          <td>Basis <code>BK (DM)</code>, Kalkulator Sapi Dinamis (BB/PBBH/Susu), cek <code>Ref. Literatur</code> LK/SK &amp; Evaluator Rumen.</td>
+          <td>Jangan memakai basis <code>As-Fed</code> saat mencampur hijauan segar basah dengan konsentrat kering.</td>
         </tr>
         <tr>
-          <td><strong>Pemasok menawarkan bahan baru (CGM / DDGS / Kopra)</strong></td>
-          <td>Tab <code>Harga Bayangan</code> (cek Harga Impas &amp; Peta Tangga Harga Beli per 1 kg ransum).</td>
-          <td>Jangan menilai kelayakan bahan hanya dari harga/kg mentah tanpa melihat nilai nutrisinya.</td>
+          <td><strong>Pemasok menawarkan bahan alternatif</strong></td>
+          <td>Sub-tab <code>Harga Bayangan</code>: cek Harga Impas dan klik <strong>Hitung Tangga Harga</strong>.</td>
+          <td>Jangan menilai bahan hanya dari harga per kg murah tanpa memperhitungkan kandungan gizi riilnya.</td>
         </tr>
         <tr>
-          <td><strong>Stok bahan menumpuk di gudang</strong></td>
-          <td>Tab <code>What-If</code> (kunci porsi bahan tersebut lalu amati kenaikan biaya &amp; status nutrien).</td>
-          <td>Jangan mengunci terlalu banyak bahan sekaligus agar solver masih punya derajat kebebasan.</td>
+          <td><strong>Menghabiskan stok bahan di gudang</strong></td>
+          <td>Sub-tab <code>What-If</code>: kunci porsi bahan tersebut, lalu bandingkan selisih biaya dan nutriennya.</td>
+          <td>Jangan mengunci terlalu banyak bahan sekaligus agar solver masih punya ruang mencari campuran layak.</td>
         </tr>
         <tr>
-          <td><strong>Pabrik pakan komersial / unggas fase starter</strong></td>
-          <td>Kolom <code>Lanjutan</code> (<code>SID Lys</code>, <code>AvP</code>), Multi-Enzim (jika pakai fisik + retensi termal), Stokastik <code>95%</code>.</td>
-          <td>Jangan aktifkan <code>Toleransi Target</code> untuk sertifikasi mutu ketat; waspadai nilai <code>N/A</code>.</td>
+          <td><strong>Pakan starter komersial atau riset</strong></td>
+          <td>Kolom <code>Lanjutan</code> (<code>SID Lisin</code>, <code>AvP</code>, <code>dEB</code>), Multi-Enzim (jika dicampur fisik), Stokastik 95%.</td>
+          <td>Matikan <code>Toleransi Target</code> jika racikan harus memenuhi baku mutu ketat tanpa kelonggaran.</td>
         </tr>
         <tr>
-          <td><strong>Status <code>Formula Tidak Ditemukan</code> (Infeasible)</strong></td>
-          <td>Baca <code>Minimal IIS</code> pada banner diagnostik, cek bahan aktif &amp; tombol <code>Saran Bahan Indonesia</code>.</td>
-          <td>Jangan langsung memaksa <code>Toleransi Target</code> sebelum mengecek salah ketik <code>Min &gt; Max</code>.</td>
+          <td><strong>Muncul <code>Formula Tidak Ditemukan</code></strong></td>
+          <td>Baca kotak <strong>Minimal IIS</strong> di Panel Hasil, cek bahan aktif, dan gunakan tombol <strong>Saran Bahan</strong>.</td>
+          <td>Jangan langsung menyalakan <code>Toleransi Target</code> sebelum mengecek salah ketik <code>Min &gt; Max</code>.</td>
         </tr>
       </tbody>
     </table>
 
+    <h3>B. Checklist lima langkah sebelum mengaduk pakan</h3>
     <div class="info-box green">
-      <div class="box-title">Checklist Praktis Pencampuran di Kandang &amp; Gudang</div>
       <ul class="clean-list tight">
-        <li><strong>1. Cek Kadar Air Bahan Segar:</strong> Pelayuan hijauan konsisten menjaga bobot Bahan Kering tetap akurat sesuai formula.</li>
-        <li><strong>2. Pencampuran Bertahap (Pre-Mix):</strong> Bahan mikro (&lt; 2%: premiks, mineral, garam, asam amino) wajib dicampur dengan sedikit dedak/jagung dulu sebelum masuk mixer utama.</li>
-        <li><strong>3. Cetak Lembar Timbang Gudang:</strong> Gunakan mode <code>Lembar Timbang Gudang</code> agar operator fokus pada berat kg tanpa terganggu kolom harga.</li>
-        <li><strong>4. Sinkron Katalog Berkala:</strong> Saat terhubung Wi-Fi, tekan <code>Update Database</code> di menu Database untuk memperoleh bahan baru (Bahan Custom kuning Anda tetap aman).</li>
+        <li><strong>1. Cek kondisi basah-kering bahan segar.</strong> Layukan hijauan dengan lama waktu yang seragam (misalnya 6-12 jam) sebelum dicacah, lalu sesuaikan angka <code>BK %</code> di tabel bila hujan membuat rumput jauh lebih basah.</li>
+        <li><strong>2. Lakukan pre-mix untuk bahan mikro (&lt; 2%).</strong> Premiks vitamin-mineral, garam, kapur, DCP, dan asam amino sintetis sebaiknya dicampur dulu dengan 5-10 kg jagung atau dedak halus sebelum dituang ke mixer utama agar tersebar rata.</li>
+        <li><strong>3. Cetak Lembar Timbang Gudang untuk operator.</strong> Gunakan opsi PDF <code>Lembar Timbang Gudang</code> (tanpa kolom harga) supaya petugas gudang cukup mencentang berat kg/gram tiap bahan yang sudah ditimbang.</li>
+        <li><strong>4. Perhatikan peringatan konsentrat dan bahan berisiko.</strong> Jika memakai profil konsentrat murni ruminansia, pastikan ternak tetap mendapat 55%-65% hijauan. Batasi bahan ber-antinutrisi (lamtoro, singkong segar, bungkil biji kapas) pada <code>Max %</code> yang aman.</li>
+        <li><strong>5. Simpan cadangan data secara berkala.</strong> Setelah memasukkan banyak harga pasar atau bahan kustom, buka <code>Pengaturan -&gt; Pengaturan Lanjutan -&gt; Unduh Cadangan Data</code> agar arsip Anda aman saat berganti perangkat.</li>
       </ul>
     </div>
 
     <div class="info-box blue">
-      <div class="box-title">Ringkasan Pengaturan Default Lintas Perangkat (v1.0.0)</div>
+      <div class="box-title">Akses kode sumber, pembaruan &amp; kontribusi terbuka</div>
       <p>
-        <strong>PC / Desktop:</strong> Palet <code>Indigo Glasial</code> · Tema <strong>Gelap</strong> · Mode Antarmuka <strong>Enhanced</strong> · Performa <strong>Smooth</strong>.<br/>
-        <strong>Android (APK / Mobile Web):</strong> Palet <code>Indigo Glasial</code> · Tema <strong>Terang</strong> · Mode Antarmuka <strong>Enhanced</strong> · Performa <strong>Ringan</strong> (menonaktifkan blur berat &amp; noise SVG sambil menjaga warna, modal portal, dan scroll lanskap mulus).
+        OpenFormu dirilis di bawah <strong>Lisensi MIT</strong> dan bebas digunakan oleh peternak, koperasi, pabrik pakan kecil, maupun lembaga pendidikan.
+        Versi terbaru untuk Windows, Linux, Android, dan kode sumber lengkap tersedia di <strong>github.com/WidyatamaX/OpenFormu</strong>.
+        Pembaruan katalog bahan pakan dapat diunduh langsung dari tombol <code>Update Database</code> di dalam aplikasi.
       </p>
     </div>`,
   ),
@@ -922,189 +1151,229 @@ const html = `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="UTF-8" />
-<title>OpenFormu v1.0.0 - Booklet Panduan Lengkap</title>
+<title>OpenFormu v1.4.0 - Booklet Panduan Lengkap</title>
 <style>
   @page { size: A4 portrait; margin: 0; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
     margin: 0; padding: 0;
     font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
-    color: #0F172A; background: #FFFFFF; font-size: 9.4pt; line-height: 1.48;
+    color: #0F172A; background: #FFFFFF; font-size: 9.1pt; line-height: 1.46;
   }
   .page {
     width: 210mm; height: 297mm; position: relative; overflow: hidden;
     page-break-after: always; break-after: page;
-    display: flex; flex-direction: column;
+    display: flex; flex-direction: column; background: #FFFFFF;
   }
   .page:last-child { page-break-after: auto; break-after: auto; }
 
-  /* COVER PAGE */
+  /* SAMPUL */
   .cover-page {
-    background: radial-gradient(circle at 82% 18%, rgba(56, 78, 178, 0.35), transparent 48%),
-                radial-gradient(circle at 22% 88%, rgba(16, 185, 129, 0.28), transparent 52%),
-                linear-gradient(160deg, #0D1426 0%, #111C33 52%, #0B2627 100%);
+    background:
+      radial-gradient(circle at 82% 16%, rgba(67, 60, 208, 0.36), transparent 46%),
+      radial-gradient(circle at 18% 88%, rgba(17, 94, 62, 0.30), transparent 50%),
+      linear-gradient(158deg, #0D1526 0%, #152238 54%, #0B2524 100%);
     color: #F8FAFC; padding: 18mm 18mm 14mm 18mm; justify-content: space-between;
   }
   .cover-top { display: flex; align-items: center; justify-content: space-between; }
   .cover-brand { display: flex; align-items: center; gap: 12px; }
-  .cover-logo { width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+  .cover-logo { width: 50px; height: 50px; border-radius: 13px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42); }
   .cover-wordmark { font-size: 21pt; font-weight: 800; letter-spacing: -0.03em; color: #FFFFFF; line-height: 1.05; }
   .cover-wordmark span { color: #BEF264; }
-  .cover-sub { font-size: 8.5pt; color: #94A3B8; margin-top: 2px; }
+  .cover-sub { font-size: 8.5pt; color: #CBD5E1; margin-top: 2px; }
   .cover-pill {
     padding: 5px 14px; border-radius: 999px; border: 1px solid rgba(190, 242, 100, 0.55);
-    background: rgba(190, 242, 100, 0.12); color: #BEF264; font-size: 8.5pt; font-weight: 700;
+    background: rgba(190, 242, 100, 0.12); color: #BEF264; font-size: 8.4pt; font-weight: 700;
   }
   .cover-divider { height: 1px; background: rgba(148, 163, 184, 0.25); margin: 14px 0 22px 0; }
   .cover-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; }
   .cover-eyebrow {
-    font-size: 8.2pt; font-weight: 700; letter-spacing: 0.16em; color: #93C5FD; margin-bottom: 10px;
+    font-size: 8pt; font-weight: 700; letter-spacing: 0.14em; color: #93C5FD; margin-bottom: 10px;
   }
   .cover-hero h1 {
-    margin: 0 0 14px 0; font-size: 29pt; font-weight: 800; line-height: 1.13; letter-spacing: -0.025em; color: #FFFFFF;
+    margin: 0 0 14px 0; font-size: 30pt; font-weight: 800; line-height: 1.12; letter-spacing: -0.025em; color: #FFFFFF;
   }
-  .cover-lead { font-size: 10.2pt; line-height: 1.58; color: #CBD5E1; max-width: 96%; margin: 0 0 24px 0; }
+  .cover-lead { font-size: 10pt; line-height: 1.58; color: #CBD5E1; max-width: 96%; margin: 0 0 24px 0; }
   .cover-lead strong { color: #FFFFFF; }
   .cover-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
   .metric-card {
-    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(148, 163, 184, 0.24);
-    border-radius: 10px; padding: 13px 12px;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 10px; padding: 12px 11px;
   }
-  .metric-val { font-size: 13.5pt; font-weight: 800; color: #BEF264; line-height: 1.18; margin-bottom: 5px; }
-  .metric-desc { font-size: 7.8pt; color: #CBD5E1; line-height: 1.38; }
+  .metric-val { font-size: 13pt; font-weight: 800; color: #BEF264; line-height: 1.18; margin-bottom: 5px; }
+  .metric-desc { font-size: 7.7pt; color: #CBD5E1; line-height: 1.38; }
   .cover-callout {
-    background: rgba(15, 23, 42, 0.58); border: 1px solid rgba(99, 102, 241, 0.35);
-    border-left: 3.5px solid #818CF8; border-radius: 10px; padding: 14px 16px;
+    background: rgba(15, 23, 42, 0.58); border: 1px solid rgba(129, 140, 248, 0.36);
+    border-left: 3.5px solid #818CF8; border-radius: 10px; padding: 13px 15px;
   }
-  .cover-callout-title { font-size: 9pt; font-weight: 700; color: #FFFFFF; margin-bottom: 5px; }
-  .cover-callout p { margin: 0; font-size: 8.4pt; color: #CBD5E1; line-height: 1.52; }
-  .cover-callout code { background: #FFFFFF; color: #0F172A; padding: 1px 5px; border-radius: 4px; font-weight: 700; font-size: 7.8pt; }
+  .cover-callout-title { font-size: 8.9pt; font-weight: 700; color: #FFFFFF; margin-bottom: 5px; }
+  .cover-callout p { margin: 0; font-size: 8.2pt; color: #CBD5E1; line-height: 1.52; }
   .cover-footer {
-    display: flex; justify-content: space-between; font-size: 7.8pt; color: #94A3B8;
-    border-top: 1px solid rgba(148, 163, 184, 0.2); padding-top: 10px;
+    display: flex; justify-content: space-between; font-size: 7.7pt; color: #94A3B8;
+    border-top: 1px solid rgba(148, 163, 184, 0.22); padding-top: 10px;
   }
 
-  /* INNER PAGES CHROME */
+  /* CHROME HALAMAN ISI */
   .run-head {
-    display: flex; justify-content: space-between; padding: 10mm 16mm 3mm 16mm;
-    font-size: 7.6pt; color: #64748B; border-bottom: 1px solid #E2E8F0;
+    display: flex; justify-content: space-between; padding: 9mm 15mm 2.8mm 15mm;
+    font-size: 7.4pt; color: #64748B; border-bottom: 1px solid #E2E8F0;
   }
-  .page-body { flex: 1; padding: 6mm 16mm 4mm 16mm; }
+  .page-body { flex: 1; padding: 5.5mm 15mm 3.5mm 15mm; overflow: hidden; }
   .run-foot {
-    display: flex; justify-content: space-between; padding: 3mm 16mm 9mm 16mm;
-    font-size: 7.6pt; color: #64748B; border-top: 1px solid #E2E8F0;
+    display: flex; justify-content: space-between; padding: 2.8mm 15mm 8.5mm 15mm;
+    font-size: 7.4pt; color: #64748B; border-top: 1px solid #E2E8F0;
   }
   .run-foot strong { color: #0F172A; }
 
-  /* CHAPTER BANNER */
+  /* BANNER BAB & TIPOGRAFI */
   .chapter-banner {
-    background: linear-gradient(120deg, #0F172A 0%, #1E293B 100%);
-    border-left: 4px solid #818CF8; border-radius: 10px;
-    padding: 12px 16px; margin-bottom: 14px; color: #FFFFFF;
+    background: linear-gradient(120deg, #132238 0%, #1E293B 100%);
+    border-left: 4px solid #6366F1; border-radius: 9px;
+    padding: 10px 14px; margin-bottom: 11px; color: #FFFFFF; break-inside: avoid;
   }
-  .ch-eyebrow { font-size: 7.4pt; font-weight: 800; letter-spacing: 0.1em; color: #BEF264; margin-bottom: 3px; }
-  .chapter-banner h2 { margin: 0; font-size: 14.5pt; font-weight: 800; letter-spacing: -0.015em; }
+  .ch-eyebrow { font-size: 7.2pt; font-weight: 800; letter-spacing: 0.1em; color: #BEF264; margin-bottom: 2px; }
+  .chapter-banner h2 { margin: 0; font-size: 13.8pt; font-weight: 800; letter-spacing: -0.015em; line-height: 1.2; }
 
   h3 {
-    margin: 12px 0 6px 0; font-size: 10.6pt; font-weight: 800; color: #0F172A;
-    border-bottom: 1px solid #E2E8F0; padding-bottom: 3px;
+    margin: 9px 0 5px 0; font-size: 10.1pt; font-weight: 800; color: #0F172A;
+    border-bottom: 1px solid #E2E8F0; padding-bottom: 2.5px; break-after: avoid;
   }
-  p { margin: 0 0 8px 0; color: #1E293B; }
+  p { margin: 0 0 6.5px 0; color: #1E293B; }
+  .small-note { font-size: 8.3pt; line-height: 1.44; color: #334155; }
   code {
-    font-family: "JetBrains Mono", Consolas, monospace; font-size: 8.1pt;
+    font-family: "JetBrains Mono", Consolas, monospace; font-size: 7.9pt;
     background: #F1F5F9; border: 1px solid #E2E8F0; color: #0F3D3E;
-    padding: 0.5px 4px; border-radius: 4px;
+    padding: 0.5px 3.5px; border-radius: 4px;
   }
-  .muted { color: #64748B; font-size: 8pt; font-weight: 500; }
+  .muted { color: #64748B; font-size: 7.7pt; font-weight: 500; }
 
-  /* TOC */
+  /* DAFTAR ISI */
   .toc-box {
-    border: 1px solid #CBD5E1; border-radius: 10px; padding: 12px 16px;
-    background: #F8FAFC; margin-bottom: 12px;
+    border: 1px solid #CBD5E1; border-radius: 9px; padding: 10px 14px;
+    background: #F8FAFC; margin-bottom: 10px;
   }
-  .toc-group { margin-bottom: 8px; }
+  .toc-group { margin-bottom: 6px; }
   .toc-group:last-child { margin-bottom: 0; }
   .toc-main {
-    display: flex; align-items: baseline; gap: 10px; font-size: 9.2pt; color: #0F172A;
-    border-bottom: 1px dotted #CBD5E1; padding-bottom: 2px; margin-bottom: 3px;
+    display: flex; align-items: baseline; gap: 9px; font-size: 8.8pt; color: #0F172A;
+    border-bottom: 1px dotted #CBD5E1; padding-bottom: 2px; margin-bottom: 2px;
   }
-  .toc-main span { font-weight: 800; color: #4338CA; min-width: 56px; font-size: 8.4pt; }
+  .toc-main span { font-weight: 800; color: #433CD0; min-width: 54px; font-size: 8pt; }
   .toc-main strong { flex: 1; }
-  .toc-main em { font-style: normal; font-weight: 800; color: #0F172A; }
+  .toc-main em { font-style: normal; font-weight: 800; color: #0F172A; white-space: nowrap; }
   .toc-sub {
-    display: flex; align-items: baseline; gap: 10px; font-size: 8.4pt; color: #334155;
-    padding: 1.5px 0 1.5px 16px;
+    display: flex; align-items: baseline; gap: 8px; font-size: 8pt; color: #334155;
+    padding: 1px 0 1px 14px;
   }
-  .toc-sub span { color: #059669; font-weight: 700; min-width: 28px; }
+  .toc-sub span { color: #059669; font-weight: 700; min-width: 24px; }
   .toc-sub em { margin-left: auto; font-style: normal; font-weight: 700; color: #475569; }
 
-  /* TABLES */
+  /* TABEL */
   .data-table {
-    width: 100%; border-collapse: collapse; margin: 6px 0 10px 0; font-size: 8.4pt;
-    border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden;
+    width: 100%; border-collapse: collapse; margin: 5px 0 8px 0; font-size: 8.1pt;
+    border: 1px solid #CBD5E1; border-radius: 6px; overflow: hidden; break-inside: avoid;
   }
   .data-table th {
-    background: #1E293B; color: #FFFFFF; text-align: left; padding: 6.5px 8px;
-    font-weight: 700; font-size: 8.1pt;
+    background: #1A2B44; color: #FFFFFF; text-align: left; padding: 5.5px 7px;
+    font-weight: 700; font-size: 7.8pt;
   }
   .data-table td {
-    padding: 6px 8px; border-top: 1px solid #E2E8F0; vertical-align: top; color: #1E293B;
+    padding: 4.8px 7px; border-top: 1px solid #E2E8F0; vertical-align: top; color: #1E293B;
   }
   .data-table tbody tr:nth-child(even) { background: #F8FAFC; }
-  .data-table.compact td { padding: 5px 7px; font-size: 8.1pt; }
+  .data-table.compact td { padding: 4.4px 6.5px; font-size: 7.9pt; line-height: 1.38; }
 
-  /* LISTS */
-  .clean-list { margin: 4px 0 10px 0; padding-left: 16px; }
-  .clean-list li { margin-bottom: 5px; color: #1E293B; }
-  .clean-list.tight li { margin-bottom: 3.5px; font-size: 8.6pt; }
+  /* DAFTAR */
+  .clean-list { margin: 3px 0 7px 0; padding-left: 15px; }
+  .clean-list li { margin-bottom: 4px; color: #1E293B; }
+  .clean-list.tight li { margin-bottom: 3px; font-size: 8.2pt; line-height: 1.4; }
 
-  /* CALLOUTS & DIAGRAMS */
+  /* KOTAK INFO, DIAGRAM & LENCANA */
   .diagram-card {
-    border: 1px solid #CBD5E1; border-radius: 10px; background: #FFFFFF;
-    padding: 8px; margin: 6px 0 10px 0;
+    border: 1px solid #CBD5E1; border-radius: 9px; background: #FFFFFF;
+    padding: 6px; margin: 5px 0 8px 0; break-inside: avoid;
   }
-  .code-box {
-    background: #0F172A; color: #E2E8F0; border-radius: 8px; padding: 10px 14px;
-    font-family: "JetBrains Mono", Consolas, monospace; font-size: 8pt; line-height: 1.65;
-    margin: 6px 0 10px 0;
-  }
-  .code-box strong { color: #BEF264; }
   .info-box {
-    border-radius: 9px; padding: 10px 13px; margin: 8px 0; font-size: 8.6pt;
-    border: 1px solid #CBD5E1; border-left-width: 4px;
+    border-radius: 8px; padding: 8.5px 11px; margin: 6px 0; font-size: 8.2pt;
+    border: 1px solid #CBD5E1; border-left-width: 3.5px; break-inside: avoid;
   }
-  .info-box .box-title { font-weight: 800; font-size: 9pt; margin-bottom: 4px; }
-  .info-box p { margin: 0 0 4px 0; }
+  .info-box.compact-box { margin: 0; height: 100%; }
+  .info-box .box-title { font-weight: 800; font-size: 8.6pt; margin-bottom: 3.5px; }
+  .info-box p { margin: 0 0 3.5px 0; line-height: 1.42; }
   .info-box p:last-child { margin-bottom: 0; }
-  .info-box.blue { background: #EEF2FF; border-color: #C7D2FE; border-left-color: #4F46E5; }
+  .info-box.blue { background: #EEF2FF; border-color: #C7D2FE; border-left-color: #433CD0; }
   .info-box.blue .box-title { color: #312E81; }
-  .info-box.green { background: #ECFDF5; border-color: #A7F3D0; border-left-color: #059669; }
+  .info-box.green { background: #ECFDF5; border-color: #A7F3D0; border-left-color: #115E3E; }
   .info-box.green .box-title { color: #065F46; }
   .info-box.amber { background: #FFFBEB; border-color: #FDE68A; border-left-color: #D97706; }
   .info-box.amber .box-title { color: #92400E; }
   .info-box.slate { background: #F8FAFC; border-color: #CBD5E1; border-left-color: #334155; }
   .info-box.slate .box-title { color: #0F172A; }
 
-  /* FEATURE CARDS (BAB 4) */
+  .badge-pill {
+    display: inline-block; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 7.6pt;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .badge-pill.green { background: #ECFDF5; color: #065F46; border-color: #A7F3D0; }
+  .badge-pill.amber { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
+  .badge-pill.red { background: #FEF2F2; color: #991B1B; border-color: #FECACA; }
+
+  /* KARTU FITUR & DUA KOLOM */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin: 5px 0; align-items: stretch; }
   .feature-card {
-    border: 1px solid #CBD5E1; border-radius: 10px; padding: 10px 12px;
-    margin-bottom: 10px; background: #FFFFFF;
+    border: 1px solid #CBD5E1; border-radius: 9px; padding: 8.5px 11px;
+    margin: 7px 0; background: #FFFFFF; break-inside: avoid;
   }
-  .fc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
-  .fc-head h4 { margin: 0; font-size: 9.8pt; font-weight: 800; color: #0F172A; }
+  .fc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .fc-head h4 { margin: 0; font-size: 9.2pt; font-weight: 800; color: #0F172A; }
   .pill {
-    font-size: 7.4pt; font-weight: 700; color: #4338CA; background: #EEF2FF;
-    border: 1px solid #C7D2FE; border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+    font-size: 7.2pt; font-weight: 700; color: #433CD0; background: #EEF2FF;
+    border: 1px solid #C7D2FE; border-radius: 999px; padding: 2px 8px; white-space: nowrap;
   }
-  .fc-desc { font-size: 8.4pt; margin: 0 0 7px 0; color: #334155; }
-  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .do-box, .dont-box { border-radius: 7px; padding: 7px 9px; font-size: 8pt; }
-  .do-box { background: #ECFDF5; border: 1px solid #A7F3D0; }
-  .do-box strong { color: #065F46; display: block; margin-bottom: 3px; }
-  .dont-box { background: #FEF2F2; border: 1px solid #FECACA; }
-  .dont-box strong { color: #991B1B; display: block; margin-bottom: 3px; }
-  .do-box ul, .dont-box ul { margin: 0; padding-left: 14px; }
-  .do-box li, .dont-box li { margin-bottom: 2.5px; color: #1E293B; }
+  .fc-desc { font-size: 8.1pt; margin: 0; color: #334155; line-height: 1.44; }
+
+  /* BINGKAI TANGKAPAN LAYAR */
+  .shot-figure {
+    margin: 4px 0 8px 0; break-inside: avoid;
+  }
+  .shot-frame {
+    background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 8px;
+    padding: 4px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    display: flex; justify-content: center; align-items: center; overflow: hidden;
+  }
+  .shot-img {
+    display: block; width: 100%; height: auto; border-radius: 5px; object-fit: contain;
+  }
+  .shot-hero { max-height: 105mm; }
+  .shot-tall { max-height: 158mm; width: auto; max-width: 100%; }
+  .shot-wide { max-height: 108mm; }
+  .shot-med { max-height: 102mm; }
+  .shot-half { max-height: 94mm; }
+  .shot-pair { margin-top: 3px; margin-bottom: 7px; align-items: start; }
+  .shot-pair-img { max-height: 112mm; width: auto; max-width: 100%; }
+  .shot-pair-wide { max-height: 96mm; width: auto; max-width: 100%; }
+  .shot-figure figcaption {
+    margin-top: 4px; font-size: 7.5pt; color: #475569; line-height: 1.35; text-align: left;
+  }
+
+  /* TIGA FRAME MOBILE ANDROID */
+  .mobile-trio {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    margin: 6px 0 10px 0; break-inside: avoid;
+  }
+  .phone-card { display: flex; flex-direction: column; align-items: center; }
+  .phone-bezel {
+    background: #0F172A; border-radius: 16px; padding: 5px;
+    box-shadow: 0 5px 14px rgba(15, 23, 42, 0.16); border: 1px solid #334155;
+    width: 100%; max-width: 54mm;
+  }
+  .phone-img {
+    display: block; width: 100%; height: auto; border-radius: 11px;
+  }
+  .phone-cap {
+    margin-top: 5px; font-size: 7.5pt; color: #334155; text-align: center; line-height: 1.36;
+  }
+  .phone-cap strong { color: #0F172A; }
 </style>
 </head>
 <body>
@@ -1112,7 +1381,11 @@ ${pages.join("\n")}
 </body>
 </html>`;
 
-const tmpHtml = path.join(os.tmpdir(), `openformu-booklet-v1-${Date.now()}.html`);
+const emitHtmlArg = process.argv.find((arg) => arg.startsWith("--emit-html="));
+const tmpHtml = emitHtmlArg
+  ? path.resolve(emitHtmlArg.slice("--emit-html=".length).replace(/^["']|["']$/g, ""))
+  : path.join(os.tmpdir(), `openformu-booklet-v140-${Date.now()}.html`);
+fs.mkdirSync(path.dirname(tmpHtml), { recursive: true });
 fs.writeFileSync(tmpHtml, html, "utf8");
 const edgeBin = findEdgeBinary();
 const fileUrl = pathToFileURL(tmpHtml).href;
@@ -1130,7 +1403,9 @@ execFileSync(
   { stdio: "pipe" },
 );
 
-fs.rmSync(tmpHtml, { force: true });
+if (!emitHtmlArg) {
+  fs.rmSync(tmpHtml, { force: true });
+}
 const stat = fs.statSync(OUT_PDF);
 console.log(
   `[generate-guidebook-v1] Rendered ${TOTAL_PAGES}-page Skia/PDF -> ${OUT_PDF} (${stat.size} bytes)`,

@@ -1,8 +1,11 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import {
   Calculator,
+  Check,
+  ChevronDown,
   ClipboardList,
   FolderOpen,
+  Languages,
   Layers,
   Moon,
   Settings,
@@ -10,9 +13,11 @@ import {
   Wheat,
 } from "lucide-react";
 import type { AppRoute } from "../../hooks/use-prototype-store";
+import { SUPPORTED_LANGUAGES, getLanguageMeta, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, ThemeMode } from "../../types";
 import { cn } from "../../utils/cn";
+import { hapticSelection } from "../../utils/haptics";
 import { SheetDialog } from "../ui/SheetDialog";
 import { TrakteerSupportButton } from "../ui/TrakteerSupportButton";
 import { NAV_ITEMS, getNavLabel } from "./navigation-config";
@@ -31,6 +36,7 @@ export interface MobileNavDrawerProps {
   readonly theme: ThemeMode;
   readonly onToggleTheme: () => void;
   readonly onToggleLanguage: () => void;
+  readonly onSelectLanguage?: ((language: AppLanguage) => void) | undefined;
 }
 
 const PRIMARY_BOTTOM_NAV_ROUTES = new Set<AppRoute>(["formulation", "ingredients", "recipes"]);
@@ -62,22 +68,26 @@ export const MobileNavDrawer = memo(function MobileNavDrawer({
   theme,
   onToggleTheme,
   onToggleLanguage,
+  onSelectLanguage,
 }: MobileNavDrawerProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const [langPickerOpen, setLangPickerOpen] = useState(false);
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const visibleItems = secondaryOnly
     ? NAV_ITEMS.filter((item) => !PRIMARY_BOTTOM_NAV_ROUTES.has(item.id))
     : NAV_ITEMS;
+  const activeLangMeta = getLanguageMeta(language);
 
   return (
     <SheetDialog
       open={open}
       onClose={onClose}
-      title={language === "id" ? "Menu & Pengaturan" : "Menu & Settings"}
-      subtitle={
-        language === "id"
-          ? "Profil ternak, modul lanjutan, dan preferensi tampilan"
-          : "Livestock profiles, advanced modules, and display preferences"
-      }
+      language={language}
+      title={pickLang(language, "Menu & Pengaturan", "Menu & Settings")}
+      subtitle={pickLang(
+        language,
+        "Profil ternak, modul lanjutan, dan preferensi tampilan",
+        "Livestock profiles, advanced modules, and display preferences",
+      )}
       variant="responsive"
     >
       <div className="space-y-4">
@@ -95,6 +105,7 @@ export const MobileNavDrawer = memo(function MobileNavDrawer({
               <button
                 key={item.id}
                 type="button"
+                data-nav-route={item.id}
                 aria-current={active ? "page" : undefined}
                 onClick={() => {
                   onNavigate(item.id);
@@ -113,7 +124,7 @@ export const MobileNavDrawer = memo(function MobileNavDrawer({
                 )}
               >
                 {renderIcon(item.id)}
-                <span>{getNavLabel(item, language)}</span>
+                <span className="min-w-0 truncate">{getNavLabel(item, language)}</span>
               </button>
             );
           })}
@@ -124,40 +135,95 @@ export const MobileNavDrawer = memo(function MobileNavDrawer({
             type="button"
             onClick={onToggleTheme}
             className={cn(
-              "flex min-h-11 cursor-pointer items-center justify-center gap-2 text-sm font-semibold text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
+              "flex min-h-11 min-w-0 cursor-pointer items-center justify-center gap-2 px-2.5 text-xs font-semibold text-[var(--text-primary)] sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
               isAntiSlop
                 ? "rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:bg-[var(--bg-sunken)]"
                 : "neu-pill-btn rounded-xl",
             )}
           >
             {theme === "light" ? (
-              <Moon className="h-4 w-4" aria-hidden="true" />
+              <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
             ) : (
-              <Sun className="h-4 w-4" aria-hidden="true" />
+              <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
-            <span>
+            <span className="truncate">
               {theme === "light"
-                ? language === "id"
-                  ? "Mode Gelap"
-                  : "Dark Mode"
-                : language === "id"
-                  ? "Mode Terang"
-                  : "Light Mode"}
+                ? pickLang(language, "Mode Gelap", "Dark Mode")
+                : pickLang(language, "Mode Terang", "Light Mode")}
             </span>
           </button>
           <button
             type="button"
-            onClick={onToggleLanguage}
+            aria-expanded={onSelectLanguage ? langPickerOpen : undefined}
+            onClick={() => {
+              hapticSelection();
+              if (onSelectLanguage) {
+                setLangPickerOpen((prev) => !prev);
+              } else {
+                onToggleLanguage();
+              }
+            }}
             className={cn(
-              "flex min-h-11 cursor-pointer items-center justify-center text-sm font-bold uppercase text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
+              "flex min-h-11 min-w-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 text-xs font-bold uppercase text-[var(--text-primary)] sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
               isAntiSlop
                 ? "rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] hover:bg-[var(--bg-sunken)]"
                 : "neu-pill-btn rounded-xl",
             )}
           >
-            {language === "id" ? "Bahasa: ID" : "Language: EN"}
+            <Languages
+              className="h-4 w-4 shrink-0 text-[var(--color-primary)]"
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              {pickLang(language, "Bahasa", "Language")}: {activeLangMeta.shortCode}
+            </span>
+            {onSelectLanguage && (
+              <ChevronDown
+                data-open={langPickerOpen ? "true" : "false"}
+                className="mi-accordion-chevron h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+            )}
           </button>
         </div>
+
+        {onSelectLanguage && (
+          <div
+            className="mi-accordion-body"
+            data-open={langPickerOpen ? "true" : "false"}
+            aria-hidden={!langPickerOpen}
+            inert={!langPickerOpen}
+          >
+            <div>
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
+                {SUPPORTED_LANGUAGES.map((item) => {
+                  const selected = item.code === language;
+                  return (
+                    <button
+                      key={item.code}
+                      type="button"
+                      tabIndex={langPickerOpen ? 0 : -1}
+                      onClick={() => {
+                        hapticSelection();
+                        onSelectLanguage(item.code);
+                        setLangPickerOpen(false);
+                      }}
+                      className={cn(
+                        "flex min-h-10 min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors",
+                        selected
+                          ? "bg-[var(--primary-soft)] font-bold text-[var(--color-primary)]"
+                          : "font-medium text-[var(--text-primary)] hover:bg-[var(--bg-sunken)]",
+                      )}
+                    >
+                      <span className="min-w-0 truncate">{item.nativeName}</span>
+                      {selected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
 
         <TrakteerSupportButton
           variant="sidebar"

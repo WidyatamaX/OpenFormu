@@ -1,8 +1,9 @@
 import type { ClipboardEvent, KeyboardEvent } from "react";
-import { useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
 import { formatNumberLocale, parseLocaleDecimal } from "../../utils/locale-number";
+import { subscribeSessionReset } from "../../utils/session-reset-bus";
 
 export interface NumericCellInputProps {
   readonly value: number | null | undefined;
@@ -33,7 +34,7 @@ export interface NumericCellInputProps {
  * mengizinkan pengosongan penuh ("") saat mengetik tanpa memaksa angka 0,
  * rata kanan tabular-nums, dan mendukung navigasi keyboard antar-baris.
  */
-export function NumericCellInput({
+export const NumericCellInput = memo(function NumericCellInput({
   value,
   onCommit,
   ariaLabel,
@@ -56,7 +57,7 @@ export function NumericCellInput({
   onPaste,
   className,
 }: NumericCellInputProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const resolvedPlaceholder = placeholder ?? (isAntiSlop ? "-" : "-");
   const formatDisplay = (val: number | null | undefined) =>
     val === null || val === undefined ? "" : formatNumberLocale(val, fractionDigits);
@@ -64,7 +65,27 @@ export function NumericCellInput({
   const [draft, setDraft] = useState<string>(() => formatDisplay(value));
   const [focused, setFocused] = useState(false);
   const [parseError, setParseError] = useState(false);
+  const [prevExternalValue, setPrevExternalValue] = useState(value);
   const dirtyRef = useRef(false);
+
+  if (prevExternalValue !== value) {
+    setPrevExternalValue(value);
+    if (!focused) {
+      setParseError(false);
+      setDraft(formatDisplay(value));
+    }
+  }
+
+  useEffect(() => {
+    if (!parseError) return undefined;
+    return subscribeSessionReset(() => {
+      setParseError(false);
+      setDraft(
+        value === null || value === undefined ? "" : formatNumberLocale(value, fractionDigits),
+      );
+      dirtyRef.current = false;
+    });
+  }, [parseError, value, fractionDigits]);
 
   const displayedValue = focused || parseError ? draft : formatDisplay(value);
 
@@ -139,6 +160,7 @@ export function NumericCellInput({
       }
       data-grid-row={gridRow}
       data-grid-col={gridCol}
+      data-compact-input="true"
       disabled={disabled}
       placeholder={resolvedPlaceholder}
       value={displayedValue}
@@ -193,7 +215,7 @@ export function NumericCellInput({
       }}
       onKeyDown={handleKeyDown}
       className={cn(
-        "min-h-11 min-w-0 border px-1.5 py-1 text-right text-sm font-medium tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-[border-color,background-color,box-shadow] duration-150 focus-visible:border-[var(--color-primary)] focus-visible:bg-[var(--bg-surface-elevated)] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-55 md:min-h-7 md:py-0.5 md:text-xs",
+        "min-h-11 min-w-0 border px-1.5 py-1 text-right font-sans text-xs font-semibold tabular-nums text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-[border-color,background-color] duration-150 focus-visible:border-[var(--color-primary)] focus-visible:bg-[var(--bg-surface-elevated)] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-55 md:min-h-7 md:py-0.5 md:text-xs",
         !hasExplicitWidth && "w-full",
         isAntiSlop
           ? "rounded-md border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] hover:border-[var(--border-strong)]"
@@ -204,4 +226,4 @@ export function NumericCellInput({
       )}
     />
   );
-}
+});

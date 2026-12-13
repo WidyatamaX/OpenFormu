@@ -9,8 +9,9 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Columns3, GripVertical, RotateCcw, Sliders, X } from "lucide-react";
-import { resolveFeedClass } from "../../data/feed-classes";
+import { getFeedClassCached } from "../database/ingredientIndexCache";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
@@ -145,7 +146,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
   const hasInclusion = inclusionPct > 0.005;
   const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
   const compactName = nameColWidth < 145;
-  const feedClass = resolveFeedClass(ing);
+  const feedClass = getFeedClassCached(ing);
   const dmDigits = resolveDisplayDigits("%", "dm", decimalPlaces, ing.dryMatter);
   const minDigits = resolveDisplayDigits("%", "min", decimalPlaces, min);
   const maxDigits = resolveDisplayDigits("%", "max", decimalPlaces, max);
@@ -158,12 +159,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
         !isActive && "opacity-55",
       )}
     >
-      <td
-        className={cn(
-          "w-11 border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface-elevated))] px-1 py-1 text-center transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface))] md:sticky md:left-0 md:z-10 md:w-10 md:px-1.5 md:py-1.5",
-          !isAntiSlop && "backdrop-blur-md",
-        )}
-      >
+      <td className="w-11 border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface-elevated))] px-1 py-1 text-center transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface))] md:sticky md:left-0 md:z-10 md:w-10 md:px-1.5 md:py-1.5">
         <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center md:min-h-0 md:min-w-0">
           <input
             type="checkbox"
@@ -184,7 +180,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
         title={displayName}
         className={cn(
           "border-r border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-surface-elevated))] px-2 py-1.5 transition-colors group-hover:bg-[var(--glass-row-hover,var(--bg-surface))] md:sticky md:left-10 md:z-10",
-          !isAntiSlop && "shadow-[4px_0_12px_-4px_rgba(0,0,0,0.08)] backdrop-blur-md",
+          !isAntiSlop && "shadow-[2px_0_8px_-4px_rgba(0,0,0,0.08)]",
         )}
       >
         <div className="flex items-center justify-between gap-1.5">
@@ -214,7 +210,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
           </div>
           {!compactName && (
             <Badge tone={ing.basis === "as_fed" ? "neutral" : "emerald"}>
-              {ing.basis === "as_fed" ? "AF" : "BK"}
+              {ing.basis === "as_fed" ? "AF" : pickLang(language, "BK", "DM")}
             </Badge>
           )}
         </div>
@@ -289,6 +285,8 @@ const IngredientTableRow = memo(function IngredientTableRow({
           <td className="w-[68px] min-w-[68px] px-2 py-1">
             <NumericCellInput
               value={min}
+              min={0}
+              max={100}
               fractionDigits={minDigits}
               gridRow={rowIdx}
               gridCol="min"
@@ -298,7 +296,10 @@ const IngredientTableRow = memo(function IngredientTableRow({
               ariaLabel={`Min % ${ing.name}`}
               onCommit={(next) =>
                 onUpdateIngredient(ing.id, {
-                  inclusion: { ...ing.inclusion, min: next ?? 0 },
+                  inclusion: {
+                    ...ing.inclusion,
+                    min: Math.max(0, Math.min(100, next ?? 0)),
+                  },
                 })
               }
             />
@@ -307,6 +308,8 @@ const IngredientTableRow = memo(function IngredientTableRow({
           <td className="w-[68px] min-w-[68px] px-2 py-1">
             <NumericCellInput
               value={max}
+              min={0}
+              max={100}
               fractionDigits={maxDigits}
               gridRow={rowIdx}
               gridCol="max"
@@ -316,7 +319,10 @@ const IngredientTableRow = memo(function IngredientTableRow({
               ariaLabel={`Max % ${ing.name}`}
               onCommit={(next) =>
                 onUpdateIngredient(ing.id, {
-                  inclusion: { ...ing.inclusion, max: next ?? 100 },
+                  inclusion: {
+                    ...ing.inclusion,
+                    max: Math.max(0, Math.min(100, next ?? 100)),
+                  },
                 })
               }
             />
@@ -349,16 +355,21 @@ const IngredientTableRow = memo(function IngredientTableRow({
           : isEnergySlot
             ? "w-[74px] min-w-[74px] max-w-[74px]"
             : "w-[58px] min-w-[58px] max-w-[58px]";
+        const nutSourceBasis = nut.defaultBasis ?? ing.basis;
         const canConvertBasis =
           activeBasis !== undefined &&
-          activeBasis !== ing.basis &&
+          activeBasis !== nutSourceBasis &&
           ing.dryMatter > 0 &&
           ing.dryMatter <= 100;
 
         if (isDerivedNutrient(nut.id)) {
           const derivedRaw = resolveNutrientValue(ing, nut.id);
           const derivedVal =
-            derivedRaw !== null && canConvertBasis && activeBasis
+            derivedRaw !== null &&
+            activeBasis !== undefined &&
+            activeBasis !== ing.basis &&
+            ing.dryMatter > 0 &&
+            ing.dryMatter <= 100
               ? convertNutrientValue(derivedRaw, ing.basis, activeBasis, ing.dryMatter)
               : derivedRaw;
           return (
@@ -376,7 +387,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
         const rawVal = ing.nutrients[nut.id];
         const val =
           rawVal !== null && rawVal !== undefined && canConvertBasis && activeBasis
-            ? convertNutrientValue(rawVal, ing.basis, activeBasis, ing.dryMatter)
+            ? convertNutrientValue(rawVal, nutSourceBasis, activeBasis, ing.dryMatter)
             : rawVal;
         const isNull = val === null || val === undefined;
         const digits = resolveDisplayDigits(nut.unit, nut.id, decimalPlaces, val);
@@ -404,7 +415,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
                 }
                 const storedVal =
                   next !== null && canConvertBasis && activeBasis
-                    ? convertNutrientValue(next, activeBasis, ing.basis, ing.dryMatter)
+                    ? convertNutrientValue(next, activeBasis, nutSourceBasis, ing.dryMatter)
                     : next;
                 onUpdateIngredient(ing.id, {
                   nutrients: { ...ing.nutrients, [nut.id]: storedVal },
@@ -497,7 +508,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
   onResetIngredientSessionEdit,
 }: IngredientDesktopTableProps) {
   const themeCtx = useOptionalThemeContext();
-  const isAntiSlop = themeCtx?.uiMode === "anti-slop";
+  const isAntiSlop = themeCtx?.uiMode === "profesional";
   const [pasteNotice, setPasteNotice] = useState<{
     readonly text: string;
     readonly warnings: readonly string[];
@@ -580,7 +591,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
       }
     };
 
-    window.addEventListener("resize", handleResize);
+    window.addEventListener("resize", handleResize, { passive: true });
     window.addEventListener("mousedown", handleOutside);
     window.addEventListener("keydown", handleKeyDown, true);
     return () => {
@@ -612,26 +623,50 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
   useEffect(() => {
     if (!isResizing) return;
 
+    let rafId: number | null = null;
+    let pendingWidth: number | null = null;
+
+    const flushWidth = () => {
+      rafId = null;
+      if (pendingWidth !== null) {
+        setNameColWidth(pendingWidth);
+        pendingWidth = null;
+      }
+    };
+
     const handleMove = (event: PointerEvent) => {
       const state = dragStateRef.current;
       if (!state) return;
-      const next = Math.max(
+      pendingWidth = Math.max(
         MIN_NAME_COL_WIDTH,
         Math.min(MAX_NAME_COL_WIDTH, Math.round(state.startWidth + (event.clientX - state.startX))),
       );
-      setNameColWidth(next);
+      if (rafId === null) {
+        rafId = requestAnimationFrame(flushWidth);
+      }
     };
 
     const handleUp = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (pendingWidth !== null) {
+        setNameColWidth(pendingWidth);
+        pendingWidth = null;
+      }
       dragStateRef.current = null;
       setIsResizing(false);
     };
 
     window.addEventListener("pointermove", handleMove);
     window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
     };
   }, [isResizing]);
 
@@ -722,6 +757,25 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
     return cols;
   }, [coreCols.price, coreCols.dm, coreCols.bounds, visibleNutrients]);
 
+  const pasteContextRef = useRef({
+    activeBasis,
+    allIngredients,
+    ingredients,
+    language,
+    orderedCols,
+    visibleNutrients,
+  });
+  useEffect(() => {
+    pasteContextRef.current = {
+      activeBasis,
+      allIngredients,
+      ingredients,
+      language,
+      orderedCols,
+      visibleNutrients,
+    };
+  }, [activeBasis, allIngredients, ingredients, language, orderedCols, visibleNutrients]);
+
   const handleCellPaste = useCallback(
     (startRowIdx: number, startColKey: PasteColumnKey, event: ClipboardEvent<HTMLInputElement>) => {
       if (!onBatchIngredientsUpdate) return;
@@ -729,15 +783,16 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
         event.clipboardData.getData("text/plain") || event.clipboardData.getData("text") || "";
       if (!clipboardText) return;
 
+      const ctx = pasteContextRef.current;
       const outcome = applyTsvGridPaste({
         clipboardText,
-        activeIngredients: ingredients,
-        allIngredients: allIngredients ?? ingredients,
-        orderedCols,
+        activeIngredients: ctx.ingredients,
+        allIngredients: ctx.allIngredients ?? ctx.ingredients,
+        orderedCols: ctx.orderedCols,
         startRowIdx,
         startColKey,
-        customNutrients: visibleNutrients,
-        ...(activeBasis !== undefined ? { activeBasis } : {}),
+        customNutrients: ctx.visibleNutrients,
+        ...(ctx.activeBasis !== undefined ? { activeBasis: ctx.activeBasis } : {}),
       });
 
       if (!outcome.isGrid) return;
@@ -748,22 +803,14 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
       }
       setPasteNotice({
         text: pickLang(
-          language,
+          ctx.language,
           `${outcome.appliedCells} sel ditempel dari spreadsheet.`,
           `${outcome.appliedCells} cells pasted from spreadsheet.`,
         ),
         warnings: outcome.warnings,
       });
     },
-    [
-      activeBasis,
-      allIngredients,
-      ingredients,
-      language,
-      onBatchIngredientsUpdate,
-      orderedCols,
-      visibleNutrients,
-    ],
+    [onBatchIngredientsUpdate],
   );
 
   const inclusionTooltip = pickLang(
@@ -1036,7 +1083,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                       return (
                         <div key={groupKey} className="border-t border-[var(--border-subtle)] pt-2">
                           <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
-                            {language === "id" ? groupMeta.id : groupMeta.en}
+                            {pickLang(language, groupMeta.id, groupMeta.en)}
                           </p>
                           <div className="grid grid-cols-2 gap-1.5">
                             {nuts.map((nut) => {
@@ -1068,14 +1115,21 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
               );
 
               if (isMobileViewport) {
-                return (
+                const mobileOverlay = (
                   <div
-                    className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55"
-                    onClick={() => closePopover({ restoreFocus: true })}
+                    className="safe-area-dialog-backdrop fixed inset-0 z-[90] flex items-end justify-center bg-black/55"
+                    onMouseDown={(event) => {
+                      if (event.target === event.currentTarget) {
+                        closePopover({ restoreFocus: true });
+                      }
+                    }}
                   >
                     {dialogBody}
                   </div>
                 );
+                return typeof document !== "undefined"
+                  ? createPortal(mobileOverlay, document.body)
+                  : mobileOverlay;
               }
 
               return dialogBody;
@@ -1105,24 +1159,14 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
       <div
         style={{ touchAction: "pan-x pan-y" }}
         className={cn(
-          "custom-scrollbar relative min-h-0 overflow-auto rounded-xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface-elevated))]",
+          "custom-scrollbar relative min-h-0 overflow-auto overscroll-x-contain overscroll-y-auto rounded-xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface-elevated))]",
           scrollMaxHeightClass ?? "flex-1",
         )}
       >
         <table className="w-max min-w-full border-collapse text-left text-xs">
-          <thead
-            className={cn(
-              "sticky top-0 z-20 bg-[var(--glass-sticky-bg,var(--bg-sunken))] text-[11px] font-bold tracking-wide text-[var(--text-secondary)]",
-              !isAntiSlop && "backdrop-blur-md",
-            )}
-          >
+          <thead className="sticky top-0 z-20 bg-[var(--glass-sticky-bg,var(--bg-sunken))] text-[11px] font-bold tracking-wide text-[var(--text-secondary)]">
             <tr>
-              <th
-                className={cn(
-                  "w-11 border-r border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-sunken))] px-1.5 py-2 text-center md:sticky md:left-0 md:z-30 md:w-10",
-                  !isAntiSlop && "backdrop-blur-md",
-                )}
-              >
+              <th className="w-11 border-r border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-sunken))] px-1.5 py-2 text-center md:sticky md:left-0 md:z-30 md:w-10">
                 {pickLang(language, "Aktif", "Active")}
               </th>
               <th
@@ -1133,7 +1177,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                 }}
                 className={cn(
                   "relative border-r border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-sticky-bg,var(--bg-sunken))] py-2 pr-5 pl-2.5 md:sticky md:left-10 md:z-30",
-                  !isAntiSlop && "shadow-[4px_0_12px_-4px_rgba(0,0,0,0.1)] backdrop-blur-md",
+                  !isAntiSlop && "shadow-[2px_0_8px_-4px_rgba(0,0,0,0.1)]",
                 )}
               >
                 <div className="flex items-center justify-between gap-1">
@@ -1151,7 +1195,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
                       "Perlebar tampilan nama bahan",
                       "Expand ingredient name width",
                     )}
-                    className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[10px] font-bold text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)]"
+                    className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[10px] font-bold text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)] md:h-5 md:w-5 md:min-h-0 md:min-w-0"
                   >
                     ↔
                   </button>

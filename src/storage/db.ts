@@ -144,33 +144,34 @@ async function seedDatabase(
   const tx = db.transaction([...stores], "readwrite");
 
   const ingStore = tx.objectStore("ingredients");
-  await ingStore.clear();
+  const pendingOps: Array<Promise<unknown>> = [ingStore.clear()];
   for (const item of MOCK_INGREDIENTS) {
-    await ingStore.put(item);
+    pendingOps.push(ingStore.put(item));
   }
 
   const reqStore = tx.objectStore("requirements");
-  await reqStore.clear();
+  pendingOps.push(reqStore.clear());
   for (const req of MOCK_REQUIREMENTS) {
-    await reqStore.put(req);
+    pendingOps.push(reqStore.put(req));
   }
 
   const sessionStore = tx.objectStore("active_session");
-  await sessionStore.put(defaultSession, "current");
+  pendingOps.push(sessionStore.put(defaultSession, "current"));
 
   let savedRecipes: readonly Recipe[] = MOCK_SAVED_RECIPES;
   let preferences: UserPreferences = DEFAULT_PREFERENCES;
 
   if (options.includeRecipesAndPrefs) {
     const recStore = tx.objectStore("recipes");
-    await recStore.clear();
+    pendingOps.push(recStore.clear());
     for (const rec of MOCK_SAVED_RECIPES) {
-      await recStore.put(rec);
+      pendingOps.push(recStore.put(rec));
     }
     const prefStore = tx.objectStore("preferences");
-    await prefStore.put(DEFAULT_PREFERENCES, "user");
+    pendingOps.push(prefStore.put(DEFAULT_PREFERENCES, "user"));
   }
 
+  await Promise.all(pendingOps);
   await tx.done;
 
   if (!options.includeRecipesAndPrefs) {
@@ -628,10 +629,11 @@ export async function saveIngredientsToDb(
   try {
     db = await openOpenFormuDb(dbName);
     const tx = db.transaction("ingredients", "readwrite");
-    await tx.store.clear();
+    const ops: Array<Promise<unknown>> = [tx.store.clear()];
     for (const item of items) {
-      await tx.store.put(item);
+      ops.push(tx.store.put(item));
     }
+    await Promise.all(ops);
     await tx.done;
   } catch {
     // Graceful no-op pada lingkungan privat / kuota penuh
@@ -649,10 +651,11 @@ export async function saveRequirementsToDb(
   try {
     db = await openOpenFormuDb(dbName);
     const tx = db.transaction("requirements", "readwrite");
-    await tx.store.clear();
+    const ops: Array<Promise<unknown>> = [tx.store.clear()];
     for (const item of items) {
-      await tx.store.put(item);
+      ops.push(tx.store.put(item));
     }
+    await Promise.all(ops);
     await tx.done;
   } catch {
     // Graceful no-op
@@ -670,10 +673,11 @@ export async function saveRecipesToDb(
   try {
     db = await openOpenFormuDb(dbName);
     const tx = db.transaction("recipes", "readwrite");
-    await tx.store.clear();
+    const ops: Array<Promise<unknown>> = [tx.store.clear()];
     for (const item of items) {
-      await tx.store.put(item);
+      ops.push(tx.store.put(item));
     }
+    await Promise.all(ops);
     await tx.done;
   } catch {
     // Graceful no-op
@@ -714,17 +718,43 @@ export async function savePreferencesToDb(
   }
 }
 
+const snapshotSliceBytesCache = new WeakMap<object, number>();
+let sharedTextEncoder: TextEncoder | null = null;
+
+function utf8ByteLength(text: string): number {
+  if (typeof TextEncoder !== "undefined") {
+    if (!sharedTextEncoder) {
+      sharedTextEncoder = new TextEncoder();
+    }
+    return sharedTextEncoder.encode(text).length;
+  }
+  return text.length;
+}
+
+function getCachedSliceBytes(value: object): number {
+  const cached = snapshotSliceBytesCache.get(value);
+  if (cached !== undefined) return cached;
+  const bytes = utf8ByteLength(JSON.stringify(value));
+  snapshotSliceBytesCache.set(value, bytes);
+  return bytes;
+}
+
+// Byte overhead of `{"ingredients":,"requirements":,"savedRecipes":,"preferences":}`
+const SNAPSHOT_WRAPPER_BYTES = 63;
+
 export function estimateSnapshotBytes(snapshot: {
   readonly ingredients: readonly Ingredient[];
   readonly requirements: readonly Requirement[];
   readonly savedRecipes: readonly Recipe[];
   readonly preferences: UserPreferences;
 }): number {
-  const json = JSON.stringify(snapshot);
-  if (typeof TextEncoder !== "undefined") {
-    return new TextEncoder().encode(json).length;
-  }
-  return json.length;
+  return (
+    SNAPSHOT_WRAPPER_BYTES +
+    getCachedSliceBytes(snapshot.ingredients) +
+    getCachedSliceBytes(snapshot.requirements) +
+    getCachedSliceBytes(snapshot.savedRecipes) +
+    getCachedSliceBytes(snapshot.preferences)
+  );
 }
 
 export async function getStorageStatsFromDb(dbName = OPEN_FORMU_DB_NAME): Promise<StorageStats> {

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { OPTIMIZATION_MODE_META } from "../../data/mock-state";
+import { pickLang } from "../../i18n";
 import type { AppLanguage, OptimizationMode } from "../../types";
 import { ThemedSelect, type ThemedSelectOption } from "../ui/ThemedSelect";
 
@@ -24,8 +25,8 @@ export function OptimizationModeSelector({
         const meta = OPTIMIZATION_MODE_META[m];
         return {
           value: String(m),
-          label: `${m}. ${language === "id" ? meta.name : meta.nameEn}`,
-          subtitle: language === "id" ? meta.hint : meta.hintEn,
+          label: `${m}. ${pickLang(language, meta.name, meta.nameEn)}`,
+          subtitle: pickLang(language, meta.hint, meta.hintEn),
         };
       }),
     [language],
@@ -33,8 +34,8 @@ export function OptimizationModeSelector({
 
   return (
     <ThemedSelect
-      ariaLabel={language === "id" ? "Mode Optimasi" : "Optimization Mode"}
-      modalTitle={language === "id" ? "Pilih Mode Optimasi" : "Select Optimization Mode"}
+      ariaLabel={pickLang(language, "Mode Optimasi", "Optimization Mode")}
+      modalTitle={pickLang(language, "Pilih Mode Optimasi", "Select Optimization Mode")}
       value={String(value)}
       options={options}
       language={language}
@@ -46,7 +47,7 @@ export function OptimizationModeSelector({
         }
       }}
       className={
-        className ?? "min-h-11 w-full py-0 text-[11px] md:h-7 md:min-h-7 md:w-auto md:min-w-40"
+        className ?? "min-h-11 w-full py-0 text-[11px] md:h-7 md:min-h-7 md:w-auto md:min-w-44"
       }
     />
   );

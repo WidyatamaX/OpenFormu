@@ -9,7 +9,10 @@ import {
 } from "../../i18n";
 import {
   evaluateNutrientTargetStatus,
+  isHardZeroMaxTolerance,
   isUpperBoundOnlyNutrient,
+  normalizeConstraintTier,
+  RATIO_DENOMINATOR_FLOOR,
   resolveSingleTargetValue,
 } from "../../solver";
 import { useOptionalThemeContext } from "../../theme";
@@ -88,7 +91,7 @@ export const ResultsPanel = memo(function ResultsPanel({
   onSetManualLock,
   onClearManualLocks,
 }: ResultsPanelProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const emptyDash = isAntiSlop ? "-" : "-";
   const [internalSubTab, setInternalSubTab] = useState<ResultSubTab>("batch");
   const subTab = activeSubTab ?? internalSubTab;
@@ -181,12 +184,17 @@ export const ResultsPanel = memo(function ResultsPanel({
     [result.nutrients],
   );
 
+  const constraintMap = useMemo(
+    () => new Map((requirement?.constraints ?? []).map((c) => [c.nutrientId, c])),
+    [requirement?.constraints],
+  );
+
   const evaluatedSummaryRows = useMemo(() => {
     const stochasticActive =
       config.enableStochasticSlp === true && (result.stochasticIterations ?? 0) >= 0;
     return visibleSummaryNutrients.map((nut) => {
       const res = nutrientResultMap.get(nut.id);
-      const rawConstraint = requirement?.constraints.find((c) => c.nutrientId === nut.id);
+      const rawConstraint = constraintMap.get(nut.id);
       const isDefaultEnabled =
         (nut.tier ?? "basic") === "basic" || nut.isCustom === true || isDerivedNutrient(nut.id);
       const isConstraintActive =
@@ -220,6 +228,7 @@ export const ResultsPanel = memo(function ResultsPanel({
               customNutrient: nut,
               ...(hasStochasticMargin ? { stochasticMargin: res.stochasticMargin } : {}),
               allowBoundTolerance,
+              ...(constraint?.tier !== undefined ? { tier: constraint.tier } : {}),
             })
           : null;
 
@@ -229,6 +238,7 @@ export const ResultsPanel = memo(function ResultsPanel({
       return {
         nut,
         res,
+        constraint,
         singleTarget,
         isUpperOnly,
         minVal,
@@ -243,6 +253,7 @@ export const ResultsPanel = memo(function ResultsPanel({
   }, [
     visibleSummaryNutrients,
     nutrientResultMap,
+    constraintMap,
     requirement,
     singleMode,
     config.enableElasticFallback,
@@ -250,15 +261,34 @@ export const ResultsPanel = memo(function ResultsPanel({
     result.stochasticIterations,
   ]);
 
-  const { metTargetCount, totalEvaluatedTargetCount } = useMemo(() => {
+  const { metTargetCount, totalEvaluatedTargetCount, unmetRatioCount } = useMemo(() => {
     const constrained = evaluatedSummaryRows.filter((row) => row.status !== "unconstrained");
     const pool = constrained.length > 0 ? constrained : evaluatedSummaryRows;
     const met = pool.filter((row) => row.status === "met").length;
+    let failedRatios = 0;
+    for (const ratio of requirement?.ratios ?? []) {
+      if (ratio.min === undefined && ratio.max === undefined) continue;
+      const numRes = nutrientResultMap.get(ratio.numerator);
+      const denRes = nutrientResultMap.get(ratio.denominator);
+      if (!numRes || !denRes) continue;
+      const numVal = numRes.value;
+      const denVal = denRes.value;
+      if (
+        !Number.isFinite(numVal) ||
+        !Number.isFinite(denVal) ||
+        denVal < RATIO_DENOMINATOR_FLOOR - 1e-6 ||
+        (ratio.min !== undefined && numVal < ratio.min * denVal - 1e-6) ||
+        (ratio.max !== undefined && numVal > ratio.max * denVal + 1e-6)
+      ) {
+        failedRatios += 1;
+      }
+    }
     return {
       metTargetCount: met,
       totalEvaluatedTargetCount: pool.length,
+      unmetRatioCount: failedRatios,
     };
-  }, [evaluatedSummaryRows]);
+  }, [evaluatedSummaryRows, nutrientResultMap, requirement?.ratios]);
 
   const statusBadge =
     result.status === "optimal" ? (
@@ -320,10 +350,7 @@ export const ResultsPanel = memo(function ResultsPanel({
     <Card
       interactive={false}
       highlight={isBlockingFailure ? "coral" : "none"}
-      className={cn(
-        "selectable-panel flex flex-col lg:h-full lg:overflow-hidden",
-        !isAntiSlop && "acrylic-panel",
-      )}
+      className={cn("contain-panel selectable-panel flex flex-col", !isAntiSlop && "acrylic-panel")}
     >
       {!hideKpiStrip && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-2.5">
@@ -449,7 +476,7 @@ export const ResultsPanel = memo(function ResultsPanel({
         </div>
       )}
 
-      <div className="custom-scrollbar space-y-3 p-3 lg:flex-1 lg:overflow-y-auto">
+      <div className="space-y-3 p-3">
         <ConflictDiagnosticsBanner
           status={result.status}
           conflicts={result.conflicts ?? []}
@@ -485,7 +512,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                       "Ringkasan Capaian Nutrien Hasil Formulasi",
                       "Formulation Nutrient Achievement Summary",
                     )}
-                    className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
+                    className="contain-card overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-3 py-2">
                       <div className="flex items-center gap-1.5">
@@ -498,23 +525,39 @@ export const ResultsPanel = memo(function ResultsPanel({
                           )}
                         </h3>
                       </div>
-                      <Badge
-                        tone={
-                          metTargetCount === totalEvaluatedTargetCount &&
-                          totalEvaluatedTargetCount > 0
-                            ? "emerald"
-                            : "amber"
-                        }
-                      >
-                        <CheckCircle2 className="h-3 w-3" />
-                        <span>
-                          {metTargetCount}/{totalEvaluatedTargetCount}{" "}
-                          {pickLang(language, "Terpenuhi", "Met")}
-                        </span>
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          tone={
+                            metTargetCount === totalEvaluatedTargetCount &&
+                            totalEvaluatedTargetCount > 0 &&
+                            unmetRatioCount === 0
+                              ? "emerald"
+                              : "amber"
+                          }
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>
+                            {metTargetCount}/{totalEvaluatedTargetCount}{" "}
+                            {pickLang(language, "Terpenuhi", "Met")}
+                          </span>
+                        </Badge>
+                        {unmetRatioCount > 0 && (
+                          <Badge tone="rose">
+                            <AlertTriangle className="h-3 w-3" />
+                            <span>
+                              {unmetRatioCount}{" "}
+                              {pickLang(
+                                language,
+                                "Rasio Belum Terpenuhi",
+                                unmetRatioCount === 1 ? "Ratio Unmet" : "Ratios Unmet",
+                              )}
+                            </span>
+                          </Badge>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="custom-scrollbar overflow-x-auto">
+                    <div className="custom-scrollbar overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto">
                       <table className="w-full border-collapse text-xs">
                         <thead
                           className={cn(
@@ -592,9 +635,22 @@ export const ResultsPanel = memo(function ResultsPanel({
                                   ? pickLang(language, "Tepat Target", "Exact Fit")
                                   : `${relDelta > 0 ? "+" : ""}${formatNumberLocale(relDelta * 100, 1)}%`;
 
+                            const isP1Constraint =
+                              row.constraint?.tier !== undefined &&
+                              normalizeConstraintTier(row.constraint.tier) === "P1";
+                            const isHardZeroMax = isHardZeroMaxTolerance(
+                              nut.id,
+                              row.constraint?.tier,
+                              nut,
+                            );
+                            const hasStrictZeroTolerance =
+                              !row.allowBoundTolerance ||
+                              isP1Constraint ||
+                              (isHardZeroMax && ((rawDeltaVal ?? 0) > 0 || isUpperOnly));
+
                             const deltaTooltip =
                               rawDeltaVal !== null && Math.abs(rawDeltaVal) >= 1e-4
-                                ? `${pickLang(language, "Selisih aktual", "Actual delta")}: ${rawDeltaVal > 0 ? "+" : ""}${formatNumberLocale(rawDeltaVal, nut.unit === "%" ? 2 : digits)} ${nut.unit} (${row.allowBoundTolerance ? pickLang(language, "toleransi terpenuhi ±2,5%", "met tolerance ±2.5%") : pickLang(language, "batas ketat 0%", "strict 0% bound")})`
+                                ? `${pickLang(language, "Selisih aktual", "Actual delta")}: ${rawDeltaVal > 0 ? "+" : ""}${formatNumberLocale(rawDeltaVal, nut.unit === "%" ? 2 : digits)} ${nut.unit} (${hasStrictZeroTolerance ? pickLang(language, "batas ketat 0%", "strict 0% bound") : pickLang(language, "toleransi terpenuhi ±2,5%", "met tolerance ±2.5%")})`
                                 : undefined;
 
                             const isAlert =
@@ -723,7 +779,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                     onPointerDown={onClearSpotlight}
                     onClick={onClearSpotlight}
                     className={cn(
-                      "rounded-xl p-3 text-xs transition-shadow",
+                      "contain-card rounded-xl p-3 text-xs",
                       isAntiSlop
                         ? "border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
                         : "glass-card",
@@ -860,7 +916,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                 onPointerDown={onClearSpotlight}
                 onClick={onClearSpotlight}
                 className={cn(
-                  "rounded-xl transition-shadow",
+                  "rounded-xl",
                   spotlightTarget === "dual" && "feature-spotlight-glow p-1.5",
                 )}
               >
@@ -887,7 +943,7 @@ export const ResultsPanel = memo(function ResultsPanel({
                 onPointerDown={onClearSpotlight}
                 onClick={onClearSpotlight}
                 className={cn(
-                  "rounded-xl transition-shadow",
+                  "rounded-xl",
                   spotlightTarget === "whatif" && "feature-spotlight-glow p-1.5",
                 )}
               >

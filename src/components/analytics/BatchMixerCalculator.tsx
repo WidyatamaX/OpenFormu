@@ -235,7 +235,7 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
   requirement,
   language = "id",
 }: BatchMixerCalculatorProps) {
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const [printBatchOnly, setPrintBatchOnly] = useState(false);
 
   const ingMap = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);
@@ -360,7 +360,7 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
                   : pickLang(language, "Konsumsi BK / Hari", "Daily DM Intake (DMI)")}
               </span>
               <span className="mt-0.5 block text-sm font-bold tabular-nums text-[var(--status-success)]">
-                {formatNumberLocale(effectiveDmiKg, 2)} kg/hr
+                {formatNumberLocale(effectiveDmiKg, 2)} {pickLang(language, "kg/hr", "kg/day")}
               </span>
               <span className="block text-[10px] tabular-nums text-[var(--text-muted)]">
                 {defaultIntake.isConcentrateOnly && defaultIntake.totalDmiKgPerHead !== undefined
@@ -373,8 +373,8 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
                     ? `${pickLang(language, "Relatif:", "Relative:")} ${formatNumberLocale(
                         (effectiveDmiKg / (defaultIntake.bodyWeightKg ?? 1)) * 100,
                         2,
-                      )}% BB (${defaultIntake.bodyWeightKg} kg)`
-                    : `${formatNumberLocale(effectiveDmiKg * 1000, 2)} g BK/ekor/hr`}
+                      )}% ${pickLang(language, "BB", "BW")} (${defaultIntake.bodyWeightKg} kg)`
+                    : `${formatNumberLocale(effectiveDmiKg * 1000, 2)} g ${pickLang(language, "BK/ekor/hr", "DM/head/day")}`}
               </span>
             </div>
 
@@ -393,15 +393,15 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
                     )}
               </span>
               <span className="mt-0.5 block text-sm font-bold tabular-nums text-[var(--text-primary)]">
-                {formatNumberLocale(effectiveAsFedKg, 2)} kg/hr
+                {formatNumberLocale(effectiveAsFedKg, 2)} {pickLang(language, "kg/hr", "kg/day")}
               </span>
               <span className="block text-[10px] tabular-nums text-[var(--text-muted)]">
                 {defaultIntake.asFedPctBw !== null
                   ? `${pickLang(language, "Relatif:", "Relative:")} ${formatNumberLocale(
                       (effectiveAsFedKg / (defaultIntake.bodyWeightKg ?? 1)) * 100,
                       2,
-                    )}% BB Segar`
-                  : `${formatNumberLocale(effectiveAsFedKg * 1000, 2)} g As-Fed/ekor/hr`}
+                    )}% ${pickLang(language, "BB", "BW")} ${pickLang(language, "Segar", "Fresh")}`
+                  : `${formatNumberLocale(effectiveAsFedKg * 1000, 2)} g ${pickLang(language, "As-Fed/ekor/hr", "As-Fed/head/day")}`}
               </span>
             </div>
           </div>
@@ -487,7 +487,7 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
           </div>
 
           {/* Desktop Composition Table */}
-          <div className="hidden overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] md:block">
+          <div className="hidden overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] md:block">
             <table className="w-full border-collapse text-xs">
               <thead className="bg-[var(--bg-sunken)] text-[11px] font-bold tracking-wide text-[var(--text-secondary)]">
                 <tr>
@@ -567,7 +567,7 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
                         {formatNumberLocale(weightKg, 2)} kg
                       </td>
                       <td
-                        title={`${pickLang(language, "BK:", "DM:")} ${formatNumberLocale(dailyIngDmKg, 2)} kg/hr`}
+                        title={`${pickLang(language, "BK:", "DM:")} ${formatNumberLocale(dailyIngDmKg, 2)} ${pickLang(language, "kg/hr", "kg/day")}`}
                         className="px-2 py-1.5 text-right tabular-nums text-[var(--text-secondary)]"
                       >
                         {formatNumberLocale(dailyIngAsFedKg, 2)} kg
@@ -625,8 +625,8 @@ export const BatchMixerCalculator = memo(function BatchMixerCalculator({
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] tabular-nums text-[var(--text-secondary)]">
                     <span>
                       {activeBasis === "dry_matter"
-                        ? `${pickLang(language, "Segar As-Fed:", "Fresh As-Fed:")} ${formatNumberLocale(afPct, 2)}% · ${pickLang(language, "Harian:", "Daily:")} ${formatNumberLocale(dailyIngAsFedKg, 2)} kg/hr`
-                        : `${pickLang(language, "Kategori:", "Category:")} ${ing ? getCategoryLabel(language, ing.category) : "-"} · ${pickLang(language, "Harian:", "Daily:")} ${formatNumberLocale(dailyIngAsFedKg, 2)} kg/hr`}
+                        ? `${pickLang(language, "Segar As-Fed:", "Fresh As-Fed:")} ${formatNumberLocale(afPct, 2)}% · ${pickLang(language, "Harian:", "Daily:")} ${formatNumberLocale(dailyIngAsFedKg, 2)} ${pickLang(language, "kg/hr", "kg/day")}`
+                        : `${pickLang(language, "Kategori:", "Category:")} ${ing ? getCategoryLabel(language, ing.category) : "-"} · ${pickLang(language, "Harian:", "Daily:")} ${formatNumberLocale(dailyIngAsFedKg, 2)} ${pickLang(language, "kg/hr", "kg/day")}`}
                     </span>
                     {!printBatchOnly ? (
                       <span className="font-semibold text-[var(--text-primary)]">

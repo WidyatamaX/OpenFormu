@@ -1,5 +1,6 @@
 import { isValidRawConstraintTier, normalizeConstraintTier } from "./priorityTier";
 import type {
+  AppLanguage,
   Basis,
   BoundDualItem,
   Bounds,
@@ -943,36 +944,59 @@ export function validateFormulationConfig(raw: unknown): ValidationResult<Formul
 }
 
 const VALID_THEME_PALETTES = new Set<ThemePaletteId>([
+  "template-04",
   "original-default",
   "template-01",
-  "template-03",
-  "template-04",
-  "template-05",
+  "terrakota-lempung",
+  "kobalt-pesisir",
+  "bordeaux-arsip",
+]);
+const LEGACY_THEME_PALETTE_MAP: Readonly<Record<string, ThemePaletteId>> = {
+  "template-03": "terrakota-lempung",
+  "template-05": "original-default",
+};
+const VALID_APP_LANGUAGES = new Set<AppLanguage>([
+  "id",
+  "en",
+  "es",
+  "fr",
+  "de",
+  "zh-CN",
+  "ja",
+  "ko",
 ]);
 const VALID_THEME_MODE_SETTINGS = new Set<ThemeModeSetting>(["light", "dark", "system"]);
-const VALID_UI_MODES = new Set<UiMode>(["biasa", "enhanced", "anti-slop"]);
+const VALID_UI_MODES = new Set<UiMode>(["biasa", "enhanced", "profesional"]);
 
 export function validateUserPreferences(raw: unknown): ValidationResult<UserPreferences> {
   if (!isPlainObject(raw)) {
     return { ok: false, errors: ["Preferensi harus berupa objek."] };
   }
-  const language = raw.language === "en" ? "en" : "id";
+  const language: AppLanguage =
+    typeof raw.language === "string" && VALID_APP_LANGUAGES.has(raw.language as AppLanguage)
+      ? (raw.language as AppLanguage)
+      : "id";
   const theme = raw.theme === "dark" ? "dark" : "light";
-  const themePalette =
-    typeof raw.themePalette === "string" &&
-    VALID_THEME_PALETTES.has(raw.themePalette as ThemePaletteId)
-      ? (raw.themePalette as ThemePaletteId)
+  const themePalette: ThemePaletteId | undefined =
+    typeof raw.themePalette === "string"
+      ? VALID_THEME_PALETTES.has(raw.themePalette as ThemePaletteId)
+        ? (raw.themePalette as ThemePaletteId)
+        : Object.hasOwn(LEGACY_THEME_PALETTE_MAP, raw.themePalette)
+          ? LEGACY_THEME_PALETTE_MAP[raw.themePalette]
+          : undefined
       : undefined;
   const themeModeSetting =
     typeof raw.themeModeSetting === "string" &&
     VALID_THEME_MODE_SETTINGS.has(raw.themeModeSetting as ThemeModeSetting)
       ? (raw.themeModeSetting as ThemeModeSetting)
       : undefined;
-  const amoledPureBlack =
-    typeof raw.amoledPureBlack === "boolean" ? raw.amoledPureBlack : undefined;
   const uiMode: UiMode | undefined =
-    typeof raw.uiMode === "string" && VALID_UI_MODES.has(raw.uiMode as UiMode)
-      ? (raw.uiMode as UiMode)
+    typeof raw.uiMode === "string"
+      ? VALID_UI_MODES.has(raw.uiMode as UiMode)
+        ? (raw.uiMode as UiMode)
+        : raw.uiMode === "anti-slop"
+          ? "profesional"
+          : undefined
       : undefined;
   const uiEnhancer = typeof raw.uiEnhancer === "boolean" ? raw.uiEnhancer : undefined;
   const renderingEngine: RenderingEngineMode | undefined =
@@ -1010,7 +1034,6 @@ export function validateUserPreferences(raw: unknown): ValidationResult<UserPref
       theme,
       ...(themePalette !== undefined ? { themePalette } : {}),
       ...(themeModeSetting !== undefined ? { themeModeSetting } : {}),
-      ...(amoledPureBlack !== undefined ? { amoledPureBlack } : {}),
       ...(uiMode !== undefined ? { uiMode } : {}),
       ...(uiEnhancer !== undefined ? { uiEnhancer } : {}),
       ...(renderingEngine !== undefined ? { renderingEngine } : {}),

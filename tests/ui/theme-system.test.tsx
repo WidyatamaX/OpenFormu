@@ -87,8 +87,8 @@ function ThemeChartProbe() {
   const result = makeOptimalFormulationResult();
   return (
     <div>
-      <button type="button" onClick={() => setPaletteId("template-03")}>
-        Switch Slate
+      <button type="button" onClick={() => setPaletteId("terrakota-lempung")}>
+        Switch Terrakota
       </button>
       <button type="button" onClick={() => setModeSetting("light")}>
         Switch Light
@@ -142,7 +142,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     vi.restoreAllMocks();
   });
 
-  it("berpindah instan ke seluruh 10 kombinasi (5 palet × Terang/Gelap), sinkron class .dark & localStorage", async () => {
+  it("berpindah instan ke seluruh 12 kombinasi (6 palet × Terang/Gelap), sinkron class .dark & localStorage", async () => {
     const user = userEvent.setup();
     const onThemeChange = vi.fn();
 
@@ -160,33 +160,49 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       expect(modeBtn).not.toBeNull();
       await user.click(modeBtn!);
 
-      for (const palette of OPENFORMU_PALETTE_CATALOG) {
-        const paletteBtn = document.querySelector<HTMLButtonElement>(
-          `[data-theme-control="palette"][data-palette-id="${palette.id}"]`,
-        );
-        expect(paletteBtn).not.toBeNull();
-        await user.click(paletteBtn!);
+      const nextPaletteBtn = document.querySelector<HTMLButtonElement>(
+        '[data-theme-control="palette-next"]',
+      );
+      expect(nextPaletteBtn).not.toBeNull();
+      const visitedInMode = new Set<string>();
 
-        expect(document.documentElement.getAttribute("data-theme")).toBe(palette.id);
+      for (let i = 0; i < OPENFORMU_PALETTE_CATALOG.length; i++) {
+        await user.click(nextPaletteBtn!);
+        const expectedPalette =
+          OPENFORMU_PALETTE_CATALOG[(i + 1) % OPENFORMU_PALETTE_CATALOG.length]!;
+        visitedInMode.add(expectedPalette.id);
+
+        const currentEl = document.querySelector<HTMLElement>(
+          '[data-theme-control="palette-current"]',
+        );
+        expect(currentEl?.getAttribute("data-palette-id")).toBe(expectedPalette.id);
+        expect(
+          document.querySelector('[data-theme-control="palette-name"]')?.textContent?.trim(),
+        ).toBeTruthy();
+
+        expect(document.documentElement.getAttribute("data-theme")).toBe(expectedPalette.id);
         expect(document.documentElement.getAttribute("data-mode")).toBe(mode);
         expect(document.documentElement.classList.contains("dark")).toBe(mode === "dark");
-        expect(window.localStorage.getItem(THEME_STORAGE_KEYS.id)).toBe(palette.id);
+        expect(window.localStorage.getItem(THEME_STORAGE_KEYS.id)).toBe(expectedPalette.id);
         expect(window.localStorage.getItem(THEME_STORAGE_KEYS.mode)).toBe(mode);
 
         const metaTheme = document.head.querySelector<HTMLMetaElement>(
           'meta[name="theme-color"]:not([media])',
         );
-        expect(metaTheme?.content).toBe(PALETTE_FALLBACK_HEX[palette.id][mode].canvas);
+        expect(metaTheme?.content).toBe(PALETTE_FALLBACK_HEX[expectedPalette.id][mode].canvas);
       }
+
+      expect(visitedInMode.size).toBe(OPENFORMU_PALETTE_CATALOG.length);
     }
 
-    expect(onThemeChange).toHaveBeenCalledTimes(12);
+    expect(onThemeChange).toHaveBeenCalledTimes(14);
   });
 
-  it("memulihkan palet, mode, dan AMOLED dari localStorage saat ThemeProvider dipasang ulang", () => {
+  it("memulihkan palet dan mode dari localStorage saat ThemeProvider dipasang ulang serta membersihkan sisa data-amoled lama", () => {
     window.localStorage.setItem(THEME_STORAGE_KEYS.id, "template-04");
     window.localStorage.setItem(THEME_STORAGE_KEYS.mode, "dark");
-    window.localStorage.setItem(THEME_STORAGE_KEYS.amoled, "true");
+    window.localStorage.setItem("openformu-theme-amoled", "true");
+    document.documentElement.setAttribute("data-amoled", "true");
 
     render(
       <ThemeProvider>
@@ -196,13 +212,18 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
 
     expect(document.documentElement.getAttribute("data-theme")).toBe("template-04");
     expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
-    expect(document.documentElement.getAttribute("data-amoled")).toBe("true");
+    expect(document.documentElement.hasAttribute("data-amoled")).toBe(false);
     expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(document.querySelector('[data-theme-control="amoled"]')).toBeNull();
+    expect(screen.queryByText(/Palet × Terang \/ Gelap/i)).toBeNull();
 
-    const activePaletteDot = document.querySelector<HTMLButtonElement>(
-      '[data-theme-control="palette"][data-palette-id="template-04"]',
+    const activePaletteCard = document.querySelector<HTMLElement>(
+      '[data-theme-control="palette-current"][data-palette-id="template-04"]',
     );
-    expect(activePaletteDot?.getAttribute("aria-pressed")).toBe("true");
+    expect(activePaletteCard).not.toBeNull();
+    expect(
+      document.querySelector('[data-theme-control="palette-name"]')?.textContent?.trim(),
+    ).toBeTruthy();
   });
 
   it("mendukung mode Sistem via matchMedia dan merespons perubahan preferensi OS", async () => {
@@ -252,26 +273,22 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
-  it("hanya mengaktifkan AMOLED #000000 saat Mode Gelap dan memperbarui meta PWA", async () => {
+  it("memperbarui meta PWA untuk Mode Terang dan Gelap tanpa kontrol AMOLED", async () => {
     const user = userEvent.setup();
 
     render(
-      <ThemeProvider defaultPalette="template-05" defaultMode="light" defaultAmoled={false}>
+      <ThemeProvider defaultPalette="kobalt-pesisir" defaultMode="light">
         <ThemeSwitcherMenu language="id" />
       </ThemeProvider>,
     );
 
-    const amoledSwitch = document.querySelector<HTMLButtonElement>('[data-theme-control="amoled"]');
-    expect(amoledSwitch).not.toBeNull();
-    await user.click(amoledSwitch!);
-
-    // In light mode, AMOLED must NOT darken the canvas or apply data-amoled
+    expect(document.querySelector('[data-theme-control="amoled"]')).toBeNull();
     expect(document.documentElement.getAttribute("data-mode")).toBe("light");
     expect(document.documentElement.hasAttribute("data-amoled")).toBe(false);
     expect(
       document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])')
         ?.content,
-    ).toBe(PALETTE_FALLBACK_HEX["template-05"].light.canvas);
+    ).toBe(PALETTE_FALLBACK_HEX["kobalt-pesisir"].light.canvas);
 
     const darkBtn = document.querySelector<HTMLButtonElement>(
       '[data-theme-control="mode"][data-mode-value="dark"]',
@@ -279,11 +296,11 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     await user.click(darkBtn!);
 
     expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
-    expect(document.documentElement.getAttribute("data-amoled")).toBe("true");
+    expect(document.documentElement.hasAttribute("data-amoled")).toBe(false);
     expect(
       document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])')
         ?.content,
-    ).toBe("#000000");
+    ).toBe(PALETTE_FALLBACK_HEX["kobalt-pesisir"].dark.canvas);
 
     const appleMeta = document.head.querySelector<HTMLMetaElement>(
       'meta[name="apple-mobile-web-app-status-bar-style"]',
@@ -291,7 +308,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(appleMeta?.content).toBe("black-translucent");
 
     const lightSync = syncPwaThemeMeta({ paletteId: "original-default", mode: "light" });
-    expect(lightSync.canvasHex).toBe("#F5F4EF");
+    expect(lightSync.canvasHex).toBe("#E5EBE2");
     expect(
       document.head.querySelector<HTMLMetaElement>(
         'meta[name="apple-mobile-web-app-status-bar-style"]',
@@ -325,26 +342,26 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     };
 
     const res = await syncAndroidSystemBars({
-      paletteId: "template-05",
+      paletteId: "bordeaux-arsip",
       mode: "dark",
-      amoledPureBlack: true,
     });
 
+    const expectedDarkCanvas = PALETTE_FALLBACK_HEX["bordeaux-arsip"].dark.canvas;
     expect(res).toMatchObject({
-      backgroundColor: "#000000",
+      backgroundColor: expectedDarkCanvas,
       iconStyle: "DARK",
       isDarkBackground: true,
       appliedToCapacitor: true,
     });
-    expect(setBackgroundColor).toHaveBeenCalledWith({ color: "#000000" });
+    expect(setBackgroundColor).toHaveBeenCalledWith({ color: expectedDarkCanvas });
     expect(setStyle).toHaveBeenCalledWith({ style: "DARK" });
     expect(setNavigationBarColor).toHaveBeenCalledWith({
-      color: "#000000",
+      color: expectedDarkCanvas,
       darkButtons: false,
     });
   });
 
-  it("menempatkan pemilih 5 palet di SettingsPage (bukan di header AppShell)", () => {
+  it("menempatkan pemilih 6 palet di SettingsPage (bukan di header AppShell)", () => {
     const onUpdate = vi.fn();
     render(
       <ThemeProvider>
@@ -365,9 +382,11 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(headerEl?.querySelectorAll('[data-theme-control="palette"]').length ?? 0).toBe(0);
 
     const settingsPalettes = document.querySelectorAll('[data-theme-control="palette"]');
-    expect(settingsPalettes.length).toBe(5);
+    expect(settingsPalettes.length).toBe(0);
     expect(document.querySelector('[data-theme-control="palette-prev"]')).not.toBeNull();
     expect(document.querySelector('[data-theme-control="palette-next"]')).not.toBeNull();
+    expect(document.querySelector('[data-theme-control="palette-current"]')).not.toBeNull();
+    expect(document.querySelector('[data-theme-control="palette-name"]')).not.toBeNull();
     expect(document.querySelectorAll('[data-theme-control="mode"]').length).toBe(3);
     expect(headerEl?.querySelectorAll('[data-theme-control="ui-mode"]').length ?? 0).toBe(0);
     expect(document.querySelectorAll('[data-theme-control="ui-mode"]').length).toBe(3);
@@ -386,23 +405,58 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       document.querySelector("[data-theme-chart]")?.getAttribute("data-theme-chart");
 
     // Palet lama yg sudah dihapus ("prd-custom") jatuh aman ke default PC ("template-04" & "dark")
-    expect(getSignature()).toBe("template-04-dark-std");
-    await user.click(screen.getByRole("button", { name: "Switch Slate" }));
-    expect(getSignature()).toBe("template-03-dark-std");
+    expect(getSignature()).toBe("template-04-dark");
+    await user.click(screen.getByRole("button", { name: "Switch Terrakota" }));
+    expect(getSignature()).toBe("terrakota-lempung-dark");
     await user.click(screen.getByRole("button", { name: "Switch Light" }));
-    expect(getSignature()).toBe("template-03-light-std");
+    expect(getSignature()).toBe("terrakota-lempung-light");
     await user.click(screen.getByRole("button", { name: "Switch Dark" }));
-    expect(getSignature()).toBe("template-03-dark-std");
+    expect(getSignature()).toBe("terrakota-lempung-dark");
+  });
+
+  it("memigrasikan palet lama yang dihapus (template-03 -> terrakota-lempung, template-05 -> original-default) di ThemeProvider dan index.html", () => {
+    window.localStorage.setItem(THEME_STORAGE_KEYS.id, "template-03");
+    const r1 = render(
+      <ThemeProvider>
+        <ThemeSwitcherMenu language="id" />
+      </ThemeProvider>,
+    );
+    expect(document.documentElement.getAttribute("data-theme")).toBe("terrakota-lempung");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEYS.id)).toBe("terrakota-lempung");
+    r1.unmount();
+
+    window.localStorage.setItem(THEME_STORAGE_KEYS.id, "template-05");
+    const r2 = render(
+      <ThemeProvider>
+        <ThemeSwitcherMenu language="id" />
+      </ThemeProvider>,
+    );
+    expect(document.documentElement.getAttribute("data-theme")).toBe("original-default");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEYS.id)).toBe("original-default");
+    r2.unmount();
+
+    const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
+    const scriptMatch = html.match(/<script>\s*(\(function \(\) \{[\s\S]*?\}\)\(\);)\s*<\/script>/);
+    expect(scriptMatch?.[1]).toBeDefined();
+
+    window.localStorage.clear();
+    window.localStorage.setItem("openformu-theme-id", "template-03");
+    runInNewContext(scriptMatch![1]!, { localStorage: window.localStorage, document, window });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("terrakota-lempung");
+
+    window.localStorage.setItem("openformu-theme-id", "template-05");
+    runInNewContext(scriptMatch![1]!, { localStorage: window.localStorage, document, window });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("original-default");
   });
 
   it("memvalidasi field tema UserPreferences di validateUserPreferences tanpa menerima input berbahaya", () => {
     const valid = validateUserPreferences({
       language: "id",
       theme: "dark",
-      themePalette: "template-03",
+      themePalette: "kobalt-pesisir",
       themeModeSetting: "system",
       amoledPureBlack: true,
-      uiMode: "anti-slop",
+      uiMode: "profesional",
       defaultBasis: "as_fed",
       defaultBatchKg: 250,
       zeroInclusionDefaultPct: 2,
@@ -410,10 +464,23 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
 
     expect(valid.ok).toBe(true);
     if (valid.ok) {
-      expect(valid.data.themePalette).toBe("template-03");
+      expect(valid.data.themePalette).toBe("kobalt-pesisir");
       expect(valid.data.themeModeSetting).toBe("system");
-      expect(valid.data.amoledPureBlack).toBe(true);
-      expect(valid.data.uiMode).toBe("anti-slop");
+      expect("amoledPureBlack" in valid.data).toBe(false);
+      expect(valid.data.uiMode).toBe("profesional");
+    }
+
+    // Legacy palette & uiMode migration in validateUserPreferences
+    const migrated = validateUserPreferences({
+      language: "id",
+      theme: "dark",
+      themePalette: "template-03",
+      uiMode: "anti-slop",
+    });
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.data.themePalette).toBe("terrakota-lempung");
+      expect(migrated.data.uiMode).toBe("profesional");
     }
 
     const sanitized = validateUserPreferences({
@@ -429,15 +496,14 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     if (sanitized.ok) {
       expect(sanitized.data.themePalette).toBeUndefined();
       expect(sanitized.data.themeModeSetting).toBeUndefined();
-      expect(sanitized.data.amoledPureBlack).toBeUndefined();
+      expect("amoledPureBlack" in sanitized.data).toBe(false);
       expect(sanitized.data.uiMode).toBeUndefined();
     }
   });
 
-  it("menjaga dokumen PDF tetap memakai palet kertas terang walau UI dalam Mode Gelap AMOLED", () => {
+  it("menjaga dokumen PDF tetap memakai palet kertas terang walau UI dalam Mode Gelap", () => {
     document.documentElement.setAttribute("data-theme", "template-01");
     document.documentElement.setAttribute("data-mode", "dark");
-    document.documentElement.setAttribute("data-amoled", "true");
     document.documentElement.classList.add("dark");
 
     const result = makeOptimalFormulationResult();
@@ -469,8 +535,8 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(batchText).toContain("0.941 0.953 0.969 rg");
   });
 
-  it("memulihkan uiMode dari localStorage, memigrasi openformu-theme-enhancer lama, dan menerapkan hidrasi pre-paint index.html", () => {
-    window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "anti-slop");
+  it("memulihkan uiMode dari localStorage, memigrasi openformu-theme-enhancer & anti-slop lama, dan menerapkan hidrasi pre-paint index.html", () => {
+    window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "profesional");
 
     const firstRender = render(
       <ThemeProvider>
@@ -478,13 +544,25 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       </ThemeProvider>,
     );
 
-    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
-    expect(screen.getByRole("radio", { name: /^Anti-Slop/i })).toHaveAttribute(
+    expect(screen.getByRole("radio", { name: /^Profesional/i })).toHaveAttribute(
       "aria-checked",
       "true",
     );
     firstRender.unmount();
+
+    // Legacy migration: openformu-ui-mode = "anti-slop" -> "profesional"
+    window.localStorage.clear();
+    window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "anti-slop");
+    const migratedUiRender = render(
+      <ThemeProvider>
+        <ThemeSwitcherMenu language="id" />
+      </ThemeProvider>,
+    );
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEYS.uiMode)).toBe("profesional");
+    migratedUiRender.unmount();
 
     // Legacy migration: openformu-theme-enhancer = "false" -> "biasa" when openformu-ui-mode is absent
     window.localStorage.clear();
@@ -496,22 +574,25 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     );
     expect(document.documentElement.getAttribute("data-ui-mode")).toBe("biasa");
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
-    expect(screen.getByRole("radio", { name: /^Biasa/i })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /^Standar/i })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     legacyRender.unmount();
 
     // openformu-ui-mode takes precedence over legacy openformu-theme-enhancer
-    window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "anti-slop");
+    window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "profesional");
     window.localStorage.setItem(THEME_STORAGE_KEYS.uiEnhancer, "true");
     const precedenceRender = render(
       <ThemeProvider>
         <ThemeSwitcherMenu language="id" />
       </ThemeProvider>,
     );
-    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
     precedenceRender.unmount();
 
-    // Pre-paint script in index.html sets data-ui-mode and data-ui-enhancer before React mounts
+    // Pre-paint script in index.html sets data-ui-mode and migrates legacy anti-slop -> profesional
     const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
     const scriptMatch = html.match(/<script>\s*(\(function \(\) \{[\s\S]*?\}\)\(\);)\s*<\/script>/);
     expect(scriptMatch?.[1]).toBeDefined();
@@ -525,7 +606,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       document,
       window,
     });
-    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
 
     window.localStorage.clear();
@@ -539,15 +620,15 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(document.documentElement.getAttribute("data-ui-enhancer")).toBe("false");
   });
 
-  it("menggunakan canvasHex pada syncAndroidSystemBars untuk mode anti-slop terang dan primaryHex untuk mode biasa terang", async () => {
-    const antiSlopLight = await syncAndroidSystemBars({
+  it("menggunakan canvasHex pada syncAndroidSystemBars untuk mode profesional terang dan primaryHex untuk mode biasa terang", async () => {
+    const profLight = await syncAndroidSystemBars({
       paletteId: "original-default",
       mode: "light",
-      uiMode: "anti-slop",
+      uiMode: "profesional",
       uiEnhancer: false,
     });
-    expect(antiSlopLight.backgroundColor).toBe("#F5F4EF");
-    expect(antiSlopLight.isDarkBackground).toBe(false);
+    expect(profLight.backgroundColor).toBe("#E5EBE2");
+    expect(profLight.isDarkBackground).toBe(false);
 
     const biasaLight = await syncAndroidSystemBars({
       paletteId: "original-default",
@@ -555,7 +636,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       uiMode: "biasa",
       uiEnhancer: false,
     });
-    expect(biasaLight.backgroundColor).toBe("#142B27");
+    expect(biasaLight.backgroundColor).toBe("#132A25");
     expect(biasaLight.isDarkBackground).toBe(true);
   });
 
@@ -598,8 +679,8 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       return (
         <div>
           <span data-testid="active-ui-mode">{uiMode}</span>
-          <button type="button" onClick={() => setUiMode("anti-slop")}>
-            To Anti-Slop
+          <button type="button" onClick={() => setUiMode("profesional")}>
+            To Profesional
           </button>
           <button type="button" onClick={() => setUiMode("enhanced")}>
             To Enhanced
@@ -617,7 +698,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       </ThemeProvider>,
     );
 
-    const toAntiSlopBtn = screen.getByRole("button", { name: "To Anti-Slop" });
+    const toAntiSlopBtn = screen.getByRole("button", { name: "To Profesional" });
     const toEnhancedBtn = screen.getByRole("button", { name: "To Enhanced" });
     const toBiasaBtn = screen.getByRole("button", { name: "To Biasa" });
 
@@ -635,7 +716,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
       toAntiSlopBtn.click();
     });
 
-    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("anti-slop");
+    expect(document.documentElement.getAttribute("data-ui-mode")).toBe("profesional");
     expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(false);
     expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(true);
     expect(getComputedStyleSpy).not.toHaveBeenCalled();
@@ -700,14 +781,14 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
           <button
             type="button"
             onClick={() => {
-              setUiMode("anti-slop");
+              setUiMode("profesional");
               setUiMode("enhanced");
             }}
           >
             Double Toggle
           </button>
-          <button type="button" onClick={() => setUiMode("anti-slop")}>
-            To Anti-Slop
+          <button type="button" onClick={() => setUiMode("profesional")}>
+            To Profesional
           </button>
         </div>
       );
@@ -725,7 +806,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
     expect(document.documentElement.classList.contains("theme-transition-ready")).toBe(true);
     expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(false);
 
-    // Rapid double-toggle in a single React batch (enhanced -> anti-slop -> enhanced)
+    // Rapid double-toggle in a single React batch (enhanced -> profesional -> enhanced)
     act(() => {
       screen.getByRole("button", { name: "Double Toggle" }).click();
     });
@@ -742,7 +823,7 @@ describe("OpenFormu Multi-Theme Design System (10 Variants, PWA, Android & PDF)"
 
     // Unmount while raf1/raf2 are still pending
     act(() => {
-      screen.getByRole("button", { name: "To Anti-Slop" }).click();
+      screen.getByRole("button", { name: "To Profesional" }).click();
     });
     expect(document.documentElement.classList.contains("ui-mode-switching")).toBe(true);
     expect(rafQueue.size).toBeGreaterThan(0);

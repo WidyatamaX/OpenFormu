@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientDisplayName, getNutrientShortName, pickLang } from "../../i18n";
 import { useTheme } from "../../theme";
@@ -34,48 +34,51 @@ export const FormulationCharts = memo(function FormulationCharts({
   simpleMode = true,
   language = "id",
 }: FormulationChartsProps) {
-  const { paletteId, resolvedMode, amoledPureBlack, uiMode } = useTheme();
-  const isAntiSlop = uiMode === "anti-slop";
-  const themeSignature = `${paletteId}-${resolvedMode}-${amoledPureBlack ? "amoled" : "std"}`;
+  const { paletteId, resolvedMode, uiMode } = useTheme();
+  const isAntiSlop = uiMode === "profesional";
+  const themeSignature = `${paletteId}-${resolvedMode}`;
 
-  const ingMap = new Map(ingredients.map((i) => [i.id, i]));
-  const nutMap = new Map(allNutrients.map((n) => [n.id, n]));
-  const totalCostContribution = composition.reduce(
-    (sum, item) => sum + Math.max(0, item.costContribution ?? 0),
-    0,
+  const ingMap = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);
+  const nutMap = useMemo(() => new Map(allNutrients.map((n) => [n.id, n])), [allNutrients]);
+  const totalCostContribution = useMemo(
+    () => composition.reduce((sum, item) => sum + Math.max(0, item.costContribution ?? 0), 0),
+    [composition],
   );
-
-  const radarItems = nutrients
-    .filter((n) => n.min !== undefined || n.max !== undefined)
-    .slice(0, 6);
 
   const cx = 90;
   const cy = 90;
   const maxR = 54;
 
-  const getPolygonPoints = (ratios: readonly number[]) =>
-    ratios
-      .map((r, i) => {
-        const angle = (Math.PI * 2 * i) / Math.max(ratios.length, 1) - Math.PI / 2;
-        const clamped = Math.max(0.15, Math.min(1.25, r));
-        const px = cx + Math.cos(angle) * maxR * clamped;
-        const py = cy + Math.sin(angle) * maxR * clamped;
-        return `${px.toFixed(1)},${py.toFixed(1)}`;
-      })
-      .join(" ");
+  const { radarItems, targetPolygon, actualPolygon } = useMemo(() => {
+    const items = nutrients.filter((n) => n.min !== undefined || n.max !== undefined).slice(0, 6);
+    const getPolygonPoints = (ratios: readonly number[]) =>
+      ratios
+        .map((r, i) => {
+          const angle = (Math.PI * 2 * i) / Math.max(ratios.length, 1) - Math.PI / 2;
+          const clamped = Math.max(0.15, Math.min(1.25, r));
+          const px = cx + Math.cos(angle) * maxR * clamped;
+          const py = cy + Math.sin(angle) * maxR * clamped;
+          return `${px.toFixed(1)},${py.toFixed(1)}`;
+        })
+        .join(" ");
 
-  const targetPolygon = getPolygonPoints(radarItems.map(() => 1));
-  const actualRatios = radarItems.map((n) => {
-    const ref =
-      n.min !== undefined && n.max !== undefined
-        ? (n.min + n.max) / 2
-        : (n.min ?? n.max ?? (n.value || 1));
-    const halfSpan = n.min !== undefined && n.max !== undefined ? Math.abs(n.max - n.min) / 2 : 0;
-    const scale = Math.max(Math.abs(ref), halfSpan);
-    if (scale > 0) return 1 + (n.value - ref) / scale;
-    return 1 + n.value / Math.max(Math.abs(n.value), 1);
-  });
-  const actualPolygon = getPolygonPoints(actualRatios);
+    const targetPoly = getPolygonPoints(items.map(() => 1));
+    const actualRatios = items.map((n) => {
+      const ref =
+        n.min !== undefined && n.max !== undefined
+          ? (n.min + n.max) / 2
+          : (n.min ?? n.max ?? (n.value || 1));
+      const halfSpan = n.min !== undefined && n.max !== undefined ? Math.abs(n.max - n.min) / 2 : 0;
+      const scale = Math.max(Math.abs(ref), halfSpan);
+      if (scale > 0) return 1 + (n.value - ref) / scale;
+      return 1 + n.value / Math.max(Math.abs(n.value), 1);
+    });
+    return {
+      radarItems: items,
+      targetPolygon: targetPoly,
+      actualPolygon: getPolygonPoints(actualRatios),
+    };
+  }, [nutrients]);
 
   const chartCardClass = isAntiSlop
     ? "rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3"
@@ -103,7 +106,7 @@ export const FormulationCharts = memo(function FormulationCharts({
                   isAntiSlop ? "rounded-xs" : "rounded-full",
                 )}
               />{" "}
-              Target
+              {pickLang(language, "Target", "Target")}
             </span>
             <span className="inline-flex items-center gap-1 text-[var(--chart-radar-actual-stroke)]">
               <span
@@ -131,7 +134,7 @@ export const FormulationCharts = memo(function FormulationCharts({
               viewBox={isAntiSlop ? "-12 -12 204 204" : "0 0 180 180"}
               className={isAntiSlop ? "h-44 w-44 sm:h-48 sm:w-48" : "h-32 w-32"}
               role="img"
-              aria-label="Radar nutrien"
+              aria-label={pickLang(language, "Radar nutrien", "Nutrient radar")}
             >
               {[0.5, 1].map((ring) => (
                 <circle
@@ -314,16 +317,25 @@ export const FormulationCharts = memo(function FormulationCharts({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {radarItems.map((n) => {
               const meta = nutMap.get(n.nutrientId);
-              const baseLo =
-                n.min !== undefined
+              const isRuminantSingleTargetBand =
+                n.nutrientId === "cf" &&
+                n.target !== undefined &&
+                n.min === undefined &&
+                n.max !== undefined &&
+                n.target > 0 &&
+                n.target < n.max - 1e-6;
+              const baseLo = isRuminantSingleTargetBand
+                ? n.target * 0.88
+                : n.min !== undefined
                   ? n.min
                   : n.max !== undefined
                     ? n.max >= 0
                       ? Math.min(0, n.value)
                       : Math.min(n.value, n.max - Math.max(Math.abs(n.max) * 0.25, 1))
                     : Math.min(0, n.value);
-              const baseHi =
-                n.max !== undefined
+              const baseHi = isRuminantSingleTargetBand
+                ? n.target
+                : n.max !== undefined
                   ? n.max
                   : n.min !== undefined
                     ? n.min + Math.max(Math.abs(n.min) * 0.25, 1)

@@ -1,172 +1,128 @@
-# Changelog
+# Catatan Perubahan (Changelog)
 
-All notable changes to **OpenFormu** are documented in this file.
-For the chronological product roadmap and PRD milestone log from project inception, see [DEVELOPMENT_HISTORY.md](DEVELOPMENT_HISTORY.md).
+Semua perubahan penting pada **OpenFormu** dicatat di halaman ini, diurutkan dari pembaruan paling baru ke rilis awal.
 
----
+## [1.4.0] - 2026-12-13
+
+Rilis minor dengan pembaruan antarmuka lintas perangkat, optimasi performa 60-120 FPS, perbaikan akurasi audit nutrisi serta solver, dan pembaruan buku panduan serta dokumentasi publik.
+
+### Antarmuka, Tema, dan Bahasa
+
+- Memperluas pilihan tema menjadi 6 palet warna teruji kontras WCAG 2.1 untuk mode Terang dan Gelap (_Indigo Glasial_, _Botani Emas_, _Karbon Sitrus_, _Terrakota Lempung_, _Kobalt Pesisir_, _Bordeaux Arsip_) dengan migrasi otomatis dari palet lama.
+- Memperbarui tiga mode tampilan menjadi `Standar` (`biasa`), `Enhance` (default, permukaan _Solid Glass_ tanpa blur berat di area scroll), dan `Profesional` (menggantikan mode `anti-slop` dengan tata letak padat bergaya instrumen laboratorium).
+- Menambah dukungan lokalisasi antarmuka menjadi 8 bahasa (`id`, `en`, `es`, `fr`, `de`, `zh-CN`, `ja`, `ko`).
+- Menambahkan kontrol _Impor Resep_ langsung di halaman Resep Tersimpan, konfirmasi sebelum Reset formulasi, dan tombol hapus khusus bahan pakan buatan pengguna (_custom_) tanpa menyentuh katalog bawaan.
+- Memperbaiki interaksi sentuh Android WebView (gestur geser bilah navigasi bawah, karusel tab 1:1, portal dialog penuh layar, dan penahanan overscroll horizontal pada tabel).
+
+### Performa dan Arsitektur
+
+- Menyatukan virtualisasi 8 kelas bahan pakan memakai `@tanstack/react-virtual` dengan cache sel dan pemformatan `Intl` tersimpan, sehingga scroll tabel 355 bahan berjalan tanpa lonjakan layout (CLS mendekati nol).
+- Memecah bundel ekspor PDF dan XLSX secara _lazy-load_ agar muat awal aplikasi lebih ringan, serta mengoptimalkan ulang probe solver HiGHS.
+
+### Solver dan Akurasi Nutrisi
+
+- Menambahkan optimasi pita Serat Kasar (`cf`/SK) internal untuk mode Target Tunggal (_Single Target_) unggas dan ruminansia, termasuk penyeimbangan bobot agar target `Ca`/`P` tetap terjaga dan status `near_feasible`/`infeasible` dilaporkan jujur.
+- Memperbaiki pemisah ribuan titik ala Indonesia (misalnya input `"3.100"` pada ME tidak lagi salah terbaca `3,1`) serta dukungan nilai negatif untuk nutrien kustom.
+- Menjaga konsistensi konversi basis Bahan Kering vs As-Fed saat mengedit bahan (mencegah korupsi basis campuran) dan menerapkan `defaultBasis` nutrien kustom dari input sampai solver HiGHS.
+- Memastikan validasi status batas `P1` ketat `0%` tampil sinkron di panel hasil, mematikan label _"Dijeda Otomatis"_ yang keliru pada Rubber Band saat mode Target Tunggal, serta menyinkronkan bahasa dan ukuran batch pada ekspor PDF/XLSX.
+- Memperbaiki guard klik ganda, pencegahan nama duplikat, batas klamping inklusi `[0, 100]`, pembatalan race condition pada tangga harga, dan pembersihan draft angka tidak valid saat Reset.
 
 ## [1.3.1] - 2026-12-06
 
-**Summary:** Critical session-persistence, recalculation, and livestock-safety patch release. Persists active formulation ingredient overrides, extra ingredients, and `BK ↔ As-Fed` basis-conversion anchors in IndexedDB (with automatic self-healing for legacy v1.2.1/v1.3.0 sessions), wires the mobile _"Hitung Ulang"_ button to immediate solver execution, syncs dynamic cattle toolbar controls on reload, adds concentrate-only feeding safety caps (~40% DMI + companion-forage acidosis warning), fixes basis-switch hidden-nutrient inflation in the ingredient modal, enforces hard `0%` ceilings on ANF/toxin/physical and `P1` max bounds, raises default `limestone` max to `12%` for out-of-the-box Layer optimality, and upgrades farmer safety notes (removing `(+/- 0,5%)` and adding antinutrient & ruminant animal-protein warnings across UI and PDF/CSV/XLSX exports).
+Rilis tambalan untuk persistensi sesi formulasi, tombol hitung ulang mobile, dan pengaman nutrisi ternak.
 
-### Fixed — Session Persistence, Reload Parity & Mobile Recalculate
+### Perbaikan Sesi dan Hitung Ulang
 
-- **Persistent Formulation Session Overrides & Legacy Self-Heal:** Stores and validates `sessionIngredientOverrides`, `sessionExtraIngredients`, and `basisConversionSnapshot` in `active_session` IndexedDB (preserving explicit cleared-field sentinels while keeping `databaseIngredients` isolated), preventing ruminant/custom sessions from reverting to default poultry feeds after closing and reopening the app. Automatically self-heals legacy v1.2.1/v1.3.0 sessions missing `sessionIngredientOverrides`, gates solver execution on `isHydrated`, and prevents `BK ↔ As-Fed` round-trip target drift.
-- **Working Mobile _"Hitung Ulang"_ (Recalculate) Button:** Adds `store.recalculate()` (immediate `0 ms` re-solve with stale-ticket invalidation) wired to `MobileStickyActionBar` with busy/disabled feedback while solving.
-- **Dynamic Cattle Toolbar Sync & Batch Cost Alignment:** Passively syncs dynamic Beef (all 5 physiological states) and Dairy (`Kearl 1982`, `NRC 1988`, dry pregnant) toolbar inputs from `activeRequirement` on reload, clarifies the Reset (`↺`) tooltip, and synchronizes displayed batch total cost immediately when `batchSizeKg` changes.
+- Menyimpan `sessionIngredientOverrides`, `sessionExtraIngredients`, dan jangkar konversi `BK <-> As-Fed` di store `active_session` IndexedDB (dengan pemulihan otomatis bagi sesi lama `v1.2.1`/`v1.3.0`), sehingga sesi ruminansia atau bahan tambahan tidak lagi kembali ke daftar ayam saat aplikasi dibuka ulang.
+- Menghubungkan tombol _"Hitung Ulang"_ pada bilah aksi mobile ke eksekusi solver langsung (`recalculate()`) dengan pembatalan tiket usang.
+- Menyelaraskan input toolbar Sapi Potong dan Sapi Perah dinamis saat reload serta memperbarui total biaya batch seketika ketika berat batch diubah.
 
-### Added & Hardened — Livestock Nutrition & Farmer Safety
+### Pengaman Nutrisi dan Ekspor
 
-- **Safe Concentrate Feeding Advice (Acidosis Prevention):** Caps daily feeding advice for pure ruminant concentrate profiles (`sni-3148*`, `sni-8819*`, KSP) to `40%` of total DMI with an explicit companion-forage (`55–65%` BK) warning in `BatchMixerCalculator`, PDF, CSV, and XLSX exports, plus clearer `Porsi BK %` vs `Takaran Segar (kg)` labels.
-- **Hard `0%` Ceiling on ANF/Toxin & `P1` Max Bounds:** Locks ANF/toxin/physical ceilings (`tannin`, `liquid_fat`, `ash`, `moisture`, custom `aflatoxin`/`mycotoxin`/`mimosin`/`hcn`) and `P1` maximum bounds to `0%` over-allowance even when _Toleransi Target_ is enabled, while preserving `+2.5%` tolerance for non-ANF `P2–P5` bounds.
-- **Basis-Edit Conversion, Elastic `Ca:P` Conflicts, Enzyme Substrates & Layer Calcium:** Converts hidden advance nutrients/`stdDev`/`phytateP` via `normalizeIngredientToBasis` when changing `basis` in `AddEditIngredientModal`, reports elastic `Ca:P` ratio violations in `result.conflicts`, binds xylanase (`ndf`) and protease (`cp`) presets to substrates and `activeBasis`, and raises default `limestone.inclusion.max` from `3%` to `12%` so Layer Production presets solve `optimal` out of the box.
-- **Upgraded Farmer Safety Notes (UI + PDF + CSV/XLSX):** Removes the fixed `(+/- 0,5%)` margin from field-variation disclaimers and adds bilingual antinutrient reminders plus ruminant animal-protein prohibition notes (with automatic high-visibility alerts when any of 29 animal-origin feeds is used in a ruminant ration).
-- **Verification:** Expanded automated test coverage to **50 test files / 373 passing tests**.
-
----
+- Membatasi saran pemberian harian untuk profil konsentrat murni ruminansia (`sni-3148*`, `sni-8819*`) pada `40%` total konsumsi bahan kering disertai peringatan wajib pemberian hijauan pendamping (`55-65%` BK) di kalkulator batch maupun ekspor PDF/CSV/XLSX.
+- Mengunci batas maksimum antinutrisi/toksin (`tannin`, `liquid_fat`, `ash`, `moisture`, `aflatoxin`, `mycotoxin`, `mimosin`, `hcn`) serta kendala `P1` di angka `0%` kelonggaran walau _Toleransi Target_ aktif.
+- Mengonversi nutrien lanjutan, `stdDev`, dan `phytateP` saat mengganti basis di modal edit bahan, melaporkan pelanggaran rasio `Ca:P` elastik di `result.conflicts`, mengikat preset xilanase (`ndf`) dan protease (`cp`) ke substrat serta basis aktif, dan menaikkan batas bawaan kapur (`limestone`) dari `3%` ke `12%` agar profil Ayam Petelur produksi langsung optimal.
+- Menghapus margin tetap `(+/- 0,5%)` pada catatan lapangan serta menambahkan peringatan antinutrisi dan larangan protein hewani bagi ruminansia (dengan deteksi otomatis 29 bahan hewani) di UI, PDF, CSV, dan XLSX.
 
 ## [1.3.0] - 2026-12-06
 
-**Summary:** Major precision, formulation reliability, and data-integrity release unifying global `+2.5%` maximum-bound tolerance (strict `0%` in No-Tolerance mode) and `±2.5%` target attainment across solver, UI, and exports; upgrading Ingredient Advisor to two-stage live HiGHS verification; resolving SNI ruminant concentrate and basis-flip infeasibilities; calibrating dynamic cattle equations, rumen diagnostics, and price stepping; repairing 30+ catalog nutrition records; hardening numeric/CSV/TSV parsers; and adding non-destructive IndexedDB migration for returning users.
+Pembaruan besar untuk konsistensi toleransi, verifikasi Saran Bahan langsung ke HiGHS, kalibrasi 355 bahan, dan migrasi data aman bagi pengguna lama.
 
-### Added & Improved — Core LP Solver, Tolerance & Status Alignment
+### Solver, Toleransi, dan Status Target
 
-- **Global `+2.5%` Max-Bound Tolerance & Strict `0%` No-Tolerance Mode:** Extends the `+2.5%` maximum-bound ceiling (`MAX_BOUND_OVER_TOLERANCE = 0.025`) consistently across all nutrients with an upper bound (including `P1` max) when _Toleransi Target_ is enabled, while rejecting violations `> +2.5%` as infeasible. _Mode No Toleransi_ enforces strict `0%` bounds and pulls deviations toward zero.
-- **Unified `±2.5%` Target Attainment (`Terpenuhi`):** Centralizes target evaluation in `evaluateNutrientTargetStatus` across solver output, mock evaluator, `ResultsPanel` (now displaying relative `%` deviation alongside raw delta tooltips), `NutrientTargetsPanel`, proximity bars, and exports. Eliminates false-red badges on ruminant `cf` in Single Mode, non-broiler poultry `cf`, concentrate `cf`/`ee`/`ndf`/`adf` ceilings, and `idealTarget`-aligned `min`-only bounds while rejecting excessive overshoots (`+14%` / `+21%`).
-- **PR-04 Stochastic SLP & Numerical Hardening:** Evaluates `allowBoundTolerance` per nutrient (preserving `+2.5%` tolerance on deterministic `stdDev = 0` bounds during SLP), restricts `hasStochasticData` to active constraints, separates `aboveMax` hard-ceiling checks from `belowMin` so simultaneous breaches cannot bypass infeasibility, aligns `dcad`/`deb` `|max| < 50` allowance via `resolveMaxBoundOverAllowance`, enforces symmetric `P1` equality bounds, restores USD/EUR currency invariance (`costScale >= 1e-3`), and suppresses raw Big-M `relaxationPenalty` / mismatched `econPass` metadata on elastic-optimal results.
-- **Concentrate Starter Pools & DM ↔ As-Fed Stability:** Introduces `RUMINANT_CONCENTRATE_STARTER_IDS` (forage-free) for all 9 SNI ruminant concentrate presets (`sni-3148*`, `sni-8819*`), achieving **0 infeasible** across all 166 built-in presets under Toleransi ON, and scales wet-forage inclusion bounds proportionally during `dry_matter ↔ as_fed` flips so `beef-fattening` remains optimal across basis switches.
+- Menyatukan plafon kelonggaran batas atas global `+2,5%` saat _Toleransi Target_ aktif (dan ketat `0%` di Mode No Toleransi) serta menyamakan evaluasi status `"Terpenuhi"` (`±2,5%`) di `evaluateNutrientTargetStatus` untuk solver, UI, dan ekspor.
+- Memperbaiki SLP stokastik agar tetap menghormati kelonggaran per nutrien pada kendala deterministik, memisahkan pengecekan batas atas dari batas bawah, menjaga kesetaraan `P1`, dan memastikan invariansi mata uang (USD/EUR).
+- Menambahkan starter pool bebas hijauan khusus 9 profil konsentrat ruminansia SNI sehingga seluruh 166 profil bawaan lulus tanpa `infeasible` pada Mode Toleransi aktif, serta menjaga stabilitas perpindahan basis `dry_matter <-> as_fed` pada sapi potong.
 
-### Added & Improved — Ingredient Advisor, Cattle Math, Rumen & Sensitivity
+### Saran Bahan, Persamaan Sapi, Rumen, dan Sensitivitas
 
-- **Two-Stage Live-Verified Ingredient Advisor:** Proves natural `> 0%` inclusion without stripping Anti-Nol from active feeds, validates real-click activation under Anti-Nol / local `zeroInclusionRule`, enforces strict non-regression gates (never worsening status, unmet count, relative gap, or spiking cost), adds `AbortSignal` cancellation, deduplicates Indonesian feed families (`Lamtoro`, `Gamal`, `Kacang Tanah`, `Jerami Padi`, `Molases`), blocks animal/marine/bone meals for ruminants, and optimizes sync ranking below `5 ms` on the 355-feed catalog.
-- **Dynamic Cattle & Nutrition Equations:** Calibrates NRC (1988) Dry Pregnant dairy cow intake (~1.5%–1.75% BW) and labels, aligns `ca.idealTarget / p.idealTarget >= 1.2` across dynamic calculators and all 98 static Kearl presets, stabilizes out-of-grid beef/dairy extrapolation, preserves explicit `deb`/`dcad` while propagating `NaN` in `resolveNutrientValue`, and guards Garrett `NEm`/`NEg` domain boundaries.
-- **Rumen Evaluator & Shadow Price / Critical Stepping:** Prevents 75× MCP collapse on organic feeds with `tdn: null`, excludes poultry and monogastric diets from rumen evaluation, adds BETN/NFC starch proxy for SARA acidosis detection, smooths `kpForage` across 55% DM, filters `0%` feeds out of _Safe Price Range_, renders `"-"` instead of fabricated `"Rp 0 - Tanpa batas atas"` for undefined `priceRange`, aligns Single Mode `rhsRange` and elastic-optimal price ladders, and lifts price caps dynamically for micro-additives.
+- Meningkatkan Saran Bahan ke verifikasi dua tahap langsung terhadap HiGHS (membuktikan inklusi alami `> 0%`, aman terhadap aturan Anti-Nol, menjaga agar status dan biaya tidak memburuk, dilengkapi `AbortSignal` dan deduplikasi keluarga bahan lokal Indonesia).
+- Mengkalibrasi asupan sapi perah kering bunting NRC (1988), menyelaraskan rasio `Ca:P >= 1,2` pada kalkulator dinamis dan 98 profil Kearl, serta menjaga kestabilan ekstrapolasi di luar tabel.
+- Memperbaiki perhitungan protein mikroba rumen saat `tdn` bernilai `null`, mengecualikan unggas/monogastrik dari evaluasi rumen, menambah proksi pati `BETN`/`NFC` untuk deteksi SARA, dan membersihkan tampilan rentang harga untuk bahan `0%` atau tak terbatas.
 
-### Fixed — Catalog Data, Parsers, UI Deadlocks & Storage Migration
+### Data Katalog, Parser, dan Migrasi Penyimpanan
 
-- **Hartadi Table 12 Catalog Calibration & JSON Sync:** Corrects 30+ corrupted OCR, dairy row-swap, mass-balance (`> 110% DM`), `ADF < CF`, and animal-meal plant-phytate `avp`/fiber entries in `src/data/hartadi-feeds.ts` and `cpo-oil` in `src/data/mock-state.ts`, regenerated cleanly into `public/catalog/feeds-catalog.json` and `public/catalog/manifest.json`.
-- **Locale, CSV & TSV Parser Safety:** Fixes silent 1,000× corruption on single thousand-separator inputs (`"5,500"`, `"3.350"`, `"19.600"`, `"-1.200"`), parses and converts parenthesized CSV header units (`MJ/kg`, `%`, `g/kg`, `mg/kg`) with explicit mismatch errors, fixes `dry_matter → as_fed` partial-merge basis conversion order, supports RFC-4180 multiline quoted cells, and expands Indonesian XLSX header recognition.
-- **What-If Deadlock Recovery, UI Alignment & Non-Destructive IndexedDB Migration:** Clamps What-If sliders/inputs to `[min, max]` with a one-click _"Reset Semua Kunci What-If"_ recovery button in `ConflictDiagnosticsBanner`, aligns progress bar hues strictly with status badges, preserves `recipe.result` and `customNutrients` across IndexedDB reload, clears incompatible `fractionalObjective` on preset switch, and adds automatic non-destructive IndexedDB migration for returning users without overwriting custom prices, active flags, or custom nutrients.
-- **Verification:** Expanded automated test coverage to **45 test files / 341 passing tests**.
-
----
+- Memperbaiki lebih dari 30 catatan OCR, tukar baris, neraca massa (`> 110%` BK), `ADF < CF`, dan fosfor fitat pada katalog Hartadi Tabel 12 lalu membangun ulang `public/catalog/feeds-catalog.json`.
+- Mengamankan parser angka lokal, konversi satuan header CSV (`MJ/kg`, `%`, `g/kg`, `mg/kg`), dukungan sel CSV multibaris RFC-4180, dan header XLSX berbahasa Indonesia.
+- Menambahkan tombol pemulihan cepat _"Reset Semua Kunci What-If"_ saat deadlock, menyelaraskan warna batang progres dengan lencana status, dan menambahkan migrasi IndexedDB non-destruktif agar harga kustom dan bahan pengguna lama tetap utuh.
 
 ## [1.2.1] - 2026-12-05
 
-**Summary:** Fixes first-switch UI mode hangs/force-closes on WebView/Android, upgrades constraint priorities to a 5-scale system (`P1`–`P5`) coupled directly to the LP solver, introduces dynamic `0–100` deviation-based nutrient target charts, isolates temporary formulation edits from permanent database entries, and adds practical guides for all 4 LP Precision Engine modules.
-
-### Fixed & Improved
-
-- **First-Switch UI Mode Stability (`Biasa` / `Enhanced` ↔ `Anti-Slop`):** Suppresses global `*` CSS transitions for 2 `requestAnimationFrame` frames during `uiMode` changes, removes synchronous `getComputedStyle` lookups in favor of direct palette resolution, deduplicates Android `setSystemBars` bridge calls, and prevents Framer Motion `reducedMotion` / `layoutId` single-frame reflow clashes.
-- **5-Scale Constraint Priority (`P1`–`P5`) Connected to Solver:** Replaces `tier0`–`tier3` (with automatic backward-compatible migration) with a 5-option quick selector (`P1`–`P5`, `P3` default) visible in Standard and Advanced modes, dynamically weighting Goal Programming, Rubber Band, Mode 5 Chebyshev Minimax, Elastic/IIS relaxation (`P1` strictly hard), and Ingredient Advisor scores.
-- **Dynamic Nutrient Target Chart (`0–100` Optimality & Continuous HSL):** Converts nutrient progress bars to absolute-deviation optimality scores (`clamp(100 - penalty, 0, 100)`) that shrink on both deficiency and excess, with synchronized continuous HSL (`0°`–`145°`) coloring.
-- **Default `0,00` Precision in Standard & Advanced Modes:** Enables 2-decimal display by default in Standard and Advanced tiers while preserving manual user toggles across re-renders.
-- **Database Protection & Ephemeral Session Edits:** Limits the Add/Edit Ingredient modal to the 7 basic nutrients; editing a built-in root ingredient in the Database duplicates it as `<Name> (Custom User N)` without modifying root data; edits in the Formulation table stay scoped to the active session with `"Sesi"`/`"Session"` badges and `"Reset ke DB"`/`"Reset to DB"` controls.
-- **Practical LP Precision Guides:** Aligns all 4 precision modules (`Rubber Band`, `Fractional Objective`, `Stochastic SLP`, `Multi-Enzyme Matrix`) across Settings and `PrecisionEngineDialog` with collapsible plain-language explanations and field examples (ID & EN).
-
----
+- Memperbaiki jeda/hang pada perpindahan mode UI pertama di Android WebView dengan menahan transisi massal selama 2 frame `requestAnimationFrame` dan mengurangi pemanggilan bridge native berulang.
+- Mengganti sistem prioritas `tier0`-`tier3` menjadi skala 5 tingkat (`P1`-`P5`, default `P3`) yang terhubung langsung ke pembobotan Goal Programming, Rubber Band, Mode 5 Chebyshev, relaksasi elastik/IIS, dan Saran Bahan.
+- Mengubah grafik batang target nutrien menjadi skor kedekatan `0-100` dengan warna HSL kontinu, mengaktifkan presisi 2 desimal default di tampilan Standar dan Lanjutan, serta memisahkan edit bahan sementara di sesi formulasi dari data permanen di Database.
+- Menambahkan panduan ringkas berbahasa sederhana untuk keempat modul presisi (_Rubber Band_, _Fractional Objective_, _Stochastic SLP_, _Multi-Enzyme_).
 
 ## [1.2.0] - 2026-12-04
 
-**Summary:** Completes the canonical **OpenFormu** (`WidyatamaX`) brand and package ID unification, expands official distribution to multi-architecture Windows, Linux (`.deb`, `.rpm`, `.AppImage`, Flathub Flatpak), and F-Droid-ready Android builds, adds cryptographic release verification (`SHA256SUMS.txt`, SignPath Foundation integration, and GitHub build provenance attestations), and cleans up UTF-8 mojibake symbols in the UI.
-
-### Added — Multi-Platform Distribution, Signing & Supply-Chain Integrity
-
-- **Windows Multi-Architecture & SignPath Foundation Integration:** Builds NSIS installers for `x64` (`OpenFormu-Windows-x64-setup.exe`), 32-bit `x86` (`OpenFormu-Windows-x86-32bit-setup.exe`), and `ARM64` (`OpenFormu-Windows-arm64-setup.exe`) via GitHub Actions with optional SignPath Foundation signing, published [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md), and [docs/windows-signing.md](docs/windows-signing.md).
-- **Linux Desktop Packaging & Flathub Readiness:** Adds automated `ubuntu-latest` CI builds producing `OpenFormu-Linux-x64.deb`, `OpenFormu-Linux-x64.rpm`, and `OpenFormu-Linux-x64.AppImage`, plus AppStream metainfo (`packaging/linux/io.github.widyatamax.openformu.metainfo.xml`), Flathub Flatpak manifest (`packaging/linux/io.github.widyatamax.openformu.yml`), and [docs/flathub-submission.md](docs/flathub-submission.md).
-- **F-Droid Compliance & Fastlane Metadata:** Strips proprietary Google Play Services Gradle hooks and disables encrypted Google Play `dependenciesInfo` metadata blocks (`includeInApk = false`, `includeInBundle = false`), adds bilingual Fastlane metadata (`fastlane/metadata/android/en-US/` and `id/`) with 5 Android screenshots per locale, supports optional Android release keystore signing in CI, and documents submission in [docs/fdroid-submission.md](docs/fdroid-submission.md).
-- **Release Checksums & Cryptographic Provenance:** Generates `SHA256SUMS.txt` covering all Windows, Linux, Android, and portable offline artifacts and signs release assets with GitHub build provenance attestations (`actions/attest-build-provenance`).
-
-### Changed & Fixed — Brand Unification & UI Encoding
-
-- **Full OpenFormu & WidyatamaX Rebrand:** Unifies package identifier (`io.github.widyatamax.openformu`), repository links (`WidyatamaX/OpenFormu`), Tauri/Capacitor manifests, IndexedDB identifiers (`openformu-db`), and documentation under **OpenFormu**.
-  - **Upgrade / Backup Note:** Self-hosted/localhost or `openformu-offline-portable.zip` users upgrading from `v1.0.x`–`v1.1.x` on the same browser origin should export their saved recipes & custom ingredients (`.feed.json` / **Unduh Cadangan Data**) before upgrading, as `v1.2.0` opens a fresh `openformu-db` IndexedDB store and does not automatically migrate the legacy v1.x database.
-- **UI UTF-8 Mojibake Cleanup:** Fixes broken UTF-8 mojibake glyphs (e.g., `↔`, `×`, `·`) across the desktop ingredient table, mobile ingredient cards, theme switcher UI, and PDF/diagnostics utilities.
-
----
+- Menyatukan identitas merek dan package ID kanonik `io.github.widyatamax.openformu` pada seluruh manifest Tauri, Capacitor, IndexedDB (`openformu-db`), dan dokumentasi. Pengguna yang memperbarui dari `v1.0.x`-`v1.1.x` pada origin yang sama disarankan mengekspor cadangan `.feed.json` terlebih dahulu sebelum berpindah ke store baru.
+- Memperluas rilis resmi ke Windows multi-arsitektur (`x64`, `x86-32bit`, `arm64`) dengan integrasi SignPath Foundation ([CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)), paket Linux (`.deb`, `.rpm`, `.AppImage`, manifest Flathub), dan kesiapan F-Droid Android (menghapus hook GMS, menonaktifkan blok `dependenciesInfo`, menambah metadata Fastlane `en-US` dan `id`).
+- Menambahkan `SHA256SUMS.txt` dan atestasi _build provenance_ GitHub pada aset rilis, serta membersihkan karakter mojibake UTF-8 di antarmuka.
 
 ## [1.1.0] - 2026-12-02
 
-**Summary:** Adds the **Rubber Band LP soft-target balancing system** and completes comprehensive mathematical, nutritional, basis-consistency, and economic-sensitivity hardening across the entire solver, ingredient advisor, exporters, and precision UI.
-
-### Added — Rubber Band Soft-Target System
-
-- **Domain-Aware Convex 2-Stage Linear Rubber Band ([`src/solver/rubberBand.ts`](src/solver/rubberBand.ts)):** Prevents extreme nutrient over-formulation and extreme fiber collapse across Modes 1–4 Range mode without tightening hard constraints or causing false infeasibility.
-- **Cross-Unit Normalization & Weighted-Median Price Calibration:** Normalizes nutrient deviations relative to active targets (with a signed reference floor of `50` for `deb`/`dcad`) and scales penalties using a capacity-weighted **median feed price anchor** (`priceAnchor`, prioritizing macro categories), keeping behavior resistant to expensive micro/premix outliers and invariant across currencies.
-- **Physiological Nutrient Profiles:** Separate profiles for energy (`+4%`), macro minerals (`ca +8%` vs `p`/`avp +10%`), protein/amino acids (`+10%–12%`), species-specific fiber (`75%` ruminants, `55%` layers, disabled under-pull for broilers), and strict exemption for ANF/physical ceilings and negative DCAD bounds.
-- **User Controls & Cost Transparency:** Selectable `Seimbang` (`Balanced`) / `Halus` (`Gentle`) / `Mati` (`Off`) pull strength in `PrecisionEngineDialog.tsx`, pure real feed costs $\sum x_i c_i$, and `pureCostPerKg` reference delta in `ResultsPanel.tsx`.
-- **Rubber-Band-Aware Ingredient Advisor:** Detects soft-zone gaps, applies multi-nutrient side-effect guards (including negative DCAD), and converts candidate/active prices to active model basis (`DM` vs `As-Fed`).
-
-### Improved — Mathematical, Solver & Export Hardening
-
-- **Pure Economic Sensitivity & Coherent `priceRange`:** Mode 1 + Rubber Band extracts `priceRange` directly from the active vertex; pure-cost `shadowPrice`, directional duals, `boundDuals`, and parametric price stepping avoid Mode 2–5 scaling distortions.
-- **Dimensional Cost & Basis Consistency:** Synchronizes `costPerKgAsFed` and `batchTotalCost = costPerKgAsFed × batchSizeKg` under Dry Matter formulation, normalizes requirements on basis switches, and aligns PDF/XLSX batch subtotals.
-- **Stationary SLP, IIS, Enzymes & Rumen Evaluator:** Freezes `rubberBandAnchorX` across SLP/IIS runs, bounds enzyme release strictly by substrate pool and sub-additive caps, and refines DM-normalized rumen equations.
-
----
+- Menambahkan sistem penyeimbang lunak **Rubber Band** 2-tahap linear di `src/solver/rubberBand.ts` untuk menahan kelebihan nutrien ekstrem dan anjloknya serat kasar tanpa mengubah batas keras.
+- Menambahkan kalibrasi harga berbasis median tertimbang kapasitas inklusi, profil biologis terpisah per kelompok nutrien, pilihan kekuatan tarikan (`Seimbang` / `Halus` / `Mati`), serta pembanding biaya murni `pureCostPerKg` di panel hasil.
+- Menyelaraskan sensitivitas ekonomi (`shadowPrice`, `priceRange`, tangga harga beli), konsistensi biaya batch As-Fed saat formulasi berbasis BK, stasioneritas SLP/IIS, batas substrat enzim, dan persamaan rumen.
 
 ## [1.0.0] - 2026-12-01
 
-**Summary:** First stable public release of **OpenFormu** across Web PWA, Windows desktop, and Android with zero-backend GitHub catalog sync, 3 PDF report templates, and full literature-cited nutrient ranges.
+- Rilis stabil pertama **OpenFormu** untuk Web PWA, desktop Windows (`.exe` Tauri v2), dan Android (`.apk` Capacitor 8).
+- Menambahkan sinkronisasi katalog bahan statis dari GitHub (_Update Database_) tanpa menghapus bahan kustom (`isCustom`), rentang literatur `EE` dan `CF` di 160+ standar ternak, 3 template ekspor PDF (_Executive Slate_, _Swiss Minimalist_, _Botanical Atelier_), ekspor Excel `.xlsx` 4 sheet, dan Buku Panduan Lengkap PDF.
 
-- Official **OpenFormu** brand, squircle icon assets, Windows `.exe` (Tauri v2), Android `.apk` (Capacitor 8), and offline PWA (`vite-plugin-pwa`).
-- Zero-backend GitHub catalog sync (`Update Database` via `public/catalog/manifest.json` and `feeds-catalog.json`) with protected custom ingredients (`isCustom`).
-- Literature-cited `EE` & `CF` ranges across all 160+ livestock standards (`NASEM 2021`, `NASEM 2016`, `NRC 2007`, `SNI`, `Leeson & Summers`).
-- Three PDF 1.4 report templates (`Executive Slate`, `Swiss Minimalist`, `Botanical Atelier`), 4-sheet OOXML `.xlsx` workbooks, complete `OpenFormu-Booklet-Panduan-Lengkap.pdf`, and resolved 60+ mathematical, basis, and export audit checks.
+## [0.9.0] - [0.9.2] - 2026-11-23 s.d. 2026-11-24
 
----
-
-## [0.9.2] - 2026-11-24
-
-- Fixed dynamic cattle calculator input overlap and refined mobile toolbar spacing.
-
-## [0.9.1] - 2026-11-23
-
-- Fixed mobile toolbar title clipping in `Enhanced` and `Biasa` UI modes.
-
-## [0.9.0] - 2026-11-23
-
-- Standardized 2-decimal batch summary formatting (`Konsumsi BK / Hari` & `Konsumsi Segar / Hari`), added `Inklusi %` hover explanations, introduced platform-aware theme defaults (`Indigo Glasial` Dark/Smooth on PC vs Light/Ringan on Android), and optimized low-overhead CSS performance mode (`Ringan`).
+- Merapikan tata letak input kalkulator sapi dinamis dan judul toolbar mobile.
+- Menyeragamkan format ringkasan batch 2 desimal (konsumsi BK dan segar harian), menambahkan penjelasan hover `Inklusi %`, menetapkan profil tema default berbeda antara PC dan Android, serta mengoptimalkan mode performa ringan.
 
 ## [0.8.0] - 2026-11-23
 
-- Added empty-safe numeric inputs (`NumericCellInput`) and `0.00x` significant-digit precision for micro-inclusions `< 1%`.
-- Expanded deduplicated libraries to **344 feeds** (Hartadi 1980, Kearl 1982, NRC 1994), **98 Kearl 1982 profiles** (cattle, sheep, goat, buffalo), and **17 NRC 1994 poultry profiles** (broiler, layer, breeder, turkey, duck, quail, goose).
-- Added 4-sheet `.xlsx` export, PDF `Head Kop` / `Tail Kop` letterhead & verification block, and the isolated 3-mode UI system (`Biasa`, `Enhanced`, `Anti-Slop` WCAG AA).
+- Menambahkan input numerik bebas-kosong (`NumericCellInput`) dan tampilan presisi `0,00x` untuk bahan mikro `< 1%`.
+- Memperluas katalog bebas-duplikat ke 344 bahan (Hartadi 1980, Kearl 1982, NRC 1994), 98 profil ruminansia Kearl 1982, dan 17 profil unggas NRC 1994.
+- Menambahkan ekspor `.xlsx` 4 sheet, kop surat PDF, serta 3 mode tampilan antarmuka awal.
 
 ## [0.7.0] - 2026-11-21
 
-- Rebranded application, storage keys (`openformu-db`), and Android/Tauri manifests to **OpenFormu** with squircle branding assets.
-- Added initial asymmetric crude fiber ceiling, excluded DL-Methionine from automatic advisor recommendations, enabled Tauri v2 maximized window launch and external URL opener, and curated 5 core color palettes.
+- Menyeragamkan nama aplikasi menjadi **OpenFormu** dengan ikon squircle, plafon asimetris serat kasar `+15%`, peluncuran jendela Tauri maximized dengan opener tautan browser OS, dan 5 palet warna inti.
 
 ## [0.6.0] - 2026-11-21
 
-- Shipped Android edge-to-edge system bars (`WindowCompat` + `OpenFormuSystemBars` bridge), landscape safe-area layout, upgraded mobile nutrient/ingredient cards, and dynamic `ee`/`cf` bounds in Beef & Dairy cattle calculators.
+- Menambahkan tampilan edge-to-edge Android, dukungan layar lanskap dengan _safe-area_, pembaruan kartu bahan mobile, serta batas `EE` dan `CF` otomatis pada kalkulator Sapi Potong dan Sapi Perah.
 
-## [0.5.0] - 2026-11-20
+## [0.4.0] - [0.5.0] - 2026-11-20
 
-- Introduced 3-layer acrylic glass `UI Enhancer`, smooth 120 FPS motion profiles, nutrient proximity meter, floating calculation status toast, and bilingual nutrient abbreviation toggles (`PK`, `EM`, `LK`, `SK`).
+- Memperkenalkan mode Target Tunggal (_Pendekatan 1 Angka_), Saran Bahan prioritas Indonesia, indikator kedekatan target nutrien, pemilih standar `ThemedSelect`, mode singkatan nama nutrien (`PK`, `EM`, `LK`, `SK`), dan perombakan responsivitas mobile.
 
-## [0.4.0] - 2026-11-20
+## [0.2.0] - [0.3.0] - 2026-11-18 s.d. 2026-11-19
 
-- Added Range vs Single-Target (`Mode 1 Angka`) nutrient formulation, Indonesia-prioritized Ingredient Advisor with one-click activation, theme-unified `ThemedSelect` pickers, and comprehensive mobile responsiveness overhaul.
+- Menyelesaikan 5 modul presisi di Web Worker HiGHS WASM: Minimal IIS, rentang validitas RHS & kurva tangga harga, optimasi rasio biaya/nutrien + `dEB`/`DCAD`, SLP stokastik (Gaussian & Cantelli), serta matriks multi-enzim + evaluator rumen.
+- Menambahkan standar ternak SNI, klasifikasi 8 kelas pakan (IFN), sistem multi-tema, dan dukungan awal bilingual ID/EN.
 
-## [0.3.0] - 2026-11-19
+## [0.1.0] - [0.1.1] - 2026-11-15 s.d. 2026-11-16
 
-- Integrated multi-theme palette system, SNI poultry & ruminant requirement presets, 8 international feed classes (IFN) with contextual icons, and farmer-focused desktop workspace polish.
-
-## [0.2.0] - 2026-11-18
-
-- Completed Phase 4A precision engineering modules (`PR-01`–`PR-05`): Chinneck Deletion Filter Minimal IIS, RHS validity ranging & critical-region price stepping, Charnes–Cooper fractional LP + active `dEB`/`DCAD` constraints, Munford stochastic SLP (`Gaussian` & `Cantelli`), sub-additive multi-enzyme matrix + algebraic rumen evaluator, and complete `ID`/`EN` internationalization.
-
-## [0.1.1] - 2026-11-16
-
-- Added Tauri v2 Windows `.exe` and Capacitor 8 Android `.apk` native wrappers alongside automated GitHub Releases packaging, refactored Light Mode UI, and organized `docs/` specifications (`prd.md`, `ROADMAP.md`, `architecture.md`).
-
-## [0.1.0] - 2026-11-15
-
-- Initial working release of the client-side LP formulation engine (`Vite` + `React` + strict `TypeScript` + `HiGHS` WebAssembly in a Web Worker), IndexedDB offline persistence (`idb`), installable PWA (`vite-plugin-pwa`), Hartadi/Kearl/NRC feed & requirement archives, nutrition equations (`basis.ts`, `equations.ts`), custom nutrients, batch mixer, and offline `.feed.json`/CSV/PDF export & import.
+- Rilis kerja pertama mesin LP sisi klien (Vite, React, TypeScript strict, HiGHS WASM di Web Worker), penyimpanan offline IndexedDB, PWA, konversi basis `As-Fed <-> BK`, nutrien kustom, kalkulator batch, dan ekspor/impor `.feed.json`/CSV/PDF.
+- Menambahkan pembungkus native Windows (Tauri v2) dan Android (Capacitor 8) bersama workflow GitHub Pages dan Releases.
 
 ## [0.0.1] - 2026-11-12
 
-- Initialized repository structure, foundational Product Requirements Document (`docs/prd.md`), architecture blueprint, data schema specification, and formulation math design.
+- Inisiasi repositori, perancangan arsitektur dasar, skema data, dan model matematika LP awal.

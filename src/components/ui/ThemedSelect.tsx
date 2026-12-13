@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { pickLang } from "../../i18n";
@@ -73,7 +73,7 @@ function getOverlayFocusables(container: HTMLElement): HTMLElement[] {
  * - Desktop (>= 768px): popover elegan terikat ke trigger
  * - Mobile (< 768px): modal bottom-sheet nyaman sentuh dengan bilah pencarian & section divider non-interaktif
  */
-export function ThemedSelect({
+export const ThemedSelect = memo(function ThemedSelect({
   id,
   ariaLabel,
   value,
@@ -104,7 +104,9 @@ export function ThemedSelect({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const listboxRef = useRef<HTMLDivElement | null>(null);
   const listboxId = useId();
-  const isAntiSlop = useOptionalThemeContext()?.uiMode === "anti-slop";
+  const uiMode = useOptionalThemeContext()?.uiMode ?? "enhanced";
+  const isAntiSlop = uiMode === "profesional";
+  const isEnhanced = uiMode === "enhanced";
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value),
@@ -112,6 +114,7 @@ export function ThemedSelect({
   );
 
   const filteredOptions = useMemo(() => {
+    if (!open) return [];
     const q = query.trim().toLowerCase();
     if (!q) return options;
     return options.filter(
@@ -120,9 +123,12 @@ export function ThemedSelect({
         (opt.subtitle?.toLowerCase().includes(q) ?? false) ||
         (opt.group?.toLowerCase().includes(q) ?? false),
     );
-  }, [options, query]);
+  }, [open, options, query]);
 
-  const grouped = useMemo(() => groupOptions(filteredOptions), [filteredOptions]);
+  const grouped = useMemo(
+    () => (open ? groupOptions(filteredOptions) : []),
+    [open, filteredOptions],
+  );
 
   const openMenu = useCallback(() => {
     setIsMobileViewport(isViewportMobile());
@@ -183,12 +189,36 @@ export function ThemedSelect({
       const maxHeight = Math.max(180, Math.min(360, openAbove ? spaceAbove : spaceBelow));
       const top = openAbove ? Math.max(12, rect.top - maxHeight - 6) : rect.bottom + 6;
 
-      setPopoverStyle({
-        top,
-        left: clampedLeft,
-        width: desiredWidth,
-        maxHeight,
+      setPopoverStyle((prev) => {
+        if (
+          prev &&
+          Math.abs(prev.top - top) < 0.5 &&
+          Math.abs(prev.left - clampedLeft) < 0.5 &&
+          Math.abs(prev.width - desiredWidth) < 0.5 &&
+          Math.abs(prev.maxHeight - maxHeight) < 0.5
+        ) {
+          return prev;
+        }
+        return {
+          top,
+          left: clampedLeft,
+          width: desiredWidth,
+          maxHeight,
+        };
       });
+    };
+
+    let repositionRafId = 0;
+    const scheduleUpdatePosition = () => {
+      if (repositionRafId) return;
+      if (typeof window.requestAnimationFrame === "function") {
+        repositionRafId = window.requestAnimationFrame(() => {
+          repositionRafId = 0;
+          updatePosition();
+        });
+      } else {
+        updatePosition();
+      }
     };
 
     const handleScrollCapture = (e: Event) => {
@@ -196,7 +226,7 @@ export function ThemedSelect({
       if (target instanceof Node && popoverRef.current?.contains(target)) {
         return;
       }
-      updatePosition();
+      scheduleUpdatePosition();
     };
 
     const handlePointerOutside = (e: MouseEvent) => {
@@ -210,12 +240,15 @@ export function ThemedSelect({
     };
 
     updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", handleScrollCapture, true);
+    window.addEventListener("resize", scheduleUpdatePosition, { passive: true });
+    window.addEventListener("scroll", handleScrollCapture, { capture: true, passive: true });
     document.addEventListener("mousedown", handlePointerOutside);
 
     return () => {
-      window.removeEventListener("resize", updatePosition);
+      if (repositionRafId && typeof window.cancelAnimationFrame === "function") {
+        window.cancelAnimationFrame(repositionRafId);
+      }
+      window.removeEventListener("resize", scheduleUpdatePosition);
       window.removeEventListener("scroll", handleScrollCapture, true);
       document.removeEventListener("mousedown", handlePointerOutside);
     };
@@ -547,10 +580,12 @@ export function ThemedSelect({
                     }
               }
               className={cn(
-                "fixed z-[110] flex flex-col overflow-hidden rounded-xl border bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]",
+                "fixed z-[110] flex flex-col overflow-hidden rounded-xl border text-[var(--text-primary)]",
                 isAntiSlop
-                  ? "border-[var(--border-strong)] shadow-[0_12px_28px_-6px_rgba(0,0,0,0.28)]"
-                  : "border-[var(--border-subtle)] shadow-[0_20px_44px_-12px_rgba(0,0,0,0.34),0_4px_14px_-4px_rgba(0,0,0,0.16)]",
+                  ? "border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] shadow-[0_12px_28px_-6px_rgba(0,0,0,0.28)]"
+                  : isEnhanced
+                    ? "liquid-glass-popover"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-[0_20px_44px_-12px_rgba(0,0,0,0.34),0_4px_14px_-4px_rgba(0,0,0,0.16)]",
               )}
             >
               {renderOptionsBody()}
@@ -601,4 +636,4 @@ export function ThemedSelect({
       {overlay}
     </>
   );
-}
+});

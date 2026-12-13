@@ -14,19 +14,28 @@ export interface LpSolveOutput {
   readonly ranging?: LpSolveRanging;
 }
 
-export type LpRunner = (lpString: string) => Promise<LpSolveOutput>;
+export interface LpSolveRunOptions {
+  /** Hitung sensitivity ranging (`highs.withModel` pass ke-2); default `true`. Set `false` untuk probe internal (advisor, IIS, perturbasi ±δ). */
+  readonly includeRanging?: boolean;
+}
+
+export type LpRunner = (lpString: string, options?: LpSolveRunOptions) => Promise<LpSolveOutput>;
 
 /**
  * Mengeksekusi LP lewat simplex HiGHS (`presolve: "off"`) agar status dual & basis akurat,
- * lalu mengekstrak cost sensitivity ranging bila tersedia dan solusi `Optimal`.
+ * lalu mengekstrak cost sensitivity ranging bila `includeRanging !== false` dan solusi `Optimal`.
  */
-export function executeHighsInstance(highs: Highs, lpString: string): LpSolveOutput {
+export function executeHighsInstance(
+  highs: Highs,
+  lpString: string,
+  options?: LpSolveRunOptions,
+): LpSolveOutput {
   const solution = highs.solve(lpString, {
     solver: "simplex",
     presolve: "off",
   });
 
-  if (solution.Status !== "Optimal") {
+  if (solution.Status !== "Optimal" || options?.includeRanging === false) {
     return { solution };
   }
 

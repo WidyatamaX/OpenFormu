@@ -43,7 +43,7 @@ function buildEffectiveSteppingRequirement(
     ...requirement,
     constraints: requirement.constraints.map((c) => {
       if (!activeIds.has(c.nutrientId)) return c;
-      const eff = resolveEffectiveConstraintBounds(c, true);
+      const eff = resolveEffectiveConstraintBounds(c, true, requirement.species);
       const { min: _oldMin, max: _oldMax, ...rest } = c;
       void _oldMin;
       void _oldMax;

@@ -1,3 +1,4 @@
+import { pickLang } from "../i18n";
 import type { AppLanguage, CompositionItem, Ingredient } from "../types";
 import { isRuminantSpecies } from "./species";
 
@@ -191,48 +192,54 @@ export function buildFeedSafetyNotes(input: BuildFeedSafetyNotesInput): FeedSafe
   const isRuminant = isRuminantSpecies(input.species);
   const detectedAnimalFeeds = detectAnimalOriginFeeds(input.composition, input.ingredients);
 
-  const estimation: FeedSafetyEstimationNote =
-    language === "id"
-      ? {
-          label: "Catatan lapangan",
-          leadText:
-            "Hasil komposisi ini adalah estimasi berbasis data tabel bahan. Nutrisi aktual di lapangan dapat berbeda bergantung varietas, umur panen, penyimpanan, dan asal bahan; faktor paling berpengaruh adalah ",
-          moistureHighlight: "kadar air (Bahan Kering)",
-          tailText: " yang sering tidak diukur langsung saat pencampuran.",
-          fullText:
-            "Hasil komposisi ini adalah estimasi berbasis data tabel bahan. Nutrisi aktual di lapangan dapat berbeda bergantung varietas, umur panen, penyimpanan, dan asal bahan; faktor paling berpengaruh adalah KADAR AIR (Bahan Kering) yang sering tidak diukur langsung saat pencampuran.",
-        }
-      : {
-          label: "Field note",
-          leadText:
-            "These figures are table-based estimates. Actual field nutrition can vary depending on crop variety, harvest stage, storage, and origin; the largest factor is ",
-          moistureHighlight: "moisture content (Dry Matter)",
-          tailText: " which is rarely measured directly during farm mixing.",
-          fullText:
-            "These figures are table-based estimates. Actual field nutrition can vary depending on crop variety, harvest stage, storage, and origin; the largest factor is moisture content (Dry Matter) which is rarely measured directly during farm mixing.",
-        };
+  const leadText = pickLang(
+    language,
+    "Hasil komposisi ini adalah estimasi berbasis data tabel bahan. Nutrisi aktual di lapangan dapat berbeda bergantung varietas, umur panen, penyimpanan, dan asal bahan; faktor paling berpengaruh adalah ",
+    "These figures are table-based estimates. Actual field nutrition can vary depending on crop variety, harvest stage, storage, and origin; the largest factor is ",
+  );
+  const moistureHighlight = pickLang(
+    language,
+    "kadar air (Bahan Kering)",
+    "moisture content (Dry Matter)",
+  );
+  const tailText = pickLang(
+    language,
+    " yang sering tidak diukur langsung saat pencampuran.",
+    " which is rarely measured directly during farm mixing.",
+  );
+  const estimation: FeedSafetyEstimationNote = {
+    label: pickLang(language, "Catatan lapangan", "Field note"),
+    leadText,
+    moistureHighlight,
+    tailText,
+    fullText:
+      language === "id"
+        ? `${leadText}KADAR AIR (Bahan Kering)${tailText}`
+        : `${leadText}${moistureHighlight}${tailText}`,
+  };
 
-  const antinutrient: FeedSafetyTextNote =
-    language === "id"
-      ? {
-          label: "Zat antinutrisi",
-          text: "Waspadai zat antinutrisi pada bahan pakan (seperti tanin, mimosin pada lamtoro/kaliandra, asam sianida/HCN pada singkong, daun singkong, atau onggok segar, fitat, serta mikotoksin/jamur). Terapkan batas inklusi aman dan pengolahan yang tepat (pelayuan, pengeringan, fermentasi, atau pemanasan) sebelum diberikan ke ternak.",
-        }
-      : {
-          label: "Antinutritional factors",
-          text: "Watch for antinutritional factors in feed ingredients (such as tannins, mimosine in leucaena/calliandra, hydrocyanic acid/HCN in fresh cassava roots, leaves, or pomace, phytate, and mycotoxins/mold). Apply safe inclusion limits and proper processing (wilting, drying, fermentation, or heat treatment) before feeding.",
-        };
+  const antinutrient: FeedSafetyTextNote = {
+    label: pickLang(language, "Zat antinutrisi", "Antinutritional factors"),
+    text: pickLang(
+      language,
+      "Waspadai zat antinutrisi pada bahan pakan (seperti tanin, mimosin pada lamtoro/kaliandra, asam sianida/HCN pada singkong, daun singkong, atau onggok segar, fitat, serta mikotoksin/jamur). Terapkan batas inklusi aman dan pengolahan yang tepat (pelayuan, pengeringan, fermentasi, atau pemanasan) sebelum diberikan ke ternak.",
+      "Watch for antinutritional factors in feed ingredients (such as tannins, mimosine in leucaena/calliandra, hydrocyanic acid/HCN in fresh cassava roots, leaves, or pomace, phytate, and mycotoxins/mold). Apply safe inclusion limits and proper processing (wilting, drying, fermentation, or heat treatment) before feeding.",
+    ),
+  };
 
   const ruminantAnimalProteinNote: FeedSafetyTextNote | null = isRuminant
-    ? language === "id"
-      ? {
-          label: "Protein hewani pada ruminansia",
-          text: "Untuk ternak ruminansia (sapi, kerbau, kambing, domba), hindari penggunaan bahan sumber protein hewani (seperti tepung daging dan tulang/MBM, tepung darah, tepung bulu, tepung ikan, atau produk ikutan hewan lainnya). Secara fisiologis ruminansia adalah herbivora; pemberian protein hewani melanggar regulasi keamanan pakan serta berisiko memicu BSE (penyakit sapi gila) dan gangguan rumen/metabolik.",
-        }
-      : {
-          label: "Avoid animal-origin protein (ruminants)",
-          text: "For ruminant livestock (cattle, buffalo, goats, sheep), avoid animal-origin protein ingredients (such as meat and bone meal/MBM, blood meal, feather meal, fish meal, or other animal by-products). Ruminants are physiological herbivores; feeding animal protein violates feed-safety regulations and risks BSE (mad cow disease) as well as rumen and metabolic disorders.",
-        }
+    ? {
+        label: pickLang(
+          language,
+          "Protein hewani pada ruminansia",
+          "Avoid animal-origin protein (ruminants)",
+        ),
+        text: pickLang(
+          language,
+          "Untuk ternak ruminansia (sapi, kerbau, kambing, domba), hindari penggunaan bahan sumber protein hewani (seperti tepung daging dan tulang/MBM, tepung darah, tepung bulu, tepung ikan, atau produk ikutan hewan lainnya). Secara fisiologis ruminansia adalah herbivora; pemberian protein hewani melanggar regulasi keamanan pakan serta berisiko memicu BSE (penyakit sapi gila) dan gangguan rumen/metabolik.",
+          "For ruminant livestock (cattle, buffalo, goats, sheep), avoid animal-origin protein ingredients (such as meat and bone meal/MBM, blood meal, feather meal, fish meal, or other animal by-products). Ruminants are physiological herbivores; feeding animal protein violates feed-safety regulations and risks BSE (mad cow disease) as well as rumen and metabolic disorders.",
+        ),
+      }
     : null;
 
   let ruminantActiveAlert: RuminantActiveAnimalFeedAlert | null = null;
@@ -241,28 +248,33 @@ export function buildFeedSafetyNotes(input: BuildFeedSafetyNotesInput): FeedSafe
       language === "id" ? item.name : (item.nameEn ?? item.name),
     );
     const joinedNames = ingredientNames.join(", ");
-    ruminantActiveAlert =
-      language === "id"
-        ? {
-            title: "PERINGATAN KEAMANAN RUMINANSIA: TERDETEKSI BAHAN ASAL HEWAN",
-            body: `Ransum ruminansia ini mengandung bahan asal hewan: ${joinedNames}. Segera keluarkan atau nonaktifkan bahan tersebut dan ganti dengan sumber protein nabati (mis. bungkil kedelai, bungkil kopra, leguminosa) untuk mematuhi regulasi keamanan pakan serta mencegah risiko BSE (penyakit sapi gila) dan gangguan rumen.`,
-            ingredientNames,
-          }
-        : {
-            title: "RUMINANT SAFETY WARNING: ANIMAL-ORIGIN FEED DETECTED",
-            body: `This ruminant ration includes animal-origin ingredient(s): ${joinedNames}. Remove or deactivate these ingredients and replace them with plant protein sources (e.g., soybean meal, copra meal, legumes) to comply with feed-safety regulations and prevent BSE (mad cow disease) and rumen disorders.`,
-            ingredientNames,
-          };
+    ruminantActiveAlert = {
+      title: pickLang(
+        language,
+        "PERINGATAN KEAMANAN RUMINANSIA: TERDETEKSI BAHAN ASAL HEWAN",
+        "RUMINANT SAFETY WARNING: ANIMAL-ORIGIN FEED DETECTED",
+      ),
+      body: pickLang(
+        language,
+        `Ransum ruminansia ini mengandung bahan asal hewan: ${joinedNames}. Segera keluarkan atau nonaktifkan bahan tersebut dan ganti dengan sumber protein nabati (mis. bungkil kedelai, bungkil kopra, leguminosa) untuk mematuhi regulasi keamanan pakan serta mencegah risiko BSE (penyakit sapi gila) dan gangguan rumen.`,
+        `This ruminant ration includes animal-origin ingredient(s): ${joinedNames}. Remove or deactivate these ingredients and replace them with plant protein sources (e.g., soybean meal, copra meal, legumes) to comply with feed-safety regulations and prevent BSE (mad cow disease) and rumen disorders.`,
+      ),
+      ingredientNames,
+    };
   }
 
   return {
     isRuminant,
-    sectionTitle:
-      language === "id" ? "CATATAN LAPANGAN DAN KEAMANAN PAKAN" : "FIELD AND FEED SAFETY NOTES",
-    pdfNoteBoxTitle:
-      language === "id"
-        ? "CATATAN LAPANGAN, KADAR AIR & KEAMANAN PAKAN"
-        : "FIELD NOTES, MOISTURE (DRY MATTER) & FEED SAFETY",
+    sectionTitle: pickLang(
+      language,
+      "CATATAN LAPANGAN DAN KEAMANAN PAKAN",
+      "FIELD AND FEED SAFETY NOTES",
+    ),
+    pdfNoteBoxTitle: pickLang(
+      language,
+      "CATATAN LAPANGAN, KADAR AIR & KEAMANAN PAKAN",
+      "FIELD NOTES, MOISTURE (DRY MATTER) & FEED SAFETY",
+    ),
     estimation,
     antinutrient,
     ruminantAnimalProteinNote,

@@ -3,11 +3,11 @@ export const tier4Cases = [
     id: "T4-01",
     tier: 4,
     feature: "Scenario1",
-    title: "Poultry Nutritionist Full Ration Cycle (Anti-Slop, Light, Desktop 1440px)",
+    title: "Poultry Nutritionist Full Ration Cycle (Profesional, Light, Desktop 1440px)",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp({ viewport: { width: 1440, height: 900 } });
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.setColorMode(page, "light");
         await H.navigateTo(page, "formulation");
         await H.selectThemedOption(page, "#preset-select", /Finisher|Starter/i);
@@ -76,11 +76,11 @@ export const tier4Cases = [
     id: "T4-02",
     tier: 4,
     feature: "Scenario2",
-    title: "Dairy Farmer Mobile Field Check (Anti-Slop, Dark, Mobile 375px)",
+    title: "Dairy Farmer Mobile Field Check (Profesional, Dark, Mobile 375px)",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp({ viewport: { width: 375, height: 812 } });
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.setColorMode(page, "dark");
         await H.navigateTo(page, "formulation");
         await H.selectThemedOption(page, "#commodity-select", /Sapi Perah|Dairy Cattle/i);
@@ -123,11 +123,11 @@ export const tier4Cases = [
     id: "T4-03",
     tier: 4,
     feature: "Scenario3",
-    title: "Ingredient & Requirement Library Curation (Anti-Slop, EN, Tablet 768px)",
+    title: "Ingredient & Requirement Library Curation (Profesional, EN, Tablet 768px)",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp({ viewport: { width: 768, height: 1024 } });
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.setLanguage(page, "en");
         await H.navigateTo(page, "ingredients");
 
@@ -141,7 +141,7 @@ export const tier4Cases = [
         await dlg.getByRole("button", { name: /Save Feed/i }).click();
         await dlg.waitFor({ state: "hidden", timeout: 4000 });
 
-        await page.locator('input[type="search"]').first().fill("Dedak Padi Tablet Uji");
+        await page.locator('input[type="search"]:visible').first().fill("Dedak Padi Tablet Uji");
         await page.waitForTimeout(150);
         const ingText = await page.locator("main").innerText();
 
@@ -172,11 +172,11 @@ export const tier4Cases = [
     tier: 4,
     feature: "Scenario4",
     title:
-      "Recipe Save, Export Dialog & Reload Persistence across Modes (Anti-Slop -> Biasa -> Enhanced)",
+      "Recipe Save, Export Dialog & Reload Persistence across Modes (Profesional -> Biasa -> Enhance)",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp({ viewport: { width: 1440, height: 900 } });
       const res = await session.runScript(async (page, _arg, H) => {
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.navigateTo(page, "recipes");
         await page
           .getByRole("button", { name: /Simpan Sesi Saat Ini|Save Current Session/i })
@@ -204,7 +204,7 @@ export const tier4Cases = [
             ?.getAttribute("data-header-utility-capsule"),
         }));
 
-        await H.selectUiMode(page, "Enhanced");
+        await H.selectUiMode(page, "Enhance");
         await page.reload({ waitUntil: "domcontentloaded" });
         await H.waitForHydration(page);
         await H.navigateTo(page, "recipes");
@@ -230,19 +230,20 @@ export const tier4Cases = [
     id: "T4-05",
     tier: 4,
     feature: "Scenario5",
-    title: "Multi-Palette Stress Walkthrough (Anti-Slop across 5 palettes × Light/Dark + AMOLED)",
+    title: "Multi-Palette Stress Walkthrough (Profesional across 6 palettes × Light/Dark)",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp({ viewport: { width: 1440, height: 900 } });
       const palettes = [
+        "template-04",
         "original-default",
         "template-01",
-        "template-03",
-        "template-04",
-        "template-05",
+        "terrakota-lempung",
+        "kobalt-pesisir",
+        "bordeaux-arsip",
       ];
       const checks = await session.runScript(
         async (page, arg, H) => {
-          await H.selectUiMode(page, "Anti-Slop");
+          await H.selectUiMode(page, "Profesional");
           const out = [];
           for (const pid of arg.palettes) {
             await H.navigateTo(page, "settings");
@@ -259,10 +260,9 @@ export const tier4Cases = [
             await H.navigateTo(page, "settings");
             await H.ensureSettingsBasicTab(page);
             await H.setColorMode(page, "dark");
-            await H.setAmoled(page, true);
             await H.navigateTo(page, "formulation");
             out.push({
-              label: `${pid}-dark-amoled`,
+              label: `${pid}-dark`,
               pairs: await H.sampleContrastPairs(page),
               layout: await H.probeLayoutAndOverflow(page),
             });
@@ -284,7 +284,7 @@ export const tier4Cases = [
     tier: 4,
     feature: "Scenario6",
     title:
-      "Legacy Upgrade & Infeasible Diagnostics Recovery (legacy false -> Anti-Slop -> conflict -> recovery)",
+      "Legacy Upgrade & Infeasible Diagnostics Recovery (legacy false -> Profesional -> conflict -> recovery)",
     run: async ({ session, assert }) => {
       await session.resetToFreshApp({
         localStorageSeed: { "openformu-theme-enhancer": "false" },
@@ -293,7 +293,7 @@ export const tier4Cases = [
         const migratedMode = await page.evaluate(
           () => document.documentElement.dataset.uiMode ?? null,
         );
-        await H.selectUiMode(page, "Anti-Slop");
+        await H.selectUiMode(page, "Profesional");
         await H.navigateTo(page, "formulation");
 
         const elasticSwitch = page

@@ -98,11 +98,10 @@ function buildMockStore(overrides?: Partial<PrototypeStore>): PrototypeStore {
   };
 }
 
-describe("Bug 2 & Bug 3 UI Regression — Mobile Hitung Ulang & WorkbenchToolbar Dynamic Sync", () => {
-  it("Bug 2: MobileStickyActionBar memanggil onShowResults di step bahan/target, memanggil onRecalculate di step hasil, dan mengunci tombol saat isSolving", async () => {
+describe("Bug 2 & Bug 3 UI Regression — Mobile Sticky Bar & WorkbenchToolbar Dynamic Sync", () => {
+  it("Bug 2: MobileStickyActionBar menampilkan Lihat Hasil di step bahan/target dan meniadakan tombol Hitung Ulang/Recalculate di step hasil", async () => {
     const user = userEvent.setup();
     const onShowResults = vi.fn();
-    const onRecalculate = vi.fn();
 
     const { rerender } = render(
       <ThemeProvider>
@@ -113,7 +112,6 @@ describe("Bug 2 & Bug 3 UI Regression — Mobile Hitung Ulang & WorkbenchToolbar
           language="id"
           isSolving={false}
           onShowResults={onShowResults}
-          onRecalculate={onRecalculate}
         />
       </ThemeProvider>,
     );
@@ -122,9 +120,30 @@ describe("Bug 2 & Bug 3 UI Regression — Mobile Hitung Ulang & WorkbenchToolbar
     expect(viewBtn).not.toBeDisabled();
     await user.click(viewBtn);
     expect(onShowResults).toHaveBeenCalledTimes(1);
-    expect(onRecalculate).toHaveBeenCalledTimes(0);
+    expect(
+      screen.queryByRole("button", { name: /Hitung Ulang|Recalculate/i }),
+    ).not.toBeInTheDocument();
 
-    // Pindah ke step results -> label "Hitung Ulang" dan klik memicu onRecalculate
+    // Pada step targets -> tombol Lihat Hasil tetap tersedia
+    rerender(
+      <ThemeProvider>
+        <MobileStickyActionBar
+          status="optimal"
+          costPerKg={6500}
+          activeStep="targets"
+          language="id"
+          isSolving={false}
+          onShowResults={onShowResults}
+        />
+      </ThemeProvider>,
+    );
+
+    const targetsViewBtn = screen.getByRole("button", { name: /Lihat Hasil/i });
+    expect(targetsViewBtn).not.toBeDisabled();
+    await user.click(targetsViewBtn);
+    expect(onShowResults).toHaveBeenCalledTimes(2);
+
+    // Pindah ke step results -> tidak ada tombol Hitung Ulang / Recalculate maupun Lihat Hasil
     rerender(
       <ThemeProvider>
         <MobileStickyActionBar
@@ -134,18 +153,19 @@ describe("Bug 2 & Bug 3 UI Regression — Mobile Hitung Ulang & WorkbenchToolbar
           language="id"
           isSolving={false}
           onShowResults={onShowResults}
-          onRecalculate={onRecalculate}
         />
       </ThemeProvider>,
     );
 
-    const recalcBtn = screen.getByRole("button", { name: /Hitung Ulang/i });
-    expect(recalcBtn).not.toBeDisabled();
-    await user.click(recalcBtn);
-    expect(onRecalculate).toHaveBeenCalledTimes(1);
-    expect(onShowResults).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole("button", { name: /Hitung Ulang|Recalculate/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Lihat Hasil|View Results/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/Optimal/i)).toBeInTheDocument();
 
-    // Saat isSolving=true pada step results -> disabled + aria-busy + label loading (mencegah spam klik)
+    // Saat isSolving=true pada step results -> tampil indikator status pasif tanpa tombol Hitung Ulang
     rerender(
       <ThemeProvider>
         <MobileStickyActionBar
@@ -155,25 +175,22 @@ describe("Bug 2 & Bug 3 UI Regression — Mobile Hitung Ulang & WorkbenchToolbar
           language="en"
           isSolving
           onShowResults={onShowResults}
-          onRecalculate={onRecalculate}
         />
       </ThemeProvider>,
     );
 
-    const busyBtn = screen.getByRole("button", { name: /Calculating…/i });
-    expect(busyBtn).toBeDisabled();
-    expect(busyBtn).toHaveAttribute("aria-busy", "true");
-    await user.click(busyBtn);
-    expect(onRecalculate).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole("button", { name: /Hitung Ulang|Recalculate/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/Calculating…/i);
   });
 
-  it("Bug 2 Wiring: FormulationWorkbench menghubungkan tombol Hitung Ulang mobile ke store.recalculate", async () => {
+  it("Bug 2 Wiring: FormulationWorkbench tidak merender tombol Hitung Ulang di step results dan tetap mempertahankan Lihat Hasil di step bahan/target", async () => {
     const user = userEvent.setup();
-    const recalculate = vi.fn();
     const onMobileStepChange = vi.fn();
-    const store = buildMockStore({ recalculate });
+    const store = buildMockStore();
 
-    render(
+    const { rerender } = render(
       <ThemeProvider>
         <FormulationWorkbench
           store={store}
@@ -186,9 +203,30 @@ describe("Bug 2 & Bug 3 UI Regression — Mobile Hitung Ulang & WorkbenchToolbar
       </ThemeProvider>,
     );
 
-    await user.click(screen.getByRole("button", { name: /Hitung Ulang/i }));
-    expect(recalculate).toHaveBeenCalledTimes(1);
-    expect(onMobileStepChange).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: /Hitung Ulang|Recalculate/i }),
+    ).not.toBeInTheDocument();
+
+    for (const step of ["ingredients", "targets"] as const) {
+      rerender(
+        <ThemeProvider>
+          <FormulationWorkbench
+            store={store}
+            mobileStep={step}
+            onMobileStepChange={onMobileStepChange}
+            onOpenSaveDialog={vi.fn()}
+            onOpenExportDialog={vi.fn()}
+            onOpenAddIngredient={vi.fn()}
+          />
+        </ThemeProvider>,
+      );
+
+      await user.click(screen.getByRole("button", { name: /Lihat Hasil/i }));
+    }
+
+    expect(onMobileStepChange).toHaveBeenCalledTimes(2);
+    expect(onMobileStepChange).toHaveBeenNthCalledWith(1, "results");
+    expect(onMobileStepChange).toHaveBeenNthCalledWith(2, "results");
   });
 
   it("Bug 3 Dairy Sync: WorkbenchToolbar menyinkronkan input Sapi Perah Kearl 1982, NRC 1988, As-Fed converted, & Kering Bunting tanpa memanggil onApplyDynamicRequirement", () => {

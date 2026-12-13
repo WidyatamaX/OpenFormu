@@ -105,16 +105,29 @@ export async function startPreviewServer({
   const logs = [];
   let exitedEarly = null;
 
-  const child = spawnPlatformCommand(
-    "npx",
-    ["vite", "preview", "--port", String(port), "--strictPort", "--host", host],
-    {
-      cwd: rootDir,
-      stdio: ["ignore", "pipe", "pipe"],
-      detached: process.platform !== "win32",
-      env: { ...process.env, NO_UPDATE_NOTIFIER: "1" },
-    },
-  );
+  const localViteBin = path.join(rootDir, "node_modules", "vite", "bin", "vite.js");
+  const child = fs.existsSync(localViteBin)
+    ? spawn(
+        process.execPath,
+        [localViteBin, "preview", "--port", String(port), "--strictPort", "--host", host],
+        {
+          cwd: rootDir,
+          stdio: ["ignore", "pipe", "pipe"],
+          detached: process.platform !== "win32",
+          windowsHide: true,
+          env: { ...process.env, NO_UPDATE_NOTIFIER: "1" },
+        },
+      )
+    : spawnPlatformCommand(
+        "npx",
+        ["vite", "preview", "--port", String(port), "--strictPort", "--host", host],
+        {
+          cwd: rootDir,
+          stdio: ["ignore", "pipe", "pipe"],
+          detached: process.platform !== "win32",
+          env: { ...process.env, NO_UPDATE_NOTIFIER: "1" },
+        },
+      );
 
   child.stdout?.on("data", (chunk) => {
     logs.push(chunk.toString());

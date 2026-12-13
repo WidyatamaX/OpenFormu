@@ -2,8 +2,11 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#141B26" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#111824" />
     <meta
       name="description"
       content="OpenFormu: aplikasi formulasi pakan ternak presisi offline-first berbasis optimasi Linear Programming."
@@ -28,16 +31,25 @@
             "template-04",
             "original-default",
             "template-01",
-            "template-03",
-            "template-05",
+            "terrakota-lempung",
+            "kobalt-pesisir",
+            "bordeaux-arsip",
           ];
-          var palette =
+          var legacyPaletteMap = {
+            "template-03": "terrakota-lempung",
+            "template-05": "original-default",
+            "prd-custom": "template-04",
+          };
+          var rawPalette =
             localStorage.getItem("openformu-theme-id") ||
             localStorage.getItem("app-theme-id") ||
             "template-04";
-          if (validPalettes.indexOf(palette) === -1) {
-            palette = "template-04";
-          }
+          var palette =
+            validPalettes.indexOf(rawPalette) !== -1
+              ? rawPalette
+              : Object.prototype.hasOwnProperty.call(legacyPaletteMap, rawPalette)
+                ? legacyPaletteMap[rawPalette]
+                : "template-04";
           var modeSetting =
             localStorage.getItem("openformu-theme-mode") ||
             localStorage.getItem("app-theme-mode") ||
@@ -47,20 +59,20 @@
             window.matchMedia("(prefers-color-scheme: dark)").matches;
           var resolvedMode =
             modeSetting === "dark" || (modeSetting === "system" && prefersDark) ? "dark" : "light";
-          var amoled =
-            (localStorage.getItem("openformu-theme-amoled") ||
-              localStorage.getItem("app-theme-amoled")) === "true";
-          var validUiModes = ["biasa", "enhanced", "anti-slop"];
-          var uiMode = localStorage.getItem("openformu-ui-mode");
-          if (validUiModes.indexOf(uiMode) === -1) {
+          var validUiModes = ["biasa", "enhanced", "profesional"];
+          var rawUiMode = localStorage.getItem("openformu-ui-mode");
+          var uiMode =
+            validUiModes.indexOf(rawUiMode) !== -1
+              ? rawUiMode
+              : rawUiMode === "anti-slop"
+                ? "profesional"
+                : null;
+          if (!uiMode) {
             var legacyEnhancer = localStorage.getItem("openformu-theme-enhancer");
             uiMode = legacyEnhancer === "false" ? "biasa" : "enhanced";
           }
-          var engineMode =
-            localStorage.getItem("openformu-engine-mode") || (isAndroid ? "crisp" : "ultra");
-          var motionEngine =
-            localStorage.getItem("openformu-motion-engine") ||
-            (isAndroid ? "css_native" : "gpu_flip");
+          var engineMode = localStorage.getItem("openformu-engine-mode") || "ultra";
+          var motionEngine = localStorage.getItem("openformu-motion-engine") || "gpu_flip";
 
           var root = document.documentElement;
           root.setAttribute("data-theme", palette);
@@ -69,14 +81,11 @@
           root.setAttribute("data-ui-enhancer", uiMode === "enhanced" ? "true" : "false");
           root.setAttribute("data-engine-mode", engineMode);
           root.setAttribute("data-motion-engine", motionEngine);
+          root.removeAttribute("data-amoled");
           if (resolvedMode === "dark") {
             root.classList.add("dark");
-            if (amoled) {
-              root.setAttribute("data-amoled", "true");
-            }
           } else {
             root.classList.remove("dark");
-            root.removeAttribute("data-amoled");
           }
         } catch (e) {}
       })();
