@@ -1,7 +1,11 @@
+import type { Ingredient, Nutrient } from "../../types";
+import { isDerivedNutrient, resolveNutrientValue } from "../../utils/equations";
+import { resolveDisplayDigits } from "../../utils/locale-number";
+
 /**
- * Module-level Intl.NumberFormat cache for high-frequency virtualized table cells.
- * Eliminates thousands of synchronous ICU NumberFormat instantiations per scroll/render
- * while producing byte-for-byte identical locale formatting to locale-number.ts.
+ * Module-level Intl.NumberFormat cache + WeakMap formatted cell cache for high-frequency
+ * virtualized table cells. Eliminates synchronous ICU NumberFormat allocations, toFixed(),
+ * and regex fraction-digit trimming during scroll commits.
  */
 
 const numberFormatterCache = new Map<string, Intl.NumberFormat>();
@@ -46,4 +50,70 @@ export function formatCachedCurrencyIdr(value: number, locale = "id-ID"): string
     return "-";
   }
   return getCurrencyIdrFormatter(locale).format(value);
+}
+
+export interface FormattedIngredientCoreCache {
+  readonly priceText: string;
+  readonly dmText: string;
+  readonly minText: string;
+  readonly maxText: string;
+  readonly nutrientTextById: Map<string, string | null>;
+}
+
+const ingredientFormatCache = new WeakMap<Ingredient, Map<number, FormattedIngredientCoreCache>>();
+
+/**
+ * Returns a WeakMap-cached formatted string bag for an ingredient at a given `decimalPlaces`.
+ * Nutrient cell strings are populated lazily on first sight and reused in O(1) across scrolls.
+ */
+export function getFormattedIngredientCache(
+  ing: Ingredient,
+  decimalPlaces: 0 | 1 | 2,
+): FormattedIngredientCoreCache {
+  let byDecimals = ingredientFormatCache.get(ing);
+  if (!byDecimals) {
+    byDecimals = new Map();
+    ingredientFormatCache.set(ing, byDecimals);
+  }
+  let cached = byDecimals.get(decimalPlaces);
+  if (!cached) {
+    const minInc = ing.inclusion?.min ?? 0;
+    const maxInc = ing.inclusion?.max ?? 100;
+    cached = {
+      priceText: formatCachedCurrencyIdr(ing.priceOverride ?? ing.pricePerKg),
+      dmText: formatCachedNumber(
+        ing.dryMatter,
+        resolveDisplayDigits("%", "dm", decimalPlaces, ing.dryMatter),
+      ),
+      minText: formatCachedNumber(minInc, resolveDisplayDigits("%", "min", decimalPlaces, minInc)),
+      maxText: formatCachedNumber(maxInc, resolveDisplayDigits("%", "max", decimalPlaces, maxInc)),
+      nutrientTextById: new Map(),
+    };
+    byDecimals.set(decimalPlaces, cached);
+  }
+  return cached;
+}
+
+/**
+ * Resolves and caches a formatted nutrient display value (`null` means missing / "N/A").
+ */
+export function getFormattedNutrientCell(
+  ing: Ingredient,
+  nut: Nutrient,
+  decimalPlaces: 0 | 1 | 2,
+  cache: FormattedIngredientCoreCache,
+): string | null {
+  const existing = cache.nutrientTextById.get(nut.id);
+  if (existing !== undefined) return existing;
+  const rawVal = isDerivedNutrient(nut.id)
+    ? resolveNutrientValue(ing, nut.id)
+    : ing.nutrients[nut.id];
+  if (rawVal === null || rawVal === undefined) {
+    cache.nutrientTextById.set(nut.id, null);
+    return null;
+  }
+  const digits = resolveDisplayDigits(nut.unit, nut.id, decimalPlaces, rawVal);
+  const formatted = formatCachedNumber(rawVal, digits);
+  cache.nutrientTextById.set(nut.id, formatted);
+  return formatted;
 }

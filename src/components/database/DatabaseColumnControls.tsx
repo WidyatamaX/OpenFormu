@@ -355,7 +355,7 @@ export const DatabaseColumnControls = memo(function DatabaseColumnControls({
                 title={t.hint}
                 onClick={() => onSelectTier(t.id)}
                 className={cn(
-                  "elastic-size-box relative min-h-11 cursor-pointer rounded-lg px-2.5 py-0.5 text-[11px] font-semibold transition-colors duration-150 md:min-h-0",
+                  "elastic-size-box relative min-h-11 min-w-11 cursor-pointer rounded-lg px-2.5 py-0.5 text-[11px] font-semibold transition-colors duration-150 md:min-h-0 md:min-w-0",
                   !isProfesional &&
                     "transition-[transform,color] active:scale-[0.97] motion-reduce:transform-none",
                   active

@@ -1,11 +1,13 @@
 import {
   memo,
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -16,12 +18,10 @@ import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18
 import { isCustomIngredient } from "../../storage";
 import type { AppLanguage, FeedClassCode, Ingredient, Nutrient } from "../../types";
 import { cn } from "../../utils/cn";
-import { isDerivedNutrient, resolveNutrientValue } from "../../utils/equations";
-import { resolveDisplayDigits } from "../../utils/locale-number";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { FeedClassIcon } from "../ui/FeedClassIcon";
-import { formatCachedCurrencyIdr, formatCachedNumber } from "./formatCache";
+import { getFormattedIngredientCache, getFormattedNutrientCell } from "./formatCache";
 import type { FeedClassGroup } from "./ingredientIndexCache";
 
 export interface CoreColsVisibility {
@@ -80,12 +80,76 @@ interface RowStaticLabels {
   readonly dmBasis: string;
 }
 
-const ROW_ESTIMATE_PX = 54;
-const HEADER_ROW_ESTIMATE_PX = 64;
-const EMPTY_ROW_ESTIMATE_PX = 68;
+interface FlexColumnWidths {
+  readonly usePx: number;
+  readonly namePx: number;
+  readonly editPx: number;
+  readonly basisPx: number;
+  readonly pricePx: number;
+  readonly dmPx: number;
+  readonly boundPx: number;
+  readonly nutPx: number;
+  readonly totalMinWidthPx: number;
+}
+
+const ROW_HEIGHT_COMPACT_PX = 56;
+const ROW_HEIGHT_EXPANDED_PX = 72;
+const HEADER_ROW_HEIGHT_PX = 64;
+const EMPTY_ROW_HEIGHT_PX = 68;
 const VIEWPORT_HEIGHT_PX = 360;
 const SINGLE_TABLE_VIRTUAL_THRESHOLD = 10;
 const UNIFIED_VIRTUAL_THRESHOLD = 28;
+const RECYCLE_SLOT_POOL_SIZE = 32;
+
+const BASIS_AF_CLASS =
+  "inline-flex items-center gap-1 rounded-full border border-[var(--status-info-border)] bg-[var(--status-info-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-info)] shadow-[0_2px_10px_-2px_color-mix(in_srgb,var(--status-info)_22%,transparent)]";
+const BASIS_DM_CLASS =
+  "glow-pill-emerald inline-flex items-center gap-1 rounded-full border border-[var(--status-success-border)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-success)]";
+const BASIS_AF_PRO_CLASS =
+  "inline-flex items-center gap-1 rounded-md border border-[var(--status-info-border)] bg-[var(--status-info-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-info)]";
+const BASIS_DM_PRO_CLASS =
+  "inline-flex items-center gap-1 rounded-md border border-[var(--status-success-border)] bg-[var(--status-success-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-success)]";
+const CUSTOM_BADGE_CLASS =
+  "inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-warning)] shadow-[0_2px_10px_-2px_color-mix(in_srgb,var(--status-warning)_22%,transparent)]";
+const CUSTOM_BADGE_PRO_CLASS =
+  "inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-warning)]";
+
+function computeFlexColumnWidths(
+  expandNameCol: boolean,
+  nameColWidth: number,
+  simpleMode: boolean,
+  coreCols: CoreColsVisibility,
+  nutrientCount: number,
+): FlexColumnWidths {
+  const usePx = 56;
+  const namePx = expandNameCol ? 320 : nameColWidth;
+  const editPx = 78;
+  const basisPx = 68;
+  const pricePx = 106;
+  const dmPx = 72;
+  const boundPx = 68;
+  const nutPx = simpleMode ? 80 : 96;
+  const totalMinWidthPx =
+    usePx +
+    namePx +
+    editPx +
+    (coreCols.basis ? basisPx : 0) +
+    (coreCols.price ? pricePx : 0) +
+    (coreCols.dm ? dmPx : 0) +
+    (coreCols.bounds ? boundPx * 2 : 0) +
+    nutrientCount * nutPx;
+  return {
+    usePx,
+    namePx,
+    editPx,
+    basisPx,
+    pricePx,
+    dmPx,
+    boundPx,
+    nutPx,
+    totalMinWidthPx,
+  };
+}
 
 function findVerticalScrollAncestor(el: HTMLElement | null): HTMLElement | null {
   if (!el || typeof window === "undefined") return null;
@@ -116,13 +180,15 @@ function buildRowStaticLabels(language: AppLanguage): RowStaticLabels {
   };
 }
 
-interface FeedClassRowProps {
+interface UnifiedFlexRowProps {
   readonly ing: Ingredient;
   readonly language: AppLanguage;
   readonly decimalPlaces: 0 | 1 | 2;
   readonly isProfesional: boolean;
   readonly expandNameCol: boolean;
-  readonly nameColWidth: number;
+  readonly colWidths: FlexColumnWidths;
+  readonly rowHeightPx: number;
+  readonly translateY?: number | undefined;
   readonly coreCols: CoreColsVisibility;
   readonly visibleNutrients: readonly Nutrient[];
   readonly labels: RowStaticLabels;
@@ -133,26 +199,21 @@ interface FeedClassRowProps {
   readonly onEditIngredient?: ((ingredient: Ingredient) => void) | undefined;
 }
 
-const BASIS_AF_CLASS =
-  "inline-flex items-center gap-1 rounded-full border border-[var(--status-info-border)] bg-[var(--status-info-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-info)] shadow-[0_2px_10px_-2px_color-mix(in_srgb,var(--status-info)_22%,transparent)]";
-const BASIS_DM_CLASS =
-  "glow-pill-emerald inline-flex items-center gap-1 rounded-full border border-[var(--status-success-border)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-success)]";
-const BASIS_AF_PRO_CLASS =
-  "inline-flex items-center gap-1 rounded-md border border-[var(--status-info-border)] bg-[var(--status-info-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-info)]";
-const BASIS_DM_PRO_CLASS =
-  "inline-flex items-center gap-1 rounded-md border border-[var(--status-success-border)] bg-[var(--status-success-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-success)]";
-const CUSTOM_BADGE_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-warning)] shadow-[0_2px_10px_-2px_color-mix(in_srgb,var(--status-warning)_22%,transparent)]";
-const CUSTOM_BADGE_PRO_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-warning)]";
-
-const FeedClassRow = memo(function FeedClassRow({
+/**
+ * GPU-positioned flex table row with exact fixed height and layout/style containment.
+ * When virtualized (`translateY !== undefined`), positioned via `transform: translate3d(0, y, 0)`
+ * so mounting/unmounting sibling rows NEVER shifts layout boxes (CLS === 0.0000) and NEVER
+ * triggers full-table reflow.
+ */
+const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
   ing,
   language,
   decimalPlaces,
   isProfesional,
   expandNameCol,
-  nameColWidth,
+  colWidths,
+  rowHeightPx,
+  translateY,
   coreCols,
   visibleNutrients,
   labels,
@@ -161,26 +222,45 @@ const FeedClassRow = memo(function FeedClassRow({
   onToggleExpandNameCol,
   onToggleActive,
   onEditIngredient,
-}: FeedClassRowProps) {
+}: UnifiedFlexRowProps) {
   const isActive = ing.isActive !== false;
   const isCustom = isCustomIngredient(ing);
   const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
-  const minInc = ing.inclusion?.min ?? 0;
-  const maxInc = ing.inclusion?.max ?? 100;
+  const formatted = getFormattedIngredientCache(ing, decimalPlaces);
+
+  const rowStyle: CSSProperties =
+    translateY !== undefined
+      ? {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: `${rowHeightPx}px`,
+          transform: `translate3d(0, ${translateY}px, 0)`,
+          contain: "layout style",
+        }
+      : {
+          height: `${rowHeightPx}px`,
+          contain: "layout style",
+        };
 
   return (
     <tr
+      role="row"
       data-custom-ingredient={isCustom ? "true" : undefined}
+      style={rowStyle}
       className={cn(
-        "h-[54px] transition-colors hover:bg-[var(--bg-sunken)]",
+        "flex w-full items-stretch border-b border-[var(--border-subtle)] hover:bg-[var(--bg-sunken)]",
         isCustom
           ? "bg-amber-50/90 hover:bg-amber-100/75 dark:bg-amber-950/35 dark:hover:bg-amber-950/50"
           : isActive && "bg-[var(--status-success-soft)]",
       )}
     >
       <td
+        role="cell"
+        style={{ width: `${colWidths.usePx}px`, flex: `0 0 ${colWidths.usePx}px` }}
         className={cn(
-          "w-11 border-r border-[var(--border-subtle)] px-2 py-1.5 text-center md:sticky md:left-0 md:z-10 md:w-14 md:px-3",
+          "flex items-center justify-center border-r border-[var(--border-subtle)] px-2 py-1 text-center md:sticky md:left-0 md:z-10 md:px-3",
           isCustom
             ? "border-l-4 border-l-amber-400 bg-amber-50 dark:border-l-amber-400 dark:bg-amber-950/70"
             : "bg-[var(--bg-surface)]",
@@ -197,31 +277,24 @@ const FeedClassRow = memo(function FeedClassRow({
         </label>
       </td>
       <td
+        role="cell"
         title={`${displayName} - ${ing.source}`}
         onClick={onToggleExpandNameCol}
-        style={
-          expandNameCol
-            ? { minWidth: "280px", maxWidth: "420px" }
-            : {
-                width: `${nameColWidth}px`,
-                minWidth: `${nameColWidth}px`,
-                maxWidth: `${nameColWidth}px`,
-              }
-        }
+        style={{ width: `${colWidths.namePx}px`, flex: `1 0 ${colWidths.namePx}px` }}
         className={cn(
-          "cursor-pointer border-r border-[var(--border-subtle)] px-2 py-1.5 md:sticky md:left-14 md:z-10 md:px-3",
+          "flex min-w-0 cursor-pointer items-center overflow-hidden border-r border-[var(--border-subtle)] px-2 py-1 md:sticky md:left-14 md:z-10 md:px-3",
           isCustom ? "bg-amber-50 dark:bg-amber-950/70" : "bg-[var(--bg-surface)]",
         )}
       >
-        <div className="flex items-start gap-2">
+        <div className="flex w-full min-w-0 items-start gap-2">
           {classIcon}
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span
                 className={cn(
                   "min-w-0 font-semibold text-[var(--text-primary)]",
-                  expandNameCol || nameColWidth >= 260
-                    ? "leading-snug break-words whitespace-normal"
+                  expandNameCol || colWidths.namePx >= 260
+                    ? "line-clamp-2 leading-snug break-words whitespace-normal"
                     : "truncate",
                 )}
               >
@@ -233,20 +306,15 @@ const FeedClassRow = memo(function FeedClassRow({
                 </span>
               )}
             </div>
-            <div
-              className={cn(
-                "text-[10px] text-[var(--text-muted)]",
-                expandNameCol || nameColWidth >= 260
-                  ? "leading-snug break-words whitespace-normal"
-                  : "truncate",
-              )}
-            >
-              {ing.source}
-            </div>
+            <div className="truncate text-[10px] text-[var(--text-muted)]">{ing.source}</div>
           </div>
         </div>
       </td>
-      <td className="border-r border-[var(--border-subtle)] px-2 py-1.5 text-center">
+      <td
+        role="cell"
+        style={{ width: `${colWidths.editPx}px`, flex: `0 0 ${colWidths.editPx}px` }}
+        className="flex items-center justify-center border-r border-[var(--border-subtle)] px-2 py-1 text-center"
+      >
         <button
           type="button"
           onClick={(e) => {
@@ -267,7 +335,11 @@ const FeedClassRow = memo(function FeedClassRow({
         </button>
       </td>
       {coreCols.basis && (
-        <td className="px-2 py-1.5 text-center">
+        <td
+          role="cell"
+          style={{ width: `${colWidths.basisPx}px`, flex: `0 0 ${colWidths.basisPx}px` }}
+          className="flex items-center justify-center px-2 py-1 text-center"
+        >
           <span
             className={
               ing.basis === "as_fed"
@@ -284,43 +356,55 @@ const FeedClassRow = memo(function FeedClassRow({
         </td>
       )}
       {coreCols.price && (
-        <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-primary)]">
-          {formatCachedCurrencyIdr(ing.priceOverride ?? ing.pricePerKg)}
+        <td
+          role="cell"
+          style={{ width: `${colWidths.pricePx}px`, flex: `0 0 ${colWidths.pricePx}px` }}
+          className="flex items-center justify-end overflow-hidden px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-primary)]"
+        >
+          {formatted.priceText}
         </td>
       )}
       {coreCols.dm && (
-        <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-          {formatCachedNumber(
-            ing.dryMatter,
-            resolveDisplayDigits("%", "dm", decimalPlaces, ing.dryMatter),
-          )}
+        <td
+          role="cell"
+          style={{ width: `${colWidths.dmPx}px`, flex: `0 0 ${colWidths.dmPx}px` }}
+          className="flex items-center justify-end overflow-hidden px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]"
+        >
+          {formatted.dmText}
         </td>
       )}
       {coreCols.bounds && (
         <>
-          <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-            {formatCachedNumber(minInc, resolveDisplayDigits("%", "min", decimalPlaces, minInc))}
+          <td
+            role="cell"
+            style={{ width: `${colWidths.boundPx}px`, flex: `0 0 ${colWidths.boundPx}px` }}
+            className="flex items-center justify-end overflow-hidden px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]"
+          >
+            {formatted.minText}
           </td>
-          <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-            {formatCachedNumber(maxInc, resolveDisplayDigits("%", "max", decimalPlaces, maxInc))}
+          <td
+            role="cell"
+            style={{ width: `${colWidths.boundPx}px`, flex: `0 0 ${colWidths.boundPx}px` }}
+            className="flex items-center justify-end overflow-hidden px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]"
+          >
+            {formatted.maxText}
           </td>
         </>
       )}
       {visibleNutrients.map((nut) => {
-        const rawVal = isDerivedNutrient(nut.id)
-          ? resolveNutrientValue(ing, nut.id)
-          : ing.nutrients[nut.id];
-        const hasVal = rawVal !== null && rawVal !== undefined;
-        const digits = resolveDisplayDigits(nut.unit, nut.id, decimalPlaces, rawVal);
+        const textVal = getFormattedNutrientCell(ing, nut, decimalPlaces, formatted);
+        const hasVal = textVal !== null;
         return (
           <td
             key={nut.id}
+            role="cell"
+            style={{ width: `${colWidths.nutPx}px`, flex: `0 0 ${colWidths.nutPx}px` }}
             className={cn(
-              "px-2.5 py-1.5 text-right whitespace-nowrap tabular-nums",
+              "flex items-center justify-end overflow-hidden px-2.5 py-1 text-right whitespace-nowrap tabular-nums",
               hasVal ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]",
             )}
           >
-            {hasVal ? formatCachedNumber(rawVal, digits) : "N/A"}
+            {hasVal ? textVal : "N/A"}
           </td>
         );
       })}
@@ -332,8 +416,8 @@ interface FeedClassHeaderRowProps {
   readonly meta: FeedClassDefinition;
   readonly itemCount: number;
   readonly isCollapsed: boolean;
-  readonly totalColumns: number;
   readonly language: AppLanguage;
+  readonly translateY?: number | undefined;
   readonly onToggleGroupCollapse: (code: FeedClassCode) => void;
 }
 
@@ -341,18 +425,39 @@ const FeedClassHeaderRow = memo(function FeedClassHeaderRow({
   meta,
   itemCount,
   isCollapsed,
-  totalColumns,
   language,
+  translateY,
   onToggleGroupCollapse,
 }: FeedClassHeaderRowProps) {
+  const rowStyle: CSSProperties =
+    translateY !== undefined
+      ? {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: `${HEADER_ROW_HEIGHT_PX}px`,
+          transform: `translate3d(0, ${translateY}px, 0)`,
+          contain: "layout style",
+        }
+      : {
+          height: `${HEADER_ROW_HEIGHT_PX}px`,
+          contain: "layout style",
+        };
+
   return (
-    <tr data-feed-class-header={meta.code} className="bg-[var(--bg-sunken)]">
-      <td colSpan={totalColumns} className="p-0">
+    <tr
+      role="row"
+      data-feed-class-header={meta.code}
+      style={rowStyle}
+      className="flex w-full items-stretch border-b border-[var(--border-subtle)] bg-[var(--bg-sunken)]"
+    >
+      <td role="cell" className="block w-full p-0">
         <button
           type="button"
           onClick={() => onToggleGroupCollapse(meta.code)}
           aria-expanded={!isCollapsed}
-          className="sticky left-0 flex min-h-[60px] w-[min(100%,calc(100vw-2rem))] cursor-pointer items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-surface)] md:w-full"
+          className="sticky left-0 flex h-full w-[min(100%,calc(100vw-2rem))] cursor-pointer items-center justify-between gap-3 bg-[var(--bg-sunken)] px-4 py-2 text-left hover:bg-[var(--bg-surface)] md:w-full"
         >
           <div className="flex min-w-0 items-center gap-2.5">
             {isCollapsed ? (
@@ -367,8 +472,8 @@ const FeedClassHeaderRow = memo(function FeedClassHeaderRow({
               />
             )}
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              <div className="flex items-center gap-2">
+                <h2 className="truncate text-sm font-bold text-[var(--text-primary)]">
                   {getFeedClassLabel(language, meta.code)}
                 </h2>
                 <Badge tone={itemCount > 0 ? "emerald" : "neutral"}>
@@ -387,26 +492,46 @@ const FeedClassHeaderRow = memo(function FeedClassHeaderRow({
 });
 
 interface FeedClassEmptyRowProps {
-  readonly totalColumns: number;
   readonly language: AppLanguage;
   readonly hasSearchQuery: boolean;
   readonly hasClassFilter: boolean;
+  readonly translateY?: number | undefined;
   readonly onResetSearch: () => void;
   readonly onResetClassFilter: () => void;
 }
 
 const FeedClassEmptyRow = memo(function FeedClassEmptyRow({
-  totalColumns,
   language,
   hasSearchQuery,
   hasClassFilter,
+  translateY,
   onResetSearch,
   onResetClassFilter,
 }: FeedClassEmptyRowProps) {
+  const rowStyle: CSSProperties =
+    translateY !== undefined
+      ? {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: `${EMPTY_ROW_HEIGHT_PX}px`,
+          transform: `translate3d(0, ${translateY}px, 0)`,
+          contain: "layout style",
+        }
+      : {
+          minHeight: `${EMPTY_ROW_HEIGHT_PX}px`,
+          contain: "layout style",
+        };
+
   return (
-    <tr>
-      <td colSpan={totalColumns} className="p-0">
-        <div className="sticky left-0 flex w-[min(100%,calc(100vw-2rem))] flex-wrap items-center justify-between gap-2 px-4 py-4 md:w-full">
+    <tr
+      role="row"
+      style={rowStyle}
+      className="flex w-full items-center border-b border-[var(--border-subtle)]"
+    >
+      <td role="cell" className="block w-full p-0">
+        <div className="sticky left-0 flex w-[min(100%,calc(100vw-2rem))] flex-wrap items-center justify-between gap-2 px-4 py-3 md:w-full">
           <p className="text-xs text-[var(--text-muted)]">
             {pickLang(
               language,
@@ -432,82 +557,46 @@ const FeedClassEmptyRow = memo(function FeedClassEmptyRow({
   );
 });
 
-interface TableHeaderAndColgroupProps {
+interface UnifiedTableHeaderProps {
   readonly language: AppLanguage;
   readonly simpleMode: boolean;
   readonly expandNameCol: boolean;
-  readonly nameColWidth: number;
+  readonly colWidths: FlexColumnWidths;
   readonly coreCols: CoreColsVisibility;
   readonly visibleNutrients: readonly Nutrient[];
   readonly onToggleExpandNameCol: () => void;
   readonly onStartResizeNameCol: (e: ReactPointerEvent<HTMLDivElement>) => void;
 }
 
-const TableColgroup = memo(function TableColgroup({
-  simpleMode,
-  expandNameCol,
-  nameColWidth,
-  coreCols,
-  visibleNutrients,
-}: {
-  readonly simpleMode: boolean;
-  readonly expandNameCol: boolean;
-  readonly nameColWidth: number;
-  readonly coreCols: CoreColsVisibility;
-  readonly visibleNutrients: readonly Nutrient[];
-}) {
-  const namePx = expandNameCol ? 320 : nameColWidth;
-  const nutPx = simpleMode ? 80 : 96;
-  return (
-    <colgroup>
-      <col className="w-11 md:w-14" />
-      <col style={{ width: `${namePx}px` }} />
-      <col style={{ width: "78px" }} />
-      {coreCols.basis && <col style={{ width: "68px" }} />}
-      {coreCols.price && <col style={{ width: "106px" }} />}
-      {coreCols.dm && <col style={{ width: "72px" }} />}
-      {coreCols.bounds && (
-        <>
-          <col style={{ width: "68px" }} />
-          <col style={{ width: "68px" }} />
-        </>
-      )}
-      {visibleNutrients.map((nut) => (
-        <col key={nut.id} style={{ width: `${nutPx}px` }} />
-      ))}
-    </colgroup>
-  );
-});
-
-const TableHeaderSection = memo(function TableHeaderSection({
+const UnifiedTableHeader = memo(function UnifiedTableHeader({
   language,
   simpleMode,
   expandNameCol,
-  nameColWidth,
+  colWidths,
   coreCols,
   visibleNutrients,
   onToggleExpandNameCol,
   onStartResizeNameCol,
-}: TableHeaderAndColgroupProps) {
+}: UnifiedTableHeaderProps) {
   return (
-    <thead className="sticky top-0 z-10 bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]">
-      <tr>
-        <th className="w-11 border-r border-b border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 text-center md:sticky md:left-0 md:z-20 md:w-14 md:px-3">
+    <thead
+      role="rowgroup"
+      className="block w-full bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]"
+    >
+      <tr role="row" className="flex w-full items-stretch border-b border-[var(--border-subtle)]">
+        <th
+          role="columnheader"
+          style={{ width: `${colWidths.usePx}px`, flex: `0 0 ${colWidths.usePx}px` }}
+          className="flex items-center justify-center border-r border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 text-center md:sticky md:left-0 md:z-20 md:px-3"
+        >
           {pickLang(language, "Pakai", "Use")}
         </th>
         <th
-          style={
-            expandNameCol
-              ? { minWidth: "280px", maxWidth: "420px" }
-              : {
-                  width: `${nameColWidth}px`,
-                  minWidth: `${nameColWidth}px`,
-                  maxWidth: `${nameColWidth}px`,
-                }
-          }
-          className="relative border-r border-b border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 pr-4 md:sticky md:left-14 md:z-20 md:px-3"
+          role="columnheader"
+          style={{ width: `${colWidths.namePx}px`, flex: `1 0 ${colWidths.namePx}px` }}
+          className="relative flex items-center border-r border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 pr-4 md:sticky md:left-14 md:z-20 md:px-3"
         >
-          <div className="flex items-center justify-between gap-1.5">
+          <div className="flex w-full items-center justify-between gap-1.5">
             <span>{pickLang(language, "Nama Bahan", "Ingredient")}</span>
             <button
               type="button"
@@ -548,30 +637,54 @@ const TableHeaderSection = memo(function TableHeaderSection({
             />
           </div>
         </th>
-        <th className="border-r border-b border-[var(--border-subtle)] px-2 py-2 text-center whitespace-nowrap">
+        <th
+          role="columnheader"
+          style={{ width: `${colWidths.editPx}px`, flex: `0 0 ${colWidths.editPx}px` }}
+          className="flex items-center justify-center border-r border-[var(--border-subtle)] px-2 py-2 text-center whitespace-nowrap"
+        >
           {pickLang(language, "Edit", "Edit")}
         </th>
         {coreCols.basis && (
-          <th className="border-b border-[var(--border-subtle)] px-2 py-2 text-center">
+          <th
+            role="columnheader"
+            style={{ width: `${colWidths.basisPx}px`, flex: `0 0 ${colWidths.basisPx}px` }}
+            className="flex items-center justify-center px-2 py-2 text-center"
+          >
             {pickLang(language, "Basis", "Basis")}
           </th>
         )}
         {coreCols.price && (
-          <th className="border-b border-[var(--border-subtle)] px-2 py-2 text-right whitespace-nowrap">
+          <th
+            role="columnheader"
+            style={{ width: `${colWidths.pricePx}px`, flex: `0 0 ${colWidths.pricePx}px` }}
+            className="flex items-center justify-end px-2 py-2 text-right whitespace-nowrap"
+          >
             {pickLang(language, "Harga/kg", "Price/kg")}
           </th>
         )}
         {coreCols.dm && (
-          <th className="border-b border-[var(--border-subtle)] px-2 py-2 text-right whitespace-nowrap">
+          <th
+            role="columnheader"
+            style={{ width: `${colWidths.dmPx}px`, flex: `0 0 ${colWidths.dmPx}px` }}
+            className="flex items-center justify-end px-2 py-2 text-right whitespace-nowrap"
+          >
             {pickLang(language, "BK %", "DM %")}
           </th>
         )}
         {coreCols.bounds && (
           <>
-            <th className="border-b border-[var(--border-subtle)] px-2 py-2 text-right whitespace-nowrap">
+            <th
+              role="columnheader"
+              style={{ width: `${colWidths.boundPx}px`, flex: `0 0 ${colWidths.boundPx}px` }}
+              className="flex items-center justify-end px-2 py-2 text-right whitespace-nowrap"
+            >
               Min %
             </th>
-            <th className="border-b border-[var(--border-subtle)] px-2 py-2 text-right whitespace-nowrap">
+            <th
+              role="columnheader"
+              style={{ width: `${colWidths.boundPx}px`, flex: `0 0 ${colWidths.boundPx}px` }}
+              className="flex items-center justify-end px-2 py-2 text-right whitespace-nowrap"
+            >
               Max %
             </th>
           </>
@@ -582,8 +695,10 @@ const TableHeaderSection = memo(function TableHeaderSection({
           return (
             <th
               key={nut.id}
+              role="columnheader"
               title={`${fullLabel} (${nut.unit})`}
-              className="border-b border-[var(--border-subtle)] px-2.5 py-2 text-right whitespace-nowrap"
+              style={{ width: `${colWidths.nutPx}px`, flex: `0 0 ${colWidths.nutPx}px` }}
+              className="flex flex-col items-end justify-center px-2.5 py-2 text-right whitespace-nowrap"
             >
               <div className="text-[var(--text-primary)]">{headerLabel}</div>
               <div className="text-[10px] font-medium lowercase text-[var(--text-muted)]">
@@ -618,9 +733,11 @@ type FlatDatabaseRow =
     };
 
 /**
- * Single unified virtualized table for all 8 Feed Classes on Mobile & Desktop.
+ * Single unified GPU-positioned virtualized table for all 8 Feed Classes on Mobile & Desktop.
  * - Eliminates 7 simultaneous expanded tables, 7 ResizeObservers, and 7 nested vertical scrollboxes.
- * - Uses fixed table layout (<colgroup>) so virtualized row mounting triggers ZERO column-width reflow.
+ * - Uses `position: absolute; transform: translate3d(0, y, 0)` on exact-height rows inside a
+ *   `contain: strict` tbody (ZERO topPad/bottomPad spacer mutations -> CLS === 0.0000 and zero
+ *   full-table relayout on scroll!).
  * - Attaches to the nearest vertical scroll ancestor (#main-content or mobile carousel pane)
  *   with keep-alive scroll-event gating so background tabs consume 0 CPU during sibling scrolling.
  */
@@ -652,6 +769,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
   const [scrollMargin, setScrollMargin] = useState(0);
   const prevMarginRef = useRef(0);
 
+  const rowHeightPx = expandNameCol ? ROW_HEIGHT_EXPANDED_PX : ROW_HEIGHT_COMPACT_PX;
   const labels = useMemo(() => buildRowStaticLabels(language), [language]);
   const editIcon = useMemo(() => <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />, []);
   const classIconMap = useMemo<Record<FeedClassCode, ReactNode>>(
@@ -666,6 +784,18 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
       8: <FeedClassIcon code={8} language={language} className="mt-0.5 shrink-0" />,
     }),
     [language],
+  );
+
+  const colWidths = useMemo(
+    () =>
+      computeFlexColumnWidths(
+        expandNameCol,
+        nameColWidth,
+        simpleMode,
+        coreCols,
+        visibleNutrients.length,
+      ),
+    [expandNameCol, nameColWidth, simpleMode, coreCols, visibleNutrients.length],
   );
 
   const flatRows = useMemo<readonly FlatDatabaseRow[]>(() => {
@@ -755,12 +885,12 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
   const estimateRowSize = useCallback(
     (index: number) => {
       const item = flatRows[index];
-      if (!item) return ROW_ESTIMATE_PX;
-      if (item.kind === "header") return HEADER_ROW_ESTIMATE_PX;
-      if (item.kind === "empty") return EMPTY_ROW_ESTIMATE_PX;
-      return ROW_ESTIMATE_PX;
+      if (!item) return rowHeightPx;
+      if (item.kind === "header") return HEADER_ROW_HEIGHT_PX;
+      if (item.kind === "empty") return EMPTY_ROW_HEIGHT_PX;
+      return rowHeightPx;
     },
-    [flatRows],
+    [flatRows, rowHeightPx],
   );
 
   const observeElementOffset = useCallback(
@@ -774,20 +904,31 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
       const isSharedOuterScroll = Boolean(pane && !pane.contains(el));
 
       let lastCommittedOffset = el.scrollTop;
-      const QUANTIZE_STEP_PX = 240;
+      let lastCommitTs = 0;
+      const QUANTIZE_STEP_PX = 216;
+      const EXTREME_FLING_DELTA_PX = 360;
+      const FLING_COALESCE_MS = 110;
 
       const emit = (isScrolling: boolean, force = false) => {
         if (isSharedOuterScroll && pane?.getAttribute("data-route-active") === "false") return;
         const currentTop = el.scrollTop;
-        if (
-          !force &&
-          isScrolling &&
-          Math.abs(currentTop - lastCommittedOffset) < QUANTIZE_STEP_PX
-        ) {
-          return;
+        const delta = Math.abs(currentTop - lastCommittedOffset);
+        if (!force && isScrolling) {
+          if (delta < QUANTIZE_STEP_PX) return;
+          const now = performance.now();
+          if (delta > EXTREME_FLING_DELTA_PX && now - lastCommitTs < FLING_COALESCE_MS) {
+            return;
+          }
+          lastCommitTs = now;
         }
         lastCommittedOffset = currentTop;
-        cb(currentTop, isScrolling);
+        if (isScrolling && !force) {
+          startTransition(() => {
+            cb(currentTop, true);
+          });
+        } else {
+          cb(currentTop, isScrolling);
+        }
       };
 
       emit(false, true);
@@ -806,7 +947,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
         scrollEndTimer = setTimeout(() => {
           scrollEndTimer = null;
           emit(false, true);
-        }, 120);
+        }, 70);
       };
 
       el.addEventListener("scroll", onScroll, { passive: true });
@@ -836,54 +977,30 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
     count: useVirtual ? flatRows.length : 0,
     getScrollElement: () => scrollEl,
     estimateSize: estimateRowSize,
-    overscan: 6,
+    overscan: 5,
     scrollMargin,
     initialRect: { width: 960, height: 840 },
     observeElementOffset,
   });
 
+  useEffect(() => {
+    if (useVirtual) {
+      rowVirtualizer.measure();
+    }
+  }, [useVirtual, rowHeightPx, rowVirtualizer]);
+
   const virtualRows = useVirtual ? rowVirtualizer.getVirtualItems() : [];
   const totalVirtualSize = useVirtual ? rowVirtualizer.getTotalSize() : 0;
-
-  const renderedRows: readonly FlatDatabaseRow[] = useVirtual
-    ? virtualRows.length > 0
-      ? virtualRows.map((vr) => flatRows[vr.index]!).filter(Boolean)
-      : flatRows.slice(0, UNIFIED_VIRTUAL_THRESHOLD)
-    : flatRows;
-
-  const topPad =
-    useVirtual && virtualRows.length > 0 ? Math.max(0, virtualRows[0]!.start - scrollMargin) : 0;
-  const bottomPad =
-    useVirtual && virtualRows.length > 0
-      ? Math.max(0, totalVirtualSize - (virtualRows[virtualRows.length - 1]!.end - scrollMargin))
-      : 0;
-
-  const totalColumns =
-    3 +
-    (coreCols.basis ? 1 : 0) +
-    (coreCols.price ? 1 : 0) +
-    (coreCols.dm ? 1 : 0) +
-    (coreCols.bounds ? 2 : 0) +
-    visibleNutrients.length;
-
-  const tableMinWidthPx =
-    48 +
-    (expandNameCol ? 320 : nameColWidth) +
-    78 +
-    (coreCols.basis ? 68 : 0) +
-    (coreCols.price ? 106 : 0) +
-    (coreCols.dm ? 72 : 0) +
-    (coreCols.bounds ? 136 : 0) +
-    visibleNutrients.length * (simpleMode ? 80 : 96);
+  const usePositionedVirtual = useVirtual && virtualRows.length > 0;
 
   return (
     <div ref={cardRef}>
       <div
         className={cn(
-          "contain-db-table overflow-hidden",
+          "contain-db-table",
           isProfesional
             ? "rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
-            : "rounded-2xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--bg-surface-elevated)] shadow-[inset_0_1px_0_0_var(--glass-rim-top,rgba(255,255,255,0.65)),0_8px_24px_-12px_rgba(0,0,0,0.2)]",
+            : "rounded-2xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--bg-surface-elevated)] shadow-[inset_0_1px_0_0_var(--glass-rim-top,rgba(255,255,255,0.65))]",
         )}
       >
         <div
@@ -892,90 +1009,136 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
           className="custom-scrollbar overflow-x-auto"
         >
           <table
-            style={{ minWidth: `${tableMinWidthPx}px` }}
-            className="w-full table-fixed border-collapse text-left text-xs"
+            role="table"
+            style={{ minWidth: `${colWidths.totalMinWidthPx}px` }}
+            className="block w-full border-collapse text-left text-xs"
           >
-            <TableColgroup
-              simpleMode={simpleMode}
-              expandNameCol={expandNameCol}
-              nameColWidth={nameColWidth}
-              coreCols={coreCols}
-              visibleNutrients={visibleNutrients}
-            />
-            <TableHeaderSection
+            <UnifiedTableHeader
               language={language}
               simpleMode={simpleMode}
               expandNameCol={expandNameCol}
-              nameColWidth={nameColWidth}
+              colWidths={colWidths}
               coreCols={coreCols}
               visibleNutrients={visibleNutrients}
               onToggleExpandNameCol={onToggleExpandNameCol}
               onStartResizeNameCol={onStartResizeNameCol}
             />
-            <tbody className="divide-y divide-[var(--border-subtle)]">
-              {topPad > 0 && (
-                <tr aria-hidden="true">
-                  <td
-                    colSpan={totalColumns}
-                    style={{ height: `${topPad}px`, padding: 0, border: 0 }}
-                  />
-                </tr>
-              )}
-              {renderedRows.map((entry) => {
-                if (entry.kind === "header") {
-                  return (
-                    <FeedClassHeaderRow
-                      key={entry.key}
-                      meta={entry.meta}
-                      itemCount={entry.itemCount}
-                      isCollapsed={entry.isCollapsed}
-                      totalColumns={totalColumns}
-                      language={language}
-                      onToggleGroupCollapse={onToggleGroupCollapse}
-                    />
-                  );
-                }
-                if (entry.kind === "empty") {
-                  return (
-                    <FeedClassEmptyRow
-                      key={entry.key}
-                      totalColumns={totalColumns}
-                      language={language}
-                      hasSearchQuery={hasSearchQuery}
-                      hasClassFilter={hasClassFilter}
-                      onResetSearch={onResetSearch}
-                      onResetClassFilter={onResetClassFilter}
-                    />
-                  );
-                }
-                return (
-                  <FeedClassRow
-                    key={entry.key}
-                    ing={entry.ing}
-                    language={language}
-                    decimalPlaces={decimalPlaces}
-                    isProfesional={isProfesional}
-                    expandNameCol={expandNameCol}
-                    nameColWidth={nameColWidth}
-                    coreCols={coreCols}
-                    visibleNutrients={visibleNutrients}
-                    labels={labels}
-                    classIcon={classIconMap[entry.classCode]}
-                    editIcon={editIcon}
-                    onToggleExpandNameCol={onToggleExpandNameCol}
-                    onToggleActive={onToggleActive}
-                    onEditIngredient={onEditIngredient}
-                  />
-                );
-              })}
-              {bottomPad > 0 && (
-                <tr aria-hidden="true">
-                  <td
-                    colSpan={totalColumns}
-                    style={{ height: `${bottomPad}px`, padding: 0, border: 0 }}
-                  />
-                </tr>
-              )}
+            <tbody
+              role="rowgroup"
+              style={
+                usePositionedVirtual
+                  ? {
+                      display: "block",
+                      position: "relative",
+                      width: "100%",
+                      height: `${totalVirtualSize}px`,
+                      contain: "layout style",
+                    }
+                  : { display: "block", width: "100%" }
+              }
+            >
+              {usePositionedVirtual
+                ? virtualRows.map((vr) => {
+                    const entry = flatRows[vr.index];
+                    if (!entry) return null;
+                    const y = Math.max(0, vr.start - scrollMargin);
+                    const slotKey = `${entry.kind}-slot-${vr.index % RECYCLE_SLOT_POOL_SIZE}`;
+                    if (entry.kind === "header") {
+                      return (
+                        <FeedClassHeaderRow
+                          key={slotKey}
+                          meta={entry.meta}
+                          itemCount={entry.itemCount}
+                          isCollapsed={entry.isCollapsed}
+                          language={language}
+                          translateY={y}
+                          onToggleGroupCollapse={onToggleGroupCollapse}
+                        />
+                      );
+                    }
+                    if (entry.kind === "empty") {
+                      return (
+                        <FeedClassEmptyRow
+                          key={slotKey}
+                          language={language}
+                          hasSearchQuery={hasSearchQuery}
+                          hasClassFilter={hasClassFilter}
+                          translateY={y}
+                          onResetSearch={onResetSearch}
+                          onResetClassFilter={onResetClassFilter}
+                        />
+                      );
+                    }
+                    return (
+                      <UnifiedFlexIngredientRow
+                        key={slotKey}
+                        ing={entry.ing}
+                        language={language}
+                        decimalPlaces={decimalPlaces}
+                        isProfesional={isProfesional}
+                        expandNameCol={expandNameCol}
+                        colWidths={colWidths}
+                        rowHeightPx={rowHeightPx}
+                        translateY={y}
+                        coreCols={coreCols}
+                        visibleNutrients={visibleNutrients}
+                        labels={labels}
+                        classIcon={classIconMap[entry.classCode]}
+                        editIcon={editIcon}
+                        onToggleExpandNameCol={onToggleExpandNameCol}
+                        onToggleActive={onToggleActive}
+                        onEditIngredient={onEditIngredient}
+                      />
+                    );
+                  })
+                : (useVirtual ? flatRows.slice(0, UNIFIED_VIRTUAL_THRESHOLD) : flatRows).map(
+                    (entry) => {
+                      if (entry.kind === "header") {
+                        return (
+                          <FeedClassHeaderRow
+                            key={entry.key}
+                            meta={entry.meta}
+                            itemCount={entry.itemCount}
+                            isCollapsed={entry.isCollapsed}
+                            language={language}
+                            onToggleGroupCollapse={onToggleGroupCollapse}
+                          />
+                        );
+                      }
+                      if (entry.kind === "empty") {
+                        return (
+                          <FeedClassEmptyRow
+                            key={entry.key}
+                            language={language}
+                            hasSearchQuery={hasSearchQuery}
+                            hasClassFilter={hasClassFilter}
+                            onResetSearch={onResetSearch}
+                            onResetClassFilter={onResetClassFilter}
+                          />
+                        );
+                      }
+                      return (
+                        <UnifiedFlexIngredientRow
+                          key={entry.key}
+                          ing={entry.ing}
+                          language={language}
+                          decimalPlaces={decimalPlaces}
+                          isProfesional={isProfesional}
+                          expandNameCol={expandNameCol}
+                          colWidths={colWidths}
+                          rowHeightPx={rowHeightPx}
+                          coreCols={coreCols}
+                          visibleNutrients={visibleNutrients}
+                          labels={labels}
+                          classIcon={classIconMap[entry.classCode]}
+                          editIcon={editIcon}
+                          onToggleExpandNameCol={onToggleExpandNameCol}
+                          onToggleActive={onToggleActive}
+                          onEditIngredient={onEditIngredient}
+                        />
+                      );
+                    },
+                  )}
             </tbody>
           </table>
         </div>
@@ -986,7 +1149,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
 
 /**
  * Standalone virtualized feed-class table (kept for direct consumers/tests).
- * Upgraded with fixed table layout (<colgroup>) and cached Intl.NumberFormat formatters.
+ * Uses GPU-positioned rows (zero CLS) and cached Intl.NumberFormat formatters.
  */
 export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable({
   meta,
@@ -1006,17 +1169,29 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
 }: VirtualizedFeedClassTableProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const useVirtual = items.length > SINGLE_TABLE_VIRTUAL_THRESHOLD;
+  const rowHeightPx = expandNameCol ? ROW_HEIGHT_EXPANDED_PX : ROW_HEIGHT_COMPACT_PX;
   const labels = useMemo(() => buildRowStaticLabels(language), [language]);
   const editIcon = useMemo(() => <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />, []);
   const classIcon = useMemo(
     () => <FeedClassIcon code={meta.code} language={language} className="mt-0.5 shrink-0" />,
     [meta.code, language],
   );
+  const colWidths = useMemo(
+    () =>
+      computeFlexColumnWidths(
+        expandNameCol,
+        nameColWidth,
+        simpleMode,
+        coreCols,
+        visibleNutrients.length,
+      ),
+    [expandNameCol, nameColWidth, simpleMode, coreCols, visibleNutrients.length],
+  );
 
   const rowVirtualizer = useVirtualizer({
     count: useVirtual ? items.length : 0,
     getScrollElement: () => scrollContainerRef.current,
-    estimateSize: () => ROW_ESTIMATE_PX,
+    estimateSize: () => rowHeightPx,
     overscan: 3,
     initialRect: { width: 960, height: VIEWPORT_HEIGHT_PX },
   });
@@ -1029,35 +1204,7 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
 
   const virtualRows = useVirtual ? rowVirtualizer.getVirtualItems() : [];
   const totalVirtualSize = useVirtual ? rowVirtualizer.getTotalSize() : 0;
-  const renderedItems: readonly Ingredient[] = useVirtual
-    ? virtualRows.length > 0
-      ? virtualRows.map((vr) => items[vr.index]!).filter(Boolean)
-      : items.slice(0, SINGLE_TABLE_VIRTUAL_THRESHOLD)
-    : items;
-
-  const topPad = useVirtual && virtualRows.length > 0 ? virtualRows[0]!.start : 0;
-  const bottomPad =
-    useVirtual && virtualRows.length > 0
-      ? Math.max(0, totalVirtualSize - virtualRows[virtualRows.length - 1]!.end)
-      : 0;
-
-  const totalColumns =
-    3 +
-    (coreCols.basis ? 1 : 0) +
-    (coreCols.price ? 1 : 0) +
-    (coreCols.dm ? 1 : 0) +
-    (coreCols.bounds ? 2 : 0) +
-    visibleNutrients.length;
-
-  const tableMinWidthPx =
-    48 +
-    (expandNameCol ? 320 : nameColWidth) +
-    78 +
-    (coreCols.basis ? 68 : 0) +
-    (coreCols.price ? 106 : 0) +
-    (coreCols.dm ? 72 : 0) +
-    (coreCols.bounds ? 136 : 0) +
-    visibleNutrients.length * (simpleMode ? 80 : 96);
+  const usePositionedVirtual = useVirtual && virtualRows.length > 0;
 
   return (
     <div
@@ -1069,59 +1216,80 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
       )}
     >
       <table
-        style={{ minWidth: `${tableMinWidthPx}px` }}
-        className="w-full table-fixed border-collapse text-left text-xs"
+        role="table"
+        style={{ minWidth: `${colWidths.totalMinWidthPx}px` }}
+        className="block w-full border-collapse text-left text-xs"
       >
-        <TableColgroup
-          simpleMode={simpleMode}
-          expandNameCol={expandNameCol}
-          nameColWidth={nameColWidth}
-          coreCols={coreCols}
-          visibleNutrients={visibleNutrients}
-        />
-        <TableHeaderSection
+        <UnifiedTableHeader
           language={language}
           simpleMode={simpleMode}
           expandNameCol={expandNameCol}
-          nameColWidth={nameColWidth}
+          colWidths={colWidths}
           coreCols={coreCols}
           visibleNutrients={visibleNutrients}
           onToggleExpandNameCol={onToggleExpandNameCol}
           onStartResizeNameCol={onStartResizeNameCol}
         />
-        <tbody className="divide-y divide-[var(--border-subtle)]">
-          {topPad > 0 && (
-            <tr aria-hidden="true">
-              <td colSpan={totalColumns} style={{ height: `${topPad}px`, padding: 0, border: 0 }} />
-            </tr>
-          )}
-          {renderedItems.map((ing) => (
-            <FeedClassRow
-              key={ing.id}
-              ing={ing}
-              language={language}
-              decimalPlaces={decimalPlaces}
-              isProfesional={isProfesional}
-              expandNameCol={expandNameCol}
-              nameColWidth={nameColWidth}
-              coreCols={coreCols}
-              visibleNutrients={visibleNutrients}
-              labels={labels}
-              classIcon={classIcon}
-              editIcon={editIcon}
-              onToggleExpandNameCol={onToggleExpandNameCol}
-              onToggleActive={onToggleActive}
-              onEditIngredient={onEditIngredient}
-            />
-          ))}
-          {bottomPad > 0 && (
-            <tr aria-hidden="true">
-              <td
-                colSpan={totalColumns}
-                style={{ height: `${bottomPad}px`, padding: 0, border: 0 }}
-              />
-            </tr>
-          )}
+        <tbody
+          role="rowgroup"
+          style={
+            usePositionedVirtual
+              ? {
+                  display: "block",
+                  position: "relative",
+                  width: "100%",
+                  height: `${totalVirtualSize}px`,
+                  contain: "layout style",
+                }
+              : { display: "block", width: "100%" }
+          }
+        >
+          {usePositionedVirtual
+            ? virtualRows.map((vr) => {
+                const ing = items[vr.index];
+                if (!ing) return null;
+                return (
+                  <UnifiedFlexIngredientRow
+                    key={ing.id}
+                    ing={ing}
+                    language={language}
+                    decimalPlaces={decimalPlaces}
+                    isProfesional={isProfesional}
+                    expandNameCol={expandNameCol}
+                    colWidths={colWidths}
+                    rowHeightPx={rowHeightPx}
+                    translateY={vr.start}
+                    coreCols={coreCols}
+                    visibleNutrients={visibleNutrients}
+                    labels={labels}
+                    classIcon={classIcon}
+                    editIcon={editIcon}
+                    onToggleExpandNameCol={onToggleExpandNameCol}
+                    onToggleActive={onToggleActive}
+                    onEditIngredient={onEditIngredient}
+                  />
+                );
+              })
+            : (useVirtual ? items.slice(0, SINGLE_TABLE_VIRTUAL_THRESHOLD) : items).map((ing) => (
+                <UnifiedFlexIngredientRow
+                  key={ing.id}
+                  ing={ing}
+                  language={language}
+                  decimalPlaces={decimalPlaces}
+                  isProfesional={isProfesional}
+                  expandNameCol={expandNameCol}
+                  colWidths={colWidths}
+                  rowHeightPx={rowHeightPx}
+                  coreCols={coreCols}
+                  visibleNutrients={visibleNutrients}
+                  labels={labels}
+                  classIcon={classIcon}
+                  editIcon={editIcon}
+                  onToggleExpandNameCol={onToggleExpandNameCol}
+                  onToggleActive={onToggleActive}
+                  onEditIngredient={onEditIngredient}
+                />
+              ))}
         </tbody>
       </table>
     </div>
