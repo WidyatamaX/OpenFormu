@@ -451,3 +451,58 @@ Measured via `node scripts/profile-ui.mjs --label=after --skip-build --port=4197
   - `node out/stress-audit-v4.mjs`: **PASS** (`CLS: 0` Mobile+Desktop DB, `0` CJK touch target violations across all 8 languages, `0` pure-white violations, `0` console errors, DOM delta `0` across rapid tab cycles).
   - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`.
   - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified identical SHA-256 across `Pre-Deploy (Testing)` and `.local-builds/v1.3.1-pra-ui-ux.8/`).
+
+---
+
+### `v1.3.1-pra-ui-ux.9` — Single-Target SK Band Activation for Enriched Ruminant Presets & Modes 1–5 Penalty Calibration
+
+- **Status:** Built, Audited & Verified (`2026-12-13`, branch `UI/UX`, commits `511342d`, `19219cf`)
+- **Local Build Output:**
+  - Web PWA: `.local-builds/v1.3.1-pra-ui-ux.9/dist-web` (42 files, `6,824.9 KB`; entry JS `691.25 KB` / gzip `188.63 KB`, CSS `215.13 KB`)
+  - Native WebView (Capacitor/Tauri assets): `.local-builds/v1.3.1-pra-ui-ux.9/dist-native` (39 files, `6,807.1 KB`; zero `sw.js`)
+  - Manifest: `.local-builds/v1.3.1-pra-ui-ux.9/build-manifest.json`
+  - Android Capacitor Sync: `npx cap sync android` synced `dist-native` into `android/app/src/main/assets/public` (`@capacitor/filesystem@8.1.5`, `@capacitor/haptics@8.0.2`, `@capacitor/share@8.0.3`).
+  - **Android Debug APK (`OpenFormu-v1.3.1-pra-ui-ux.9-android-debug.apk`):** Built from `19219cf` via `.\gradlew.bat assembleDebug --no-daemon` (`BUILD SUCCESSFUL`, 184 tasks, exit `0`, zero `android/local.properties` created).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.9-android-debug.apk`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.9/OpenFormu-v1.3.1-pra-ui-ux.9-android-debug.apk`
+    - Size: `8,128,224` bytes (`~7.75 MiB`)
+    - SHA-256 (verified identical in both folders): `6B607FD913CDAC5A0F29A8B16806147B609A334AAC66E6A011D9EE62BB893A40`
+    - Verification: `apksigner verify --verbose --print-certs` (build-tools `36.0.0`) -> `Verifies` (APK Signature Scheme v2 = `true`, Signer #1 Android Debug); `aapt2 dump badging` -> `io.github.widyatamax.openformu` v`1.3.1` (`versionCode=16`, `minSdkVersion=24`, `targetSdkVersion=36`, `INTERNET` + `VIBRATE`).
+  - **Windows x64 Portable EXE (`OpenFormu-v1.3.1-pra-ui-ux.9-windows-portable.exe`):** Built from `19219cf` via offline `tauri build --target x86_64-pc-windows-msvc --bundles nsis` with `lld-link` / `clang-cl` / `llvm-rc` / `xwin` (exit `0`; `src-tauri/Cargo.toml` restored & `src-tauri/Cargo.lock` deleted).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.9-windows-portable.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.9/OpenFormu-v1.3.1-pra-ui-ux.9-windows-portable.exe`
+    - Size: `13,638,144` bytes (`~13.01 MiB`)
+    - SHA-256 (verified identical in both folders): `9EAA8F8E623CE5C3D32ADB15A0AC32F9D347E50C87CD1BF246D0D3CFF6C0D94E`
+    - Verification: `llvm-readobj --coff-imports` confirms 24 OS-builtin Windows DLLs only (zero external DLL dependencies); 3-second isolated WebView2 runtime smoke test passed (`AliveAfter3s=True`, `WorkingSetMiB=38.8`, clean stop).
+  - **Windows x64 NSIS Setup EXE (`OpenFormu-v1.3.1-pra-ui-ux.9-windows-setup.exe`):**
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.9-windows-setup.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.9/OpenFormu-v1.3.1-pra-ui-ux.9-windows-setup.exe`
+    - Size: `4,553,166` bytes (`~4.34 MiB`)
+    - SHA-256 (verified identical in both folders): `45A83AEA6A5AC04A1EF5BACE80AC9927A6B2F0EC067AB7C46124A7ECC677D8E5`
+  - **Pre-Deploy Hygiene:** Replaced all 3 stale `v1.3.1-pra-ui-ux.8` binaries in `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` with verified `v1.3.1-pra-ui-ux.9` binaries (0 locked files remained) while preserving `.local-builds/v1.3.1-pra-ui-ux.8/` archive.
+- **Changes (`511342d`, `19219cf` — 100% hidden in `src/solver/**` + solver tests; 0 UI/CSS/i18n/data changes):**
+  - **Enriched Ruminant Single-Target SK (`cf`) Band Activation (`511342d`):**
+    - Updated `computeSingleTargetFiberBand` (`src/solver/singleTargetFiberBand.ts`) so ruminant species always activate the `88%–98%` SK soft band in Single-Target Mode even when `constraint.min` is defined on enriched TMR presets (`beef-fattening`, `kearl-beef-300-100`, `kearl-goat-20-075`, `kearl-sheep-25-100`).
+    - Extended `resolveEffectiveConstraintBounds(constraint, singleTargetMode, species?)` across `buildModel`, `parseResult`, `precheck`, `solveFormulation`, `criticalStepping`, `iis`, and `ingredientAdvisor` so ruminant Single-Target `cf` never locks a hard `min >= 100% T` floor while preserving the upper safety cap (`<= max ?? T`).
+    - Kept `buildModel` Chebyshev (`Mode 5`) one-sided for `P3–P5` whenever `chebFiberBand` is active, aligned `evaluateNutrientTargetStatus` (`[0.88*T, T]` + tolerance = `met`) and `ingredientAdvisor` soft gap/guard logic with the active fiber band, and kept Min–Max mode & all non-SK nutrients strictly untouched.
+  - **Modes 1–5 Penalty Calibration & Ca/P Mineral Preservation (`511342d`, `19219cf`):**
+    - Removed `posCoeff` double-counting in `src/solver/buildModel.ts` whenever `fiberBand !== null`.
+    - Calibrated poultry weights (`25.0x` high / `2.5x` medium for Modes 1–4; `15.0` / `1.5` for Mode 5 Chebyshev — exact 10× separation) and ruminant weights (`underHigh = 15.0x`, `overHigh = 2.5x` for Modes 1–4; `5.0` for Mode 5 Chebyshev) so SK reliably enters the target band across Modes 1–5 while staying orders of magnitude below Big-M elastic penalties (`>= 50,000`) and preserving `Ca`/`P` = `met` on tight mineral-balance presets (verified via `tests/cattle-calc-audit-fixes.test.ts` Kearl 400kg 10L & 450kg 2L dairy).
+
+#### Real-Preset Before vs After SK Comparison (Single-Target Mode, Modes 1–5, all `status: optimal`, `cf.status: met`)
+
+| Preset / Pool (Target `T`)                                              | Species          | BEFORE (`pra-ui-ux.8`)                   | AFTER (`pra-ui-ux.9`)                                                |
+| ----------------------------------------------------------------------- | ---------------- | ---------------------------------------- | -------------------------------------------------------------------- |
+| `sni-8173-3-2015` Broiler Finisher default (`T = 6%`)                   | Poultry          | M1–M4 `4.00%`, M5 `3.06%`                | M1–M5 **`4.35%`** (`72.6%`, hard-feasible ceiling w/ EM=3100, CP=19) |
+| `sni-8173-3-2015` + BIS (`T = 6%`)                                      | Poultry          | M1–M2 `4.56%`, M3–M4 `4.59%`, M5 `3.08%` | M1–M5 **`4.59%`** (`4.98%` = `83.0%` w/ CPO max 8%; Starter `83.0%`) |
+| `layer-peak` default (`T = 6%`)                                         | Poultry          | M1/M4 `4.40%`, M2–M3 `3.65%`, M5 `3.26%` | M1–M5 **`4.66%`** (EM=2780, CP=18.0 hard-feasible)                   |
+| `layer-peak` + BIS (`T = 6%`)                                           | Poultry          | M1–M4 `4.80%`, M5 `3.32%`                | M1–M5 **`4.98%`** (`83.0%` exact w/ BIS max 18%)                     |
+| `sni-3148-2` / `sni-3148-1` / `sni-8819` (`T = 14%`)                    | Beef/Dairy/Goat  | M1–M4 `13.72%`, M5 `14.00%` (`100%`)     | M1–M5 **`13.72%`** (`98.0%`)                                         |
+| `beef-fattening` & `kearl-beef-300-100` (`T = 18%`, ranged `[min,max]`) | `cattle_beef`    | `hasBand=false`; M1–M5 `18.00%–18.22%`   | `hasBand=true`; M1–M5 **`17.64%`** (`98.0%`)                         |
+| `kearl-goat-20-075` & `kearl-sheep-25-100` (`T = 20%`, ranged)          | `goat` / `sheep` | `hasBand=false`; M1–M5 `20.00%`          | `hasBand=true`; M1–M5 **`19.60%`** (`98.0%`)                         |
+
+- **Verification Summary (`v1.3.1-pra-ui-ux.9` on `19219cf`):**
+  - `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm run build`: **PASS** (`0` errors, `0` warnings).
+  - `npm test` (Vitest full suite): **54/54 files, 418/418 tests PASS** (`tests/solver-single-target-sk.test.ts` `17/17`, `tests/cattle-calc-audit-fixes.test.ts` `14/14`, `tests/session-persistence-recalc.test.ts` `6/6` standalone).
+  - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`.
+  - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified byte-for-byte identical SHA-256 across `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` and `.local-builds/v1.3.1-pra-ui-ux.9/`).
