@@ -1417,6 +1417,18 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
             : nr.status === "above_max"
               ? "LEBIH"
               : "BEBAS";
+      const isRuminantSingleCfTarget =
+        nr.nutrientId === "cf" &&
+        nr.target !== undefined &&
+        nr.min === undefined &&
+        nr.max !== undefined &&
+        nr.target < nr.max - 1e-6;
+      const displayMinText = isRuminantSingleCfTarget
+        ? formatNum(nr.target * 0.88, minDigits)
+        : formatNum(nr.min, minDigits);
+      const displayMaxText = isRuminantSingleCfTarget
+        ? `T:${formatNum(nr.target, maxDigits)}`
+        : formatNum(nr.max, maxDigits);
       ops.push({
         kind: "table_row",
         shaded: idx % 2 === 1,
@@ -1443,8 +1455,8 @@ export function generateFormulationPdf(input: PdfExportInput): Uint8Array {
             width: 52,
             align: "right",
           },
-          { text: formatNum(nr.min, minDigits), x: MARGIN_L + 342, width: 48, align: "right" },
-          { text: formatNum(nr.max, maxDigits), x: MARGIN_L + 394, width: 48, align: "right" },
+          { text: displayMinText, x: MARGIN_L + 342, width: 48, align: "right" },
+          { text: displayMaxText, x: MARGIN_L + 394, width: 48, align: "right" },
           { text: statusLabel, x: MARGIN_L + 446, width: 66, align: "right" },
         ],
       });

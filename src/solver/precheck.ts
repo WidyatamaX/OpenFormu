@@ -181,7 +181,7 @@ export function runPrecheck(
     }
 
     normalizedPairs.push({
-      ing: normalizeIngredientToBasis(ing, config.activeBasis),
+      ing: normalizeIngredientToBasis(ing, config.activeBasis, config.customNutrients),
       bounds,
     });
   }

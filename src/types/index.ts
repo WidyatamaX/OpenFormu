@@ -251,6 +251,8 @@ export interface NutrientResult extends Bounds {
   readonly nutrientId: NutrientId;
   readonly value: number;
   readonly status: NutrientStatus;
+  /** Target tunggal aktif yang dievaluasi pada Mode 1 Angka (bila berlaku). */
+  readonly target?: number;
   readonly deviation?: number;
   readonly shadowPrice?: number | null;
   /** PR-02: shadow price atas/bawah bila basis degenerat (directional). */

@@ -146,6 +146,7 @@ export interface PortableThemeState {
   readonly setGlassBlurPx: (px: number) => void;
   readonly setGlowIntensityPct: (pct: number) => void;
   readonly toggleLightDark: () => void;
+  readonly resetThemeToDefaults: () => void;
 }
 
 export type ThemeContextValue = PortableThemeState;
@@ -553,6 +554,45 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
     setModeSetting(next);
   }, [resolvedMode, setModeSetting]);
 
+  const resetThemeToDefaults = useCallback(() => {
+    if (typeof window !== "undefined") {
+      try {
+        for (const key of Object.values(THEME_STORAGE_KEYS)) {
+          window.localStorage.removeItem(key);
+        }
+        window.localStorage.removeItem(storageKeyId);
+        window.localStorage.removeItem(storageKeyMode);
+        for (const legacyList of Object.values(LEGACY_STORAGE_KEYS)) {
+          for (const lk of legacyList) {
+            window.localStorage.removeItem(lk);
+          }
+        }
+      } catch {
+        // Ignore private-mode storage errors
+      }
+    }
+    const defaults = resolvePlatformThemeDefaults();
+    currentUiModeRef.current = defaults.uiMode;
+    setPaletteIdState(defaults.palette);
+    setModeSettingState(defaults.mode);
+    setUiModeState(defaults.uiMode);
+    setRenderingEngineState(defaults.renderingEngine);
+    setMotionEngineState(defaults.motionEngine);
+    setGlassBlurPxState(defaults.glassBlurPx);
+    setGlowIntensityPctState(defaults.glowIntensityPct);
+    const nextResolved: ResolvedThemeMode =
+      defaults.mode === "system" ? (getSystemDarkPreference() ? "dark" : "light") : defaults.mode;
+    applyThemeToDocument(
+      defaults.palette,
+      nextResolved,
+      defaults.uiMode,
+      defaults.renderingEngine,
+      defaults.motionEngine,
+      defaults.glassBlurPx,
+      defaults.glowIntensityPct,
+    );
+  }, [storageKeyId, storageKeyMode]);
+
   return useMemo<PortableThemeState>(
     () => ({
       paletteId,
@@ -573,6 +613,7 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
       setGlassBlurPx,
       setGlowIntensityPct,
       toggleLightDark,
+      resetThemeToDefaults,
     }),
     [
       paletteId,
@@ -593,6 +634,7 @@ export function usePortableTheme(options: UsePortableThemeOptions = {}): Portabl
       setGlassBlurPx,
       setGlowIntensityPct,
       toggleLightDark,
+      resetThemeToDefaults,
     ],
   );
 }
@@ -618,6 +660,7 @@ const FALLBACK_THEME_STATE: PortableThemeState = {
   setGlassBlurPx: () => {},
   setGlowIntensityPct: () => {},
   toggleLightDark: () => {},
+  resetThemeToDefaults: () => {},
 };
 
 /**

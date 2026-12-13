@@ -15,6 +15,7 @@ import { isDerivedNutrient, resolveNutrientValue } from "../../utils/equations";
 import {
   formatCurrencyIdr,
   formatNumberLocale,
+  isThousandGroupedNutrient,
   resolveDisplayDigits,
 } from "../../utils/locale-number";
 import { Badge } from "../ui/Badge";
@@ -146,7 +147,13 @@ export const IngredientDetailSheet = memo(function IngredientDetailSheet({
               <NumericCellInput
                 value={val ?? null}
                 allowNull
-                allowNegative={nut.id === "dcad" || nut.id === "deb"}
+                allowNegative={
+                  nut.id === "dcad" ||
+                  nut.id === "deb" ||
+                  nut.isCustom === true ||
+                  nut.id.startsWith("custom_")
+                }
+                treatSingleThousandDot={isThousandGroupedNutrient(nut.id, nut.unit)}
                 fractionDigits={digits}
                 placeholder={pickLang(language, "N/A (kosong)", "N/A (empty)")}
                 ariaLabel={`${nutName} ${ingName}`}
@@ -165,6 +172,7 @@ export const IngredientDetailSheet = memo(function IngredientDetailSheet({
                     <NumericCellInput
                       value={sigmaVal}
                       allowNull
+                      treatSingleThousandDot={isThousandGroupedNutrient(nut.id, nut.unit)}
                       fractionDigits={digits === 0 ? 1 : 3}
                       placeholder="0"
                       ariaLabel={`Sigma ${nutName} ${ingName}`}
@@ -343,6 +351,8 @@ export const IngredientDetailSheet = memo(function IngredientDetailSheet({
                 </span>
                 <NumericCellInput
                   value={min}
+                  min={0}
+                  max={100}
                   fractionDigits={resolveDisplayDigits("%", "min", decimalPlaces, min)}
                   invalid={invalidBounds}
                   errorTooltip={pickLang(
@@ -353,7 +363,10 @@ export const IngredientDetailSheet = memo(function IngredientDetailSheet({
                   ariaLabel={`Inklusi minimal ${ingName}`}
                   onCommit={(next) =>
                     onUpdate(ingredient.id, {
-                      inclusion: { ...ingredient.inclusion, min: next ?? 0 },
+                      inclusion: {
+                        ...ingredient.inclusion,
+                        min: Math.max(0, Math.min(100, next ?? 0)),
+                      },
                     })
                   }
                 />
@@ -364,13 +377,18 @@ export const IngredientDetailSheet = memo(function IngredientDetailSheet({
                 </span>
                 <NumericCellInput
                   value={max}
+                  min={0}
+                  max={100}
                   fractionDigits={resolveDisplayDigits("%", "max", decimalPlaces, max)}
                   invalid={invalidBounds}
                   errorTooltip={pickLang(language, "Max harus >= Min", "Max must be >= Min")}
                   ariaLabel={`Inklusi maksimal ${ingName}`}
                   onCommit={(next) =>
                     onUpdate(ingredient.id, {
-                      inclusion: { ...ingredient.inclusion, max: next ?? 100 },
+                      inclusion: {
+                        ...ingredient.inclusion,
+                        max: Math.max(0, Math.min(100, next ?? 100)),
+                      },
                     })
                   }
                 />

@@ -818,5 +818,21 @@
   "Ether Extract (EE)": "粗脂肪 (EE)",
   "Calcium (Ca)": "カルシウム (Ca)",
   "Phosphorus (P)": "リン (P)",
-  "Target": "目標"
+  "Target": "目標",
+  "Delete": "削除",
+  "Delete this custom feed": "このカスタム原料を削除",
+  "Active with gentle damping alongside Single-Target balancing (CF uses the species-specific fiber band).": "単一目標バランスと併用し穏やかに減衰動作します（粗繊維は畜種別の適正帯域を使用）。",
+  "Reset formulation session to defaults (custom feeds & saved recipes stay safe)": "配合セッションを初期値にリセット（カスタム原料と保存レシピは保持されます）",
+  "Reset Formulation Session?": "配合セッションをリセットしますか？",
+  "Restores active feed selection, session price/bound edits, What-If locks, and targets to defaults.": "選択中の原料、セッション内の価格・上下限編集、What-If固定、栄養目標を初期値に戻します。",
+  "Yes, Reset Session": "はい、セッションをリセット",
+  "Your custom feed ingredients, custom requirement profiles, and saved recipes remain safely stored and will not be deleted.": "カスタム原料、カスタム要求量プロファイル、保存済みレシピは安全に保持され削除されません。",
+  "Failed to import recipe file.": "レシピファイルのインポートに失敗しました。",
+  "Failed to read recipe file.": "レシピファイルの読み込みに失敗しました。",
+  "Choose recipe file": "レシピファイルを選択",
+  "Import Recipe": "レシピをインポート",
+  "Recipe name is required.": "レシピ名は必須です。",
+  "Custom nutrient name is required.": "カスタム栄養素名は必須です。",
+  "Min value cannot exceed Max.": "最小値は最大値を超えることはできません。",
+  "Maximum limit of 50 custom nutrients reached.": "カスタム栄養素の上限（50件）に達しました。"
 }

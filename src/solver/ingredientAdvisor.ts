@@ -75,7 +75,14 @@ export interface IngredientSuggestion {
 
 const normalizedBasisCache = new WeakMap<Ingredient, Partial<Record<Basis, Ingredient>>>();
 
-function getNormalizedIngredientCached(ingredient: Ingredient, basis: Basis): Ingredient {
+function getNormalizedIngredientCached(
+  ingredient: Ingredient,
+  basis: Basis,
+  customNutrients?: readonly Nutrient[],
+): Ingredient {
+  if (customNutrients && customNutrients.some((n) => n.defaultBasis !== undefined)) {
+    return normalizeIngredientToBasis(ingredient, basis, customNutrients);
+  }
   if (ingredient.basis === basis) return ingredient;
   let entry = normalizedBasisCache.get(ingredient);
   if (!entry) {
@@ -385,7 +392,7 @@ export function detectNutrientGaps(
     const activeNorm = ingredients
       .filter((i) => i.isActive !== false)
       .map((i) => ({
-        ing: getNormalizedIngredientCached(i, config.activeBasis),
+        ing: getNormalizedIngredientCached(i, config.activeBasis, config.customNutrients),
         bounds: resolveEffectiveInclusion(i, config),
       }));
 
@@ -1218,7 +1225,11 @@ function verifyCandidateWillEnterFormulation(
   // Bila status saat ini infeasible (belum ada vektor komposisi valid), cek dominasi ketat terhadap bahan aktif yang masih punya ruang.
   if (preparedCtx === null) {
     const compMap = new Map(result.composition.map((c) => [c.ingredientId, c.fraction]));
-    const candNorm = getNormalizedIngredientCached(candidateRaw, config.activeBasis);
+    const candNorm = getNormalizedIngredientCached(
+      candidateRaw,
+      config.activeBasis,
+      config.customNutrients,
+    );
     const candPrice = convertPriceToModelBasis(
       resolveEffectivePricePerKg(candidateRaw),
       config.activeBasis,
@@ -1231,7 +1242,11 @@ function verifyCandidateWillEnterFormulation(
       const actBounds = resolveEffectiveInclusion(actRaw, config);
       const usedFrac = compMap.get(actRaw.id) ?? 0;
       if (actBounds.maxPct / 100 - usedFrac < 0.05) continue;
-      const actNorm = getNormalizedIngredientCached(actRaw, config.activeBasis);
+      const actNorm = getNormalizedIngredientCached(
+        actRaw,
+        config.activeBasis,
+        config.customNutrients,
+      );
       const actPrice = convertPriceToModelBasis(
         resolveEffectivePricePerKg(actRaw),
         config.activeBasis,
@@ -1302,7 +1317,11 @@ function verifyCandidateWillEnterFormulation(
   }
 
   // Isi HANYA kolom kandidat `candVarIdx` pada evaluator terkompilasi bersama (tanpa rebuild LP)
-  const candNorm = getNormalizedIngredientCached(candidateRaw, config.activeBasis);
+  const candNorm = getNormalizedIngredientCached(
+    candidateRaw,
+    config.activeBasis,
+    config.customNutrients,
+  );
   const candModelPrice = convertPriceToModelBasis(
     resolveEffectivePricePerKg(candidateRaw),
     config.activeBasis,
@@ -1658,7 +1677,7 @@ function rankCandidatesForGaps(
   // apabila masih ada kandidat lain yang memiliki data energi valid, karena bahan berenergi 0 pasti berakhir inklusi 0%.
   const hasEnergyCompleteCandidate = baseInactiveCandidates.some((ing) => {
     if (!MACRO_FEED_CATEGORIES.has(ing.category)) return false;
-    const norm = getNormalizedIngredientCached(ing, config.activeBasis);
+    const norm = getNormalizedIngredientCached(ing, config.activeBasis, config.customNutrients);
     if (requiresPoultryMe && (resolveNutrientValue(norm, "me_poultry") ?? 0) <= 0) return false;
     if (requiresRuminantTdn && (resolveNutrientValue(norm, "tdn") ?? 0) <= 0) return false;
     return true;
@@ -1667,7 +1686,7 @@ function rankCandidatesForGaps(
   const inactiveCandidates = hasEnergyCompleteCandidate
     ? baseInactiveCandidates.filter((ing) => {
         if (!MACRO_FEED_CATEGORIES.has(ing.category)) return true;
-        const norm = getNormalizedIngredientCached(ing, config.activeBasis);
+        const norm = getNormalizedIngredientCached(ing, config.activeBasis, config.customNutrients);
         if (requiresPoultryMe && (resolveNutrientValue(norm, "me_poultry") ?? 0) <= 0) {
           return false;
         }
@@ -1681,7 +1700,11 @@ function rankCandidatesForGaps(
   const scored: IngredientSuggestion[] = [];
 
   for (const rawIng of inactiveCandidates) {
-    const normIng = getNormalizedIngredientCached(rawIng, config.activeBasis);
+    const normIng = getNormalizedIngredientCached(
+      rawIng,
+      config.activeBasis,
+      config.customNutrients,
+    );
     const tier = getIndonesiaAvailabilityTier(rawIng);
     const availW = availabilityWeight(tier);
 

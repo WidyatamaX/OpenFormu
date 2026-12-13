@@ -8,6 +8,7 @@ import {
   MOCK_SAVED_RECIPES,
   evaluateMockFormulation,
 } from "../data/mock-state";
+import { pickLang } from "../i18n";
 import {
   prewarmSolver,
   recommendVerifiedIngredients,
@@ -49,8 +50,9 @@ import type {
   ThemeMode,
   UserPreferences,
 } from "../types";
-import { convertRequirementToBasis } from "../utils/basis";
+import { convertNutrientValue, convertRequirementToBasis } from "../utils/basis";
 import { resolveNutrientValue } from "../utils/equations";
+import { notifySessionReset } from "../utils/session-reset-bus";
 import { isPoultrySpecies, isRuminantSpecies } from "../utils/species";
 import type { ValidationResult } from "../utils/validators";
 
@@ -536,6 +538,7 @@ export interface PrototypeStore {
   ) => void;
   readonly importIngredients: (nextIngredients: readonly Ingredient[]) => void;
   readonly addIngredient: (ingredient: Ingredient) => void;
+  readonly deleteIngredient?: (id: string) => void;
   readonly resetPriceOverride: (id: string) => void;
   readonly updateConstraint: (nutrientId: string, patch: ConstraintPatch) => void;
   readonly addCustomNutrient: (input: {
@@ -612,6 +615,7 @@ export function usePrototypeStore(): PrototypeStore {
   const [storageWarnings, setStorageWarnings] = useState<readonly string[]>([]);
   const [sessionDirty, setSessionDirty] = useState(false);
   const hasExplicitSimpleModeRef = useRef(false);
+  const hasCustomSessionBatchRef = useRef(false);
   const [basisConversionSnapshot, setBasisConversionSnapshot] =
     useState<SessionBasisConversionSnapshot | null>(null);
   const basisConversionRef = useRef<SessionBasisConversionSnapshot | null>(null);
@@ -836,6 +840,7 @@ export function usePrototypeStore(): PrototypeStore {
         .filter((ing) => ing.isActive !== false);
       setActiveRequirementOverride(null);
       setActiveReqId(target.id);
+      hasCustomSessionBatchRef.current = false;
       setConfig((prev) => {
         let keepFractional = true;
         if (prev.fractionalObjective) {
@@ -849,14 +854,16 @@ export function usePrototypeStore(): PrototypeStore {
         return {
           ...(keepFractional ? prev : restPrev),
           activeBasis: target.basis,
+          batchSizeKg: Math.max(1, preferences.defaultBatchKg),
           manualLocks: {},
         };
       });
       setSessionDirty(false);
       setSessionExtraIngredients([]);
       setSessionIngredientOverrides(nextOverrides);
+      notifySessionReset();
     },
-    [requirements, databaseIngredients, updateBasisConversion],
+    [requirements, databaseIngredients, preferences.defaultBatchKg, updateBasisConversion],
   );
 
   const applyDynamicRequirement = useCallback(
@@ -1133,6 +1140,31 @@ export function usePrototypeStore(): PrototypeStore {
     setDatabaseIngredients((prev) => [ingredient, ...prev]);
   }, []);
 
+  const deleteIngredient = useCallback(
+    (id: string) => {
+      const target = databaseIngredients.find((item) => item.id === id);
+      if (!target || !isCustomIngredient(target)) {
+        return;
+      }
+      updateBasisConversion(null);
+      setSessionDirty(true);
+      setDatabaseIngredients((prev) => prev.filter((item) => item.id !== id));
+      setSessionIngredientOverrides((prev) => {
+        if (!(id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[id];
+        return copy;
+      });
+      setConfig((prev) => {
+        if (!prev.manualLocks || !(id in prev.manualLocks)) return prev;
+        const nextLocks = { ...prev.manualLocks };
+        delete nextLocks[id];
+        return { ...prev, manualLocks: nextLocks };
+      });
+    },
+    [databaseIngredients, updateBasisConversion],
+  );
+
   const resetPriceOverride = useCallback(
     (id: string) => {
       setSessionDirty(true);
@@ -1267,14 +1299,35 @@ export function usePrototypeStore(): PrototypeStore {
     }): { readonly ok: boolean; readonly error?: string } => {
       const trimmedName = input.name.trim().slice(0, 100);
       if (!trimmedName) {
-        return { ok: false, error: "Nama nutrien kustom wajib diisi." };
+        return {
+          ok: false,
+          error: pickLang(
+            preferences.language,
+            "Nama nutrien kustom wajib diisi.",
+            "Custom nutrient name is required.",
+          ),
+        };
       }
       if (input.min !== undefined && input.max !== undefined && input.min > input.max) {
-        return { ok: false, error: "Nilai Min tidak boleh lebih besar dari Max." };
+        return {
+          ok: false,
+          error: pickLang(
+            preferences.language,
+            "Nilai Min tidak boleh lebih besar dari Max.",
+            "Min value cannot exceed Max.",
+          ),
+        };
       }
       const existingCustom = config.customNutrients ?? [];
       if (existingCustom.length >= 50) {
-        return { ok: false, error: "Batas maksimal 50 nutrien kustom tercapai." };
+        return {
+          ok: false,
+          error: pickLang(
+            preferences.language,
+            "Batas maksimal 50 nutrien kustom tercapai.",
+            "Maximum limit of 50 custom nutrients reached.",
+          ),
+        };
       }
 
       const baseSlug =
@@ -1305,12 +1358,28 @@ export function usePrototypeStore(): PrototypeStore {
         isCustom: true,
         defaultBasis: basisToUse,
       };
+      const convertInitialBound = (val: number | undefined): number | undefined => {
+        if (val === undefined) return undefined;
+        if (basisToUse === activeRequirement.basis) return val;
+        const activeIngs = ingredients.filter((i) => i.isActive !== false && i.dryMatter > 0);
+        const refDm =
+          activeIngs.length > 0
+            ? Math.min(
+                100,
+                Math.max(15, activeIngs.reduce((s, i) => s + i.dryMatter, 0) / activeIngs.length),
+              )
+            : 88;
+        const converted = convertNutrientValue(val, basisToUse, activeRequirement.basis, refDm);
+        return converted !== null ? Number(converted.toPrecision(12)) : val;
+      };
+      const alignedMin = convertInitialBound(input.min);
+      const alignedMax = convertInitialBound(input.max);
       const newConstraint: NutrientConstraint = {
         nutrientId: slug,
         enabled: true,
         isAdvance: false,
-        ...(input.min !== undefined ? { min: input.min } : {}),
-        ...(input.max !== undefined ? { max: input.max } : {}),
+        ...(alignedMin !== undefined ? { min: alignedMin } : {}),
+        ...(alignedMax !== undefined ? { max: alignedMax } : {}),
       };
 
       updateBasisConversion(null);
@@ -1334,10 +1403,13 @@ export function usePrototypeStore(): PrototypeStore {
       return { ok: true };
     },
     [
+      activeRequirement.basis,
       activeRequirement.id,
       activeRequirementOverride,
       config.activeBasis,
       config.customNutrients,
+      ingredients,
+      preferences.language,
       updateBasisConversion,
     ],
   );
@@ -1546,6 +1618,7 @@ export function usePrototypeStore(): PrototypeStore {
   }, []);
 
   const setBatchSizeKg = useCallback((batchSizeKg: number) => {
+    hasCustomSessionBatchRef.current = true;
     setSessionDirty(true);
     setConfig((prev) => ({ ...prev, batchSizeKg: Math.max(1, batchSizeKg) }));
   }, []);
@@ -1978,6 +2051,7 @@ export function usePrototypeStore(): PrototypeStore {
           isActive: rItem.isActive ?? true,
         }));
 
+      hasCustomSessionBatchRef.current = false;
       setSessionIngredientOverrides(nextOverrides);
       setSessionExtraIngredients(extras);
       setActiveRequirementOverride(found.requirement);
@@ -1986,6 +2060,7 @@ export function usePrototypeStore(): PrototypeStore {
       }
       setConfig(found.config ?? { ...DEFAULT_CONFIG, activeBasis: found.requirement.basis });
       setSessionDirty(false);
+      notifySessionReset();
       setRoute("formulation");
     },
     [
@@ -2084,29 +2159,43 @@ export function usePrototypeStore(): PrototypeStore {
     setPreferences((prev) => ({ ...prev, theme }));
   }, []);
 
-  const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {
-    if (patch.simpleMode !== undefined) {
-      hasExplicitSimpleModeRef.current = true;
-    }
-    setPreferences((prev) => {
-      const nextTableTier = patch.tableViewTier ?? prev.tableViewTier;
-      return {
-        ...prev,
-        ...patch,
-        ...(nextTableTier !== undefined ? { tableViewTier: nextTableTier } : {}),
-      };
-    });
-    if (patch.tableViewTier !== undefined) {
-      setSessionDirty(true);
-      setConfig((prev) => ({
-        ...prev,
-        enableAdvanceNutrients: patch.tableViewTier === "advanced",
-      }));
-    }
-  }, []);
+  const updatePreferences = useCallback(
+    (patch: Partial<UserPreferences>) => {
+      if (patch.simpleMode !== undefined) {
+        hasExplicitSimpleModeRef.current = true;
+      }
+      setPreferences((prev) => {
+        const nextTableTier = patch.tableViewTier ?? prev.tableViewTier;
+        return {
+          ...prev,
+          ...patch,
+          ...(nextTableTier !== undefined ? { tableViewTier: nextTableTier } : {}),
+        };
+      });
+      if (patch.tableViewTier !== undefined) {
+        setSessionDirty(true);
+        setConfig((prev) => ({
+          ...prev,
+          enableAdvanceNutrients: patch.tableViewTier === "advanced",
+        }));
+      }
+      if (patch.defaultBatchKg !== undefined && !hasCustomSessionBatchRef.current) {
+        const nextBatchKg = Math.max(1, patch.defaultBatchKg);
+        setConfig((prev) => ({
+          ...prev,
+          batchSizeKg: nextBatchKg,
+        }));
+      }
+      if (patch.defaultBasis !== undefined && !sessionDirty) {
+        setActiveBasis(patch.defaultBasis);
+      }
+    },
+    [sessionDirty, setActiveBasis],
+  );
 
   const resetAllSampleData = useCallback(async () => {
     hasExplicitSimpleModeRef.current = false;
+    hasCustomSessionBatchRef.current = false;
     updateBasisConversion(null);
     const snapshot = await resetAllSampleDataDb();
     lastPersistedIngredientsRef.current = snapshot.ingredients;
@@ -2126,30 +2215,61 @@ export function usePrototypeStore(): PrototypeStore {
     setStorageMode(snapshot.storageMode);
     setDemoScenario("auto");
     setSessionDirty(false);
+    notifySessionReset();
   }, [updateBasisConversion]);
 
   const resetAllMock = useCallback(() => {
     hasExplicitSimpleModeRef.current = false;
+    hasCustomSessionBatchRef.current = false;
     updateBasisConversion(null);
-    lastPersistedIngredientsRef.current = MOCK_INGREDIENTS;
-    lastPersistedRequirementsRef.current = MOCK_REQUIREMENTS;
-    skipNextSessionPersistRef.current = true;
-    setDatabaseIngredients(MOCK_INGREDIENTS);
+
+    // Pertahankan bahan custom & profil kebutuhan kustom pengguna saat reset sesi workbench.
+    const preservedCustomFeeds = databaseIngredients.filter(isCustomIngredient);
+    const preservedCustomIds = new Set(preservedCustomFeeds.map((f) => f.id));
+    const nextDatabaseIngredients: readonly Ingredient[] = [
+      ...preservedCustomFeeds,
+      ...MOCK_INGREDIENTS.filter((f) => !preservedCustomIds.has(f.id)),
+    ];
+
+    const builtInReqIds = new Set(MOCK_REQUIREMENTS.map((r) => r.id));
+    const preservedCustomReqs = requirements.filter(
+      (r) => r.id.startsWith("custom-") && !builtInReqIds.has(r.id),
+    );
+    const nextRequirements: readonly Requirement[] = [...MOCK_REQUIREMENTS, ...preservedCustomReqs];
+
+    const baseDefaultReq = MOCK_REQUIREMENTS[0]!;
+    const prefBasis = preferences.defaultBasis;
+    const prefBatchKg = Math.max(1, preferences.defaultBatchKg);
+    const nextReqOverride =
+      prefBasis !== baseDefaultReq.basis
+        ? convertRequirementToBasis(baseDefaultReq, prefBasis, 88)
+        : null;
+
+    setDatabaseIngredients(nextDatabaseIngredients);
     setSessionIngredientOverrides({});
     setSessionExtraIngredients([]);
-    setRequirements(MOCK_REQUIREMENTS);
-    setActiveReqId(MOCK_REQUIREMENTS[0]!.id);
-    setActiveRequirementOverride(null);
-    setConfig(DEFAULT_CONFIG);
+    setRequirements(nextRequirements);
+    setActiveReqId(baseDefaultReq.id);
+    setActiveRequirementOverride(nextReqOverride);
+    setConfig({
+      ...DEFAULT_CONFIG,
+      activeBasis: prefBasis,
+      batchSizeKg: prefBatchKg,
+    });
     setDemoScenario("auto");
     setSessionDirty(false);
-    void resetAllSampleDataDb().then((snapshot) => {
-      setStorageMode(snapshot.storageMode);
-    });
-  }, [updateBasisConversion]);
+    notifySessionReset();
+  }, [
+    databaseIngredients,
+    preferences.defaultBasis,
+    preferences.defaultBatchKg,
+    requirements,
+    updateBasisConversion,
+  ]);
 
   const clearAllUserData = useCallback(async () => {
     hasExplicitSimpleModeRef.current = false;
+    hasCustomSessionBatchRef.current = false;
     updateBasisConversion(null);
     const snapshot = await clearAllUserDataDb();
     lastPersistedIngredientsRef.current = snapshot.ingredients;
@@ -2169,6 +2289,7 @@ export function usePrototypeStore(): PrototypeStore {
     setStorageMode(snapshot.storageMode);
     setDemoScenario("auto");
     setSessionDirty(false);
+    notifySessionReset();
   }, [updateBasisConversion]);
 
   const resolvedVerifiedSuggestions = demoScenario === "auto" ? verifiedSuggestions : null;
@@ -2208,6 +2329,7 @@ export function usePrototypeStore(): PrototypeStore {
       saveDatabaseIngredientEdit,
       importIngredients,
       addIngredient,
+      deleteIngredient,
       resetPriceOverride,
       updateConstraint,
       addCustomNutrient,
@@ -2272,6 +2394,7 @@ export function usePrototypeStore(): PrototypeStore {
       saveDatabaseIngredientEdit,
       importIngredients,
       addIngredient,
+      deleteIngredient,
       resetPriceOverride,
       updateConstraint,
       addCustomNutrient,

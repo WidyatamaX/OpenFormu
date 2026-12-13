@@ -15,6 +15,7 @@ import {
   resolveSingleTargetValue,
 } from "../solver/modelHelpers";
 import { normalizeIngredientToBasis } from "../utils/basis";
+import { isRuminantSpecies } from "../utils/species";
 import { resolvePlatformThemeDefaults } from "../theme/use-theme";
 import type {
   Basis,
@@ -1079,7 +1080,10 @@ export function evaluateMockFormulation(
 
   // Normalisasi nutrien bahan ke basis aktif agar nutrien turunan (dEB/DCAD) terhitung konsisten
   const normalizedActiveMap = new Map(
-    active.map((ing) => [ing.id, normalizeIngredientToBasis(ing, activeBasis)] as const),
+    active.map(
+      (ing) =>
+        [ing.id, normalizeIngredientToBasis(ing, activeBasis, config.customNutrients)] as const,
+    ),
   );
 
   // Evaluasi capaian nutrien & cek deviasi (sinkron dengan aturan toleransi ±2,5% & plafon keras solver)
@@ -1098,7 +1102,8 @@ export function evaluateMockFormulation(
       val += item.fraction * resolveSafeNutrientValue(normIng, c.nutrientId);
     }
 
-    const eff = resolveEffectiveConstraintBounds(c, singleMode);
+    const eff = resolveEffectiveConstraintBounds(c, singleMode, requirement.species);
+    const resolvedSingleTarget = singleMode ? resolveSingleTargetValue(c) : null;
     const evaluated = evaluateNutrientTargetStatus({
       nutrientId: c.nutrientId,
       actual: val,
@@ -1106,7 +1111,7 @@ export function evaluateMockFormulation(
       max: eff.max,
       ...(c.idealTarget !== undefined ? { idealTarget: c.idealTarget } : {}),
       singleMode,
-      singleTarget: singleMode ? resolveSingleTargetValue(c) : null,
+      singleTarget: resolvedSingleTarget,
       isUpperOnly: isUpperBoundOnlyNutrient(c.nutrientId, c),
       species: requirement.species,
       customNutrient: customNutrientMap.get(c.nutrientId),
@@ -1116,9 +1121,16 @@ export function evaluateMockFormulation(
     const status = evaluated.status;
     const deviation = evaluated.deviation ?? 0;
 
+    const isRuminantSingleCf =
+      singleMode &&
+      c.nutrientId === "cf" &&
+      resolvedSingleTarget !== null &&
+      resolvedSingleTarget > 1e-9 &&
+      isRuminantSpecies(requirement.species);
     if (
       (eff.min !== undefined && status === "below_min") ||
-      (eff.max !== undefined && status === "above_max")
+      (eff.max !== undefined && status === "above_max") ||
+      (isRuminantSingleCf && (status === "below_min" || status === "above_max"))
     ) {
       hasViolation = true;
     }
@@ -1180,6 +1192,7 @@ export function evaluateMockFormulation(
       value: val,
       ...(eff.min !== undefined ? { min: eff.min } : {}),
       ...(eff.max !== undefined ? { max: eff.max } : {}),
+      ...(resolvedSingleTarget !== null ? { target: resolvedSingleTarget } : {}),
       status,
       deviation,
       shadowPrice: status === "met" && eff.min !== undefined ? Math.round((eff.min * 18) % 240) : 0,

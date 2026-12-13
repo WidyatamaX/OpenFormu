@@ -1,8 +1,9 @@
 import type { ClipboardEvent, KeyboardEvent } from "react";
-import { memo, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useOptionalThemeContext } from "../../theme";
 import { cn } from "../../utils/cn";
 import { formatNumberLocale, parseLocaleDecimal } from "../../utils/locale-number";
+import { subscribeSessionReset } from "../../utils/session-reset-bus";
 
 export interface NumericCellInputProps {
   readonly value: number | null | undefined;
@@ -64,7 +65,27 @@ export const NumericCellInput = memo(function NumericCellInput({
   const [draft, setDraft] = useState<string>(() => formatDisplay(value));
   const [focused, setFocused] = useState(false);
   const [parseError, setParseError] = useState(false);
+  const [prevExternalValue, setPrevExternalValue] = useState(value);
   const dirtyRef = useRef(false);
+
+  if (prevExternalValue !== value) {
+    setPrevExternalValue(value);
+    if (!focused) {
+      setParseError(false);
+      setDraft(formatDisplay(value));
+    }
+  }
+
+  useEffect(() => {
+    if (!parseError) return undefined;
+    return subscribeSessionReset(() => {
+      setParseError(false);
+      setDraft(
+        value === null || value === undefined ? "" : formatNumberLocale(value, fractionDigits),
+      );
+      dirtyRef.current = false;
+    });
+  }, [parseError, value, fractionDigits]);
 
   const displayedValue = focused || parseError ? draft : formatDisplay(value);
 

@@ -818,5 +818,21 @@
   "Ether Extract (EE)": "Extracto etéreo (EE)",
   "Calcium (Ca)": "Calcio (Ca)",
   "Phosphorus (P)": "Fósforo (P)",
-  "Target": "Objetivo"
+  "Target": "Objetivo",
+  "Delete": "Eliminar",
+  "Delete this custom feed": "Eliminar este ingrediente personalizado",
+  "Active with gentle damping alongside Single-Target balancing (CF uses the species-specific fiber band).": "Activo con amortiguación suave junto al balance de objetivo único (FB usa la banda de fibra específica por especie).",
+  "Reset formulation session to defaults (custom feeds & saved recipes stay safe)": "Restablecer la sesión de formulación a valores iniciales (ingredientes personalizados y recetas guardadas permanecen seguros)",
+  "Reset Formulation Session?": "¿Restablecer sesión de formulación?",
+  "Restores active feed selection, session price/bound edits, What-If locks, and targets to defaults.": "Restaura la selección de ingredientes activos, ediciones de precios/límites de la sesión, bloqueos What-If y objetivos iniciales.",
+  "Yes, Reset Session": "Sí, restablecer sesión",
+  "Your custom feed ingredients, custom requirement profiles, and saved recipes remain safely stored and will not be deleted.": "Tus ingredientes personalizados, perfiles de requerimientos personalizados y recetas guardadas permanecen almacenados de forma segura y no se eliminarán.",
+  "Failed to import recipe file.": "Error al importar el archivo de receta.",
+  "Failed to read recipe file.": "Error al leer el archivo de receta.",
+  "Choose recipe file": "Seleccionar archivo de receta",
+  "Import Recipe": "Importar receta",
+  "Recipe name is required.": "El nombre de la receta es obligatorio.",
+  "Custom nutrient name is required.": "El nombre del nutriente personalizado es obligatorio.",
+  "Min value cannot exceed Max.": "El valor mínimo no puede superar al máximo.",
+  "Maximum limit of 50 custom nutrients reached.": "Se alcanzó el límite máximo de 50 nutrientes personalizados."
 }

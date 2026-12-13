@@ -240,6 +240,7 @@ export function normalizeActiveIngredients(
   ingredients: readonly Ingredient[],
   activeBasis: Basis,
   priceOverrides?: Readonly<Record<string, number>>,
+  customNutrients?: readonly Pick<Nutrient, "id" | "defaultBasis">[],
 ): {
   readonly normalized: readonly Ingredient[];
   readonly modelPrices: ReadonlyMap<string, number>;
@@ -251,7 +252,7 @@ export function normalizeActiveIngredients(
   for (const ing of active) {
     const effectivePriceAf = resolveEffectivePricePerKg(ing, priceOverrides);
     const dmPct = ing.dryMatter;
-    const norm = normalizeIngredientToBasis(ing, activeBasis);
+    const norm = normalizeIngredientToBasis(ing, activeBasis, customNutrients);
     normalized.push(norm);
     modelPrices.set(ing.id, convertPriceToModelBasis(effectivePriceAf, activeBasis, dmPct));
   }

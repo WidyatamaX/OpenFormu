@@ -478,6 +478,7 @@ function AppContent() {
     updatePreferences: storeUpdatePreferences,
     saveDatabaseIngredientEdit: storeSaveDatabaseIngredientEdit,
     addIngredient: storeAddIngredient,
+    clearAllUserData: storeClearAllUserData,
   } = store;
   const pwaInstallApp = pwa.installApp;
 
@@ -588,6 +589,11 @@ function AppContent() {
     [handleNavigate, storeAddRequirement],
   );
 
+  const handleClearAllUserData = useCallback(async () => {
+    await storeClearAllUserData();
+    themeCtx.resetThemeToDefaults();
+  }, [storeClearAllUserData, themeCtx]);
+
   const handleOpenWorkbench = useCallback(() => {
     handleNavigate("formulation");
   }, [handleNavigate]);
@@ -652,6 +658,7 @@ function AppContent() {
       onToggleActive={store.toggleIngredientActive}
       onOpenAdd={handleOpenAddIngredient}
       onEditIngredient={handleEditDbIngredient}
+      onDeleteIngredient={store.deleteIngredient}
       onImportIngredients={store.importIngredients}
     />
   );
@@ -874,7 +881,7 @@ function AppContent() {
               pwaStatus={pwa}
               onExportAllBackup={handleExportAllBackup}
               onResetSampleData={store.resetAllSampleData}
-              onClearAllUserData={store.clearAllUserData}
+              onClearAllUserData={handleClearAllUserData}
             />
           </KeepAliveRouteFreeze>
         </div>
@@ -888,6 +895,7 @@ function AppContent() {
               ? store.activeRequirement.name
               : (store.activeRequirement.nameEn ?? store.activeRequirement.name)
           }
+          existingRecipes={store.recipes}
           language={store.preferences.language}
           onClose={handleCloseSaveDialog}
           onSave={store.saveCurrentRecipe}

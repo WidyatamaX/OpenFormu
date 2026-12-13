@@ -1,4 +1,11 @@
-import type { Basis, Ingredient, NutrientConstraint, NutrientId, Requirement } from "../types";
+import type {
+  Basis,
+  Ingredient,
+  Nutrient,
+  NutrientConstraint,
+  NutrientId,
+  Requirement,
+} from "../types";
 
 /** Memvalidasi persentase Bahan Kering (BK/DM) agar berada pada rentang (0, 100]. */
 export function assertValidDryMatter(dryMatterPct: number, label?: string): number {
@@ -42,17 +49,45 @@ export function convertPriceToModelBasis(
 }
 
 /** Menormalkan seluruh profil nutrien bahan pakan ke basis target (`as_fed` atau `dry_matter`). */
-export function normalizeIngredientToBasis(ingredient: Ingredient, targetBasis: Basis): Ingredient {
+export function normalizeIngredientToBasis(
+  ingredient: Ingredient,
+  targetBasis: Basis,
+  customNutrients?: readonly Pick<Nutrient, "id" | "defaultBasis">[],
+): Ingredient {
   assertValidDryMatter(ingredient.dryMatter, ingredient.name);
+
+  let customBasisMap: Map<string, Basis> | null = null;
+  if (customNutrients && customNutrients.length > 0) {
+    for (const nut of customNutrients) {
+      if (nut.defaultBasis !== undefined) {
+        if (!customBasisMap) customBasisMap = new Map<string, Basis>();
+        customBasisMap.set(nut.id, nut.defaultBasis);
+      }
+    }
+  }
+
   if (ingredient.basis === targetBasis) {
-    return ingredient;
+    if (!customBasisMap) return ingredient;
+    let needsCustomConversion = false;
+    for (const [nutId, customBasis] of customBasisMap) {
+      if (customBasis === targetBasis) continue;
+      if (
+        (ingredient.nutrients[nutId] !== undefined && ingredient.nutrients[nutId] !== null) ||
+        ingredient.stdDev?.[nutId] !== undefined
+      ) {
+        needsCustomConversion = true;
+        break;
+      }
+    }
+    if (!needsCustomConversion) return ingredient;
   }
 
   const normalizedNutrients: Record<NutrientId, number | null> = {};
   for (const [nutrientId, val] of Object.entries(ingredient.nutrients)) {
+    const sourceBasis = customBasisMap?.get(nutrientId) ?? ingredient.basis;
     normalizedNutrients[nutrientId] = convertNutrientValue(
       val,
-      ingredient.basis,
+      sourceBasis,
       targetBasis,
       ingredient.dryMatter,
     );
@@ -62,12 +97,8 @@ export function normalizeIngredientToBasis(ingredient: Ingredient, targetBasis: 
   if (ingredient.stdDev) {
     normalizedStdDev = {};
     for (const [nutrientId, sigma] of Object.entries(ingredient.stdDev)) {
-      const scaled = convertNutrientValue(
-        sigma,
-        ingredient.basis,
-        targetBasis,
-        ingredient.dryMatter,
-      );
+      const sourceBasis = customBasisMap?.get(nutrientId) ?? ingredient.basis;
+      const scaled = convertNutrientValue(sigma, sourceBasis, targetBasis, ingredient.dryMatter);
       if (scaled !== null) {
         normalizedStdDev[nutrientId] = scaled;
       }

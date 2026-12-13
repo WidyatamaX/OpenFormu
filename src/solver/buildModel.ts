@@ -87,6 +87,7 @@ export function buildLpModel(
     ingredients,
     config.activeBasis,
     options.priceOverrides,
+    config.customNutrients,
   );
 
   const maxPrice = normalized.reduce((acc, ing) => {

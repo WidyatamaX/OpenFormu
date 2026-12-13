@@ -419,13 +419,18 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
   const activeLabel = pickLang(language, "Aktif", "Active");
   const useLabel = pickLang(language, "Gunakan", "Use");
 
+  const submittingCreateRef = useRef(false);
+
   const handleCloseCreate = useCallback(() => {
+    submittingCreateRef.current = false;
     setCreateError(null);
     setOpenCreate(false);
   }, []);
 
   const handleCreate = useCallback(() => {
-    if (!name.trim()) {
+    if (submittingCreateRef.current) return;
+    const trimmed = name.trim();
+    if (!trimmed) {
       setCreateError(
         pickLang(
           language,
@@ -435,9 +440,26 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
       );
       return;
     }
+    const normalizedTarget = trimmed.toLowerCase();
+    const isDuplicate = requirements.some(
+      (r) =>
+        r.name.trim().toLowerCase() === normalizedTarget ||
+        (r.nameEn !== undefined && r.nameEn.trim().toLowerCase() === normalizedTarget),
+    );
+    if (isDuplicate) {
+      setCreateError(
+        pickLang(
+          language,
+          `Profil kebutuhan "${trimmed}" sudah ada. Gunakan nama lain.`,
+          `Requirement profile "${trimmed}" already exists. Please use a different name.`,
+        ),
+      );
+      return;
+    }
+    submittingCreateRef.current = true;
     onCreateProfile({
-      id: `custom-req-${Date.now()}`,
-      name: name.trim(),
+      id: `custom-req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: trimmed,
       species,
       basis,
       constraints: [
@@ -450,7 +472,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
     setName("");
     setCreateError(null);
     setOpenCreate(false);
-  }, [basis, language, name, onCreateProfile, species]);
+  }, [basis, language, name, onCreateProfile, requirements, species]);
 
   const filterTabs: ReadonlyArray<{ readonly key: GroupFilter; readonly label: string }> = useMemo(
     () => [
@@ -481,6 +503,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
           variant="primary"
           size="sm"
           onClick={() => {
+            submittingCreateRef.current = false;
             setCreateError(null);
             setOpenCreate(true);
           }}
@@ -492,7 +515,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div
-          className="custom-scrollbar flex max-w-full gap-1.5 overflow-x-auto overflow-y-hidden overscroll-y-auto pb-0.5"
+          className="custom-scrollbar flex max-w-full gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto pb-0.5"
           role="tablist"
           aria-label={pickLang(language, "Filter standar ternak", "Filter livestock standards")}
           onWheel={(e) => {
@@ -590,7 +613,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
         <div
           ref={scrollRef}
           style={{ touchAction: "pan-x pan-y" }}
-          className="custom-scrollbar max-h-[68vh] overflow-auto overscroll-y-auto"
+          className="custom-scrollbar max-h-[68vh] overflow-auto overscroll-x-contain overscroll-y-auto"
         >
           <table
             role="table"

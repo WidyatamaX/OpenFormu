@@ -30,6 +30,7 @@ import type { CommodityGroup } from "../../utils/species";
 import { AnimatedTextSwap } from "../ui/AnimatedText";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { SheetDialog } from "../ui/SheetDialog";
 import { Switch } from "../ui/Switch";
 import { ThemedSelect, type ThemedSelectOption } from "../ui/ThemedSelect";
 import { NumericCellInput } from "./NumericCellInput";
@@ -262,6 +263,7 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
   const themeCtx = useOptionalThemeContext();
   const isAntiSlop = themeCtx?.uiMode === "profesional";
   const uiEnhancer = themeCtx?.uiEnhancer ?? true;
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [prevActiveReq, setPrevActiveReq] = useState<Requirement>(activeRequirement);
   const [commodity, setCommodity] = useState<CommodityGroup>(() =>
     resolveInitialCommodity(activeRequirement),
@@ -582,12 +584,12 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
             <Button
               variant={isAntiSlop ? "secondary" : "ghost"}
               size="sm"
-              onClick={onResetMock}
+              onClick={() => setConfirmResetOpen(true)}
               aria-label={pickLang(language, "Reset data prototipe", "Reset sample data")}
               title={pickLang(
                 language,
-                "Reset sesi & data ke awal",
-                "Reset session & data to initial defaults",
+                "Reset sesi formulasi ke awal (bahan custom & resep tersimpan aman)",
+                "Reset formulation session to defaults (custom feeds & saved recipes stay safe)",
               )}
               className={cn(
                 "min-h-11 w-11 px-0 lg:min-h-8 lg:w-8",
@@ -596,6 +598,42 @@ export const WorkbenchToolbar = memo(function WorkbenchToolbar({
             >
               <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </Button>
+            {confirmResetOpen && (
+              <SheetDialog
+                open={confirmResetOpen}
+                onClose={() => setConfirmResetOpen(false)}
+                title={pickLang(language, "Reset Sesi Formulasi?", "Reset Formulation Session?")}
+                subtitle={pickLang(
+                  language,
+                  "Mengembalikan pilihan bahan aktif, edit harga/batas sesi, kunci What-If, dan target ke pengaturan awal.",
+                  "Restores active feed selection, session price/bound edits, What-If locks, and targets to defaults.",
+                )}
+                footer={
+                  <div className="flex justify-end gap-2">
+                    <Button variant="secondary" onClick={() => setConfirmResetOpen(false)}>
+                      {pickLang(language, "Batal", "Cancel")}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        setConfirmResetOpen(false);
+                        onResetMock();
+                      }}
+                    >
+                      {pickLang(language, "Ya, Reset Sesi", "Yes, Reset Session")}
+                    </Button>
+                  </div>
+                }
+              >
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {pickLang(
+                    language,
+                    "Bahan pakan custom, profil kebutuhan kustom, dan resep tersimpan Anda di penyimpanan lokal tetap aman dan tidak dihapus.",
+                    "Your custom feed ingredients, custom requirement profiles, and saved recipes remain safely stored and will not be deleted.",
+                  )}
+                </p>
+              </SheetDialog>
+            )}
 
             {onToggleMobileCollapsed && (
               <span className="inline-flex lg:hidden">

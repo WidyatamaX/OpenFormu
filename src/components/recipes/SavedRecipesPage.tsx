@@ -5,10 +5,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type CSSProperties,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { FileText, FolderOpen, Plus, Trash2 } from "lucide-react";
+import { FileText, FolderOpen, Plus, Trash2, Upload } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { pickLang } from "../../i18n";
 import { sanitizeFilenameSlug } from "../../storage/recipeTransfer";
@@ -189,14 +190,61 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
   onLoadRecipe,
   onOpenSaveCurrent,
   onOpenExport,
+  onImportFeedJson,
   onDeleteRecipe,
 }: SavedRecipesPageProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [notice, setNotice] = useState<{
     readonly tone: "success" | "error";
     readonly text: string;
   } | null>(null);
+
+  const handleImportFileChange = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file || !onImportFeedJson) return;
+      try {
+        const rawText = await file.text();
+        const outcome = onImportFeedJson(rawText);
+        if (!outcome.ok) {
+          setNotice({
+            tone: "error",
+            text:
+              outcome.errors.join(" ") ||
+              pickLang(language, "Gagal mengimpor file resep.", "Failed to import recipe file."),
+          });
+          return;
+        }
+        const { recipe, wasIdRenamed } = outcome.data;
+        setNotice({
+          tone: "success",
+          text: wasIdRenamed
+            ? pickLang(
+                language,
+                `Resep "${recipe.name}" berhasil diimpor (ID baru dibuat otomatis agar tidak menimpa resep lama).`,
+                `Recipe "${recipe.name}" imported (assigned a new ID to avoid overwriting an existing recipe).`,
+              )
+            : pickLang(
+                language,
+                `Resep "${recipe.name}" berhasil diimpor.`,
+                `Recipe "${recipe.name}" imported successfully.`,
+              ),
+        });
+      } catch (err) {
+        setNotice({
+          tone: "error",
+          text:
+            err instanceof Error
+              ? err.message
+              : pickLang(language, "Gagal membaca file resep.", "Failed to read recipe file."),
+        });
+      }
+    },
+    [language, onImportFeedJson],
+  );
 
   const handleExportRecipePdf = useCallback(
     async (recipe: Recipe) => {
@@ -358,6 +406,24 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {onImportFeedJson && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,.feed.json,application/json"
+                aria-label={pickLang(language, "Pilih file resep", "Choose recipe file")}
+                onChange={(e) => {
+                  void handleImportFileChange(e);
+                }}
+                className="hidden"
+              />
+              <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{pickLang(language, "Impor Resep", "Import Recipe")}</span>
+              </Button>
+            </>
+          )}
           <Button variant="secondary" size="sm" onClick={onOpenExport}>
             <FileText className="h-3.5 w-3.5 text-[var(--status-success)]" aria-hidden="true" />
             <span>{pickLang(language, "Ekspor PDF Aktif", "Export Current PDF")}</span>
@@ -411,7 +477,7 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
             ref={scrollRef}
             style={{ touchAction: "pan-x pan-y" }}
             className={cn(
-              "custom-scrollbar overflow-x-auto",
+              "custom-scrollbar overflow-x-auto overscroll-x-contain",
               useVirtual && "max-h-[68vh] overflow-y-auto overscroll-y-auto",
             )}
           >

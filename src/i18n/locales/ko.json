@@ -818,5 +818,21 @@
   "Ether Extract (EE)": "조지방 (EE)",
   "Calcium (Ca)": "칼슘 (Ca)",
   "Phosphorus (P)": "인 (P)",
-  "Target": "목표"
+  "Target": "목표",
+  "Delete": "삭제",
+  "Delete this custom feed": "이 사용자 지정 원료 삭제",
+  "Active with gentle damping alongside Single-Target balancing (CF uses the species-specific fiber band).": "단일 목표 균형과 함께 완만한 감쇠로 작동합니다(조섬유는 축종별 섬유 구간 사용).",
+  "Reset formulation session to defaults (custom feeds & saved recipes stay safe)": "배합 세션을 기본값으로 초기화(사용자 원료 및 저장된 레시피는 안전하게 유지됨)",
+  "Reset Formulation Session?": "배합 세션을 초기화할까요?",
+  "Restores active feed selection, session price/bound edits, What-If locks, and targets to defaults.": "활성 원료 선택, 세션 가격/제한 편집, What-If 잠금 및 영양 목표를 기본값으로 되돌립니다.",
+  "Yes, Reset Session": "예, 세션 초기화",
+  "Your custom feed ingredients, custom requirement profiles, and saved recipes remain safely stored and will not be deleted.": "사용자 지정 원료, 사용자 요구량 프로필 및 저장된 레시피는 로컬 저장소에 안전하게 유지되며 삭제되지 않습니다.",
+  "Failed to import recipe file.": "레시피 파일을 가져오지 못했습니다.",
+  "Failed to read recipe file.": "레시피 파일을 읽지 못했습니다.",
+  "Choose recipe file": "레시피 파일 선택",
+  "Import Recipe": "레시피 가져오기",
+  "Recipe name is required.": "레시피 이름은 필수입니다.",
+  "Custom nutrient name is required.": "사용자 지정 영양소 이름은 필수입니다.",
+  "Min value cannot exceed Max.": "최소값은 최대값보다 클 수 없습니다.",
+  "Maximum limit of 50 custom nutrients reached.": "사용자 지정 영양소 최대 한도(50개)에 도달했습니다."
 }

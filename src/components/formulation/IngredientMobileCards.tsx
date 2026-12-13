@@ -117,7 +117,7 @@ const IngredientMobileCard = memo(function IngredientMobileCard({
   const handleMinCommit = useCallback(
     (next: number | null) => {
       onUpdateIngredient(ing.id, {
-        inclusion: { ...ing.inclusion, min: next ?? 0 },
+        inclusion: { ...ing.inclusion, min: Math.max(0, Math.min(100, next ?? 0)) },
       });
     },
     [ing.id, ing.inclusion, onUpdateIngredient],
@@ -126,7 +126,7 @@ const IngredientMobileCard = memo(function IngredientMobileCard({
   const handleMaxCommit = useCallback(
     (next: number | null) => {
       onUpdateIngredient(ing.id, {
-        inclusion: { ...ing.inclusion, max: next ?? 100 },
+        inclusion: { ...ing.inclusion, max: Math.max(0, Math.min(100, next ?? 100)) },
       });
     },
     [ing.id, ing.inclusion, onUpdateIngredient],
@@ -320,6 +320,8 @@ const IngredientMobileCard = memo(function IngredientMobileCard({
           </span>
           <NumericCellInput
             value={min}
+            min={0}
+            max={100}
             fractionDigits={resolveDisplayDigits("%", "min", decimalPlaces, min)}
             invalid={invalidBounds}
             ariaLabel={`Min % ${ing.name}`}
@@ -333,6 +335,8 @@ const IngredientMobileCard = memo(function IngredientMobileCard({
           </span>
           <NumericCellInput
             value={max}
+            min={0}
+            max={100}
             fractionDigits={resolveDisplayDigits("%", "max", decimalPlaces, max)}
             invalid={invalidBounds}
             ariaLabel={`Max % ${ing.name}`}

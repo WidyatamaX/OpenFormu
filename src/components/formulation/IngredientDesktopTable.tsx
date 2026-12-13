@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Columns3, GripVertical, RotateCcw, Sliders, X } from "lucide-react";
 import { getFeedClassCached } from "../database/ingredientIndexCache";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
@@ -284,6 +285,8 @@ const IngredientTableRow = memo(function IngredientTableRow({
           <td className="w-[68px] min-w-[68px] px-2 py-1">
             <NumericCellInput
               value={min}
+              min={0}
+              max={100}
               fractionDigits={minDigits}
               gridRow={rowIdx}
               gridCol="min"
@@ -293,7 +296,10 @@ const IngredientTableRow = memo(function IngredientTableRow({
               ariaLabel={`Min % ${ing.name}`}
               onCommit={(next) =>
                 onUpdateIngredient(ing.id, {
-                  inclusion: { ...ing.inclusion, min: next ?? 0 },
+                  inclusion: {
+                    ...ing.inclusion,
+                    min: Math.max(0, Math.min(100, next ?? 0)),
+                  },
                 })
               }
             />
@@ -302,6 +308,8 @@ const IngredientTableRow = memo(function IngredientTableRow({
           <td className="w-[68px] min-w-[68px] px-2 py-1">
             <NumericCellInput
               value={max}
+              min={0}
+              max={100}
               fractionDigits={maxDigits}
               gridRow={rowIdx}
               gridCol="max"
@@ -311,7 +319,10 @@ const IngredientTableRow = memo(function IngredientTableRow({
               ariaLabel={`Max % ${ing.name}`}
               onCommit={(next) =>
                 onUpdateIngredient(ing.id, {
-                  inclusion: { ...ing.inclusion, max: next ?? 100 },
+                  inclusion: {
+                    ...ing.inclusion,
+                    max: Math.max(0, Math.min(100, next ?? 100)),
+                  },
                 })
               }
             />
@@ -344,16 +355,21 @@ const IngredientTableRow = memo(function IngredientTableRow({
           : isEnergySlot
             ? "w-[74px] min-w-[74px] max-w-[74px]"
             : "w-[58px] min-w-[58px] max-w-[58px]";
+        const nutSourceBasis = nut.defaultBasis ?? ing.basis;
         const canConvertBasis =
           activeBasis !== undefined &&
-          activeBasis !== ing.basis &&
+          activeBasis !== nutSourceBasis &&
           ing.dryMatter > 0 &&
           ing.dryMatter <= 100;
 
         if (isDerivedNutrient(nut.id)) {
           const derivedRaw = resolveNutrientValue(ing, nut.id);
           const derivedVal =
-            derivedRaw !== null && canConvertBasis && activeBasis
+            derivedRaw !== null &&
+            activeBasis !== undefined &&
+            activeBasis !== ing.basis &&
+            ing.dryMatter > 0 &&
+            ing.dryMatter <= 100
               ? convertNutrientValue(derivedRaw, ing.basis, activeBasis, ing.dryMatter)
               : derivedRaw;
           return (
@@ -371,7 +387,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
         const rawVal = ing.nutrients[nut.id];
         const val =
           rawVal !== null && rawVal !== undefined && canConvertBasis && activeBasis
-            ? convertNutrientValue(rawVal, ing.basis, activeBasis, ing.dryMatter)
+            ? convertNutrientValue(rawVal, nutSourceBasis, activeBasis, ing.dryMatter)
             : rawVal;
         const isNull = val === null || val === undefined;
         const digits = resolveDisplayDigits(nut.unit, nut.id, decimalPlaces, val);
@@ -399,7 +415,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
                 }
                 const storedVal =
                   next !== null && canConvertBasis && activeBasis
-                    ? convertNutrientValue(next, activeBasis, ing.basis, ing.dryMatter)
+                    ? convertNutrientValue(next, activeBasis, nutSourceBasis, ing.dryMatter)
                     : next;
                 onUpdateIngredient(ing.id, {
                   nutrients: { ...ing.nutrients, [nut.id]: storedVal },
@@ -1099,14 +1115,21 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
               );
 
               if (isMobileViewport) {
-                return (
+                const mobileOverlay = (
                   <div
-                    className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55"
-                    onClick={() => closePopover({ restoreFocus: true })}
+                    className="safe-area-dialog-backdrop fixed inset-0 z-[90] flex items-end justify-center bg-black/55"
+                    onMouseDown={(event) => {
+                      if (event.target === event.currentTarget) {
+                        closePopover({ restoreFocus: true });
+                      }
+                    }}
                   >
                     {dialogBody}
                   </div>
                 );
+                return typeof document !== "undefined"
+                  ? createPortal(mobileOverlay, document.body)
+                  : mobileOverlay;
               }
 
               return dialogBody;
@@ -1136,7 +1159,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
       <div
         style={{ touchAction: "pan-x pan-y" }}
         className={cn(
-          "custom-scrollbar relative min-h-0 overflow-auto overscroll-y-auto rounded-xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface-elevated))]",
+          "custom-scrollbar relative min-h-0 overflow-auto overscroll-x-contain overscroll-y-auto rounded-xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--glass-table-bg,var(--bg-surface-elevated))]",
           scrollMaxHeightClass ?? "flex-1",
         )}
       >

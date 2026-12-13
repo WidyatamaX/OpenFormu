@@ -818,5 +818,21 @@
   "Ether Extract (EE)": "Rohfett (XL)",
   "Calcium (Ca)": "Calcium (Ca)",
   "Phosphorus (P)": "Phosphor (P)",
-  "Target": "Ziel"
+  "Target": "Ziel",
+  "Delete": "Löschen",
+  "Delete this custom feed": "Dieses benutzerdefinierte Futtermittel löschen",
+  "Active with gentle damping alongside Single-Target balancing (CF uses the species-specific fiber band).": "Aktiv mit sanfter Dämpfung neben dem Einzelziel-Ausgleich (RF nutzt das artspezifische Faserband).",
+  "Reset formulation session to defaults (custom feeds & saved recipes stay safe)": "Formulierungssitzung zurücksetzen (eigene Futtermittel & gespeicherte Rezepte bleiben erhalten)",
+  "Reset Formulation Session?": "Formulierungssitzung zurücksetzen?",
+  "Restores active feed selection, session price/bound edits, What-If locks, and targets to defaults.": "Setzt aktive Futtermittelauswahl, Preis-/Grenzwertänderungen der Sitzung, What-If-Sperren und Zielwerte zurück.",
+  "Yes, Reset Session": "Ja, Sitzung zurücksetzen",
+  "Your custom feed ingredients, custom requirement profiles, and saved recipes remain safely stored and will not be deleted.": "Ihre eigenen Futtermittel, benutzerdefinierten Bedarfsprofile und gespeicherten Rezepte bleiben sicher erhalten und werden nicht gelöscht.",
+  "Failed to import recipe file.": "Rezeptdatei konnte nicht importiert werden.",
+  "Failed to read recipe file.": "Rezeptdatei konnte nicht gelesen werden.",
+  "Choose recipe file": "Rezeptdatei auswählen",
+  "Import Recipe": "Rezept importieren",
+  "Recipe name is required.": "Ein Rezeptname ist erforderlich.",
+  "Custom nutrient name is required.": "Name des benutzerdefinierten Nährstoffs ist erforderlich.",
+  "Min value cannot exceed Max.": "Der Mindestwert darf den Höchstwert nicht überschreiten.",
+  "Maximum limit of 50 custom nutrients reached.": "Maximales Limit von 50 benutzerdefinierten Nährstoffen erreicht."
 }

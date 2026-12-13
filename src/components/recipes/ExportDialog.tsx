@@ -1,7 +1,8 @@
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { AlertTriangle, Download, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { pickLang } from "../../i18n";
+import { RATIO_DENOMINATOR_FLOOR } from "../../solver";
 import { sanitizeFilenameSlug } from "../../storage/recipeTransfer";
 import { useOptionalThemeContext } from "../../theme";
 import type {
@@ -72,6 +73,53 @@ function ExportDialogBody({
   const unmetNutrientCount = constrainedNutrients.filter(
     (n) => n.status === "below_min" || n.status === "above_max",
   ).length;
+  const unmetRatioCount = useMemo(() => {
+    const nutMap = new Map(result.nutrients.map((n) => [n.nutrientId, n.value]));
+    let failed = 0;
+    for (const ratio of requirement.ratios ?? []) {
+      if (ratio.min === undefined && ratio.max === undefined) continue;
+      const numVal = nutMap.get(ratio.numerator);
+      const denVal = nutMap.get(ratio.denominator);
+      if (numVal === undefined || denVal === undefined) continue;
+      if (
+        !Number.isFinite(numVal) ||
+        !Number.isFinite(denVal) ||
+        denVal < RATIO_DENOMINATOR_FLOOR - 1e-6 ||
+        (ratio.min !== undefined && numVal < ratio.min * denVal - 1e-6) ||
+        (ratio.max !== undefined && numVal > ratio.max * denVal + 1e-6)
+      ) {
+        failed += 1;
+      }
+    }
+    return failed;
+  }, [requirement.ratios, result.nutrients]);
+
+  const exportResult = useMemo<FormulationResult>(() => {
+    if (
+      result.batchSizeKg === undefined ||
+      result.batchSizeKg <= 0 ||
+      result.batchSizeKg === config.batchSizeKg
+    ) {
+      return result;
+    }
+    const unitAsFedCost =
+      result.costPerKgAsFed ?? (result.basis === "as_fed" ? result.costPerKg : null);
+    const alignedBatchTotalCost =
+      unitAsFedCost !== null && unitAsFedCost !== undefined && Number.isFinite(unitAsFedCost)
+        ? unitAsFedCost * config.batchSizeKg
+        : result.batchTotalCost !== null && result.batchTotalCost !== undefined
+          ? (result.batchTotalCost / result.batchSizeKg) * config.batchSizeKg
+          : null;
+    return {
+      ...result,
+      batchSizeKg: config.batchSizeKg,
+      batchTotalCost: alignedBatchTotalCost,
+      composition: result.composition.map((item) => ({
+        ...item,
+        weightKg: (item.asFedFraction ?? item.fraction) * config.batchSizeKg,
+      })),
+    };
+  }, [result, config.batchSizeKg]);
 
   const handleDownloadPdfFull = async () => {
     try {
@@ -82,9 +130,10 @@ function ExportDialogBody({
         ingredients,
         nutrientsCatalog,
         requirement,
-        result,
+        result: exportResult,
         decimalPlaces,
         themeStyle: "executive_slate",
+        language,
       });
       downloadBinaryFile(bytes, `${slug}-lengkap.pdf`, "application/pdf");
       setNotice({
@@ -115,9 +164,10 @@ function ExportDialogBody({
         ingredients,
         nutrientsCatalog,
         requirement,
-        result,
+        result: exportResult,
         decimalPlaces,
         themeStyle: "executive_slate",
+        language,
       });
       downloadBinaryFile(bytes, `${slug}-batch.pdf`, "application/pdf");
       setNotice({
@@ -151,8 +201,9 @@ function ExportDialogBody({
         ingredients,
         nutrientsCatalog,
         requirement,
-        result,
+        result: exportResult,
         decimalPlaces,
+        language,
       });
       downloadBinaryFile(
         bytes,
@@ -222,7 +273,7 @@ function ExportDialogBody({
       }
     >
       <div className="selectable-panel space-y-4 text-xs">
-        {isOptimal && unmetNutrientCount > 0 && (
+        {isOptimal && (unmetNutrientCount > 0 || unmetRatioCount > 0) && (
           <div
             role="status"
             className="flex items-start gap-2.5 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] p-3 font-medium text-[var(--text-primary)]"
@@ -235,15 +286,15 @@ function ExportDialogBody({
               <p className="font-bold">
                 {pickLang(
                   language,
-                  `Catatan Target Nutrien: ${metNutrientCount}/${constrainedNutrients.length} Terpenuhi`,
-                  `Nutrient Target Note: ${metNutrientCount}/${constrainedNutrients.length} Met`,
+                  `Catatan Target Nutrien: ${metNutrientCount}/${constrainedNutrients.length} Terpenuhi${unmetRatioCount > 0 ? ` (${unmetRatioCount} Rasio Belum Terpenuhi)` : ""}`,
+                  `Nutrient Target Note: ${metNutrientCount}/${constrainedNutrients.length} Met${unmetRatioCount > 0 ? ` (${unmetRatioCount} ${unmetRatioCount === 1 ? "Ratio" : "Ratios"} Unmet)` : ""}`,
                 )}
               </p>
               <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                 {pickLang(
                   language,
-                  `Status LP Optimal, namun ${unmetNutrientCount} nutrien menyimpang > ±2,5% dari angka target (mis. surplus pada batas satu sisi). Periksa Profil Nutrien pada PDF Lengkap sebelum produksi.`,
-                  `LP status is Optimal, but ${unmetNutrientCount} nutrient(s) deviate > ±2.5% from target (e.g. one-sided bound surplus). Review the Nutrient Profile in the Full PDF before mixing.`,
+                  `Status LP Optimal, namun ${unmetNutrientCount} nutrien menyimpang > ±2,5% dari angka target${unmetRatioCount > 0 ? ` dan ${unmetRatioCount} rasio belum terpenuhi` : " (mis. surplus pada batas satu sisi)"}. Periksa Profil Nutrien pada PDF Lengkap sebelum produksi.`,
+                  `LP status is Optimal, but ${unmetNutrientCount} nutrient(s) deviate > ±2.5% from target${unmetRatioCount > 0 ? ` and ${unmetRatioCount} ratio(s) are unmet` : " (e.g. one-sided bound surplus)"}. Review the Nutrient Profile in the Full PDF before mixing.`,
                 )}
               </p>
             </div>
@@ -263,8 +314,8 @@ function ExportDialogBody({
               <p className="font-bold">
                 {pickLang(
                   language,
-                  "Mode Toleransi Target - Formula Mendekati Standar",
-                  "Flexible Bounds Mode - Closest-Fit Ration",
+                  `Mode Toleransi Target - Formula Mendekati Standar${unmetRatioCount > 0 ? ` (${unmetRatioCount} Rasio Belum Terpenuhi)` : ""}`,
+                  `Flexible Bounds Mode - Closest-Fit Ration${unmetRatioCount > 0 ? ` (${unmetRatioCount} ${unmetRatioCount === 1 ? "Ratio" : "Ratios"} Unmet)` : ""}`,
                 )}
               </p>
               <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">

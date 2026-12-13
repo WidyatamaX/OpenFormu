@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Columns3, X } from "lucide-react";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
 import type { AppLanguage, Nutrient, NutrientTier, TableViewTier } from "../../types";
@@ -306,9 +307,13 @@ export const DatabaseColumnControls = memo(function DatabaseColumnControls({
       </div>
     );
 
-    return isMobileViewport ? (
+    if (!isMobileViewport) {
+      return panel;
+    }
+
+    const mobileOverlay = (
       <div
-        className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55"
+        className="safe-area-dialog-backdrop fixed inset-0 z-[90] flex items-end justify-center bg-black/55"
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) {
             closePopover({ restoreFocus: true });
@@ -317,9 +322,11 @@ export const DatabaseColumnControls = memo(function DatabaseColumnControls({
       >
         {panel}
       </div>
-    ) : (
-      panel
     );
+
+    return typeof document !== "undefined"
+      ? createPortal(mobileOverlay, document.body)
+      : mobileOverlay;
   };
 
   return (

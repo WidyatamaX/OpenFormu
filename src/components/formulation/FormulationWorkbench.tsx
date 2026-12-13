@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Layers, Plus, Search, SlidersHorizontal, Table } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { FEED_CLASSES, getFeedClassLabel } from "../../data/feed-classes";
@@ -467,46 +468,53 @@ export const FormulationWorkbench = memo(function FormulationWorkbench({
         />
       )}
 
-      <AnimatePresence>
-        {store.isSolving &&
-          (isAntiSlop ? (
-            <div
-              role="status"
-              aria-live="polite"
-              data-solving-toast="top-right"
-              className="pointer-events-none fixed top-14 right-4 z-50 flex items-center gap-2 rounded-lg border border-[var(--status-success-border)] bg-[var(--bg-surface-elevated)] px-3.5 py-2 shadow-[var(--shadow-neu-elevated)]"
-            >
-              <span
-                aria-hidden="true"
-                className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--status-success)]"
-              />
-              <span className="text-[11px] font-bold whitespace-nowrap text-[var(--status-success)]">
-                {pickLang(language, "Menghitung formula optimal…", "Computing optimal ration…")}
-              </span>
-            </div>
-          ) : (
-            <motion.div
-              key="solving-toast"
-              role="status"
-              aria-live="polite"
-              data-solving-toast="top-right"
-              initial={{ opacity: 0, y: -10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.96 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="acrylic-panel pointer-events-none fixed top-14 right-4 z-50 flex items-center gap-2.5 rounded-2xl border border-[var(--status-success-border)] px-3.5 py-2 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.28)]"
-            >
-              <span
-                aria-hidden="true"
-                className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--status-success)] shadow-[0_0_8px_var(--status-success)]"
-              />
-              <span className="text-[11px] font-bold whitespace-nowrap text-[var(--status-success)]">
-                {pickLang(language, "Menghitung formula optimal…", "Computing optimal ration…")}
-              </span>
-              <div className="skeleton-shimmer h-1.5 w-14 shrink-0 rounded-full" />
-            </motion.div>
-          ))}
-      </AnimatePresence>
+      {(() => {
+        const solvingToast = (
+          <AnimatePresence>
+            {store.isSolving &&
+              (isAntiSlop ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-solving-toast="top-right"
+                  className="pointer-events-none fixed top-14 right-4 z-[60] flex items-center gap-2 rounded-lg border border-[var(--status-success-border)] bg-[var(--bg-surface-elevated)] px-3.5 py-2 shadow-[var(--shadow-neu-elevated)]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--status-success)]"
+                  />
+                  <span className="text-[11px] font-bold whitespace-nowrap text-[var(--status-success)]">
+                    {pickLang(language, "Menghitung formula optimal…", "Computing optimal ration…")}
+                  </span>
+                </div>
+              ) : (
+                <motion.div
+                  key="solving-toast"
+                  role="status"
+                  aria-live="polite"
+                  data-solving-toast="top-right"
+                  initial={{ opacity: 0, y: -10, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.96 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                  className="acrylic-panel pointer-events-none fixed top-14 right-4 z-[60] flex items-center gap-2.5 rounded-2xl border border-[var(--status-success-border)] px-3.5 py-2 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.28)]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2 w-2 shrink-0 rounded-full bg-[var(--status-success)] shadow-[0_0_8px_var(--status-success)]"
+                  />
+                  <span className="text-[11px] font-bold whitespace-nowrap text-[var(--status-success)]">
+                    {pickLang(language, "Menghitung formula optimal…", "Computing optimal ration…")}
+                  </span>
+                  <div className="skeleton-shimmer h-1.5 w-14 shrink-0 rounded-full" />
+                </motion.div>
+              ))}
+          </AnimatePresence>
+        );
+        return !isDesktopLayout && typeof document !== "undefined"
+          ? createPortal(solvingToast, document.body)
+          : solvingToast;
+      })()}
 
       {/* Mobile & Tablet Sticky Stepper (< lg): CONSTANT height (0 CLS) + GPU overlay compact bar */}
       {!isDesktopLayout && (

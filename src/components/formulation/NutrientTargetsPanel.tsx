@@ -50,6 +50,7 @@ import { cn } from "../../utils/cn";
 import { isDerivedNutrient } from "../../utils/equations";
 import {
   formatNumberLocale,
+  isThousandGroupedNutrient,
   parseLocaleDecimal,
   resolveDisplayDigits,
 } from "../../utils/locale-number";
@@ -575,6 +576,7 @@ const NutrientTargetRow = memo(function NutrientTargetRow({
                 value={singleTarget}
                 allowNull
                 allowNegative={nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true}
+                treatSingleThousandDot={isThousandGroupedNutrient(nut.id, nut.unit)}
                 disabled={!enabled}
                 fractionDigits={digits}
                 ariaLabel={`${pickLang(language, "Target 1 Angka", "Single Target")} ${fullName}`}
@@ -591,6 +593,7 @@ const NutrientTargetRow = memo(function NutrientTargetRow({
                   value={c?.min ?? null}
                   allowNull
                   allowNegative={nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true}
+                  treatSingleThousandDot={isThousandGroupedNutrient(nut.id, nut.unit)}
                   disabled={!enabled}
                   fractionDigits={digits}
                   invalid={invalidRange}
@@ -611,6 +614,7 @@ const NutrientTargetRow = memo(function NutrientTargetRow({
                   value={c?.max ?? null}
                   allowNull
                   allowNegative={nut.id === "dcad" || nut.id === "deb" || nut.isCustom === true}
+                  treatSingleThousandDot={isThousandGroupedNutrient(nut.id, nut.unit)}
                   disabled={!enabled}
                   fractionDigits={digits}
                   invalid={invalidRange}
@@ -926,13 +930,14 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
 
   const handleSaveCustom = () => {
     if (!onAddCustomNutrient) return;
+    const treatThousandDot = isThousandGroupedNutrient("", customUnit);
     const minVal =
       customMinRaw.trim() !== ""
-        ? parseLocaleDecimal(customMinRaw, { treatSingleThousandDot: false })
+        ? parseLocaleDecimal(customMinRaw, { treatSingleThousandDot: treatThousandDot })
         : undefined;
     const maxVal =
       customMaxRaw.trim() !== ""
-        ? parseLocaleDecimal(customMaxRaw, { treatSingleThousandDot: false })
+        ? parseLocaleDecimal(customMaxRaw, { treatSingleThousandDot: treatThousandDot })
         : undefined;
     if (minVal === null || maxVal === null) {
       setCustomError(

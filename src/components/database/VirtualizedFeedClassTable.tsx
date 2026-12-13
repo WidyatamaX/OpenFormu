@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight, Pencil } from "lucide-react";
+import { ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { getFeedClassLabel, type FeedClassDefinition } from "../../data/feed-classes";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
 import { isCustomIngredient } from "../../storage/catalogSync";
@@ -47,6 +47,7 @@ export interface VirtualizedFeedClassTableProps {
   readonly onStartResizeNameCol: (e: ReactPointerEvent<HTMLDivElement>) => void;
   readonly onToggleActive: (id: string, active: boolean) => void;
   readonly onEditIngredient?: ((ingredient: Ingredient) => void) | undefined;
+  readonly onDeleteIngredient?: ((id: string) => void) | undefined;
 }
 
 export interface UnifiedFeedDatabaseTableProps {
@@ -68,6 +69,7 @@ export interface UnifiedFeedDatabaseTableProps {
   readonly onStartResizeNameCol: (e: ReactPointerEvent<HTMLDivElement>) => void;
   readonly onToggleActive: (id: string, active: boolean) => void;
   readonly onEditIngredient?: ((ingredient: Ingredient) => void) | undefined;
+  readonly onDeleteIngredient?: ((id: string) => void) | undefined;
   readonly onResetSearch: () => void;
   readonly onResetClassFilter: () => void;
 }
@@ -75,9 +77,11 @@ export interface UnifiedFeedDatabaseTableProps {
 interface RowStaticLabels {
   readonly usePrefix: string;
   readonly editLabel: string;
+  readonly deleteLabel: string;
   readonly customBadge: string;
   readonly editCustomTitle: string;
   readonly editRootTitle: string;
+  readonly deleteCustomTitle: string;
   readonly dmBasis: string;
 }
 
@@ -135,7 +139,7 @@ function computeFlexColumnWidths(
 ): FlexColumnWidths {
   const usePx = 56;
   const namePx = expandNameCol ? 320 : nameColWidth;
-  const editPx = 78;
+  const editPx = 122;
   const basisPx = 68;
   const pricePx = 106;
   const dmPx = 72;
@@ -202,6 +206,7 @@ function buildRowStaticLabels(language: AppLanguage): RowStaticLabels {
   return {
     usePrefix: pickLang(language, "Pakai", "Use"),
     editLabel: pickLang(language, "Edit", "Edit"),
+    deleteLabel: pickLang(language, "Hapus", "Delete"),
     customBadge: pickLang(language, "Custom", "Custom"),
     editCustomTitle: pickLang(language, "Edit bahan custom ini", "Edit this custom feed"),
     editRootTitle: pickLang(
@@ -209,6 +214,7 @@ function buildRowStaticLabels(language: AppLanguage): RowStaticLabels {
       "Edit & buat salinan custom (katalog bawaan tetap terlindungi)",
       "Edit & create custom copy (built-in catalog stays protected)",
     ),
+    deleteCustomTitle: pickLang(language, "Hapus bahan custom ini", "Delete this custom feed"),
     dmBasis: pickLang(language, "BK", "DM"),
   };
 }
@@ -229,9 +235,11 @@ interface UnifiedFlexRowProps {
   readonly labels: RowStaticLabels;
   readonly classIcon: ReactNode;
   readonly editIcon: ReactNode;
+  readonly deleteIcon: ReactNode;
   readonly onToggleExpandNameCol: () => void;
   readonly onToggleActive: (id: string, active: boolean) => void;
   readonly onEditIngredient?: ((ingredient: Ingredient) => void) | undefined;
+  readonly onDeleteIngredient?: ((id: string) => void) | undefined;
 }
 
 /**
@@ -256,9 +264,11 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
   labels,
   classIcon,
   editIcon,
+  deleteIcon,
   onToggleExpandNameCol,
   onToggleActive,
   onEditIngredient,
+  onDeleteIngredient,
 }: UnifiedFlexRowProps) {
   const isActive = ing.isActive !== false;
   const isCustom = isCustomIngredient(ing);
@@ -351,7 +361,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
       <td
         role="cell"
         style={colStyles.edit}
-        className="flex items-center justify-center border-r border-[var(--border-subtle)] px-2 py-1 text-center"
+        className="flex items-center justify-center gap-1 border-r border-[var(--border-subtle)] px-1.5 py-1 text-center"
       >
         <button
           type="button"
@@ -371,6 +381,25 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
           {editIcon}
           <span>{labels.editLabel}</span>
         </button>
+        {isCustom && onDeleteIngredient && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDeleteIngredient(ing.id);
+            }}
+            aria-label={`${labels.deleteLabel} ${displayName}`}
+            title={labels.deleteCustomTitle}
+            className={cn(
+              "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg px-1.5 py-1 text-[var(--status-danger)] transition-colors hover:bg-[var(--status-danger-soft)] md:min-h-7 md:min-w-7",
+              isProfesional
+                ? "border border-[var(--status-danger-border)] bg-[var(--bg-surface-elevated)]"
+                : "border border-transparent",
+            )}
+          >
+            {deleteIcon}
+          </button>
+        )}
       </td>
       {coreCols.basis && (
         <td
@@ -798,6 +827,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
   onStartResizeNameCol,
   onToggleActive,
   onEditIngredient,
+  onDeleteIngredient,
   onResetSearch,
   onResetClassFilter,
 }: UnifiedFeedDatabaseTableProps) {
@@ -812,6 +842,10 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
   const rowHeightPx = expandNameCol ? ROW_HEIGHT_EXPANDED_PX : ROW_HEIGHT_COMPACT_PX;
   const labels = useMemo(() => buildRowStaticLabels(language), [language]);
   const editIcon = useMemo(() => <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />, []);
+  const deleteIcon = useMemo(
+    () => <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+    [],
+  );
   const classIconMap = useMemo<Record<FeedClassCode, ReactNode>>(
     () => ({
       1: <FeedClassIcon code={1} language={language} className="mt-0.5 shrink-0" />,
@@ -1074,7 +1108,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
         <div
           ref={tableWrapperRef}
           style={{ touchAction: "pan-x pan-y" }}
-          className="custom-scrollbar overflow-x-auto"
+          className="custom-scrollbar overflow-x-auto overscroll-x-contain"
         >
           <table
             role="table"
@@ -1155,9 +1189,11 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
                         labels={labels}
                         classIcon={classIconMap[entry.classCode]}
                         editIcon={editIcon}
+                        deleteIcon={deleteIcon}
                         onToggleExpandNameCol={onToggleExpandNameCol}
                         onToggleActive={onToggleActive}
                         onEditIngredient={onEditIngredient}
+                        onDeleteIngredient={onDeleteIngredient}
                       />
                     );
                   })
@@ -1204,9 +1240,11 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
                           labels={labels}
                           classIcon={classIconMap[entry.classCode]}
                           editIcon={editIcon}
+                          deleteIcon={deleteIcon}
                           onToggleExpandNameCol={onToggleExpandNameCol}
                           onToggleActive={onToggleActive}
                           onEditIngredient={onEditIngredient}
+                          onDeleteIngredient={onDeleteIngredient}
                         />
                       );
                     },
@@ -1238,11 +1276,16 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
   onStartResizeNameCol,
   onToggleActive,
   onEditIngredient,
+  onDeleteIngredient,
 }: VirtualizedFeedClassTableProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const useVirtual = items.length > SINGLE_TABLE_VIRTUAL_THRESHOLD;
   const rowHeightPx = expandNameCol ? ROW_HEIGHT_EXPANDED_PX : ROW_HEIGHT_COMPACT_PX;
   const labels = useMemo(() => buildRowStaticLabels(language), [language]);
+  const deleteIcon = useMemo(
+    () => <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+    [],
+  );
   const editIcon = useMemo(() => <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />, []);
   const classIcon = useMemo(
     () => <FeedClassIcon code={meta.code} language={language} className="mt-0.5 shrink-0" />,
@@ -1285,7 +1328,7 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
       ref={scrollContainerRef}
       style={{ touchAction: "pan-x pan-y" }}
       className={cn(
-        "custom-scrollbar overflow-auto overscroll-y-auto",
+        "custom-scrollbar overflow-auto overscroll-x-contain overscroll-y-auto",
         useVirtual ? "h-[360px]" : "max-h-[360px]",
       )}
     >
@@ -1340,9 +1383,11 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                     labels={labels}
                     classIcon={classIcon}
                     editIcon={editIcon}
+                    deleteIcon={deleteIcon}
                     onToggleExpandNameCol={onToggleExpandNameCol}
                     onToggleActive={onToggleActive}
                     onEditIngredient={onEditIngredient}
+                    onDeleteIngredient={onDeleteIngredient}
                   />
                 );
               })
@@ -1363,9 +1408,11 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                   labels={labels}
                   classIcon={classIcon}
                   editIcon={editIcon}
+                  deleteIcon={deleteIcon}
                   onToggleExpandNameCol={onToggleExpandNameCol}
                   onToggleActive={onToggleActive}
                   onEditIngredient={onEditIngredient}
+                  onDeleteIngredient={onDeleteIngredient}
                 />
               ))}
         </tbody>

@@ -38,6 +38,7 @@ export interface IngredientLibraryPageProps {
   readonly onToggleActive: (id: string, active: boolean) => void;
   readonly onOpenAdd: () => void;
   readonly onEditIngredient?: ((ingredient: Ingredient) => void) | undefined;
+  readonly onDeleteIngredient?: ((id: string) => void) | undefined;
   readonly onImportIngredients?: (nextIngredients: readonly Ingredient[]) => void;
 }
 
@@ -63,6 +64,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
   onToggleActive,
   onOpenAdd,
   onEditIngredient,
+  onDeleteIngredient,
   onImportIngredients,
 }: IngredientLibraryPageProps) {
   const themeCtx = useOptionalThemeContext();
@@ -482,6 +484,7 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
             onStartResizeNameCol={handleStartResizeNameCol}
             onToggleActive={onToggleActive}
             onEditIngredient={onEditIngredient}
+            onDeleteIngredient={onDeleteIngredient}
             onResetSearch={handleResetSearch}
             onResetClassFilter={handleResetClassFilter}
           />

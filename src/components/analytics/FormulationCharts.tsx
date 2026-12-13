@@ -317,16 +317,25 @@ export const FormulationCharts = memo(function FormulationCharts({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {radarItems.map((n) => {
               const meta = nutMap.get(n.nutrientId);
-              const baseLo =
-                n.min !== undefined
+              const isRuminantSingleTargetBand =
+                n.nutrientId === "cf" &&
+                n.target !== undefined &&
+                n.min === undefined &&
+                n.max !== undefined &&
+                n.target > 0 &&
+                n.target < n.max - 1e-6;
+              const baseLo = isRuminantSingleTargetBand
+                ? n.target * 0.88
+                : n.min !== undefined
                   ? n.min
                   : n.max !== undefined
                     ? n.max >= 0
                       ? Math.min(0, n.value)
                       : Math.min(n.value, n.max - Math.max(Math.abs(n.max) * 0.25, 1))
                     : Math.min(0, n.value);
-              const baseHi =
-                n.max !== undefined
+              const baseHi = isRuminantSingleTargetBand
+                ? n.target
+                : n.max !== undefined
                   ? n.max
                   : n.min !== undefined
                     ? n.min + Math.max(Math.abs(n.min) * 0.25, 1)

@@ -219,20 +219,16 @@ function PrecisionEngineDialogBody({
           "Dijeda otomatis saat Optimasi Biaya per Nutrien aktif.",
           "Auto-paused while Cost-per-Nutrient fractional optimization is active.",
         )
-      : config.targetInputMode === "single"
+      : config.optimizationMode === 5
         ? pickLang(
             language,
-            "Dijeda otomatis pada Mode Target 1 Angka (menggunakan pendekatan target tunggal).",
-            "Auto-paused in Single-Target mode (uses direct single-target balancing).",
+            "Dijeda otomatis pada Mode 5 (Chebyshev Minimax).",
+            "Auto-paused in Mode 5 (Chebyshev Minimax).",
           )
-        : config.optimizationMode === 5
-          ? pickLang(
-              language,
-              "Dijeda otomatis pada Mode 5 (Chebyshev Minimax).",
-              "Auto-paused in Mode 5 (Chebyshev Minimax).",
-            )
-          : null;
+        : null;
   const isRubberBandBypassed = rubberBandStrength !== "off" && rubberBandBypassReason !== null;
+  const isRubberBandSingleTargetActive =
+    rubberBandStrength !== "off" && !isRubberBandBypassed && config.targetInputMode === "single";
   const fractionalRef = useRef<HTMLDivElement | null>(null);
   const stochasticRef = useRef<HTMLDivElement | null>(null);
   const enzymeRef = useRef<HTMLDivElement | null>(null);
@@ -419,6 +415,15 @@ function PrecisionEngineDialogBody({
           {isRubberBandBypassed && rubberBandBypassReason && (
             <p role="status" className="mt-2 text-[11px] font-medium text-[var(--status-warning)]">
               {rubberBandBypassReason}
+            </p>
+          )}
+          {isRubberBandSingleTargetActive && (
+            <p role="status" className="mt-2 text-[11px] font-medium text-[var(--status-info)]">
+              {pickLang(
+                language,
+                "Aktif dengan redaman halus bersama pendekatan Mode Target 1 Angka (SK memakai zona band khusus spesies).",
+                "Active with gentle damping alongside Single-Target balancing (CF uses the species-specific fiber band).",
+              )}
             </p>
           )}
           <PrecisionPracticalGuide

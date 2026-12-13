@@ -147,6 +147,7 @@ export const WhatIfManualLock = memo(function WhatIfManualLock({
                   <div className="w-20">
                     <NumericCellInput
                       value={currentPct}
+                      allowNull
                       min={minBound}
                       max={maxBound}
                       commitOnlyIfDirty={!isLocked}

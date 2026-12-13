@@ -818,5 +818,21 @@
   "Ether Extract (EE)": "粗脂肪 (EE)",
   "Calcium (Ca)": "钙 (Ca)",
   "Phosphorus (P)": "磷 (P)",
-  "Target": "目标"
+  "Target": "目标",
+  "Delete": "删除",
+  "Delete this custom feed": "删除此自定义原料",
+  "Active with gentle damping alongside Single-Target balancing (CF uses the species-specific fiber band).": "与单目标平衡协同工作并温和阻尼（粗纤维采用按畜种校准的纤维区间）。",
+  "Reset formulation session to defaults (custom feeds & saved recipes stay safe)": "重置当前配方会话为默认值（自定义原料与已保存配方保持安全）",
+  "Reset Formulation Session?": "重置当前配方会话？",
+  "Restores active feed selection, session price/bound edits, What-If locks, and targets to defaults.": "将当前选中的原料、会话价格/上下限修改、模拟锁定及营养目标恢复为默认状态。",
+  "Yes, Reset Session": "是，重置会话",
+  "Your custom feed ingredients, custom requirement profiles, and saved recipes remain safely stored and will not be deleted.": "您的自定义原料、自定义营养标准及已保存配方仍安全保留在本地存储中，不会被删除。",
+  "Failed to import recipe file.": "导入配方文件失败。",
+  "Failed to read recipe file.": "读取配方文件失败。",
+  "Choose recipe file": "选择配方文件",
+  "Import Recipe": "导入配方",
+  "Recipe name is required.": "请输入配方名称。",
+  "Custom nutrient name is required.": "请输入自定义营养指标名称。",
+  "Min value cannot exceed Max.": "最小值不能大于最大值。",
+  "Maximum limit of 50 custom nutrients reached.": "已达到 50 个自定义营养指标的上限。"
 }

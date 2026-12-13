@@ -229,14 +229,28 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
       nr.shadowPrice !== null && nr.shadowPrice !== undefined
         ? resolveIdrFractionDigits(nr.shadowPrice, meta?.unit)
         : 0;
+    const isRuminantSingleCfTarget =
+      nr.nutrientId === "cf" &&
+      nr.target !== undefined &&
+      nr.min === undefined &&
+      nr.max !== undefined &&
+      nr.target < nr.max - 1e-6;
     lines.push([
       nr.nutrientId,
       meta?.name ?? nr.nutrientId,
       meta?.unit ?? "%",
       Number(nr.value.toFixed(3)),
       Number(nr.value.toFixed(valDigits)),
-      nr.min !== undefined ? Number(nr.min.toFixed(minDigits)) : "-",
-      nr.max !== undefined ? Number(nr.max.toFixed(maxDigits)) : "-",
+      isRuminantSingleCfTarget
+        ? Number((nr.target * 0.88).toFixed(minDigits))
+        : nr.min !== undefined
+          ? Number(nr.min.toFixed(minDigits))
+          : "-",
+      isRuminantSingleCfTarget
+        ? Number(nr.target.toFixed(maxDigits))
+        : nr.max !== undefined
+          ? Number(nr.max.toFixed(maxDigits))
+          : "-",
       nr.status,
       nr.shadowPrice !== null && nr.shadowPrice !== undefined
         ? Number(nr.shadowPrice.toFixed(spDigits))
@@ -757,15 +771,32 @@ export function generateFormulationXlsx(input: FormulationExportInput): Uint8Arr
       nr.shadowPrice !== null && nr.shadowPrice !== undefined
         ? Math.max(2, resolveIdrFractionDigits(nr.shadowPrice, meta?.unit))
         : 2;
+    const isRuminantSingleCfTarget =
+      nr.nutrientId === "cf" &&
+      nr.target !== undefined &&
+      nr.min === undefined &&
+      nr.max !== undefined &&
+      nr.target < nr.max - 1e-6;
+    const effectiveTargetDisplay = nr.target ?? c?.idealTarget;
     sheet2Rows.push([
       nr.nutrientId,
       meta?.name ?? nr.nutrientId,
       meta?.unit ?? "%",
       Number(nr.value.toFixed(3)),
       Number(nr.value.toFixed(valDigits)),
-      nr.min !== undefined ? Number(nr.min.toFixed(minDigits)) : "-",
-      nr.max !== undefined ? Number(nr.max.toFixed(maxDigits)) : "-",
-      c?.idealTarget !== undefined ? Number(c.idealTarget.toFixed(valDigits)) : "-",
+      isRuminantSingleCfTarget
+        ? Number((nr.target * 0.88).toFixed(minDigits))
+        : nr.min !== undefined
+          ? Number(nr.min.toFixed(minDigits))
+          : "-",
+      isRuminantSingleCfTarget
+        ? Number(nr.target.toFixed(maxDigits))
+        : nr.max !== undefined
+          ? Number(nr.max.toFixed(maxDigits))
+          : "-",
+      effectiveTargetDisplay !== undefined
+        ? Number(effectiveTargetDisplay.toFixed(valDigits))
+        : "-",
       diffVsMin,
       nr.status,
       nr.shadowPrice !== null && nr.shadowPrice !== undefined
