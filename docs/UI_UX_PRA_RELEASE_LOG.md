@@ -506,3 +506,64 @@ Measured via `node scripts/profile-ui.mjs --label=after --skip-build --port=4197
   - `npm test` (Vitest full suite): **54/54 files, 418/418 tests PASS** (`tests/solver-single-target-sk.test.ts` `17/17`, `tests/cattle-calc-audit-fixes.test.ts` `14/14`, `tests/session-persistence-recalc.test.ts` `6/6` standalone).
   - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`.
   - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified byte-for-byte identical SHA-256 across `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` and `.local-builds/v1.3.1-pra-ui-ux.9/`).
+
+---
+
+### `v1.3.1-pra-ui-ux.10` — Android WebView Hold-and-Slide Bottom Nav & Carousel Touch Fix (Zero Cancellation / Zero Snap-Back)
+
+- **Status:** Built, Audited & Verified (`2026-12-13`, branch `UI/UX`, commit `f64abc3`)
+- **Local Build Output:**
+  - Web PWA: `.local-builds/v1.3.1-pra-ui-ux.10/dist-web` (42 files, `6,825.8 KB`; entry JS `691.69 KB` / gzip `188.74 KB`, CSS `215.60 KB`)
+  - Native WebView (Capacitor/Tauri assets): `.local-builds/v1.3.1-pra-ui-ux.10/dist-native` (39 files, `6,808.0 KB`; zero `sw.js`)
+  - Manifest: `.local-builds/v1.3.1-pra-ui-ux.10/build-manifest.json`
+  - Android Capacitor Sync: `npx cap sync android` synced `dist-native` into `android/app/src/main/assets/public` (`@capacitor/filesystem@8.1.5`, `@capacitor/haptics@8.0.2`, `@capacitor/share@8.0.3`).
+  - **Android Debug APK (`OpenFormu-v1.3.1-pra-ui-ux.10-android-debug.apk`):** Built from `f64abc3` via `.\gradlew.bat assembleDebug --no-daemon` (`BUILD SUCCESSFUL` in 30s, 184 tasks, exit `0`, zero `android/local.properties` created).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.10-android-debug.apk`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.10/OpenFormu-v1.3.1-pra-ui-ux.10-android-debug.apk`
+    - Size: `8,128,224` bytes (`~7.75 MiB`)
+    - SHA-256 (verified identical in both folders): `E79098FD12CF2F12C362FA417F20F0045A272069D8E2713400A826E0F0E8F952`
+    - Verification: `apksigner verify --verbose` (build-tools `36.0.0`) -> `Verifies` (APK Signature Scheme v2 = `true`, 1 signer); `aapt2 dump badging` -> `io.github.widyatamax.openformu` v`1.3.1` (`versionCode=16`, `minSdkVersion=24`, `targetSdkVersion=36`).
+  - **Windows x64 Portable EXE (`OpenFormu-v1.3.1-pra-ui-ux.10-windows-portable.exe`):** Built from `f64abc3` via offline `tauri build --target x86_64-pc-windows-msvc --bundles nsis` with `lld-link` / `clang-cl` / `llvm-rc` / `xwin` (exit `0`; `src-tauri/Cargo.toml` restored & untracked `src-tauri/Cargo.lock` deleted).
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.10-windows-portable.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.10/OpenFormu-v1.3.1-pra-ui-ux.10-windows-portable.exe`
+    - Size: `13,638,144` bytes (`~13.01 MiB`)
+    - SHA-256 (verified identical in both folders): `647EFD4DD28407BDADF3EB8318A932077190B8C667E394690628BEC056987955`
+    - Verification: 3-second isolated WebView2 runtime smoke test passed (`PORTABLE_SMOKE_ALIVE_3S=True`, clean stop).
+  - **Windows x64 NSIS Setup EXE (`OpenFormu-v1.3.1-pra-ui-ux.10-windows-setup.exe`):**
+    - Pre-Deploy path: `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\OpenFormu-v1.3.1-pra-ui-ux.10-windows-setup.exe`
+    - Local build path: `.local-builds/v1.3.1-pra-ui-ux.10/OpenFormu-v1.3.1-pra-ui-ux.10-windows-setup.exe`
+    - Size: `4,554,295` bytes (`~4.34 MiB`)
+    - SHA-256 (verified identical in both folders): `9361836AF330CA1B5C80330DE752B23083F8AEDBD3559F40B6F7313ADB2BCFA9`
+  - **Pre-Deploy Hygiene:** Replaced all 3 stale `v1.3.1-pra-ui-ux.9` binaries in `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` with verified `v1.3.1-pra-ui-ux.10` binaries (0 locked files remained) while preserving `.local-builds/v1.3.1-pra-ui-ux.9/` archive.
+- **Root Cause & Changes (`f64abc3` — 100% Liquid Glass / Nimbus Waterline visual quality preserved; 0 solver/nutrition changes):**
+  - **Eliminated Android WebView Bubbling `lostpointercapture` Cancellation (`src/hooks/use-nav-pill-drag.ts`):**
+    - On real Android Chromium WebView touch, `pointerdown` on a child `<button>` grants implicit pointer capture to `<button>`; calling `track.setPointerCapture()` on drag engage fired `lostpointercapture` on `<button>`, which bubbled to `track` and invoked `finishPointer(..., true)` on frame 1 (snapping the pill harshly back).
+    - Removed `lostpointercapture` cancel handlers in BOTH `useNavPillDrag` and `useMobileCarouselSwipe`, skipped `setPointerCapture` for `pointerType === "touch"`, and moved active `pointermove` / `pointerup` / `pointercancel` tracking to dynamic `window` listeners attached on `pointerdown` and torn down on finish/unmount so thumb drift outside the 48px capsule never drops events.
+  - **Long-Press Touch Shielding & Ghost Click Suppression (`src/hooks/use-nav-pill-drag.ts`, `src/index.css`):**
+    - Added non-passive `touchmove` (`preventDefault()` while session active), `contextmenu`, and `dragstart` guards on the nav track plus CSS `touch-action: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;` on `[data-nav-track="true"]` and its child buttons so holding 400–2000ms before sliding never triggers Android long-press menus or `pointercancel`.
+    - Upgraded ghost-click suppression from `80ms` to `500ms` monotonic timestamp (`suppressClickUntilRef`) so delayed Android synthetic `click` events after drag release can never snap the active tab back.
+    - On `pointercancel`, resolved the destination slot from actual visual pill/carousel position (`velocity = 0`) instead of harshly reverting to `activeSlotIndex`; fixed `pendingCommitRef` cleanup in `useEffect([activeSlotIndex])` & `settleExternalSlot`.
+  - **Zero Mid-Drag React Stalls & Live DOM Tab Highlighting (`src/components/layout/MobileBottomNav.tsx`, `src/index.css`):**
+    - Replaced mid-drag `commitRouteOnce` calls with zero-rerender DOM `data-drag-hover="true"` highlighting across `slotBtnRefs` (`0..3`) while the 3-panel carousel glides 1:1 via GPU `translate3d`, committing the route once cleanly via `startTransition` on release.
+    - Disabled child button `active:scale` jitter during `[data-dragging="true"]` and added `touch-none select-none draggable={false}` on all 4 bottom nav buttons.
+  - **Expanded Unit & Real-Touch Android CDP Tests (`tests/ui/ui-enhancer-and-trakteer.test.tsx`):**
+    - Added unit assertions for child `<button>` bubbling `lostpointercapture`, thumb drift above capsule (`clientY: 10`), trailing delayed synthetic ghost `click`, and `pointercancel` recovery past 50%.
+- **Verification Summary (`v1.3.1-pra-ui-ux.10` on `f64abc3`):**
+  - **Real Chromium Touch CDP Suite (`hasTouch: true`, Pixel 7 Android UA, `Input.dispatchTouchEvent`):** **11/11 PASS (`consoleErrors: 0`)**:
+    - `T1` Hold 500ms + slide Formulasi -> Bahan (`midDragging: true`, `midCarouselTx: -237`, `finalRoute: "ingredients"`).
+    - `T2` Slide with thumb drifting outside 48px capsule -> Resep (`midDragging: true`, `finalRoute: "recipes"`).
+    - `T3` Hold + slide to Menu slot -> opens drawer & preserves `recipes` route.
+    - `T4` Full sweep Resep -> Formulasi.
+    - `T5` Main content area real-touch swipe (`midCarouselTx: -136`, `ingredients <-> formulation`).
+    - `T6` Real-touch tap navigation (`3/3 PASS`).
+    - `T7` 15x rapid interleaved hold+slide & tap stress (`15/15 PASS`).
+    - `T8` Change-of-mind slide (drag right then back left).
+    - `T9` Diagonal vertical scroll on Database (zero swipe hijack).
+    - `T10` Slide from overflow `Settings` route directly to `Bahan`.
+    - `T11` Hold+slide across all 3 UI modes (`biasa`, `profesional`, `enhanced` — `3/3 PASS`).
+  - `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm run build`: **PASS** (`0` errors, `0` warnings).
+  - `node scripts/verify-palettes-contrast.mjs`: **726/726 WCAG 2.1 AA/AAA pairs PASS** (`372/372` `themes.css` + `354/354` `profesional.css`).
+  - `npm test` (Vitest full suite): **54/54 files, 418/418 tests PASS** (0 failures).
+  - `node e2e/run-e2e.mjs --tier=1..4 --skip-build`: **100/100 E2E cases PASS (0 failed)** — Tier 1 `42/42`, Tier 2 `40/40`, Tier 3 `12/12`, Tier 4 `6/6`.
+  - `node out/stress-audit-v4.mjs`: **PASS** (`CLS: 0` Mobile+Desktop, `bottomNavScrub: ok`, DOM delta `0` across rapid tab cycles, `0` overflow across 8 languages, `0` console errors).
+  - Native Pre-Deploy Binaries: **3/3 PASS** (`android-debug.apk`, `windows-portable.exe`, `windows-setup.exe` verified byte-for-byte identical SHA-256 across `R:\PROJECT\Softwate\OpenFormu\releases\Pre-Deploy (Testing)\` and `.local-builds/v1.3.1-pra-ui-ux.10/`).
