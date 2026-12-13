@@ -5,8 +5,11 @@ on:
     branches:
       - main
     paths:
+      - "package.json"
       - "packaging/windows/**"
       - ".github/workflows/build-msix.yml"
+    tags:
+      - "v*"
   release:
     types:
       - published
