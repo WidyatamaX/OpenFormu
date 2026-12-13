@@ -1,10 +1,21 @@
-import { memo, useDeferredValue, useId, useMemo, useState } from "react";
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, Plus, Search } from "lucide-react";
 import { getSpeciesLabelI18n, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
-import type { AppLanguage, Basis, Requirement } from "../../types";
+import type { AppLanguage, Basis, NutrientConstraint, Requirement } from "../../types";
 import { cn } from "../../utils/cn";
-import { formatNumberLocale, resolveDisplayDigits } from "../../utils/locale-number";
+import { resolveDisplayDigits } from "../../utils/locale-number";
 import { isPoultrySpecies, isRuminantSpecies } from "../../utils/species";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -12,6 +23,7 @@ import { Card } from "../ui/Card";
 import { Input } from "../ui/Input";
 import { SheetDialog } from "../ui/SheetDialog";
 import { ThemedSelect } from "../ui/ThemedSelect";
+import { formatCachedNumber } from "./formatCache";
 
 export interface RequirementLibraryPageProps {
   readonly requirements: readonly Requirement[];
@@ -25,6 +37,26 @@ export interface RequirementLibraryPageProps {
 
 type GroupFilter = "all" | "sni" | "poultry" | "ruminant";
 
+interface IndexedRequirementEntry {
+  readonly req: Requirement;
+  readonly isSni: boolean;
+  readonly isPoultry: boolean;
+  readonly isRuminant: boolean;
+  readonly cp: NutrientConstraint | undefined;
+  readonly me: NutrientConstraint | undefined;
+  readonly tdn: NutrientConstraint | undefined;
+  readonly ca: NutrientConstraint | undefined;
+  readonly p: NutrientConstraint | undefined;
+  readonly speciesLabel: string;
+  readonly shortSourceRaw: string;
+  readonly haystack: string;
+}
+
+const reqIndexCache = new WeakMap<
+  readonly Requirement[],
+  Map<AppLanguage, readonly IndexedRequirementEntry[]>
+>();
+
 function formatBoundCell(
   min: number | undefined,
   max: number | undefined,
@@ -32,10 +64,10 @@ function formatBoundCell(
   emptyCell = "-",
 ): string {
   if (min !== undefined && max !== undefined) {
-    return `${formatNumberLocale(min, digits)}-${formatNumberLocale(max, digits)}`;
+    return `${formatCachedNumber(min, digits)}-${formatCachedNumber(max, digits)}`;
   }
-  if (min !== undefined) return `≥ ${formatNumberLocale(min, digits)}`;
-  if (max !== undefined) return `≤ ${formatNumberLocale(max, digits)}`;
+  if (min !== undefined) return `≥ ${formatCachedNumber(min, digits)}`;
+  if (max !== undefined) return `≤ ${formatCachedNumber(max, digits)}`;
   return emptyCell;
 }
 
@@ -55,6 +87,148 @@ function extractShortSource(
   return cleaned.length > 28 ? `${cleaned.slice(0, 26)}…` : cleaned || fallbackLabel;
 }
 
+function getIndexedRequirements(
+  requirements: readonly Requirement[],
+  language: AppLanguage,
+): readonly IndexedRequirementEntry[] {
+  let langMap = reqIndexCache.get(requirements);
+  if (!langMap) {
+    langMap = new Map();
+    reqIndexCache.set(requirements, langMap);
+  }
+  const existing = langMap.get(language);
+  if (existing) return existing;
+
+  const fallbackLabel = pickLang(language, "Standar", "Standard");
+  const entries: IndexedRequirementEntry[] = requirements.map((req) => {
+    let cp: NutrientConstraint | undefined;
+    let me: NutrientConstraint | undefined;
+    let tdn: NutrientConstraint | undefined;
+    let ca: NutrientConstraint | undefined;
+    let p: NutrientConstraint | undefined;
+    for (let i = 0; i < req.constraints.length; i++) {
+      const c = req.constraints[i]!;
+      if (c.nutrientId === "cp") cp = c;
+      else if (c.nutrientId === "me_poultry") me = c;
+      else if (c.nutrientId === "tdn") tdn = c;
+      else if (c.nutrientId === "ca") ca = c;
+      else if (c.nutrientId === "p") p = c;
+    }
+    const speciesLabel = getSpeciesLabelI18n(language, req.species);
+    return {
+      req,
+      isSni: req.id.startsWith("sni-") || (req.source ?? "").includes("SNI"),
+      isPoultry: isPoultrySpecies(req.species),
+      isRuminant: isRuminantSpecies(req.species),
+      cp,
+      me,
+      tdn,
+      ca,
+      p,
+      speciesLabel,
+      shortSourceRaw: extractShortSource(req, false, fallbackLabel),
+      haystack:
+        `${req.name} ${req.nameEn ?? ""} ${req.source ?? ""} ${req.phase ?? ""} ${speciesLabel}`.toLowerCase(),
+    };
+  });
+
+  langMap.set(language, entries);
+  return entries;
+}
+
+const REQ_ROW_ESTIMATE_PX = 58;
+const REQ_VIRTUAL_THRESHOLD = 24;
+
+interface RequirementRowProps {
+  readonly entry: IndexedRequirementEntry;
+  readonly isCurrent: boolean;
+  readonly language: AppLanguage;
+  readonly decimalPlaces: 0 | 1 | 2;
+  readonly isAntiSlop: boolean;
+  readonly emptyCell: string;
+  readonly dmBasisLabel: string;
+  readonly activeLabel: string;
+  readonly useLabel: string;
+  readonly onSelectAndUse: (id: string) => void;
+}
+
+const RequirementRow = memo(function RequirementRow({
+  entry,
+  isCurrent,
+  language,
+  decimalPlaces,
+  isAntiSlop,
+  emptyCell,
+  dmBasisLabel,
+  activeLabel,
+  useLabel,
+  onSelectAndUse,
+}: RequirementRowProps) {
+  const { req, cp, me, tdn, ca, p, speciesLabel, shortSourceRaw } = entry;
+  const cpDigits = resolveDisplayDigits("%", "cp", decimalPlaces, cp?.min ?? cp?.max);
+  const tdnDigits = resolveDisplayDigits("%", "tdn", decimalPlaces, tdn?.min ?? tdn?.max);
+  const caDigits = resolveDisplayDigits("%", "ca", decimalPlaces, ca?.min ?? ca?.max);
+  const pDigits = resolveDisplayDigits("%", "p", decimalPlaces, p?.min ?? p?.max);
+
+  const energyLabel = me
+    ? `${formatBoundCell(me.min, me.max, 0, emptyCell)} kcal`
+    : tdn
+      ? `${formatBoundCell(tdn.min, tdn.max, tdnDigits, emptyCell)}% TDN`
+      : emptyCell;
+
+  const sourceText = isAntiSlop ? shortSourceRaw.replace(/\s*-\s*/g, ", ") : shortSourceRaw;
+
+  return (
+    <tr
+      className={cn(
+        "cv-auto-row transition-colors hover:bg-[var(--bg-sunken)]",
+        isCurrent && "bg-[var(--status-success-soft)]",
+      )}
+    >
+      <td className="px-3 py-2">
+        <div className="font-semibold text-[var(--text-primary)]">
+          {language === "id" ? req.name : (req.nameEn ?? req.name)}
+        </div>
+        <div className="text-[10px] text-[var(--text-muted)]">
+          {speciesLabel}
+          {req.phase ? ` · ${req.phase}` : ""}
+        </div>
+      </td>
+      <td className="px-2.5 py-2 whitespace-nowrap">
+        <Badge tone={req.id.startsWith("sni-") ? "emerald" : "neutral"}>{sourceText}</Badge>
+      </td>
+      <td className="px-2 py-2 text-center">
+        <Badge tone={req.basis === "as_fed" ? "sky" : "emerald"}>
+          {req.basis === "as_fed" ? "As-Fed" : dmBasisLabel}
+        </Badge>
+      </td>
+      <td className="px-2.5 py-2 text-right font-semibold tabular-nums text-[var(--text-primary)]">
+        {cp ? formatBoundCell(cp.min, cp.max, cpDigits, emptyCell) : emptyCell}
+      </td>
+      <td className="px-2.5 py-2 text-right tabular-nums text-[var(--text-secondary)]">
+        {energyLabel}
+      </td>
+      <td className="px-2.5 py-2 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
+        {ca ? formatBoundCell(ca.min, ca.max, caDigits, emptyCell) : emptyCell} /{" "}
+        {p ? formatBoundCell(p.min, p.max, pDigits, emptyCell) : emptyCell}
+      </td>
+      <td className="px-3 py-2 text-right">
+        <Button
+          variant={isCurrent ? "secondary" : "primary"}
+          size="sm"
+          onClick={() => onSelectAndUse(req.id)}
+          className="min-h-11 min-w-11 px-3 text-[11px] md:min-h-7 md:min-w-0 md:px-2.5"
+        >
+          {isCurrent && (
+            <Check className="h-3 w-3 text-[var(--status-success)]" aria-hidden="true" />
+          )}
+          <span>{isCurrent ? activeLabel : useLabel}</span>
+        </Button>
+      </td>
+    </tr>
+  );
+});
+
 export const RequirementLibraryPage = memo(function RequirementLibraryPage({
   requirements,
   activeRequirementId,
@@ -65,8 +239,9 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
   onCreateProfile,
 }: RequirementLibraryPageProps) {
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
-  const emptyCell = isAntiSlop ? "-" : "-";
+  const emptyCell = "-";
   const fieldId = useId();
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const [openCreate, setOpenCreate] = useState(false);
   const [name, setName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
@@ -76,39 +251,64 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
   const deferredQuery = useDeferredValue(query);
   const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
 
-  const filteredRequirements = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase();
-    return requirements.filter((req) => {
-      if (
-        groupFilter === "sni" &&
-        !req.id.startsWith("sni-") &&
-        !(req.source ?? "").includes("SNI")
-      ) {
-        return false;
-      }
-      if (groupFilter === "poultry" && !isPoultrySpecies(req.species)) {
-        return false;
-      }
-      if (groupFilter === "ruminant" && !isRuminantSpecies(req.species)) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        req.name.toLowerCase().includes(q) ||
-        (req.nameEn?.toLowerCase().includes(q) ?? false) ||
-        (req.source?.toLowerCase().includes(q) ?? false) ||
-        (req.phase?.toLowerCase().includes(q) ?? false) ||
-        getSpeciesLabelI18n(language, req.species).toLowerCase().includes(q)
-      );
-    });
-  }, [requirements, deferredQuery, groupFilter, language]);
+  const indexedEntries = useMemo(
+    () => getIndexedRequirements(requirements, language),
+    [requirements, language],
+  );
 
-  const handleCloseCreate = () => {
+  const filteredEntries = useMemo(() => {
+    const q = deferredQuery.trim().toLowerCase();
+    if (!q && groupFilter === "all") return indexedEntries;
+    const out: IndexedRequirementEntry[] = [];
+    for (let i = 0; i < indexedEntries.length; i++) {
+      const entry = indexedEntries[i]!;
+      if (groupFilter === "sni" && !entry.isSni) continue;
+      if (groupFilter === "poultry" && !entry.isPoultry) continue;
+      if (groupFilter === "ruminant" && !entry.isRuminant) continue;
+      if (q && !entry.haystack.includes(q)) continue;
+      out.push(entry);
+    }
+    return out;
+  }, [indexedEntries, deferredQuery, groupFilter]);
+
+  const useVirtual = filteredEntries.length > REQ_VIRTUAL_THRESHOLD;
+  const rowVirtualizer = useVirtualizer({
+    count: useVirtual ? filteredEntries.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => REQ_ROW_ESTIMATE_PX,
+    overscan: 4,
+    initialRect: { width: 960, height: 600 },
+  });
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [groupFilter, deferredQuery]);
+
+  const virtualRows = useVirtual ? rowVirtualizer.getVirtualItems() : [];
+  const totalVirtualSize = useVirtual ? rowVirtualizer.getTotalSize() : 0;
+  const visibleEntries = useVirtual
+    ? virtualRows.length > 0
+      ? virtualRows.map((vr) => filteredEntries[vr.index]!).filter(Boolean)
+      : filteredEntries.slice(0, REQ_VIRTUAL_THRESHOLD)
+    : filteredEntries;
+  const topPad = useVirtual && virtualRows.length > 0 ? virtualRows[0]!.start : 0;
+  const bottomPad =
+    useVirtual && virtualRows.length > 0
+      ? Math.max(0, totalVirtualSize - virtualRows[virtualRows.length - 1]!.end)
+      : 0;
+
+  const dmBasisLabel = pickLang(language, "BK", "DM");
+  const activeLabel = pickLang(language, "Aktif", "Active");
+  const useLabel = pickLang(language, "Gunakan", "Use");
+
+  const handleCloseCreate = useCallback(() => {
     setCreateError(null);
     setOpenCreate(false);
-  };
+  }, []);
 
-  const handleCreate = () => {
+  const handleCreate = useCallback(() => {
     if (!name.trim()) {
       setCreateError(
         pickLang(
@@ -134,14 +334,17 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
     setName("");
     setCreateError(null);
     setOpenCreate(false);
-  };
+  }, [basis, language, name, onCreateProfile, species]);
 
-  const filterTabs: ReadonlyArray<{ readonly key: GroupFilter; readonly label: string }> = [
-    { key: "all", label: pickLang(language, "Semua Standar", "All Standards") },
-    { key: "sni", label: pickLang(language, "Standar SNI", "SNI Standards") },
-    { key: "poultry", label: pickLang(language, "Unggas", "Poultry") },
-    { key: "ruminant", label: pickLang(language, "Sapi & Ruminansia", "Ruminants") },
-  ];
+  const filterTabs: ReadonlyArray<{ readonly key: GroupFilter; readonly label: string }> = useMemo(
+    () => [
+      { key: "all", label: pickLang(language, "Semua Standar", "All Standards") },
+      { key: "sni", label: pickLang(language, "Standar SNI", "SNI Standards") },
+      { key: "poultry", label: pickLang(language, "Unggas", "Poultry") },
+      { key: "ruminant", label: pickLang(language, "Sapi & Ruminansia", "Ruminants") },
+    ],
+    [language],
+  );
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4 sm:p-5">
@@ -200,7 +403,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
                     const nextIdx = (idx + delta + filterTabs.length) % filterTabs.length;
                     const nextTab = filterTabs[nextIdx];
                     if (nextTab) {
-                      setGroupFilter(nextTab.key);
+                      startTransition(() => setGroupFilter(nextTab.key));
                       const buttons =
                         e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
                           '[role="tab"]',
@@ -218,7 +421,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
                   }
                 }}
                 onClick={(e) => {
-                  setGroupFilter(tab.key);
+                  startTransition(() => setGroupFilter(tab.key));
                   if (typeof e.currentTarget.scrollIntoView === "function") {
                     e.currentTarget.scrollIntoView({
                       behavior: "smooth",
@@ -268,7 +471,11 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
       </div>
 
       <Card interactive={false} className="contain-panel selectable-panel overflow-hidden">
-        <div className="custom-scrollbar max-h-[68vh] overflow-auto overscroll-y-auto">
+        <div
+          ref={scrollRef}
+          style={{ touchAction: "pan-x pan-y" }}
+          className="custom-scrollbar max-h-[68vh] overflow-auto overscroll-y-auto"
+        >
           <table className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10 bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]">
               <tr>
@@ -302,7 +509,7 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
-              {filteredRequirements.length === 0 ? (
+              {filteredEntries.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center">
                     <p className="text-xs font-medium text-[var(--text-secondary)]">
@@ -347,104 +554,33 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
                   </td>
                 </tr>
               ) : (
-                filteredRequirements.map((req) => {
-                  const isCurrent = req.id === activeRequirementId;
-                  const cp = req.constraints.find((c) => c.nutrientId === "cp");
-                  const me = req.constraints.find((c) => c.nutrientId === "me_poultry");
-                  const tdn = req.constraints.find((c) => c.nutrientId === "tdn");
-                  const ca = req.constraints.find((c) => c.nutrientId === "ca");
-                  const p = req.constraints.find((c) => c.nutrientId === "p");
-
-                  const cpDigits = resolveDisplayDigits(
-                    "%",
-                    "cp",
-                    decimalPlaces,
-                    cp?.min ?? cp?.max,
-                  );
-                  const tdnDigits = resolveDisplayDigits(
-                    "%",
-                    "tdn",
-                    decimalPlaces,
-                    tdn?.min ?? tdn?.max,
-                  );
-                  const caDigits = resolveDisplayDigits(
-                    "%",
-                    "ca",
-                    decimalPlaces,
-                    ca?.min ?? ca?.max,
-                  );
-                  const pDigits = resolveDisplayDigits("%", "p", decimalPlaces, p?.min ?? p?.max);
-
-                  const energyLabel = me
-                    ? `${formatBoundCell(me.min, me.max, 0, emptyCell)} kcal`
-                    : tdn
-                      ? `${formatBoundCell(tdn.min, tdn.max, tdnDigits, emptyCell)}% TDN`
-                      : emptyCell;
-
-                  return (
-                    <tr
-                      key={req.id}
-                      className={cn(
-                        "cv-auto-row transition-colors hover:bg-[var(--bg-sunken)]",
-                        isCurrent && "bg-[var(--status-success-soft)]",
-                      )}
-                    >
-                      <td className="px-3 py-2">
-                        <div className="font-semibold text-[var(--text-primary)]">
-                          {language === "id" ? req.name : (req.nameEn ?? req.name)}
-                        </div>
-                        <div className="text-[10px] text-[var(--text-muted)]">
-                          {getSpeciesLabelI18n(language, req.species)}
-                          {req.phase ? ` · ${req.phase}` : ""}
-                        </div>
-                      </td>
-                      <td className="px-2.5 py-2 whitespace-nowrap">
-                        <Badge tone={req.id.startsWith("sni-") ? "emerald" : "neutral"}>
-                          {extractShortSource(
-                            req,
-                            isAntiSlop,
-                            pickLang(language, "Standar", "Standard"),
-                          )}
-                        </Badge>
-                      </td>
-                      <td className="px-2 py-2 text-center">
-                        <Badge tone={req.basis === "as_fed" ? "sky" : "emerald"}>
-                          {req.basis === "as_fed" ? "As-Fed" : pickLang(language, "BK", "DM")}
-                        </Badge>
-                      </td>
-                      <td className="px-2.5 py-2 text-right font-semibold tabular-nums text-[var(--text-primary)]">
-                        {cp ? formatBoundCell(cp.min, cp.max, cpDigits, emptyCell) : emptyCell}
-                      </td>
-                      <td className="px-2.5 py-2 text-right tabular-nums text-[var(--text-secondary)]">
-                        {energyLabel}
-                      </td>
-                      <td className="px-2.5 py-2 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-                        {ca ? formatBoundCell(ca.min, ca.max, caDigits, emptyCell) : emptyCell} /{" "}
-                        {p ? formatBoundCell(p.min, p.max, pDigits, emptyCell) : emptyCell}
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <Button
-                          variant={isCurrent ? "secondary" : "primary"}
-                          size="sm"
-                          onClick={() => onSelectAndUse(req.id)}
-                          className="min-h-11 min-w-11 px-3 text-[11px] md:min-h-7 md:min-w-0 md:px-2.5"
-                        >
-                          {isCurrent && (
-                            <Check
-                              className="h-3 w-3 text-[var(--status-success)]"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span>
-                            {isCurrent
-                              ? pickLang(language, "Aktif", "Active")
-                              : pickLang(language, "Gunakan", "Use")}
-                          </span>
-                        </Button>
-                      </td>
+                <>
+                  {topPad > 0 && (
+                    <tr aria-hidden="true">
+                      <td colSpan={7} style={{ height: `${topPad}px`, padding: 0, border: 0 }} />
                     </tr>
-                  );
-                })
+                  )}
+                  {visibleEntries.map((entry) => (
+                    <RequirementRow
+                      key={entry.req.id}
+                      entry={entry}
+                      isCurrent={entry.req.id === activeRequirementId}
+                      language={language}
+                      decimalPlaces={decimalPlaces}
+                      isAntiSlop={isAntiSlop}
+                      emptyCell={emptyCell}
+                      dmBasisLabel={dmBasisLabel}
+                      activeLabel={activeLabel}
+                      useLabel={useLabel}
+                      onSelectAndUse={onSelectAndUse}
+                    />
+                  ))}
+                  {bottomPad > 0 && (
+                    <tr aria-hidden="true">
+                      <td colSpan={7} style={{ height: `${bottomPad}px`, padding: 0, border: 0 }} />
+                    </tr>
+                  )}
+                </>
               )}
             </tbody>
           </table>

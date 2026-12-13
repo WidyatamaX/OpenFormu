@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { memo, useId, useState } from "react";
 import {
   FEED_CLASSES,
   feedClassToCategory,
@@ -101,7 +101,7 @@ function buildInitialFormState(editingIngredient?: Ingredient | null): ModalForm
   };
 }
 
-export function AddEditIngredientModal({
+export const AddEditIngredientModal = memo(function AddEditIngredientModal({
   open,
   language = "id",
   editingIngredient = null,
@@ -560,4 +560,4 @@ export function AddEditIngredientModal({
       </div>
     </SheetDialog>
   );
-}
+});

@@ -64,6 +64,11 @@
     contain-intrinsic-size: auto 390px;
   }
 
+  /* Layout/style isolation for the unified virtualized database table card without hiding visible overflow shadows */
+  .contain-db-table {
+    contain: layout style;
+  }
+
   /* Keep-alive inactive route pane: preserves browser layout/style cache without height, focus, or scrollbar leaks */
   .keep-alive-pane-hidden {
     content-visibility: hidden;

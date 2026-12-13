@@ -1,17 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { resolveFeedClass } from "../../data/feed-classes";
+import { formatCachedCurrencyIdr, formatCachedNumber } from "../database/formatCache";
+import { getFeedClassCached } from "../database/ingredientIndexCache";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Ingredient, Nutrient, TableViewTier } from "../../types";
 import { cn } from "../../utils/cn";
 import { isDerivedNutrient, resolveNutrientValue } from "../../utils/equations";
-import {
-  formatCurrencyIdr,
-  formatNumberLocale,
-  resolveDisplayDigits,
-} from "../../utils/locale-number";
+import { resolveDisplayDigits } from "../../utils/locale-number";
 import { isPoultrySpecies, isRuminantSpecies } from "../../utils/species";
 import { Button } from "../ui/Button";
 import { FeedClassIcon } from "../ui/FeedClassIcon";
@@ -51,6 +48,9 @@ interface CatalogTableRowProps {
   readonly visibleNutrients: readonly Nutrient[];
   readonly simpleMode: boolean;
   readonly decimalPlaces: 0 | 1 | 2;
+  readonly usePrefix: string;
+  readonly dmBasisLabel: string;
+  readonly detailLabel: string;
   readonly onToggleActive: (id: string, active: boolean) => void;
   readonly onToggleExpandNameCol: () => void;
   readonly onOpenDetail: (ingredient: Ingredient) => void;
@@ -65,12 +65,15 @@ const CatalogTableRow = memo(function CatalogTableRow({
   visibleNutrients,
   simpleMode,
   decimalPlaces,
+  usePrefix,
+  dmBasisLabel,
+  detailLabel,
   onToggleActive,
   onToggleExpandNameCol,
   onOpenDetail,
 }: CatalogTableRowProps) {
   const isActive = ing.isActive !== false;
-  const feedClass = resolveFeedClass(ing);
+  const feedClass = getFeedClassCached(ing);
   const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
   const dmDigits = resolveDisplayDigits("%", "dm", decimalPlaces, ing.dryMatter);
 
@@ -86,7 +89,7 @@ const CatalogTableRow = memo(function CatalogTableRow({
           <input
             type="checkbox"
             checked={isActive}
-            aria-label={`${pickLang(language, "Gunakan", "Use")} ${displayName}`}
+            aria-label={`${usePrefix} ${displayName}`}
             onChange={(e) => onToggleActive(ing.id, e.target.checked)}
             className="h-4 w-4 cursor-pointer rounded border-[var(--border-subtle)] accent-[var(--color-primary)]"
           />
@@ -126,16 +129,16 @@ const CatalogTableRow = memo(function CatalogTableRow({
                 : "border-[var(--status-success-border)] bg-[var(--status-success-soft)] text-[var(--status-success)]",
             )}
           >
-            {ing.basis === "as_fed" ? "AF" : pickLang(language, "BK", "DM")}
+            {ing.basis === "as_fed" ? "AF" : dmBasisLabel}
           </span>
         </td>
       )}
       <td className="w-24 min-w-24 px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-primary)]">
-        {formatCurrencyIdr(ing.priceOverride ?? ing.pricePerKg)}
+        {formatCachedCurrencyIdr(ing.priceOverride ?? ing.pricePerKg)}
       </td>
       {showStandardCols && (
         <td className="w-16 min-w-16 px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
-          {formatNumberLocale(ing.dryMatter, dmDigits)}%
+          {formatCachedNumber(ing.dryMatter, dmDigits)}%
         </td>
       )}
       {visibleNutrients.map((nut) => {
@@ -160,7 +163,7 @@ const CatalogTableRow = memo(function CatalogTableRow({
               hasVal ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]",
             )}
           >
-            {hasVal ? formatNumberLocale(rawVal, digits) : "N/A"}
+            {hasVal ? formatCachedNumber(rawVal, digits) : "N/A"}
           </td>
         );
       })}
@@ -168,7 +171,7 @@ const CatalogTableRow = memo(function CatalogTableRow({
         <button
           type="button"
           onClick={() => onOpenDetail(ing)}
-          aria-label={`${pickLang(language, "Detail", "Detail")} ${displayName}`}
+          aria-label={`${detailLabel} ${displayName}`}
           className={cn(
             "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md px-2.5 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:min-h-0 md:min-w-0 md:px-2 md:py-0.5",
             isAntiSlop
@@ -176,7 +179,7 @@ const CatalogTableRow = memo(function CatalogTableRow({
               : "neu-pill-btn",
           )}
         >
-          {pickLang(language, "Detail", "Detail")}
+          {detailLabel}
         </button>
       </td>
     </tr>
@@ -204,15 +207,29 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [expandNameCol, setExpandNameCol] = useState(false);
+  const [isTouchWidth, setIsTouchWidth] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 767px)").matches
+      : false,
+  );
   const handleToggleExpandNameCol = useCallback(() => {
     setExpandNameCol((prev) => !prev);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsTouchWidth(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
+
   const useVirtual = items.length > VIRTUAL_THRESHOLD;
-  const estimateRowHeight = () =>
-    typeof window !== "undefined" && window.innerWidth < 768
-      ? ROW_HEIGHT_TOUCH
-      : ROW_HEIGHT_DESKTOP;
+  const estimateRowHeight = useCallback(
+    () => (isTouchWidth ? ROW_HEIGHT_TOUCH : ROW_HEIGHT_DESKTOP),
+    [isTouchWidth],
+  );
   const rowVirtualizer = useVirtualizer({
     count: useVirtual ? items.length : 0,
     getScrollElement: () => scrollRef.current,
@@ -220,6 +237,10 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
     overscan: OVERSCAN,
     initialRect: { width: 920, height: VIEWPORT_HEIGHT },
   });
+
+  const usePrefix = pickLang(language, "Gunakan", "Use");
+  const dmBasisLabel = pickLang(language, "BK", "DM");
+  const detailLabel = pickLang(language, "Detail", "Detail");
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -303,7 +324,7 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
                 <span>{pickLang(language, "Nama Bahan", "Ingredient Name")}</span>
                 <button
                   type="button"
-                  onClick={() => setExpandNameCol((prev) => !prev)}
+                  onClick={handleToggleExpandNameCol}
                   aria-pressed={expandNameCol}
                   title={pickLang(
                     language,
@@ -380,6 +401,9 @@ export const AllIngredientsCatalogTable = memo(function AllIngredientsCatalogTab
               visibleNutrients={visibleNutrients}
               simpleMode={simpleMode}
               decimalPlaces={decimalPlaces}
+              usePrefix={usePrefix}
+              dmBasisLabel={dmBasisLabel}
+              detailLabel={detailLabel}
               onToggleActive={onToggleActive}
               onToggleExpandNameCol={handleToggleExpandNameCol}
               onOpenDetail={onOpenDetail}
