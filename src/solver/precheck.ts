@@ -367,7 +367,7 @@ export function runPrecheck(
       });
       continue;
     }
-    const eff = resolveEffectiveConstraintBounds(c, singleTargetMode);
+    const eff = resolveEffectiveConstraintBounds(c, singleTargetMode, requirement.species);
     if (eff.min !== undefined && eff.max !== undefined && eff.min > eff.max + EPS) {
       hasStructuralBoundError = true;
       diagnostics.push({

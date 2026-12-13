@@ -400,7 +400,7 @@ export async function solveFormulationWithRunner(
               ...requirement,
               constraints: requirement.constraints.map((c) => {
                 if (!activeSingleIds.has(c.nutrientId)) return c;
-                const eff = resolveEffectiveConstraintBounds(c, true);
+                const eff = resolveEffectiveConstraintBounds(c, true, requirement.species);
                 const { min: _oldMin, max: _oldMax, ...restConstraint } = c;
                 void _oldMin;
                 void _oldMax;

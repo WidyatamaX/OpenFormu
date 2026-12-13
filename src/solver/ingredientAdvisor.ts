@@ -35,6 +35,10 @@ import {
   resolveNutrientRubberBandProfile,
   RUBBER_BAND_STRENGTH_MULTIPLIERS,
 } from "./rubberBand";
+import {
+  computeSingleTargetFiberBand,
+  resolveSingleTargetFiberCommodity,
+} from "./singleTargetFiberBand";
 import { solveFormulationWithRunner } from "./solveFormulation";
 
 import type { LpModel, LpRowMeta } from "./types";
@@ -387,7 +391,7 @@ export function detectNutrientGaps(
 
     if (activeNorm.length === 0) {
       for (const c of activeConstraints) {
-        const eff = resolveEffectiveConstraintBounds(c, singleMode);
+        const eff = resolveEffectiveConstraintBounds(c, singleMode, requirement.species);
         if (eff.min !== undefined) {
           gaps.push({
             nutrientId: c.nutrientId,
@@ -404,7 +408,7 @@ export function detectNutrientGaps(
     }
 
     for (const c of activeConstraints) {
-      const eff = resolveEffectiveConstraintBounds(c, singleMode);
+      const eff = resolveEffectiveConstraintBounds(c, singleMode, requirement.species);
       const { minAchievable, maxAchievable } = computeAchievableExtrema(
         activeNorm,
         c.nutrientId,
@@ -469,7 +473,7 @@ export function detectNutrientGaps(
         fallbackIds.size > 0 && activeConstraints.some((c) => fallbackIds.has(c.nutrientId));
       for (const c of activeConstraints) {
         if (hasMatchingFallback && !fallbackIds.has(c.nutrientId)) continue;
-        const eff = resolveEffectiveConstraintBounds(c, singleMode);
+        const eff = resolveEffectiveConstraintBounds(c, singleMode, requirement.species);
         const vals = activeNorm.map(
           ({ ing }) =>
             (resolveNutrientValue(ing, c.nutrientId) ?? 0) +
@@ -611,10 +615,66 @@ export function detectNutrientGaps(
       rubberBandStrength !== "off" || (singleMode && resolveSingleTargetValue(c) !== null);
     if (!shouldCheckSoftBand) continue;
 
-    const eff = resolveEffectiveConstraintBounds(c, singleMode);
+    const eff = resolveEffectiveConstraintBounds(c, singleMode, requirement.species);
     const customMeta = customNutrientMap.get(c.nutrientId);
     const effectiveStrength = rubberBandStrength === "off" ? "gentle" : rubberBandStrength;
     const constraintTier = normalizeConstraintTier(c.tier);
+
+    // Selaraskan deteksi celah lunak SK Mode 1 Angka dengan zona band internal (83%–93%/97% unggas, 88%–98% ruminansia)
+    // agar tidak memakai jangkar rubber band lama berbasis eff.max (mis. max=30% pada TMR ruminansia saat T=18%).
+    if (
+      singleMode &&
+      c.nutrientId === "cf" &&
+      resolveSingleTargetFiberCommodity(requirement.species) !== null
+    ) {
+      const singleTarget = resolveSingleTargetValue(c);
+      const fiberBand =
+        singleTarget !== null
+          ? computeSingleTargetFiberBand({
+              singleTargetMode: true,
+              nutrientId: c.nutrientId,
+              isUpperOnly: isUpperBoundOnlyNutrient(c.nutrientId, c),
+              target: singleTarget,
+              species: requirement.species,
+              tier: constraintTier,
+              useChebyshev: false,
+              effGoalWeight: 0.35,
+              wCost: 0.125,
+            })
+          : null;
+      if (fiberBand !== null) {
+        const refVal = Math.max(Math.abs(fiberBand.target), 1e-3);
+        const upperLimit = fiberBand.upperMediumMax ?? fiberBand.primaryMax;
+        if (res.value < fiberBand.primaryMin - 1e-4) {
+          const relDeficit = (fiberBand.primaryMin - res.value) / refVal;
+          gaps.push({
+            nutrientId: c.nutrientId,
+            direction: "increase",
+            currentValue: res.value,
+            targetValue: fiberBand.primaryMin,
+            relativeGap: relDeficit,
+            isViolation: false,
+            isRubberBandGap: true,
+            domainWeight: Math.max(profile.underWeightMultiplier, 1.0) * effectiveStrengthMult,
+            priorityWeight,
+          });
+        } else if (res.value > upperLimit + 1e-4) {
+          const relExcess = (res.value - upperLimit) / refVal;
+          gaps.push({
+            nutrientId: c.nutrientId,
+            direction: "decrease",
+            currentValue: res.value,
+            targetValue: upperLimit,
+            relativeGap: relExcess,
+            isViolation: false,
+            isRubberBandGap: true,
+            domainWeight: Math.max(profile.overWeightMultiplier, 1.0) * effectiveStrengthMult,
+            priorityWeight,
+          });
+        }
+        continue;
+      }
+    }
     const goalTarget = useGoals
       ? (resolveNutrientGoalTarget(c, requirement.species, customMeta) ?? undefined)
       : undefined;
@@ -1181,7 +1241,7 @@ function verifyCandidateWillEnterFormulation(
 
       let dominatesAll = true;
       for (const c of activeConstraints) {
-        const eff = resolveEffectiveConstraintBounds(c, singleMode);
+        const eff = resolveEffectiveConstraintBounds(c, singleMode, requirement.species);
         const vAct =
           resolveSafeNutrientValue(actNorm, c.nutrientId) +
           computeIngredientEnzymeUplift(
@@ -1491,7 +1551,7 @@ function rankCandidatesForGaps(
 
   // Pra-hitung batas keras & batas lunak Rubber Band untuk seluruh kendala aktif guna evaluasi efek samping multi-nutrien
   const constraintGuards = activeConstraints.map((c) => {
-    const eff = resolveEffectiveConstraintBounds(c, singleMode);
+    const eff = resolveEffectiveConstraintBounds(c, singleMode, requirement.species);
     const customMeta = customNutrientMap.get(c.nutrientId);
     const profile = resolveNutrientRubberBandProfile(
       c.nutrientId,
@@ -1510,20 +1570,35 @@ function rankCandidatesForGaps(
     const goalTarget = useGoals
       ? (resolveNutrientGoalTarget(c, requirement.species, customMeta) ?? undefined)
       : undefined;
-    const rb = guardHasRb
-      ? computeConstraintRubberBand({
-          constraint: c,
-          ...(eff.min !== undefined ? { effMin: eff.min } : {}),
-          ...(eff.max !== undefined ? { effMax: eff.max } : {}),
-          ...(stochasticMinShift > 0 ? { stochasticMinShift } : {}),
-          ...(goalTarget !== undefined ? { goalTarget } : {}),
-          tier: constraintTier,
-          profile,
-          priceAnchor: 1,
-          costObjFactor: 1,
-          strength: effectiveStrength,
-        })
-      : {};
+    const isSingleTargetFiberBandCf =
+      singleMode &&
+      c.nutrientId === "cf" &&
+      computeSingleTargetFiberBand({
+        singleTargetMode: true,
+        nutrientId: c.nutrientId,
+        isUpperOnly: isUpperBoundOnlyNutrient(c.nutrientId, c),
+        target: resolveSingleTargetValue(c) ?? 0,
+        species: requirement.species,
+        tier: constraintTier,
+        useChebyshev: false,
+        effGoalWeight: 0.35,
+        wCost: 0.125,
+      }) !== null;
+    const rb =
+      guardHasRb && !isSingleTargetFiberBandCf
+        ? computeConstraintRubberBand({
+            constraint: c,
+            ...(eff.min !== undefined ? { effMin: eff.min } : {}),
+            ...(eff.max !== undefined ? { effMax: eff.max } : {}),
+            ...(stochasticMinShift > 0 ? { stochasticMinShift } : {}),
+            ...(goalTarget !== undefined ? { goalTarget } : {}),
+            tier: constraintTier,
+            profile,
+            priceAnchor: 1,
+            costObjFactor: 1,
+            strength: effectiveStrength,
+          })
+        : {};
     return {
       constraint: c,
       eff,
@@ -1558,12 +1633,12 @@ function rankCandidatesForGaps(
   const MACRO_FEED_CATEGORIES = new Set(["energy", "protein", "forage"]);
   const requiresPoultryMe = activeConstraints.some((c) => {
     if (c.nutrientId !== "me_poultry") return false;
-    const eff = resolveEffectiveConstraintBounds(c, singleMode);
+    const eff = resolveEffectiveConstraintBounds(c, singleMode, requirement.species);
     return eff.min !== undefined && eff.min > 0;
   });
   const requiresRuminantTdn = activeConstraints.some((c) => {
     if (c.nutrientId !== "tdn") return false;
-    const eff = resolveEffectiveConstraintBounds(c, singleMode);
+    const eff = resolveEffectiveConstraintBounds(c, singleMode, requirement.species);
     return eff.min !== undefined && eff.min > 0;
   });
 

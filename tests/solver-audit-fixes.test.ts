@@ -39,7 +39,7 @@ describe("Solver Audit Regression Fixes (#8 & #9)", () => {
       expect(resolveSingleTargetValue(poultryCf)).toBe(5);
       expect(resolveEffectiveConstraintBounds(poultryCf, true)).toEqual({ max: 5 });
 
-      // Live HiGHS on beef-fattening in Single Mode: CF targets 18 (not 24) and is met
+      // Live HiGHS on beef-fattening in Single Mode: CF targets 18 (not 24), activates 88%-98% ruminant band, and is met
       const beefReq = MOCK_REQUIREMENTS.find((r) => r.id === "beef-fattening")!;
       const beefIngs = MOCK_INGREDIENTS.map((i) =>
         i.id === "napier-grass" ? { ...i, isActive: true } : i,
@@ -52,8 +52,10 @@ describe("Solver Audit Regression Fixes (#8 & #9)", () => {
       );
       expect(res.status).toBe("optimal");
       const cf = res.nutrients.find((n) => n.nutrientId === "cf")!;
-      expect(cf.min).toBe(18);
-      expect(cf.max).toBeUndefined();
+      expect(cf.min).toBeUndefined();
+      expect(cf.max).toBe(24);
+      expect(cf.value).toBeGreaterThanOrEqual(18 * 0.88 - 1e-4);
+      expect(cf.value).toBeLessThanOrEqual(18 * 0.98 + 1e-4);
       expect(cf.status).toBe("met");
     });
 

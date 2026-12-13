@@ -5,6 +5,7 @@ import {
   computeSingleTargetFiberBand,
   MAX_BOUND_OVER_TOLERANCE,
   resolveSingleTargetFiberCommodity,
+  resolveSingleTargetValue,
   SINGLE_TARGET_CF_POULTRY_BAND,
   SINGLE_TARGET_CF_RUMINANT_BAND,
   solveFormulationWithRunner,
@@ -90,35 +91,56 @@ describe("Algoritma Internal Serat Kasar (SK / cf) Mode 1 Angka (Single Target)"
       expect(poultryBand!.upperMediumCap).toBeCloseTo(6.0 * 0.04, 8);
       expect(poultryBand!.overMediumObjCoeff).not.toBeNull();
       expect(poultryBand!.overMediumObjCoeff!).toBeGreaterThan(0);
-      expect(poultryBand!.overHighObjCoeff).toBeGreaterThan(poultryBand!.overMediumObjCoeff! * 4);
+      expect(poultryBand!.overHighObjCoeff).toBeGreaterThanOrEqual(
+        poultryBand!.overMediumObjCoeff! * 6,
+      );
       expect(poultryBand!.underHighObjCoeff).toBeCloseTo(poultryBand!.overHighObjCoeff, 8);
 
-      const ruminantBand = computeSingleTargetFiberBand({
+      const poultryChebBand = computeSingleTargetFiberBand({
         singleTargetMode: true,
         nutrientId: "cf",
         isUpperOnly: true,
-        target: 14.0,
-        species: "cattle_beef",
+        target: 6.0,
+        species: "broiler",
         tier: "P3",
-        useChebyshev: false,
-        effGoalWeight: 0.35,
-        wCost: 0.125,
+        useChebyshev: true,
+        effGoalWeight: 0,
+        wCost: 0,
       });
-      expect(ruminantBand).not.toBeNull();
-      expect(ruminantBand!.commodity).toBe("ruminant");
-      expect(ruminantBand!.primaryMin).toBeCloseTo(
-        14.0 * SINGLE_TARGET_CF_RUMINANT_BAND.primaryMinRatio,
-        8,
+      expect(poultryChebBand).not.toBeNull();
+      expect(poultryChebBand!.overHighObjCoeff).toBeGreaterThanOrEqual(
+        poultryChebBand!.overMediumObjCoeff! * 6,
       );
-      expect(ruminantBand!.primaryMax).toBeCloseTo(
-        14.0 * SINGLE_TARGET_CF_RUMINANT_BAND.primaryMaxRatio,
-        8,
-      );
-      expect(ruminantBand!.upperMediumMax).toBeNull();
-      expect(ruminantBand!.upperMediumCap).toBeNull();
-      expect(ruminantBand!.overMediumObjCoeff).toBeNull();
-      expect(ruminantBand!.underHighObjCoeff).toBeGreaterThan(0);
-      expect(ruminantBand!.overHighObjCoeff).toBeCloseTo(ruminantBand!.underHighObjCoeff, 8);
+
+      // Ruminansia wajib aktif baik pada preset max-only (konsentrat) maupun rentang [min, max] (isUpperOnly=false, TMR Kearl/NRC/SNI)
+      for (const isUpperOnly of [true, false]) {
+        const ruminantBand = computeSingleTargetFiberBand({
+          singleTargetMode: true,
+          nutrientId: "cf",
+          isUpperOnly,
+          target: 18.0,
+          species: "cattle_beef",
+          tier: "P3",
+          useChebyshev: false,
+          effGoalWeight: 0.35,
+          wCost: 0.125,
+        });
+        expect(ruminantBand).not.toBeNull();
+        expect(ruminantBand!.commodity).toBe("ruminant");
+        expect(ruminantBand!.primaryMin).toBeCloseTo(
+          18.0 * SINGLE_TARGET_CF_RUMINANT_BAND.primaryMinRatio,
+          8,
+        );
+        expect(ruminantBand!.primaryMax).toBeCloseTo(
+          18.0 * SINGLE_TARGET_CF_RUMINANT_BAND.primaryMaxRatio,
+          8,
+        );
+        expect(ruminantBand!.upperMediumMax).toBeNull();
+        expect(ruminantBand!.upperMediumCap).toBeNull();
+        expect(ruminantBand!.overMediumObjCoeff).toBeNull();
+        expect(ruminantBand!.underHighObjCoeff).toBeGreaterThan(0);
+        expect(ruminantBand!.overHighObjCoeff).toBeCloseTo(ruminantBand!.underHighObjCoeff, 8);
+      }
     });
 
     it("terisolasi ketat: non-aktif pada Mode Min-Max, nutrien non-SK, target <= 0, dan spesies lain", () => {
@@ -882,6 +904,227 @@ describe("Algoritma Internal Serat Kasar (SK / cf) Mode 1 Angka (Single Target)"
         expect(res.nutrients.find((n) => n.nutrientId === "cf")!.value).toBeLessThanOrEqual(
           7.0 + 1e-6,
         );
+      }
+    });
+  });
+
+  describe("5. HiGHS Live — Preset Nyata MOCK_INGREDIENTS & MOCK_REQUIREMENTS (Unggas & Ruminansia, Mode 1–5)", () => {
+    const ALL_FIVE_MODES: readonly OptimizationMode[] = [1, 2, 3, 4, 5];
+
+    it("Broiler Finisher (sni-8173-3-2015) Mode 1–5: SK >= 4.00% tanpa anjlok ke ~3.06% pada pool default, serta masuk 83%–93% (4.98%–5.58%) saat sumber serat+energi tersedia", async () => {
+      const finisherReq = MOCK_REQUIREMENTS.find((r) => r.id === "sni-8173-3-2015")!;
+      expect(finisherReq).toBeDefined();
+
+      // 1) Pool default MOCK_INGREDIENTS (tanpa BIS aktif): tidak boleh anjlok ke 3.04%-3.06% di Mode 5 maupun Mode 2-3
+      for (const mode of ALL_FIVE_MODES) {
+        const res = await solveFormulationWithRunner(
+          MOCK_INGREDIENTS,
+          finisherReq,
+          { ...baseSingleConfig, optimizationMode: mode },
+          solveLpInNode,
+        );
+        expect(res.status).toBe("optimal");
+        const cf = res.nutrients.find((n) => n.nutrientId === "cf")!;
+        const me = res.nutrients.find((n) => n.nutrientId === "me_poultry")!;
+        const cp = res.nutrients.find((n) => n.nutrientId === "cp")!;
+        expect(cf.status).toBe("met");
+        expect(cf.value).toBeGreaterThanOrEqual(4.0);
+        expect(cf.value).toBeLessThanOrEqual(6.0 + 1e-6);
+        expect(me.value).toBeGreaterThanOrEqual(3100 - 1e-3);
+        expect(cp.value).toBeGreaterThanOrEqual(19.0 - 1e-4);
+      }
+
+      // 2) Dengan BIS (palm-kernel-meal) aktif pada MOCK_INGREDIENTS: SK naik mendekati plafon fisik di seluruh Mode 1–5
+      const withBis = MOCK_INGREDIENTS.map((i) =>
+        i.id === "palm-kernel-meal" ? { ...i, isActive: true } : i,
+      );
+      for (const mode of ALL_FIVE_MODES) {
+        const res = await solveFormulationWithRunner(
+          withBis,
+          finisherReq,
+          { ...baseSingleConfig, optimizationMode: mode },
+          solveLpInNode,
+        );
+        expect(res.status).toBe("optimal");
+        const cf = res.nutrients.find((n) => n.nutrientId === "cf")!;
+        const me = res.nutrients.find((n) => n.nutrientId === "me_poultry")!;
+        const cp = res.nutrients.find((n) => n.nutrientId === "cp")!;
+        expect(cf.status).toBe("met");
+        expect(cf.value).toBeGreaterThanOrEqual(4.55);
+        expect(me.value).toBeGreaterThanOrEqual(3100 - 1e-3);
+        expect(cp.value).toBeGreaterThanOrEqual(19.0 - 1e-4);
+      }
+
+      // 3) Dengan BIS aktif + ruang minyak CPO 8% (sehingga 83%-93% = 4.98%-5.58% layak fisik pada EM>=3100):
+      //    wajib mendarat tepat di zona utama 83%-93% di seluruh Mode 1–5
+      const withBisAndOil = MOCK_INGREDIENTS.map((i) =>
+        i.id === "palm-kernel-meal"
+          ? { ...i, isActive: true }
+          : i.id === "cpo-oil"
+            ? { ...i, inclusion: { min: 0, max: 8 } }
+            : i,
+      );
+      for (const mode of ALL_FIVE_MODES) {
+        const res = await solveFormulationWithRunner(
+          withBisAndOil,
+          finisherReq,
+          { ...baseSingleConfig, optimizationMode: mode },
+          solveLpInNode,
+        );
+        expect(res.status).toBe("optimal");
+        const cf = res.nutrients.find((n) => n.nutrientId === "cf")!;
+        expect(cf.status).toBe("met");
+        expect(cf.value).toBeGreaterThanOrEqual(6.0 * 0.83 - 1e-4);
+        expect(cf.value).toBeLessThanOrEqual(6.0 * 0.93 + 1e-4);
+      }
+
+      // 4) Broiler Starter (sni-8173-2-2015, SK <= 5.0): bahkan dengan MOCK_INGREDIENTS + BIS default langsung masuk 83%-93% (4.15%-4.65%) di Mode 1–5
+      const starterReq = MOCK_REQUIREMENTS.find((r) => r.id === "sni-8173-2-2015")!;
+      for (const mode of ALL_FIVE_MODES) {
+        const res = await solveFormulationWithRunner(
+          withBis,
+          starterReq,
+          { ...baseSingleConfig, optimizationMode: mode },
+          solveLpInNode,
+        );
+        expect(res.status).toBe("optimal");
+        const cf = res.nutrients.find((n) => n.nutrientId === "cf")!;
+        expect(cf.status).toBe("met");
+        expect(cf.value).toBeGreaterThanOrEqual(5.0 * 0.83 - 1e-4);
+        expect(cf.value).toBeLessThanOrEqual(5.0 * 0.93 + 1e-4);
+      }
+    });
+
+    it("Layer Peak (layer-peak) Mode 1–5: SK >= 4.40% pada pool default (tidak turun ke 3.25%/3.64%) dan masuk 83%–93% (4.98%–5.58%) saat BIS aktif", async () => {
+      const layerReq = MOCK_REQUIREMENTS.find((r) => r.id === "layer-peak")!;
+      expect(layerReq).toBeDefined();
+
+      for (const mode of ALL_FIVE_MODES) {
+        const res = await solveFormulationWithRunner(
+          MOCK_INGREDIENTS,
+          layerReq,
+          { ...baseSingleConfig, optimizationMode: mode },
+          solveLpInNode,
+        );
+        expect(res.status).toBe("optimal");
+        const cf = res.nutrients.find((n) => n.nutrientId === "cf")!;
+        const me = res.nutrients.find((n) => n.nutrientId === "me_poultry")!;
+        const cp = res.nutrients.find((n) => n.nutrientId === "cp")!;
+        expect(cf.status).toBe("met");
+        expect(cf.value).toBeGreaterThanOrEqual(4.4);
+        expect(cf.value).toBeLessThanOrEqual(6.0 + 1e-6);
+        expect(me.value).toBeGreaterThanOrEqual(2780 - 1e-3);
+        expect(cp.value).toBeGreaterThanOrEqual(18.0 - 1e-4);
+      }
+
+      // Dengan BIS aktif (batas bawaan max 15%): mencapai plafon fisik ~4.977% (tampil 4.98%, naik dari 3.32% Mode 5 / 4.80% Mode 1-4)
+      const withBis = MOCK_INGREDIENTS.map((i) =>
+        i.id === "palm-kernel-meal" ? { ...i, isActive: true } : i,
+      );
+      for (const mode of ALL_FIVE_MODES) {
+        const res = await solveFormulationWithRunner(
+          withBis,
+          layerReq,
+          { ...baseSingleConfig, optimizationMode: mode },
+          solveLpInNode,
+        );
+        expect(res.status).toBe("optimal");
+        const cf = res.nutrients.find((n) => n.nutrientId === "cf")!;
+        expect(cf.status).toBe("met");
+        expect(cf.value).toBeGreaterThanOrEqual(4.97);
+        expect(cf.value).toBeLessThanOrEqual(6.0 * 0.93 + 1e-4);
+      }
+
+      // Dengan BIS aktif (max 18% agar 83% = 4.98% penuh layak fisik): wajib mendarat tepat di 83%–93% (4.98%–5.58%) di seluruh Mode 1–5
+      const withBisHeadroom = MOCK_INGREDIENTS.map((i) =>
+        i.id === "palm-kernel-meal" ? { ...i, isActive: true, inclusion: { min: 0, max: 18 } } : i,
+      );
+      for (const mode of ALL_FIVE_MODES) {
+        const res = await solveFormulationWithRunner(
+          withBisHeadroom,
+          layerReq,
+          { ...baseSingleConfig, optimizationMode: mode },
+          solveLpInNode,
+        );
+        expect(res.status).toBe("optimal");
+        const cf = res.nutrients.find((n) => n.nutrientId === "cf")!;
+        expect(cf.status).toBe("met");
+        expect(cf.value).toBeGreaterThanOrEqual(6.0 * 0.83 - 1e-4);
+        expect(cf.value).toBeLessThanOrEqual(6.0 * 0.93 + 1e-4);
+      }
+    });
+
+    it("Preset nyata Ruminansia MOCK_REQUIREMENTS (SNI Konsentrat & Kearl/TMR rentang [min, max]) Mode 1–5: band aktif, optimal, met, & SK di 88%–98% target T", async () => {
+      const rumPoolIds = new Set([
+        "napier-grass",
+        "hartadi-jerami-padi",
+        "hartadi-lamtoro",
+        "corn-ground",
+        "rice-bran",
+        "sbm-44",
+        "palm-kernel-meal",
+        "hartadi-pollard",
+        "hartadi-onggok-kering",
+        "hartadi-molases",
+        "limestone",
+        "dcp-mineral",
+      ]);
+      const ruminantPool: readonly Ingredient[] = MOCK_INGREDIENTS.map((i) => ({
+        ...i,
+        isActive: rumPoolIds.has(i.id),
+      }));
+
+      const presetIds = [
+        "sni-3148-2-penggemukan-2017", // cattle_beef konsentrat (cf max: 14)
+        "sni-3148-1-ksp4-2017", // cattle_dairy konsentrat (cf max: 14)
+        "sni-8819-2019", // goat_sheep konsentrat (cf max: 14)
+        "beef-fattening", // cattle_beef TMR (cf min: 14, max: 24, idealTarget: 18)
+        "kearl-beef-300-100", // cattle_beef TMR enriched (cf min: 12, max: 30, idealTarget: 18)
+        "kearl-goat-20-075", // goat TMR enriched (cf min: 14, max: 32, idealTarget: 20)
+        "kearl-sheep-25-100", // sheep TMR enriched (cf min: 14, max: 32, idealTarget: 20)
+      ] as const;
+
+      for (const presetId of presetIds) {
+        const req = MOCK_REQUIREMENTS.find((r) => r.id === presetId)!;
+        expect(req, `Preset ${presetId} harus ada di MOCK_REQUIREMENTS`).toBeDefined();
+        const cfConstraint = req.constraints.find((c) => c.nutrientId === "cf")!;
+        expect(cfConstraint, `Preset ${presetId} harus memiliki kendala cf`).toBeDefined();
+        const target = resolveSingleTargetValue(cfConstraint)!;
+        expect(target).toBeGreaterThan(0);
+
+        for (const mode of ALL_FIVE_MODES) {
+          const cfg: FormulationConfig = {
+            ...baseSingleConfig,
+            activeBasis: "dry_matter",
+            optimizationMode: mode,
+          };
+          const model = buildLpModel(ruminantPool, req, cfg);
+          const hasUnder = model.rows.some(
+            (r) => r.meta.kind === "single_target_fiber_band_under" && r.meta.nutrientId === "cf",
+          );
+          const hasOver = model.rows.some(
+            (r) => r.meta.kind === "single_target_fiber_band_over" && r.meta.nutrientId === "cf",
+          );
+          expect(hasUnder, `${presetId} M${mode} harus memuat single_target_fiber_band_under`).toBe(
+            true,
+          );
+          expect(hasOver, `${presetId} M${mode} harus memuat single_target_fiber_band_over`).toBe(
+            true,
+          );
+
+          const res = await solveFormulationWithRunner(ruminantPool, req, cfg, solveLpInNode);
+          expect(res.status, `${presetId} M${mode} harus optimal`).toBe("optimal");
+          const cf = res.nutrients.find((n) => n.nutrientId === "cf")!;
+          expect(cf.status, `${presetId} M${mode} cf.status harus met`).toBe("met");
+          expect(
+            cf.value,
+            `${presetId} M${mode} cf=${cf.value} harus >= 88% dari T=${target}`,
+          ).toBeGreaterThanOrEqual(target * 0.88 - 1e-4);
+          expect(
+            cf.value,
+            `${presetId} M${mode} cf=${cf.value} harus <= 98% dari T=${target}`,
+          ).toBeLessThanOrEqual(target * 0.98 + 1e-4);
+        }
       }
     });
   });

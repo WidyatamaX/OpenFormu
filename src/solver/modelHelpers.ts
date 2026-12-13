@@ -112,6 +112,7 @@ export function resolveSingleTargetValue(constraint: NutrientConstraint): number
 export function resolveEffectiveConstraintBounds(
   constraint: NutrientConstraint,
   singleTargetMode: boolean,
+  species?: string,
 ): { readonly min?: number; readonly max?: number } {
   if (!singleTargetMode) {
     return {
@@ -123,6 +124,15 @@ export function resolveEffectiveConstraintBounds(
   if (target === null) return {};
   if (isUpperBoundOnlyNutrient(constraint.nutrientId, constraint)) {
     return { max: target };
+  }
+  // Khusus SK (cf) ruminansia pada Mode 1 Angka: jangan kunci batas keras `min >= 100% T`
+  // agar zona band internal 88%–98% dari T dapat bekerja alami, sambil menjaga plafon aman atas `<= max ?? T`.
+  if (constraint.nutrientId === "cf" && isRuminantSpecies(species)) {
+    const upperCap =
+      constraint.max !== undefined && Number.isFinite(constraint.max)
+        ? Math.max(constraint.max, target)
+        : target;
+    return { max: upperCap };
   }
   return { min: target };
 }
@@ -457,18 +467,15 @@ export function evaluateNutrientTargetStatus(
         ...(min !== undefined ? { min } : {}),
         ...(max !== undefined ? { max } : {}),
       });
-    const isCeilingOnly = isCeilingOnlyMaxNutrient(
-      nutrientId,
-      species,
-      customNutrient,
-      isUpperOnly ? target : max,
-      input.idealTarget,
-    );
+    const isRuminantSingleCf = nutrientId === "cf" && target > 1e-9 && isRuminantSpecies(species);
+    const isCeilingOnly =
+      isUpperOnly &&
+      isCeilingOnlyMaxNutrient(nutrientId, species, customNutrient, target, input.idealTarget);
     const absT = Math.abs(target);
     const band = resolveMaxBoundOverAllowance(nutrientId, target, TARGET_STATUS_TOLERANCE);
     const denom = absT > 1e-9 ? absT : 1;
 
-    if (isUpperOnly) {
+    if (isUpperOnly || isRuminantSingleCf) {
       const upperAllowed = target + (allowMaxTol ? band : 0) + STATUS_VERIFY_TOL;
       if (actual + margin > upperAllowed) {
         const dev = actual + margin - target;
@@ -479,10 +486,9 @@ export function evaluateNutrientTargetStatus(
           relativeDelta: dev / denom,
         };
       }
-      const lowerAllowed =
-        nutrientId === "cf" && target > 1e-9 && isRuminantSpecies(species)
-          ? target * 0.88 - STATUS_VERIFY_TOL
-          : target - band - STATUS_VERIFY_TOL;
+      const lowerAllowed = isRuminantSingleCf
+        ? target * 0.88 - STATUS_VERIFY_TOL
+        : target - band - STATUS_VERIFY_TOL;
       if (!isCeilingOnly && actual < lowerAllowed) {
         const dev = actual - target;
         return {

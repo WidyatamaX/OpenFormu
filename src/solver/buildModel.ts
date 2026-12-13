@@ -363,7 +363,7 @@ export function buildLpModel(
       return { terms: shifted, rhsDelta: lin.rhsShift };
     };
 
-    const eff = resolveEffectiveConstraintBounds(c, singleTargetMode);
+    const eff = resolveEffectiveConstraintBounds(c, singleTargetMode, requirement.species);
     const isCf = c.nutrientId === "cf";
     const isUpperOnly = singleTargetMode && isUpperBoundOnlyNutrient(c.nutrientId, c);
     const baseTier = normalizeConstraintTier(c.tier);
@@ -861,9 +861,22 @@ export function buildLpModel(
       const isMaxOnly =
         (singleTargetMode && isUpperBoundOnlyNutrient(constraint.nutrientId, constraint)) ||
         (constraint.min === undefined && constraint.max !== undefined);
-      // Pada batas max-only non-ANF (mis. SK <= 5), saat pengguna memilih P1/P2, sertakan deviasi bawah (dn)
-      // agar solver juga menarik nilai aktual mendekati target maksimal. Untuk ANF / P3–P5, tetap satu sisi.
-      const isOneSidedMax = isMaxOnly && (isMaxOnlyAnf || (tier !== "P1" && tier !== "P2"));
+      const chebFiberBand = computeSingleTargetFiberBand({
+        singleTargetMode,
+        nutrientId: constraint.nutrientId,
+        isUpperOnly: isMaxOnly,
+        target,
+        species: requirement.species,
+        tier,
+        useChebyshev: true,
+        effGoalWeight: 0,
+        wCost,
+      });
+      // Pada batas max-only non-ANF (mis. SK <= 5) atau zona internal SK Mode 1 Angka (termasuk ruminansia rentang),
+      // saat pengguna memilih P1/P2, sertakan deviasi bawah (dn) agar solver juga menarik nilai aktual mendekati target.
+      // Untuk ANF / P3–P5, tetap satu sisi agar D tidak melawan zona band SK internal.
+      const isOneSidedMax =
+        (isMaxOnly || chebFiberBand !== null) && (isMaxOnlyAnf || (tier !== "P1" && tier !== "P2"));
 
       variables.push(
         { varName: dpVar, role: "goal_pos", objectiveCoeff: tieBreaker, lower: 0, upper: null },
@@ -910,17 +923,6 @@ export function buildLpModel(
         meta: { kind: "chebyshev", nutrientId: constraint.nutrientId, scale: weightedScale },
       });
 
-      const chebFiberBand = computeSingleTargetFiberBand({
-        singleTargetMode,
-        nutrientId: constraint.nutrientId,
-        isUpperOnly: isMaxOnly,
-        target,
-        species: requirement.species,
-        tier,
-        useChebyshev: true,
-        effGoalWeight: 0,
-        wCost,
-      });
       if (chebFiberBand !== null) {
         pushSingleTargetFiberBandRows(nutTerms, chebFiberBand);
       }
@@ -953,7 +955,7 @@ export function buildLpModel(
 
     for (const c of activeConstraints) {
       if (singleTargetFiberBandNutrients.has(c.nutrientId)) continue;
-      const eff = resolveEffectiveConstraintBounds(c, singleTargetMode);
+      const eff = resolveEffectiveConstraintBounds(c, singleTargetMode, requirement.species);
       const nutTerms = filterNonZeroTerms(
         normalized.map((ing, idx) => ({
           varName: ingVarNames[idx]!,

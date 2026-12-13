@@ -418,7 +418,7 @@ export function parseHighsResult(
     const val = nutrientValues.get(nutId) ?? 0;
     const constraint = constraintMap.get(nutId);
     const effBounds = constraint
-      ? resolveEffectiveConstraintBounds(constraint, singleTargetMode)
+      ? resolveEffectiveConstraintBounds(constraint, singleTargetMode, requirement.species)
       : undefined;
     const min = effBounds?.min;
     const max = effBounds?.max;

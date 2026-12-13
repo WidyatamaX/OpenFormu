@@ -67,7 +67,7 @@ function rowToCandidate(row: LpRow, singleTargetMode: boolean): IisCandidate | n
           constraints: state.requirement.constraints.flatMap((c) => {
             if (c.nutrientId !== m.nutrientId) return [c];
             if (singleTargetMode) {
-              const eff = resolveEffectiveConstraintBounds(c, true);
+              const eff = resolveEffectiveConstraintBounds(c, true, state.requirement.species);
               const matchesBound =
                 (bound === "min" && eff.min !== undefined) ||
                 (bound === "max" && eff.max !== undefined) ||

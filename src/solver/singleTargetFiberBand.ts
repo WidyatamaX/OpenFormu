@@ -35,17 +35,22 @@ export const SINGLE_TARGET_CF_RUMINANT_BAND: SingleTargetFiberBandRatios = {
 
 /**
  * Pengali bobot penalti piecewise-linear relatif terhadap skala objektif aktif:
- * - `high` >> `medium` agar zona menengah atas (>93%–97% unggas) hanya dipakai bila zona utama tidak tercapai,
- *   dan jauh lebih ringan daripada zona luar (<83% / >97% unggas; <88% / >98% ruminansia),
- *   namun tetap beberapa orde lebih kecil daripada penalti elastik Big-M sehingga tidak pernah merusak kelayakan nutrien lain.
+ * - `high` >> `medium` (rasio 10×) agar zona menengah atas (>93%–97% unggas) hanya dipakai bila zona utama tidak tercapai,
+ *   dan zona luar (<83% / >97% unggas; <88% / >98% ruminansia) selalu mengalahkan deviasi lunak biaya maupun surplus nutrien lain (mis. LK),
+ *   namun tetap ribuan hingga jutaan kali lebih kecil daripada penalti elastik Big-M (>= 50.000) sehingga tidak pernah merusak kelayakan nutrien lain.
  */
-const GOAL_HIGH_PENALTY_MULTIPLIER = 5.0;
-const GOAL_MEDIUM_PENALTY_MULTIPLIER = 0.75;
+const GOAL_HIGH_PENALTY_MULTIPLIER = 25.0;
+const GOAL_MEDIUM_PENALTY_MULTIPLIER = 2.5;
 const GOAL_P1_UPPER_PULL_MULTIPLIER = 0.65;
 
-/** Skala penalti khusus Mode 5 (Chebyshev minimax): dominan terhadap tie-breaker biaya (1e-5), tetap di bawah bobot D (1.0). */
-const CHEBYSHEV_HIGH_PENALTY_WEIGHT = 0.25;
-const CHEBYSHEV_MEDIUM_PENALTY_WEIGHT = 0.03;
+/**
+ * Skala penalti khusus Mode 5 (Chebyshev minimax):
+ * - Cukup kuat di luar band agar deviasi SK luar-band mendominasi `D` (1.0) dari surplus lunak nutrien lain (mis. LK),
+ *   sekaligus tetap ribuan kali lebih kecil daripada penalti elastik Big-M.
+ * - `medium` (poultry >93%–97%) tepat 10× lebih ringan daripada `high`.
+ */
+const CHEBYSHEV_HIGH_PENALTY_WEIGHT = 15.0;
+const CHEBYSHEV_MEDIUM_PENALTY_WEIGHT = 1.5;
 
 export interface ComputeSingleTargetFiberBandInput {
   readonly singleTargetMode: boolean;
@@ -106,12 +111,14 @@ export function resolveSingleTargetFiberCommodity(
 /**
  * Menghitung spesifikasi penalti piecewise-linear konveks internal untuk Serat Kasar (SK / `cf`)
  * pada Mode 1 Angka (`singleTargetMode === true`).
+ * - Unggas: aktif pada kendala batas maksimal (`isUpperOnly === true`) -> zona 83%–93% (medium >93%–97%).
+ * - Ruminansia: selalu aktif pada SK Mode 1 Angka meskipun preset memiliki rentang `[min, max]` (TMR Kearl/NRC/SNI) -> zona 88%–98%.
  * Mengembalikan `null` untuk Mode Min–Max, nutrien non-SK, target tidak positif, atau spesies non-unggas/ruminansia.
  */
 export function computeSingleTargetFiberBand(
   input: ComputeSingleTargetFiberBandInput,
 ): SingleTargetFiberBandSpec | null {
-  if (!input.singleTargetMode || input.nutrientId !== "cf" || !input.isUpperOnly) {
+  if (!input.singleTargetMode || input.nutrientId !== "cf") {
     return null;
   }
   if (!Number.isFinite(input.target) || input.target <= EPS) {
@@ -120,6 +127,9 @@ export function computeSingleTargetFiberBand(
 
   const commodity = resolveSingleTargetFiberCommodity(input.species);
   if (commodity === null) {
+    return null;
+  }
+  if (commodity === "poultry" && !input.isUpperOnly) {
     return null;
   }
 
