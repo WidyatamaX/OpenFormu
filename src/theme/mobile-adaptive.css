@@ -1,8 +1,4 @@
-/* ============================================================================
- * OpenFormu Mobile / Android WebView / Capacitor Adaptive Styles
- * Calibrated for 60-120 FPS mobile WebView, safe areas,
- * universal >= 44px touch targets across ALL 3 modes, and zero scroll layout shift.
- * ========================================================================== */
+/* Mobile / Android WebView / Capacitor adaptive styles, safe areas, and >= 44px touch targets */
 
 :root {
   --touch-target-min: 44px;

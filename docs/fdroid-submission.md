@@ -1,38 +1,24 @@
-# Panduan Pengajuan Android OpenFormu ke F-Droid
+# Panduan Distribusi Android dan F-Droid
 
-Dokumen ini merangkum persiapan repositori, resep `metadata/io.github.widyatamax.openformu.yml` untuk **`fdroiddata`**, serta langkah rilis APK bertanda tangan resmi (_release-signed_) di GitHub Releases.
+Dokumen ini merangkum konfigurasi Android **OpenFormu**, draf resep `metadata/io.github.widyatamax.openformu.yml` untuk **`fdroiddata`**, serta pembuatan keystore untuk APK bertanda tangan di GitHub Releases.
 
----
+## Persiapan di Repositori
 
-## 1. Status Kesiapan Repositori
+- Package ID kanonik `io.github.widyatamax.openformu` sudah diseragamkan pada `capacitor.config.json`, `android/app/build.gradle`, `strings.xml`, dan `MainActivity.java`.
+- Plugin `com.google.gms:google-services` yang tidak terpakai telah dihapus dari Gradle.
+- Blok metadata Google Play `dependenciesInfo` dimatikan (`includeInApk = false`, `includeInBundle = false`) pada `android/app/build.gradle`.
+- `./gradlew assembleRelease` mendukung dua skenario: tanpa variabel environment keystore (lingkungan build F-Droid) menghasilkan `app-release-unsigned.apk`, sedangkan di GitHub Actions saat Secrets keystore terisi menghasilkan `app-release.apk` bertanda tangan resmi.
+- Metadata Fastlane tersedia di `fastlane/metadata/android/en-US/` dan `fastlane/metadata/android/id/`, lengkap dengan deskripsi, changelog, ikon `512x512`, dan 5 tangkapan layar ponsel.
+- `AndroidManifest.xml` hanya meminta izin `android.permission.INTERNET` (opsional untuk sinkronisasi katalog bahan statis dari GitHub).
 
-Hal-hal berikut sudah disiapkan langsung di repositori ini:
+## Langkah Pengajuan ke `fdroiddata`
 
-- **Package ID Kanonik:** `io.github.widyatamax.openformu` pada `capacitor.config.json`, `android/app/build.gradle`, `strings.xml`, dan `MainActivity.java`.
-- **Bebas Plugin Proprietary GMS:** Plugin `com.google.gms:google-services` yang tidak terpakai telah dihapus dari `android/build.gradle` dan `android/app/build.gradle`.
-- **Nonaktif `dependenciesInfo` Google:** `includeInApk = false` dan `includeInBundle = false` sudah aktif di `android/app/build.gradle` agar AGP tidak menyisipkan blok metadata terenkripsi Google Play ke dalam APK.
-- **Dukungan `assembleRelease` Ganda:**
-  - Di server build **F-Droid** (tanpa environment variable keystore), `./gradlew assembleRelease` otomatis menghasilkan `app-release-unsigned.apk` yang siap ditandatangani oleh F-Droid.
-  - Di **GitHub Actions** (saat GitHub Secrets keystore diisi), workflow `.github/workflows/release-offline.yml` otomatis membangun APK _release-signed_ (`app-release.apk`).
-- **Metadata Fastlane Upstream:** Tersedia di `fastlane/metadata/android/en-US/` (bahasa dasar wajib F-Droid) dan `fastlane/metadata/android/id/` (Bahasa Indonesia), lengkap dengan `title.txt`, `short_description.txt` (`< 80` karakter tanpa titik), `full_description.txt`, `changelogs/`, `images/icon.png` (`512x512`), dan 5 tangkapan layar `images/phoneScreenshots/1.png`–`5.png`.
-- **Izin Minimal (_Least Privilege_):** `AndroidManifest.xml` hanya meminta `android.permission.INTERNET` (opsional untuk fitur sinkronisasi katalog JSON statis GitHub).
+1. Pastikan seluruh perubahan dan metadata Fastlane sudah di-merge ke `main`, lalu buat dan push tag rilis (misalnya `v1.3.1` dengan `versionCode 16` sesuai `android/app/build.gradle`).
+2. Masuk ke [GitLab F-Droid](https://gitlab.com/fdroid) lalu fork repositori `fdroid/fdroiddata`.
+3. Buat branch baru (misalnya `add-openformu`) dan tambahkan berkas `metadata/io.github.widyatamax.openformu.yml` mengikuti draf di bawah ini, sesuaikan `commit`, `versionName`, dan `versionCode` dengan tag rilis terbaru.
+4. Buka Merge Request ke `fdroid/fdroiddata` dan pantau hasil pemindaian CI serta catatan maintainer.
 
----
-
-## 2. Langkah yang Perlu Anda Lakukan Sebelum Mengajukan MR
-
-1. **Tangkapan Layar (_Screenshots_) Android Sudah Tersedia:**
-   Lima tangkapan layar aplikasi Android sudah disimpan di `fastlane/metadata/android/en-US/images/phoneScreenshots/1.png`–`5.png` dan `fastlane/metadata/android/id/images/phoneScreenshots/1.png`–`5.png`.
-2. **Merge ke `main` dan Buat Tag Rilis `v1.2.0`:**
-   Versi proyek (`1.2.0` / `versionCode 13`) beserta `fastlane/metadata/android/{en-US,id}/changelogs/13.txt` sudah diterapkan di branch ini. Setelah seluruh target rilis `v1.2.0` di-merge ke `main`, buat dan push tag `v1.2.0` agar F-Droid mengambil commit yang sudah memakai `io.github.widyatamax.openformu`, pembersihan Gradle, dan seluruh aset `fastlane/`.
-3. **Siapkan Akun GitLab & Fork `fdroiddata`:**
-   - Buat/masuk akun di [GitLab F-Droid](https://gitlab.com/fdroid) lalu _fork_ repositori **`fdroid/fdroiddata`**.
-   - Buat branch baru (misalnya `add-openformu`) dan tambahkan file `metadata/io.github.widyatamax.openformu.yml` memakai draf di bawah ini (pastikan `commit`, `versionName`, dan `versionCode` cocok dengan tag `v1.2.0`).
-   - Buka **Merge Request (MR)** ke `fdroid/fdroiddata` dan pantau hasil CI/scanner serta masukan _maintainer_ F-Droid.
-
----
-
-## 3. Draf Resep `metadata/io.github.widyatamax.openformu.yml`
+## Draf Resep `metadata/io.github.widyatamax.openformu.yml`
 
 ```yaml
 Categories:
@@ -50,9 +36,9 @@ RepoType: git
 Repo: https://github.com/WidyatamaX/OpenFormu.git
 
 Builds:
-  - versionName: 1.2.0
-    versionCode: 13
-    commit: v1.2.0
+  - versionName: 1.3.1
+    versionCode: 16
+    commit: v1.3.1
     subdir: android/app
     sudo:
       - curl -Lo /tmp/node.tar.gz https://nodejs.org/download/release/v22.14.0/node-v22.14.0-linux-x64.tar.gz
@@ -68,11 +54,10 @@ Builds:
       - npm ci
       - npm run build:native
       - npx cap sync android
-      # Pertahankan hanya 3 subproyek Gradle Capacitor yang direferensikan oleh
-      # android/capacitor.settings.gradle, lalu bersihkan paket node_modules lain
-      # dan folder dist/ sebelum fase scan & gradle.
+      # Pertahankan 4 subproyek Gradle Capacitor yang dirujuk android/capacitor.settings.gradle,
+      # lalu bersihkan paket node_modules lain dan folder dist/ sebelum scan & gradle.
       - mkdir -p .fdroid-cap/@capacitor
-      - mv node_modules/@capacitor/android node_modules/@capacitor/filesystem node_modules/@capacitor/share .fdroid-cap/@capacitor/
+      - mv node_modules/@capacitor/android node_modules/@capacitor/filesystem node_modules/@capacitor/haptics node_modules/@capacitor/share .fdroid-cap/@capacitor/
       - rm -rf node_modules dist
       - mv .fdroid-cap node_modules
     gradle:
@@ -81,23 +66,19 @@ Builds:
 
 AutoUpdateMode: Version v%v
 UpdateCheckMode: Tags
-CurrentVersion: 1.2.0
-CurrentVersionCode: 13
+CurrentVersion: 1.3.1
+CurrentVersionCode: 16
 ```
 
-> **Catatan Pembersihan `node_modules` (`capacitor.settings.gradle`):**
-> Jangan menaruh `node_modules` secara penuh di `scandelete`, karena `fdroidserver` menjalankan `scandelete` setelah `prebuild` dan sebelum `gradle: yes`. Berkas `android/capacitor.settings.gradle` tetap membutuhkan subproyek sumber Java/Gradle di `../node_modules/@capacitor/{android,filesystem,share}`. Langkah `prebuild` di atas hanya mempertahankan ketiga paket Capacitor tersebut dan menghapus paket npm lainnya beserta `dist/` sebelum pemindaian biner berjalan.
+Catatan penting saat peninjauan:
 
-> **Catatan Penting Saat Review F-Droid (`highs.wasm`):**
-> OpenFormu menggunakan paket npm open-source berlisensi MIT `highs` (`https://github.com/lovasoa/highs-js`) yang memuat berkas `build/highs.wasm` hasil kompilasi Emscripten. Saat peninjauan di repositori utama **F-Droid**, _maintainer_ dapat meminta agar `highs.wasm` dikompilasi ulang dari kode sumber `highs-js` memakai `emscripten` di langkah `sudo`/`prebuild`.
->
-> Sebagai pelengkap (atau jalur distribusi FOSS cepat yang juga kompatibel penuh dengan aplikasi klien F-Droid sembari menunggu proses review F-Droid utama), Anda juga dapat mengajukan OpenFormu ke **IzzyOnDroid** di [Codeberg IzzyOnDroid](https://codeberg.org/IzzyOnDroid) setelah GitHub Releases Anda menghasilkan APK _release-signed_.
+- Jangan menaruh `node_modules` utuh di `scandelete`, karena `fdroidserver` menjalankan `scandelete` sebelum `gradle: yes` sementara `android/capacitor.settings.gradle` membutuhkan keempat modul Capacitor tersebut.
+- OpenFormu memakai paket npm berlisensi MIT `highs` (`github.com/lovasoa/highs-js`) yang membawa berkas `highs.wasm` hasil kompilasi Emscripten. Maintainer F-Droid utama bisa meminta kompilasi ulang `highs.wasm` dari sumber lewat `emscripten` pada tahap `prebuild`.
+- Sembari menunggu proses tinjauan F-Droid utama, APK bertanda tangan dari GitHub Releases juga dapat diajukan ke **IzzyOnDroid** di [Codeberg IzzyOnDroid](https://codeberg.org/IzzyOnDroid) agar langsung muncul di klien F-Droid.
 
----
+## Menyiapkan Keystore untuk GitHub Releases
 
-## 4. Menyiapkan APK _Release-Signed_ untuk GitHub Releases & IzzyOnDroid
-
-Agar APK di GitHub Releases tidak lagi memakai _debug signature_ (`app-debug.apk`), buat satu _release keystore_ milik Anda sendiri di komputer lokal (jangan pernah di-_commit_ ke Git!):
+Buat satu release keystore lokal (jangan pernah di-commit ke Git):
 
 ```bash
 keytool -genkeypair -v \
@@ -108,11 +89,11 @@ keytool -genkeypair -v \
   -validity 10000
 ```
 
-Konversi file keystore tersebut ke Base64 lalu simpan 4 nilai berikut di **GitHub Repository > Settings > Secrets and variables > Actions**:
+Konversi file keystore ke Base64 lalu simpan keempat secret berikut di **GitHub Repository -> Settings -> Secrets and variables -> Actions**:
 
-1. `ANDROID_KEYSTORE_BASE64` — isi Base64 dari `openformu-release.keystore`
-2. `ANDROID_KEYSTORE_PASSWORD` — kata sandi keystore
-3. `ANDROID_KEY_ALIAS` — `openformu`
-4. `ANDROID_KEY_PASSWORD` — kata sandi key alias
+1. `ANDROID_KEYSTORE_BASE64`: isi Base64 dari `openformu-release.keystore`
+2. `ANDROID_KEYSTORE_PASSWORD`: kata sandi keystore
+3. `ANDROID_KEY_ALIAS`: `openformu`
+4. `ANDROID_KEY_PASSWORD`: kata sandi key alias
 
-> **Backup Wajib:** Simpan salinan `openformu-release.keystore` dan kata sandinya di tempat aman (offline/password manager). Jika hilang, pengguna lama yang memasang dari GitHub Releases / IzzyOnDroid tidak dapat memperbarui aplikasi secara langsung tanpa memasang ulang.
+Simpan salinan cadangan `openformu-release.keystore` dan kata sandinya di tempat aman secara offline. Jika keystore hilang, pengguna lama tidak bisa memperbarui aplikasi secara langsung tanpa mencopot versi sebelumnya.

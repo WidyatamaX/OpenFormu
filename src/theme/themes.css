@@ -1,9 +1,4 @@
-/* ============================================================================
- * OpenFormu Multi-Theme Design System — Master Semantic Tokens
- * 6 Curated Color Palettes × Light / Dark
- * WCAG 2.1 AAA (>= 7:1 primary text) & AA (>= 4.5:1 secondary/muted/status/CTA)
- * Attribute selector contract: [data-theme="<palette-id>"][data-mode="light|dark"]
- * ========================================================================== */
+/* Semantic color tokens: 6 palettes x Light/Dark (WCAG 2.1 AA/AAA) */
 
 /* Scoped Shell Theme Transition (zero global wildcard `*` transition storm) */
 @layer base {
@@ -43,9 +38,7 @@ html.ui-mode-switching *::after {
   animation-duration: 0s !important;
 }
 
-/* ============================================================================
- * 1A. template-04 — Indigo Glasial (Light Mode)
- * ========================================================================== */
+/* 1A. template-04 Indigo Glasial (Light) */
 [data-theme="template-04"][data-mode="light"] {
   color-scheme: light;
   --bg-canvas: #dfecef;
@@ -103,9 +96,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #433cd0;
 }
 
-/* ============================================================================
- * 1B. template-04 — Indigo Glasial (Dark Mode)
- * ========================================================================== */
+/* 1B. template-04 Indigo Glasial (Dark) */
 [data-theme="template-04"][data-mode="dark"] {
   color-scheme: dark;
   --bg-canvas: #111824;
@@ -160,9 +151,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #c8ff3c;
 }
 
-/* ============================================================================
- * 2A. original-default — Botani Emas (Light Mode, Root Fallback)
- * ========================================================================== */
+/* 2A. original-default Botani Emas (Light, root fallback) */
 :root,
 [data-theme="original-default"][data-mode="light"] {
   color-scheme: light;
@@ -217,9 +206,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #14613f;
 }
 
-/* ============================================================================
- * 2B. original-default — Botani Emas (Dark Mode)
- * ========================================================================== */
+/* 2B. original-default Botani Emas (Dark) */
 [data-theme="original-default"][data-mode="dark"] {
   color-scheme: dark;
   --bg-canvas: #0e1816;
@@ -270,9 +257,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #d5a45c;
 }
 
-/* ============================================================================
- * 3A. template-01 — Karbon Sitrus (Light Mode)
- * ========================================================================== */
+/* 3A. template-01 Karbon Sitrus (Light) */
 [data-theme="template-01"][data-mode="light"] {
   color-scheme: light;
   --bg-canvas: #eae8de;
@@ -330,9 +315,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #ba4320;
 }
 
-/* ============================================================================
- * 3B. template-01 — Karbon Sitrus (Dark Mode)
- * ========================================================================== */
+/* 3B. template-01 Karbon Sitrus (Dark) */
 [data-theme="template-01"][data-mode="dark"] {
   color-scheme: dark;
   --bg-canvas: #111111;
@@ -387,9 +370,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #f0805e;
 }
 
-/* ============================================================================
- * 4A. terrakota-lempung — Terrakota Lempung / Ochre Terracotta (Light Mode)
- * ========================================================================== */
+/* 4A. terrakota-lempung Terrakota Lempung (Light) */
 [data-theme="terrakota-lempung"][data-mode="light"] {
   color-scheme: light;
   --bg-canvas: #efe4d6;
@@ -447,9 +428,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #c67a2b;
 }
 
-/* ============================================================================
- * 4B. terrakota-lempung — Terrakota Lempung / Ochre Terracotta (Dark Mode)
- * ========================================================================== */
+/* 4B. terrakota-lempung Terrakota Lempung (Dark) */
 [data-theme="terrakota-lempung"][data-mode="dark"] {
   color-scheme: dark;
   --bg-canvas: #171210;
@@ -504,9 +483,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #e5a956;
 }
 
-/* ============================================================================
- * 5A. kobalt-pesisir — Kobalt Pesisir / Coastal Cobalt (Light Mode)
- * ========================================================================== */
+/* 5A. kobalt-pesisir Kobalt Pesisir (Light) */
 [data-theme="kobalt-pesisir"][data-mode="light"] {
   color-scheme: light;
   --bg-canvas: #e2eaf4;
@@ -564,9 +541,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #255359;
 }
 
-/* ============================================================================
- * 5B. kobalt-pesisir — Kobalt Pesisir / Coastal Cobalt (Dark Mode)
- * ========================================================================== */
+/* 5B. kobalt-pesisir Kobalt Pesisir (Dark) */
 [data-theme="kobalt-pesisir"][data-mode="dark"] {
   color-scheme: dark;
   --bg-canvas: #0e141e;
@@ -621,9 +596,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #e2af53;
 }
 
-/* ============================================================================
- * 6A. bordeaux-arsip — Bordeaux Arsip / Archival Bordeaux (Light Mode)
- * ========================================================================== */
+/* 6A. bordeaux-arsip Bordeaux Arsip (Light) */
 [data-theme="bordeaux-arsip"][data-mode="light"] {
   color-scheme: light;
   --bg-canvas: #efe3e6;
@@ -677,9 +650,7 @@ html.ui-mode-switching *::after {
   --hero-tint-secondary: #1f5358;
 }
 
-/* ============================================================================
- * 6B. bordeaux-arsip — Bordeaux Arsip / Archival Bordeaux (Dark Mode)
- * ========================================================================== */
+/* 6B. bordeaux-arsip Bordeaux Arsip (Dark) */
 [data-theme="bordeaux-arsip"][data-mode="dark"] {
   color-scheme: dark;
   --bg-canvas: #171014;

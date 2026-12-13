@@ -13,9 +13,7 @@ import type { Requirement } from "../types";
  * - Pakan Konsentrat Domba/Kambing Penggemukan: SNI 8819:2019
  */
 export const SNI_REQUIREMENTS: readonly Requirement[] = [
-  // =========================================================================
-  // 1. AYAM RAS PEDAGING (BROILER) - SNI 8173:2015
-  // =========================================================================
+  // 1. Ayam ras pedaging (Broiler) - SNI 8173:2015
   {
     id: "sni-8173-1-2015",
     name: "Broiler Pre-Starter 1-7 hr (SNI 8173.1:2015)",
@@ -106,9 +104,7 @@ export const SNI_REQUIREMENTS: readonly Requirement[] = [
     source: "SNI 8173.3:2015 - Pakan Ayam Ras Pedaging (Broiler) Bagian 3: Masa Akhir (BSN, 2015)",
   },
 
-  // =========================================================================
-  // 2. AYAM RAS PETELUR (LAYER) - SNI 8290:2016
-  // =========================================================================
+  // 2. Ayam ras petelur (Layer) - SNI 8290:2016
   {
     id: "sni-8290-1-2016",
     name: "Layer Pre-Starter 1 hr-4 mgg (SNI 8290.1:2016)",
@@ -215,9 +211,7 @@ export const SNI_REQUIREMENTS: readonly Requirement[] = [
     source: "SNI 8290.5:2016 - Pakan Ayam Ras Petelur Bagian 5: Masa Produksi (BSN, 2016)",
   },
 
-  // =========================================================================
-  // 3. AYAM BURAS / KAMPUNG - SNI 7783:2013
-  // =========================================================================
+  // 3. Ayam buras / kampung - SNI 7783:2013
   {
     id: "sni-7783-1-2013",
     name: "Ayam Buras Starter 0-4 mgg (SNI 7783.1:2013)",
@@ -267,9 +261,7 @@ export const SNI_REQUIREMENTS: readonly Requirement[] = [
     source: "SNI 7783.3:2013 - Pakan Ayam Buras Bagian 3: Bertelur / Layer (BSN, 2013)",
   },
 
-  // =========================================================================
-  // 4. ITIK PETELUR - SNI 3908 / 3909 / 3910:2017
-  // =========================================================================
+  // 4. Itik petelur - SNI 3908 / 3909 / 3910:2017
   {
     id: "sni-3908-2017",
     name: "Itik Starter / Meri 1 hr-6 mgg (SNI 3908:2017)",
@@ -322,9 +314,7 @@ export const SNI_REQUIREMENTS: readonly Requirement[] = [
     source: "SNI 3910:2017 - Pakan Itik Petelur Masa Produksi / Layer (BSN, 2017)",
   },
 
-  // =========================================================================
-  // 5. KONSENTRAT SAPI PERAH - SNI 3148-1:2017
-  // =========================================================================
+  // 5. Konsentrat sapi perah - SNI 3148-1:2017
   {
     id: "sni-3148-1-ksp1-2017",
     name: "Konsentrat Sapi Perah Pedet Pemula-1 (SNI 3148-1:2017)",
@@ -412,9 +402,7 @@ export const SNI_REQUIREMENTS: readonly Requirement[] = [
       "SNI 3148-1:2017 - Pakan Konsentrat Bagian 1: Sapi Perah (KSP6 Kering Bunting, BSN 2017)",
   },
 
-  // =========================================================================
-  // 6. KONSENTRAT SAPI POTONG - SNI 3148-2:2017
-  // =========================================================================
+  // 6. Konsentrat sapi potong - SNI 3148-2:2017
   {
     id: "sni-3148-2-penggemukan-2017",
     name: "Konsentrat Sapi Potong Penggemukan (SNI 3148-2:2017)",
@@ -464,9 +452,7 @@ export const SNI_REQUIREMENTS: readonly Requirement[] = [
     source: "SNI 3148-2:2017 - Pakan Konsentrat Bagian 2: Sapi Potong Pejantan (BSN, 2017)",
   },
 
-  // =========================================================================
-  // 7. KONSENTRAT DOMBA / KAMBING PENGGEMUKAN - SNI 8819:2019
-  // =========================================================================
+  // 7. Konsentrat domba / kambing penggemukan - SNI 8819:2019
   {
     id: "sni-8819-2019",
     name: "Konsentrat Domba/Kambing Penggemukan (SNI 8819:2019)",
@@ -500,9 +486,7 @@ export const SNI_REQUIREMENTS: readonly Requirement[] = [
  * - Table 6-2 (hlm. 45): Japanese Quail (Coturnix) Starting/Growing & Breeding
  */
 export const NRC_1994_POULTRY_REQUIREMENTS: readonly Requirement[] = [
-  // =========================================================================
-  // 1. BROILERS - NRC (1994) TABLE 2-6
-  // =========================================================================
+  // 1. Broilers - NRC (1994) Table 2-6
   {
     id: "nrc94-broiler-0-3wk",
     name: "Broiler Starter 0-3 mgg (NRC 1994 Table 2-6)",
@@ -637,9 +621,7 @@ export const NRC_1994_POULTRY_REQUIREMENTS: readonly Requirement[] = [
       "NRC (1994) Table 2-6 Nutrient Requirements of Broilers (6-8 wk, 90% DM, ME 3200 kcal/kg, PK 18%, Ca 0,80%, AvP 0,30%, Lys 0,85%, Met 0,32%, Met+Cys 0,60%; BK 0,160 kg/hr)",
   },
 
-  // =========================================================================
-  // 2. IMMATURE & LAYING HENS - NRC (1994) TABLE 2-1, 2-3 & 2-7
-  // =========================================================================
+  // 2. Immature & laying hens - NRC (1994) Tables 2-1, 2-3 & 2-7
   {
     id: "nrc94-pullet-leghorn-0-6wk",
     name: "Ayam Petelur Starter 0-6 mgg (NRC 1994 Table 2-1)",
@@ -778,9 +760,7 @@ export const NRC_1994_POULTRY_REQUIREMENTS: readonly Requirement[] = [
       "NRC (1994) Table 2-7 Meat-Type Hens for Breeding (19,5 g CP/d = 13,0%, 4,0 g Ca/d = 2,67%, 350 mg AvP/d = 0,23%, 765 mg Lys/d = 0,51%, 450 mg Met/d = 0,30%, 700 mg Met+Cys/d = 0,47% pada konsumsi 150 g/hr; BK 0,135 kg/hr)",
   },
 
-  // =========================================================================
-  // 3. TURKEYS (KALKUN) - NRC (1994) TABLE 3-1
-  // =========================================================================
+  // 3. Turkeys (Kalkun) - NRC (1994) Table 3-1
   {
     id: "nrc94-turkey-0-4wk",
     name: "Kalkun Starter 0-4 mgg (NRC 1994 Table 3-1)",
@@ -871,9 +851,7 @@ export const NRC_1994_POULTRY_REQUIREMENTS: readonly Requirement[] = [
       "NRC (1994) Table 3-1 Nutrient Requirements of Turkeys (12-16 wk, 90% DM, ME 3100 kcal/kg, PK 19%, Ca 0,75%, AvP 0,38%, Lys 1,00%, Met 0,35%, Met+Cys 0,65%; BK 0,380 kg/hr)",
   },
 
-  // =========================================================================
-  // 4. WHITE PEKIN DUCKS (ITIK PEDAGING) - NRC (1994) TABLE 5-1
-  // =========================================================================
+  // 4. White Pekin ducks (Itik pedaging) - NRC (1994) Table 5-1
   {
     id: "nrc94-duck-pekin-0-2wk",
     name: "Itik Pekin Starter 0-2 mgg (NRC 1994 Table 5-1)",
@@ -915,9 +893,7 @@ export const NRC_1994_POULTRY_REQUIREMENTS: readonly Requirement[] = [
       "NRC (1994) Table 5-1 Nutrient Requirements of White Pekin Ducks (2-7 wk, 90% DM, ME 3000 kcal/kg, PK 16%, Ca 0,60%, AvP 0,30%, Lys 0,65%, Met 0,30%, Met+Cys 0,55%; BK 0,175 kg/hr)",
   },
 
-  // =========================================================================
-  // 5. JAPANESE QUAIL (PUYUH) & GEESE (ANGSA) - NRC (1994) TABLE 6-2 & 4-1
-  // =========================================================================
+  // 5. Japanese quail (Puyuh) & geese (Angsa) - NRC (1994) Tables 6-2 & 4-1
   {
     id: "nrc94-quail-starting-growing",
     name: "Puyuh Starter & Grower (NRC 1994 Table 6-2)",

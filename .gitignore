@@ -163,3 +163,12 @@ releases/*
 
 # Local UI/UX pre-release milestone test builds (never commit binaries or publish)
 .local-builds/
+
+# Internal staging, audit, test-artifact & store packaging folders
+out/
+release/
+release/microsoft-store/
+playwright-report/
+test-results/
+audit-artifacts/
+

@@ -292,9 +292,7 @@
     display: none;
   }
 
-  /* ==========================================================================
-   * Shell & Canvas Atmosphere (Static GPU-Safe Tonal Wash, ZERO SVG feTurbulence)
-   * ======================================================================== */
+  /* Shell and canvas static tonal wash (no SVG feTurbulence) */
   .shell-frame {
     position: relative;
     background-color: var(--shell-chrome-bg);
@@ -306,7 +304,7 @@
     color: var(--text-primary);
   }
 
-  /* Mode 2 (Enhance): Refined static tonal wash (grainient-supply discipline: calm, zero jank) */
+  /* Enhance mode static canvas gradient */
   [data-ui-mode="enhanced"] .workspace-canvas {
     background-image:
       radial-gradient(58% 48% at 14% 10%, var(--mesh-spot-1, transparent) 0%, transparent 72%),
@@ -404,11 +402,7 @@
     box-shadow: 5px -5px 0 5px var(--bg-canvas);
   }
 
-  /* ==========================================================================
-   * Mode 2 (Enhance): Liquid Glass Surface & Continuous Micro-Interaction System
-   * Combines bilalgursen/liquid-glass specular rim/bevel + Atheros 20 micro-interactions
-   * spring physics, with ZERO backdrop-filter on scrolling rows/cards (60-120 FPS GPU).
-   * ======================================================================== */
+  /* Enhance mode opaque solid-glass panels (no backdrop-filter on scrolling rows/cards) */
   .glass-workspace-pane {
     background-color: var(--bg-canvas);
   }
@@ -677,9 +671,7 @@
     color: var(--color-primary);
   }
 
-  /* ==========================================================================
-   * Desktop Sidebar Travelling Liquid Glass Pill (Parity with Android Mobile Nav)
-   * ======================================================================== */
+  /* Desktop sidebar travelling active lens */
   .liquid-sidebar-lens {
     position: absolute;
     pointer-events: none;
@@ -990,9 +982,7 @@
     contain-intrinsic-size: auto 320px;
   }
 
-  /* ==========================================================================
-   * Mode 1 (Biasa): Clean, Matte, Familiar Daily UI
-   * ======================================================================== */
+  /* Biasa (Standar) mode matte card overrides */
   [data-ui-mode="biasa"] .glass-card,
   [data-ui-mode="biasa"] .acrylic-panel {
     background: var(--bg-surface-elevated);

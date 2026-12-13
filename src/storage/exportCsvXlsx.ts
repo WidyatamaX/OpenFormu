@@ -303,9 +303,7 @@ export function generateFormulationCsv(input: FormulationExportInput): string {
   return "\uFEFF" + lines.map((row) => row.map(escapeCsvCell).join(",")).join("\r\n");
 }
 
-// ============================================================================
-// Pure TypeScript OOXML (.xlsx) Builder via Uncompressed ZIP (STORE method 0)
-// ============================================================================
+// Pure TypeScript OOXML (.xlsx) builder via uncompressed ZIP (STORE method 0)
 
 const CRC32_TABLE: Uint32Array = (() => {
   const table = new Uint32Array(256);

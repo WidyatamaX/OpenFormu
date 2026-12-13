@@ -1,10 +1,4 @@
-/* ============================================================================
- * OpenFormu Global Rendering Pipeline Optimizations
- * - Enforces <= 12px GPU backdrop-filter cap on enhanced glass surfaces
- * - Replaces layout-animating grid-template-rows accordion with composite-only reveal
- * - Provides opaque tinted solid-glass chrome for scrolling/floating bars (zero stacked blur)
- * - Provides stable CSS containment & content-visibility helpers
- * ========================================================================== */
+/* Rendering optimizations: <= 12px blur cap, composite-only reveal, solid-glass chrome, and containment */
 
 @layer components {
   [data-ui-mode="enhanced"]:not([data-engine-mode="crisp"]) .solid-glass-chrome,

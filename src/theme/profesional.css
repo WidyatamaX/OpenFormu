@@ -1,9 +1,4 @@
-/* ============================================================================
- * OpenFormu Mode 3: PROFESIONAL — Flat Scientific / Analytical Workbench
- * Inspired by modern SPSS, statistical software & technical lab instruments.
- * 6 Curated Palettes × Light / Dark (12 WCAG 2.1 AA/AAA variants)
- * Attribute selector contract: [data-ui-mode="profesional"][data-theme][data-mode]
- * ========================================================================== */
+/* Profesional mode tokens: 6 palettes x Light/Dark (12 WCAG 2.1 AA/AAA variants) */
 
 /* 1A. template-04 Indigo Glasial (Light Mode) */
 [data-ui-mode="profesional"][data-theme="template-04"][data-mode="light"] {
@@ -573,9 +568,7 @@
   --chart-series-6: var(--focus-ring);
 }
 
-/* ============================================================================
- * Profesional Mode: Scientific / Statistical / Lab Workbench Styling
- * ========================================================================== */
+/* Profesional mode flat workbench overrides */
 @layer components {
   :root[data-ui-mode="profesional"] .shell-frame,
   :root[data-ui-mode="profesional"] .workspace-canvas {

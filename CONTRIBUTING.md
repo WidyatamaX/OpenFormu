@@ -1,36 +1,44 @@
 # Panduan Kontribusi OpenFormu
 
-Terima kasih telah tertarik berkontribusi! Proyek ini membutuhkan dua jenis keahlian: **rekayasa perangkat lunak** dan **ilmu nutrisi ternak**.
+OpenFormu dibangun di persimpangan dua bidang: pengembangan perangkat lunak dan ilmu nutrisi ternak. Kontribusi kode, perbaikan bug, verifikasi rumus, maupun tambahan data bahan pakan lokal sama-sama membantu proyek ini.
 
-## Alur Kerja Umum
+## Alur Kerja
 
-1. Cari atau buat _issue_ terlebih dahulu (gunakan template yang tersedia).
-2. _Fork_ repositori, lalu buat branch: `feat/…`, `fix/…`, `docs/…`, `data/…`.
-3. Lakukan perubahan + test + update dokumentasi terkait.
-4. Commit dengan format [Conventional Commits](https://www.conventionalcommits.org/):
-   `feat(solver): add inclusion constraints`, `data(ingredients): add palm kernel meal`.
-5. Buka _Pull Request_ dan isi checklist template PR.
+1. Cek daftar _issue_ terlebih dahulu atau buat issue baru bila belum ada.
+2. Fork repositori, lalu buat branch baru sesuai jenis perubahan (`feat/...`, `fix/...`, `docs/...`, `data/...`).
+3. Terapkan perubahan, tambahkan unit test bila relevan, dan perbarui dokumentasi yang terdampak.
+4. Gunakan format [Conventional Commits](https://www.conventionalcommits.org/), misalnya `feat(solver): add bag rounding constraint` atau `data(ingredients): add palm kernel meal`.
+5. Buka Pull Request dan isi checklist yang tersedia.
 
-## Untuk Programmer
+## Untuk Pengembang
 
-- TypeScript `strict`; dilarang `any` tanpa justifikasi komentar.
-- Logika domain & solver harus **murni** (tanpa React) dan berada di `src/solver` / `src/utils`.
-- Setiap perubahan solver wajib disertai unit test (Vitest) dengan contoh yang dapat diverifikasi manual.
-- Jangan menambahkan dependensi yang memerlukan server/internet saat runtime (prinsip _offline-first_).
-- Jalankan `npm run lint && npm run test && npm run build` sebelum PR.
-- Komponen UI: Tailwind CSS, responsif (mobile-first), aksesibel (label, kontras, navigasi keyboard).
+- Kode memakai TypeScript ketat (`strict`); hindari `any` kecuali memang terpaksa dan beri alasan singkat di komentar.
+- Logika solver dan persamaan nutrisi di `src/solver/` dan `src/utils/` harus tetap murni tanpa ketergantungan React agar bisa diuji deterministik di Vitest.
+- Setiap perubahan pada model LP atau persamaan nutrisi wajib disertai unit test yang hasilnya bisa dicek manual, mencakup kasus layak (_feasible_) dan tidak layak (_infeasible_).
+- Jangan menambahkan dependensi yang membutuhkan koneksi internet atau server saat aplikasi berjalan. Prinsip _offline-first_ adalah batas yang tidak ditawar.
+- Pastikan seluruh gerbang lolos sebelum membuka PR:
 
-## Untuk Ahli Nutrisi Ternak
+```bash
+npm run format:check
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
 
-Kontribusi data bahan pakan dan profil kebutuhan nutrien sangat berharga. Aturannya:
+- Perubahan UI perlu responsif di layar HP maupun desktop, memakai label aksesibel, menjaga rasio kontras warna, dan bisa dioperasikan lewat keyboard.
 
-- **Wajib mencantumkan sumber** (NRC, Feedipedia, tabel komposisi nasional, jurnal, atau hasil lab).
-- Nyatakan **basis** nilai (`as_fed` atau `dry_matter`) dan kadar **Bahan Kering (BK)**.
-- Gunakan satuan standar: `%` untuk PK, SK, LK, Ca, P, asam amino; `kcal/kg` untuk EM/ME.
+## Untuk Praktisi dan Ahli Nutrisi Ternak
 
-### Format Data Bahan Pakan
+Tambahan bahan pakan lokal maupun koreksi profil kebutuhan ternak sangat berguna, terutama bila disertai angka yang bisa dipertanggungjawabkan. Aturannya sederhana:
 
-Tambahkan entri ke `src/data/ingredients.sample.json` mengikuti [docs/data-schema.md](docs/data-schema.md):
+- Sertakan sumber data yang jelas (SNI, NRC, Hartadi, Kearl, Feedipedia, jurnal ilmiah, atau hasil uji laboratorium proksimat).
+- Nyatakan basis pengukuran nilai (`as_fed` atau `dry_matter`) beserta kadar Bahan Kering (`BK` dalam `%`).
+- Gunakan satuan baku: `%` untuk PK, SK, LK, Ca, P, TDN, dan asam amino; `kcal/kg` untuk EM unggas; `mg/kg` untuk mineral mikro/elektrolit `Na`, `K`, `Cl`, `S`.
+
+### Cara Mengusulkan Bahan Pakan Baru
+
+Untuk bahan baru yang akan masuk ke katalog sinkronisasi resmi, tambahkan baris pada `catalog-source/additions.csv` lalu bangun ulang JSON katalog dengan `node scripts/build-catalog.mjs`. Untuk sampel atau skema JSON rujukan, ikuti struktur di [docs/data-schema.md](docs/data-schema.md):
 
 ```json
 {
@@ -46,12 +54,12 @@ Tambahkan entri ke `src/data/ingredients.sample.json` mengikuti [docs/data-schem
 }
 ```
 
-Jika tidak nyaman mengedit JSON, ajukan data melalui issue template **Feed Ingredient Data**.
+Kalau lebih nyaman tidak menyentuh kode atau CSV, kirim datanya lewat template issue **Feed Ingredient Data**.
 
-## Pelaporan Bug Kalkulasi
+## Melaporkan Bug Perhitungan
 
-Sertakan data input lengkap (ekspor JSON bila ada), hasil yang diharapkan, dan hasil aktual.
+Saat melaporkan hitungan yang terasa janggal, lampirkan berkas ekspor `.feed.json` (atau daftar bahan, harga, basis, dan target nutrien), angka yang diharapkan menurut hitungan manual, dan angka yang keluar dari aplikasi.
 
-## Kode Etik
+## Sikap di Diskusi
 
-Semua kontributor wajib mematuhi [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+Jaga diskusi di issue dan Pull Request tetap sopan, langsung ke pokok persoalan, dan saling menghargai antara latar belakang programmer maupun praktisi peternakan.

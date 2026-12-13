@@ -1,6 +1,6 @@
 /**
- * Persamaan nutrisi turunan murni (dEB/DCAD & regresi energi dasar Unggas/Babi).
- * Mengacu pada spesifikasi F-22 di prd.md dan analisis literatur WPSA / Noblet.
+ * Persamaan nutrisi turunan murni (dEB/DCAD & regresi energi dasar Unggas/Babi/Ruminansia).
+ * Mengacu pada analisis literatur WPSA, Noblet, Hartadi (1980), Garrett (1977), dan NRC (1988).
  */
 
 export interface ElectrolyteMineralsMgPerKg {

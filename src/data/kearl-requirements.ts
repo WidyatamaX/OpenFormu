@@ -3828,9 +3828,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       "Kearl (1982) Table 14 (WORKING CATTLE - Heavy Work (8 h/d)) - BB 600 kg; DMI 12.3 kg/hr (2.1% BB); ME 25.8 Mcal; TDN 7.1 kg (57.7% BK); PK 848 g (6.89% BK); DP 418 g; Ca 17 g (0.14% BK); P 17 g (0.14% BK); Vit A 17k IU",
   },
 
-  // =========================================================================
-  // KEARL (1982) TABLE 11 - DOMBA (SHEEP: GROWING, EWES GESTATION/LACTATION)
-  // =========================================================================
+  // Kearl (1982) Table 11 - Domba (Sheep: growing, ewes gestation/lactation)
   {
     id: "kearl82-t11-sheep-15-g050",
     name: "Domba Pertumbuhan 15 kg · PBBH 50 g/hr (Kearl 1982)",
@@ -3988,9 +3986,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       "Kearl (1982) Table 11 Ewes Lactating First 8-10 Wk - BB 40 kg; DMI 1.70 kg/hr (BK 1,70 kg; 4.25% BB); ME 3.96 Mcal; TDN 1.10 kg (64.7% BK); PK 194 g (11.4% BK); Ca 8.3 g (0.49% BK); P 6.0 g (0.35% BK)",
   },
 
-  // =========================================================================
-  // KEARL (1982) TABLE 12 - KAMBING (GOATS: GROWING, GESTATION, LACTATION)
-  // =========================================================================
+  // Kearl (1982) Table 12 - Kambing (Goats: growing, gestation, lactation)
   {
     id: "kearl82-t12-goat-15-g050",
     name: "Kambing Pertumbuhan 15 kg · PBBH 50 g/hr (Kearl 1982)",
@@ -4122,9 +4118,7 @@ export const KEARL_REQUIREMENTS: readonly Requirement[] = [
       "Kearl (1982) Table 12 Lactating Goat - BB 35 kg + 1,5 kg susu 4% lemak; DMI 1.54 kg/hr (BK 1,54 kg; 4.4% BB); ME 3.60 Mcal; TDN 1.00 kg (64.9% BK); PK 186 g (12.1% BK); Ca 7.0 g (0.45% BK); P 5.1 g (0.33% BK)",
   },
 
-  // =========================================================================
-  // KEARL (1982) TABLE 16 - KERBAU (DOMESTIC BUFFALOES: GROWING, MILK, WORK)
-  // =========================================================================
+  // Kearl (1982) Table 16 - Kerbau (Domestic buffaloes: growing, milk, work)
   {
     id: "kearl82-t16-buffalo-200-g050",
     name: "Kerbau Pertumbuhan 200 kg · PBBH 0.50 kg/hr (Kearl 1982)",

@@ -1,7 +1,4 @@
-/* ============================================================================
- * OpenFormu Elevation & Tactile Surface Shadows (6 Palettes × Light / Dark)
- * Refined layered contact shadows (tight, GPU-friendly, zero muddy soft-UI blur)
- * ========================================================================== */
+/* Layered contact elevation shadows across light and dark modes */
 
 :root,
 [data-mode="light"] {

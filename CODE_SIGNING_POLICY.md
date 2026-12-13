@@ -1,41 +1,39 @@
 # Code Signing Policy
 
-This document defines the code signing policy for official **OpenFormu** binary releases distributed via [github.com/WidyatamaX/OpenFormu](https://github.com/WidyatamaX/OpenFormu).
+This policy covers official **OpenFormu** binary releases distributed through [github.com/WidyatamaX/OpenFormu](https://github.com/WidyatamaX/OpenFormu).
 
-## Code Signing Policy & Service Attribution
+## Code Signing Attribution
 
 Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
-## Project Roles & Access Control
+## Project Roles and Access Control
 
-| Role                                  | GitHub Account                   | Responsibilities                                                                                               |
-| :------------------------------------ | :------------------------------- | :------------------------------------------------------------------------------------------------------------- |
-| **Maintainer / Committer / Approver** | `@WidyatamaX` (Reza Widya Utama) | Reviews source changes, publishes official release tags, and approves production signing requests in SignPath. |
+| Role                                | GitHub Account                   | Responsibilities                                                                          |
+| :---------------------------------- | :------------------------------- | :---------------------------------------------------------------------------------------- |
+| Maintainer, Committer, and Approver | `@WidyatamaX` (Reza Widya Utama) | Reviews pull requests, publishes release tags, and approves signing requests in SignPath. |
 
-- All external pull requests and third-party contributions require code review and explicit approval by `@WidyatamaX` before merge.
-- Multi-Factor Authentication (MFA) is required for all team members with write access to the GitHub repository or access to SignPath signing approvals.
-- Private code signing keys are managed exclusively inside SignPath's Hardware Security Modules (HSM) and are never downloaded or stored by project maintainers.
+All external pull requests require review and explicit approval from `@WidyatamaX` before merging. Every account with write access to the repository or approval access in SignPath must enable Multi-Factor Authentication (MFA). Private signing keys remain inside SignPath's Hardware Security Modules (HSM) and are never downloaded or held by maintainers.
 
 ## Scope of Signed Artifacts
 
-Only official Windows installers built strictly from public, unmodified commits on GitHub-hosted runners via [`.github/workflows/release-offline.yml`](.github/workflows/release-offline.yml) are eligible for signing:
+Signing applies only to official Windows installers built from public, unmodified commits on GitHub-hosted runners via [`.github/workflows/release-offline.yml`](.github/workflows/release-offline.yml):
 
 - `OpenFormu-Windows-x64-setup.exe` (`x86_64-pc-windows-msvc`)
 - `OpenFormu-Windows-x86-32bit-setup.exe` (`i686-pc-windows-msvc`)
 - `OpenFormu-Windows-arm64-setup.exe` (`aarch64-pc-windows-msvc`)
 
-All signed releases are accompanied by `SHA256SUMS.txt` checksums on GitHub Releases.
+Every signed release publishes matching `SHA256SUMS.txt` checksums on GitHub Releases.
 
-## Privacy Policy & Software Behavior
+## Privacy and Runtime Behavior
 
-- **100% Local & Offline-First:** OpenFormu runs entirely on the user's device. Formulations, ingredient catalogs, custom prices, livestock requirements, and saved recipes are stored locally in IndexedDB (`openformu-db`) and never leave the device.
-- **Zero Telemetry & Zero Ads:** OpenFormu does not collect analytics, crash telemetry, tracking identifiers, or advertising data.
-- **Optional Network Requests:** Network access is strictly user-initiated when clicking **Update Database** (fetches static JSON feed catalogs from `https://widyatamax.github.io/OpenFormu/catalog/` or `https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/public/catalog/`) or clicking external documentation/support links opened in the user's default OS browser.
+OpenFormu runs locally on the user's device. Formulations, feed catalogs, custom prices, livestock standards, and saved recipes stay in local IndexedDB (`openformu-db`) and are never uploaded to a backend server. The app includes no analytics, crash telemetry, tracking identifiers, or ads.
 
-## Incident Response & Revocation
+Network requests occur only when the user explicitly clicks **Update Database** (which fetches static JSON catalog files from `https://widyatamax.github.io/OpenFormu/catalog/` or `https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/public/catalog/`) or opens an external documentation or support link in the default system browser.
 
-If a maintainer account, GitHub Actions workflow, or released binary is suspected of being compromised:
+## Incident Response and Revocation
 
-1. Immediately notify SignPath Support to suspend signing policies and revoke affected certificates if necessary.
-2. Publish a security advisory via [GitHub Security Advisories](https://github.com/WidyatamaX/OpenFormu/security/advisories) and pull affected release binaries.
-3. Follow our vulnerability reporting process in [SECURITY.md](SECURITY.md).
+If a maintainer account, GitHub Actions workflow, or released binary appears compromised:
+
+1. Notify SignPath Support immediately to suspend signing policies and revoke affected certificates where needed.
+2. Publish a notice through [GitHub Security Advisories](https://github.com/WidyatamaX/OpenFormu/security/advisories) and withdraw affected release binaries.
+3. Follow the vulnerability disclosure process documented in [SECURITY.md](SECURITY.md).

@@ -2,32 +2,30 @@
 
 ## Versi yang Didukung
 
-| Versi              | Didukung |
-| ------------------ | -------- |
-| `main` / `v1.2.x`  | ✅       |
-| `< 1.2` (tag lama) | ❌       |
+| Versi              | Status Dukungan       |
+| ------------------ | --------------------- |
+| `main` / `v1.3.x`  | Didukung              |
+| `< 1.3` (tag lama) | Tidak lagi diperbarui |
 
-## Melaporkan Kerentanan
+## Cara Melaporkan Kerentanan
 
-**Jangan** melaporkan kerentanan melalui issue publik.
+Jangan menulis laporan celah keamanan di issue publik. Laporkan secara privat lewat [GitHub Private Vulnerability Reporting](https://github.com/WidyatamaX/OpenFormu/security/advisories/new) pada tab **Security -> Advisories** di repositori ini.
 
-Gunakan fitur [GitHub Private Vulnerability Reporting](../../security/advisories/new) pada tab **Security → Advisories** repositori ini dengan menyertakan:
+Sertakan informasi berikut agar penelusuran lebih cepat:
 
-- Deskripsi dan dampak kerentanan
-- Langkah reproduksi / proof-of-concept
-- Versi/commit yang terdampak
-- Saran perbaikan (opsional)
+- Penjelasan celah dan potensi dampaknya
+- Langkah reproduksi atau contoh berkas pemicu
+- Versi aplikasi atau hash commit yang terdampak
+- Saran perbaikan jika sudah ada
 
-## Proses
+## Penanganan Laporan
 
-- Konfirmasi penerimaan dalam **72 jam**.
-- Penilaian awal dalam **7 hari**.
-- Perbaikan dan advisory dipublikasikan setelah patch tersedia; pelapor akan dikreditkan bila berkenan.
+Laporan yang masuk akan dikonfirmasi maksimal dalam 72 jam, dengan penilaian awal dalam 7 hari. Setelah perbaikan siap, advisory dipublikasikan bersama catatan rilis, dan nama pelapor dicantumkan bila berkenan.
 
-## Ruang Lingkup Khusus
+## Area yang Relevan
 
-Karena OpenFormu berjalan sepenuhnya di sisi klien, area yang relevan meliputi: XSS melalui data impor (JSON/CSV), _supply-chain_ dependensi npm, integritas file WASM, dan cache Service Worker.
+Karena OpenFormu berjalan penuh di sisi klien tanpa server backend, fokus keamanan utama mencakup potensi XSS lewat impor berkas pengguna (`.feed.json`, CSV, TSV), keamanan rantai pasok dependensi npm/Rust/Gradle, integritas berkas `highs.wasm`, serta penanganan cache Service Worker.
 
-## Kebijakan Code Signing
+## Tanda Tangan Digital Rilis
 
-Kebijakan tanda tangan digital rilis biner resmi dan prosedur pencabutan sertifikat didokumentasikan di [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+Aturan tanda tangan kode untuk biner rilis resmi dan prosedur pencabutan sertifikat dicatat di [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
