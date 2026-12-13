@@ -144,6 +144,23 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.4.0" date="2026-12-13">
+      <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.4.0</url>
+      <description>
+        <p>
+          Cross-platform interface and performance release introducing 6 WCAG 2.1 Light/Dark color
+          palettes, three UI density modes (Standar, Enhance, Profesional), 8-language localization,
+          virtualized 355-feed tables, lazy-loaded PDF/XLSX export bundles, and calibrated
+          single-target crude fiber and nutrient-basis accuracy.
+        </p>
+        <ul>
+          <li>Expanded color themes to 6 WCAG 2.1 verified Light/Dark palettes and updated UI modes to Standar, Enhance (Solid Glass), and Profesional</li>
+          <li>Added 8-language interface localization (id, en, es, fr, de, zh-CN, ja, ko), direct Recipe Import, Reset confirmation, and custom-ingredient deletion</li>
+          <li>Unified 8-class feed virtualization with @tanstack/react-virtual, lazy-loaded PDF/XLSX export chunks, and improved Android WebView touch gestures</li>
+          <li>Calibrated single-target crude fiber bands, Indonesian thousand-separator parsing, mixed-basis edit protection, custom nutrient defaultBasis handling, and strict 0% P1 validation sync</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.3.1" date="2026-12-06">
       <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.3.1</url>
       <description>

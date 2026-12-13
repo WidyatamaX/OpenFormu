@@ -13,7 +13,7 @@ Dokumen ini merangkum konfigurasi Android **OpenFormu**, draf resep `metadata/io
 
 ## Langkah Pengajuan ke `fdroiddata`
 
-1. Pastikan seluruh perubahan dan metadata Fastlane sudah di-merge ke `main`, lalu buat dan push tag rilis (misalnya `v1.3.1` dengan `versionCode 16` sesuai `android/app/build.gradle`).
+1. Pastikan seluruh perubahan dan metadata Fastlane sudah di-merge ke `main`, lalu buat dan push tag rilis (misalnya `v1.4.0` dengan `versionCode 17` sesuai `android/app/build.gradle`).
 2. Masuk ke [GitLab F-Droid](https://gitlab.com/fdroid) lalu fork repositori `fdroid/fdroiddata`.
 3. Buat branch baru (misalnya `add-openformu`) dan tambahkan berkas `metadata/io.github.widyatamax.openformu.yml` mengikuti draf di bawah ini, sesuaikan `commit`, `versionName`, dan `versionCode` dengan tag rilis terbaru.
 4. Buka Merge Request ke `fdroid/fdroiddata` dan pantau hasil pemindaian CI serta catatan maintainer.
@@ -36,9 +36,9 @@ RepoType: git
 Repo: https://github.com/WidyatamaX/OpenFormu.git
 
 Builds:
-  - versionName: 1.3.1
-    versionCode: 16
-    commit: v1.3.1
+  - versionName: 1.4.0
+    versionCode: 17
+    commit: v1.4.0
     subdir: android/app
     sudo:
       - curl -Lo /tmp/node.tar.gz https://nodejs.org/download/release/v22.14.0/node-v22.14.0-linux-x64.tar.gz
@@ -66,8 +66,8 @@ Builds:
 
 AutoUpdateMode: Version v%v
 UpdateCheckMode: Tags
-CurrentVersion: 1.3.1
-CurrentVersionCode: 16
+CurrentVersion: 1.4.0
+CurrentVersionCode: 17
 ```
 
 Catatan penting saat peninjauan:

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generator Booklet Panduan Lengkap OpenFormu v1.3.1 (HTML + CSS + SVG + Retina Screenshots -> Edge Skia/PDF).
+ * Generator Booklet Panduan Lengkap OpenFormu v1.4.0 (HTML + CSS + SVG + Retina Screenshots -> Edge Skia/PDF).
  *
  * Penggunaan:
  *   node scripts/generate-guidebook-v1.mjs --shots-dir="<folder-png>"
@@ -99,7 +99,7 @@ function pageFrame(pageNum, totalPages, innerHtml) {
   return `
   <section class="page">
     <header class="run-head">
-      <span>OpenFormu v1.3.1 · Panduan Penggunaan &amp; Referensi Formulasi Pakan</span>
+      <span>OpenFormu v1.4.0 · Panduan Penggunaan &amp; Referensi Formulasi Pakan</span>
       <span>100% Offline · HiGHS WebAssembly</span>
     </header>
     <div class="page-body">
@@ -136,7 +136,7 @@ const pages = [
           <div class="cover-sub">Aplikasi Formulasi Ransum Pakan Ternak Offline</div>
         </div>
       </div>
-      <div class="cover-pill">Edisi Resmi · v1.3.1</div>
+      <div class="cover-pill">Edisi Resmi · v1.4.0</div>
     </div>
 
     <div class="cover-divider"></div>
@@ -172,7 +172,7 @@ const pages = [
       </div>
 
       <div class="cover-callout">
-        <div class="cover-callout-title">Cakupan isi panduan edisi v1.3.1</div>
+        <div class="cover-callout-title">Cakupan isi panduan edisi v1.4.0</div>
         <p>
           (1) Cara kerja mesin hitung offline dan garis pengaman perhitungan ·
           (2) Perbedaan As-Fed vs BK dan pemilihan 5 Mode Optimasi ·
@@ -196,7 +196,7 @@ const pages = [
     `
     <div class="chapter-banner">
       <div class="ch-eyebrow">NAVIGASI BUKU PANDUAN</div>
-      <h2>Daftar Isi Edisi v1.3.1</h2>
+      <h2>Daftar Isi Edisi v1.4.0</h2>
     </div>
 
     <div class="toc-box">
@@ -262,7 +262,7 @@ const pages = [
     </div>
 
     <div class="info-box blue">
-      <div class="box-title">Pembaruan penting di edisi v1.3.1</div>
+      <div class="box-title">Pembaruan penting di edisi v1.4.0</div>
       <p>
         Edisi ini merangkum seluruh penyempurnaan terbaru OpenFormu: 355 bahan pakan terkalibrasi dan 166 profil ternak,
         kunci batas ketat <strong>0%</strong> pada prioritas <strong>P1</strong> serta parameter ANF/toksin walau Toleransi Target aktif,
@@ -1151,7 +1151,7 @@ const html = `<!doctype html>
 <html lang="id">
 <head>
 <meta charset="UTF-8" />
-<title>OpenFormu v1.3.1 - Booklet Panduan Lengkap</title>
+<title>OpenFormu v1.4.0 - Booklet Panduan Lengkap</title>
 <style>
   @page { size: A4 portrait; margin: 0; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -1384,7 +1384,7 @@ ${pages.join("\n")}
 const emitHtmlArg = process.argv.find((arg) => arg.startsWith("--emit-html="));
 const tmpHtml = emitHtmlArg
   ? path.resolve(emitHtmlArg.slice("--emit-html=".length).replace(/^["']|["']$/g, ""))
-  : path.join(os.tmpdir(), `openformu-booklet-v131-${Date.now()}.html`);
+  : path.join(os.tmpdir(), `openformu-booklet-v140-${Date.now()}.html`);
 fs.mkdirSync(path.dirname(tmpHtml), { recursive: true });
 fs.writeFileSync(tmpHtml, html, "utf8");
 const edgeBin = findEdgeBinary();

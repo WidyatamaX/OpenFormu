@@ -2,9 +2,9 @@
 
 Semua perubahan penting pada **OpenFormu** dicatat di halaman ini, diurutkan dari pembaruan paling baru ke rilis awal.
 
-## [Belum Dirilis]
+## [1.4.0] - 2026-12-13
 
-Perombakan antarmuka lintas perangkat, optimasi performa 60-120 FPS, kalibrasi ulang audit nutrisi dan solver, serta pembersihan dokumentasi repositori di atas basis `v1.3.1`.
+Rilis minor dengan pembaruan antarmuka lintas perangkat, optimasi performa 60-120 FPS, perbaikan akurasi audit nutrisi serta solver, dan pembaruan buku panduan serta dokumentasi publik.
 
 ### Antarmuka, Tema, dan Bahasa
 
