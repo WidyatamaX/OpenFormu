@@ -1477,6 +1477,45 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Flush 64px desktop header alignment matching DesktopSidebar h-[64px] brand header across all 3 display modes */
+@media (min-width: 1024px) {
+  .safe-area-header,
+  .safe-area-header.landscape-compact-header {
+    height: calc(64px + var(--safe-area-top));
+    min-height: calc(64px + var(--safe-area-top));
+    padding-top: var(--safe-area-top);
+    padding-bottom: 0;
+  }
+}
+
+/* Android / Mobile 1:1 horizontal sliding keep-alive carousel (3 primary panels) */
+.mobile-carousel-viewport {
+  position: relative;
+  flex: 1 1 0%;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.mobile-carousel-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+}
+
+.mobile-carousel-pane {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+  height: 100%;
+  contain: layout style paint;
+  overflow-x: hidden;
+}
+
 @media print {
   :root,
   [data-theme],

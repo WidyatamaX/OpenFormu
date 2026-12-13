@@ -50,8 +50,8 @@ export const GITHUB_PAGES_CATALOG_URL =
 export const GITHUB_RAW_CATALOG_URL =
   "https://raw.githubusercontent.com/WidyatamaX/OpenFormu/main/public/catalog/feeds-catalog.json";
 
-export const DEFAULT_SUPPORT_REDIRECT_URL = "https://widyatamax.github.io/OpenFormu/support.html";
-export const TRAKTEER_FALLBACK_URL = "https://trakteer.id/reza_widya_utama/tip?open=true";
+export const DEFAULT_SUPPORT_REDIRECT_URL = "https://trakteer.id/reza_widyatamax";
+export const TRAKTEER_FALLBACK_URL = "https://trakteer.id/reza_widyatamax";
 
 const STORAGE_CATALOG_VERSION_KEY = "openformu-catalog-version";
 const STORAGE_SUPPORT_URL_KEY = "openformu-support-url";
@@ -105,9 +105,15 @@ export function getEffectiveSupportUrl(): string {
   if (typeof window !== "undefined") {
     try {
       const cached = window.localStorage.getItem(STORAGE_SUPPORT_URL_KEY);
-      if (isSafeHttpsUrl(cached)) return cached;
+      if (
+        isSafeHttpsUrl(cached) &&
+        !cached.includes("reza_widya_utama") &&
+        !cached.endsWith("/OpenFormu/support.html")
+      ) {
+        return cached;
+      }
     } catch {
-      // Fallback to static GitHub Pages redirect.
+      // Fallback to official Trakteer support URL.
     }
   }
   return DEFAULT_SUPPORT_REDIRECT_URL;

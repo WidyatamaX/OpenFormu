@@ -178,21 +178,24 @@ describe("UI Enhancer (5 Palettes Stepper), Simplified Engine & Trakteer Integra
     }
   });
 
-  it("menampilkan tombol dukungan Trakteer dengan tautan aman di Sidebar maupun SettingsPage", async () => {
+  it("menampilkan tombol dukungan Trakteer dengan tautan https://trakteer.id/reza_widyatamax tanpa teks cendol di Sidebar maupun SettingsPage", async () => {
     const user = userEvent.setup();
     render(<App />);
 
+    expect(TRAKTEER_SUPPORT_URL).toBe("https://trakteer.id/reza_widyatamax");
     const sidebarTrakteer = screen.getByRole("link", { name: /Dukung via Trakteer/i });
-    expect(sidebarTrakteer).toHaveAttribute("href", TRAKTEER_SUPPORT_URL);
+    expect(sidebarTrakteer).toHaveAttribute("href", "https://trakteer.id/reza_widyatamax");
     expect(sidebarTrakteer).toHaveAttribute("target", "_blank");
     expect(sidebarTrakteer).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByText(/Traktir cendol/i)).not.toBeInTheDocument();
+    expect(sidebarTrakteer.getAttribute("title") ?? "").not.toMatch(/cendol/i);
 
     // Buka halaman Pengaturan dan pastikan kartu Trakteer juga tersedia di sana
     await user.click(screen.getAllByRole("button", { name: /Pengaturan/i })[0]!);
     const trakteerLinks = screen.getAllByRole("link", { name: /Dukung via Trakteer/i });
     expect(trakteerLinks.length).toBeGreaterThanOrEqual(2);
     for (const link of trakteerLinks) {
-      expect(link).toHaveAttribute("href", TRAKTEER_SUPPORT_URL);
+      expect(link).toHaveAttribute("href", "https://trakteer.id/reza_widyatamax");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
     }
   });

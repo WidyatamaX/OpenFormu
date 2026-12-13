@@ -21,10 +21,29 @@ export interface ResolveReleaseTargetInput {
   readonly startIndex: number;
   /** Horizontal release velocity in px/s (positive = right, negative = left). */
   readonly velocityPxPerSec: number;
+  /** Fraction of adjacent tab center distance required to advance without a flick (default 0.3). */
+  readonly distanceThresholdRatio?: number;
   /** Minimum release speed in px/s to trigger a directional flick to the adjacent tab. */
   readonly flickVelocityThreshold?: number;
   /** Minimum fraction of tab width moved in flick direction to count as an intentional flick. */
   readonly minFlickDisplacementRatio?: number;
+}
+
+export interface ResolveCarouselSwipeTargetInput {
+  /** Current continuous carousel progress in pane units (0 = Formulasi, 1 = Bahan, 2 = Resep). */
+  readonly currentProgress: number;
+  /** Primary pane index where the swipe started. */
+  readonly startIndex: number;
+  /** Highest valid primary pane index (e.g. 2 for 3 primary panes). */
+  readonly maxIndex: number;
+  /** Release velocity in panes/second (positive = toward next pane / swiping left). */
+  readonly velocityProgressPerSec: number;
+  /** Fraction of pane width required to switch without a fast flick (default 0.30). */
+  readonly distanceThreshold?: number;
+  /** Minimum flick speed in panes/second to advance one pane (default 1.05). */
+  readonly flickVelocityThreshold?: number;
+  /** Minimum displacement in panes required for a flick to count (default 0.06). */
+  readonly minFlickDisplacement?: number;
 }
 
 export interface PillStretchFrame {
@@ -33,8 +52,12 @@ export interface PillStretchFrame {
   readonly leadOffsetPx: number;
 }
 
+const DEFAULT_DISTANCE_THRESHOLD_RATIO = 0.3;
 const DEFAULT_FLICK_VELOCITY_PX_S = 380;
 const DEFAULT_MIN_FLICK_DISPLACEMENT_RATIO = 0.12;
+const DEFAULT_CAROUSEL_DISTANCE_THRESHOLD = 0.3;
+const DEFAULT_CAROUSEL_FLICK_VELOCITY = 1.05;
+const DEFAULT_CAROUSEL_MIN_FLICK_DISP = 0.06;
 const DRAG_SLOP_PX = 4.5;
 const RUBBER_BAND_ELASTICITY = 0.22;
 const RUBBER_BAND_MAX_OVER_PX = 18;
@@ -77,11 +100,42 @@ export function resolveNavPillSlotIndex(
 }
 
 /**
- * Pure release-target resolver for the bottom navigation pill.
- * - Primary rule: lands on the tab under the pill center (i.e. passed >50% of tab width).
- * - Velocity flick rule: if still over the starting tab on release, a deliberate flick
- *   exceeding `flickVelocityThreshold` advances one tab in the flick direction.
- * - Never overshoots past an explicit destination tab when dragging across multiple tabs.
+ * Continuously interpolates the pill's primary-axis size (e.g. sidebar height between 60px and 40px)
+ * as `pillCenter` moves across variable-sized slots, eliminating abrupt size jumps during drag.
+ */
+export function interpolateNavPillSize(pillCenter: number, tabs: readonly NavTabRect[]): number {
+  if (tabs.length === 0) return 0;
+  if (tabs.length === 1) return tabs[0]!.width;
+
+  const first = tabs[0]!;
+  const firstCenter = first.left + first.width * 0.5;
+  if (pillCenter <= firstCenter) return first.width;
+
+  const last = tabs[tabs.length - 1]!;
+  const lastCenter = last.left + last.width * 0.5;
+  if (pillCenter >= lastCenter) return last.width;
+
+  for (let i = 0; i < tabs.length - 1; i += 1) {
+    const cur = tabs[i]!;
+    const next = tabs[i + 1]!;
+    const curCenter = cur.left + cur.width * 0.5;
+    const nextCenter = next.left + next.width * 0.5;
+    if (pillCenter <= nextCenter) {
+      const span = Math.max(0.001, nextCenter - curCenter);
+      const t = clamp((pillCenter - curCenter) / span, 0, 1);
+      return cur.width + (next.width - cur.width) * t;
+    }
+  }
+
+  return last.width;
+}
+
+/**
+ * Pure release-target resolver for navigation pills.
+ * - Multi-tab rule: if the pill center has already entered another slot's Voronoi cell, lands directly there.
+ * - Distance threshold rule: moving strictly past `distanceThresholdRatio` (default >30%) toward an adjacent
+ *   tab advances cleanly to that adjacent tab.
+ * - Velocity flick rule: a deliberate flick exceeding `flickVelocityThreshold` advances one tab in the flick direction.
  */
 export function resolveNavPillReleaseTarget({
   pillLeft,
@@ -89,6 +143,7 @@ export function resolveNavPillReleaseTarget({
   tabs,
   startIndex,
   velocityPxPerSec,
+  distanceThresholdRatio = DEFAULT_DISTANCE_THRESHOLD_RATIO,
   flickVelocityThreshold = DEFAULT_FLICK_VELOCITY_PX_S,
   minFlickDisplacementRatio = DEFAULT_MIN_FLICK_DISPLACEMENT_RATIO,
 }: ResolveReleaseTargetInput): number {
@@ -104,13 +159,27 @@ export function resolveNavPillReleaseTarget({
   const startTab = tabs[safeStart]!;
   const startCenter = startTab.left + startTab.width / 2;
   const displacement = pillCenter - startCenter;
-  const minDisp = Math.max(8, startTab.width * minFlickDisplacementRatio);
 
-  if (
-    Math.abs(velocityPxPerSec) >= flickVelocityThreshold &&
-    displacement * Math.sign(velocityPxPerSec) >= minDisp
-  ) {
-    return clamp(safeStart + Math.sign(velocityPxPerSec), 0, tabs.length - 1);
+  if (Math.abs(displacement) > 0.001) {
+    const dir = Math.sign(displacement);
+    const adjIndex = clamp(safeStart + dir, 0, tabs.length - 1);
+    if (adjIndex !== safeStart) {
+      const adjTab = tabs[adjIndex]!;
+      const adjCenter = adjTab.left + adjTab.width / 2;
+      const stepDist = Math.max(1, Math.abs(adjCenter - startCenter));
+
+      if (Math.abs(displacement) > stepDist * distanceThresholdRatio + 0.001) {
+        return adjIndex;
+      }
+
+      const minDisp = Math.max(8, startTab.width * minFlickDisplacementRatio);
+      if (
+        Math.abs(velocityPxPerSec) >= flickVelocityThreshold &&
+        displacement * Math.sign(velocityPxPerSec) >= minDisp
+      ) {
+        return adjIndex;
+      }
+    }
   }
 
   return safeStart;
@@ -138,6 +207,190 @@ export function applyNavRubberBand(
     );
   }
   return rawX;
+}
+
+/**
+ * Smooth elastic rubber-band in continuous carousel pane progress units (e.g. `[0, 2]`).
+ */
+export function applyCarouselRubberBand(
+  rawProgress: number,
+  minProgress: number,
+  maxProgress: number,
+  maxOver = 0.16,
+  elasticity = 0.32,
+): number {
+  if (rawProgress < minProgress) {
+    const over = minProgress - rawProgress;
+    return minProgress - maxOver * Math.tanh((over * elasticity) / maxOver);
+  }
+  if (rawProgress > maxProgress) {
+    const over = rawProgress - maxProgress;
+    return maxProgress + maxOver * Math.tanh((over * elasticity) / maxOver);
+  }
+  return rawProgress;
+}
+
+/**
+ * Maps a bottom-nav pill position to continuous primary-pane carousel progress in `[..., primaryCount - 1]`.
+ * Moving past the last primary tab toward the overflow Menu slot clamps the carousel cleanly at `primaryCount - 1`
+ * so the content area never slides into blank space past the final primary panel.
+ */
+export function pillLeftToCarouselProgress(
+  pillLeft: number,
+  pillWidth: number,
+  tabs: readonly NavTabRect[],
+  primaryCount = 3,
+): number {
+  const usableCount = Math.min(primaryCount, tabs.length);
+  if (usableCount <= 1) return 0;
+
+  const pillCenter = pillLeft + pillWidth * 0.5;
+  const first = tabs[0]!;
+  const second = tabs[1]!;
+  const firstCenter = first.left + first.width * 0.5;
+  const secondCenter = second.left + second.width * 0.5;
+  const firstStep = Math.max(1, secondCenter - firstCenter);
+
+  if (pillCenter < firstCenter) {
+    return (pillCenter - firstCenter) / firstStep;
+  }
+
+  const lastIdx = usableCount - 1;
+  const last = tabs[lastIdx]!;
+  const lastCenter = last.left + last.width * 0.5;
+  if (pillCenter >= lastCenter) {
+    return lastIdx;
+  }
+
+  for (let i = 0; i < lastIdx; i += 1) {
+    const cur = tabs[i]!;
+    const next = tabs[i + 1]!;
+    const curCenter = cur.left + cur.width * 0.5;
+    const nextCenter = next.left + next.width * 0.5;
+    if (pillCenter <= nextCenter) {
+      const span = Math.max(1, nextCenter - curCenter);
+      return i + (pillCenter - curCenter) / span;
+    }
+  }
+
+  return lastIdx;
+}
+
+/**
+ * Maps continuous primary-pane carousel progress (including gentle edge rubber-band)
+ * to track-local pill `left` coordinates in pixels for 1:1 bottom-nav synchronization.
+ */
+export function carouselProgressToPillLeft(
+  progress: number,
+  tabs: readonly NavTabRect[],
+  primaryCount = 3,
+): number {
+  const usableCount = Math.min(primaryCount, tabs.length);
+  if (usableCount === 0) return 0;
+  if (usableCount === 1) return tabs[0]!.left;
+
+  const lastIdx = usableCount - 1;
+  const first = tabs[0]!;
+  const second = tabs[1]!;
+  const firstCenter = first.left + first.width * 0.5;
+  const secondCenter = second.left + second.width * 0.5;
+  const firstStep = Math.max(1, secondCenter - firstCenter);
+
+  if (progress <= 0) {
+    const center = firstCenter + progress * firstStep;
+    return center - first.width * 0.5;
+  }
+
+  if (progress >= lastIdx) {
+    const prev = tabs[lastIdx - 1]!;
+    const last = tabs[lastIdx]!;
+    const prevCenter = prev.left + prev.width * 0.5;
+    const lastCenter = last.left + last.width * 0.5;
+    const lastStep = Math.max(1, lastCenter - prevCenter);
+    const center = lastCenter + (progress - lastIdx) * lastStep;
+    return center - last.width * 0.5;
+  }
+
+  const baseIdx = Math.floor(progress);
+  const frac = progress - baseIdx;
+  const cur = tabs[baseIdx]!;
+  const next = tabs[baseIdx + 1]!;
+  const curCenter = cur.left + cur.width * 0.5;
+  const nextCenter = next.left + next.width * 0.5;
+  const center = curCenter + (nextCenter - curCenter) * frac;
+  const width = cur.width + (next.width - cur.width) * frac;
+  return center - width * 0.5;
+}
+
+/**
+ * Pure release-target resolver for horizontal content-area carousel swipes (>30% threshold OR fast flick).
+ */
+export function resolveCarouselSwipeTarget({
+  currentProgress,
+  startIndex,
+  maxIndex,
+  velocityProgressPerSec,
+  distanceThreshold = DEFAULT_CAROUSEL_DISTANCE_THRESHOLD,
+  flickVelocityThreshold = DEFAULT_CAROUSEL_FLICK_VELOCITY,
+  minFlickDisplacement = DEFAULT_CAROUSEL_MIN_FLICK_DISP,
+}: ResolveCarouselSwipeTargetInput): number {
+  if (maxIndex <= 0) return 0;
+  const safeStart = clamp(Math.round(startIndex), 0, maxIndex);
+  const delta = currentProgress - safeStart;
+
+  if (Math.abs(delta) > distanceThreshold + 0.001) {
+    if (Math.abs(delta) >= 1.3) {
+      return clamp(Math.round(currentProgress), 0, maxIndex);
+    }
+    return clamp(safeStart + Math.sign(delta), 0, maxIndex);
+  }
+
+  if (
+    Math.abs(velocityProgressPerSec) >= flickVelocityThreshold &&
+    delta * Math.sign(velocityProgressPerSec) >= minFlickDisplacement
+  ) {
+    return clamp(safeStart + Math.sign(velocityProgressPerSec), 0, maxIndex);
+  }
+
+  return safeStart;
+}
+
+/**
+ * Returns true if a pointer gesture originating on `target` should NOT be captured by the
+ * horizontal content carousel (form controls, explicit opt-outs, or horizontally-scrollable tables/strips).
+ */
+export function shouldIgnoreCarouselSwipeTarget(
+  target: EventTarget | null,
+  stopBoundary: HTMLElement | null,
+): boolean {
+  if (!(target instanceof Element)) return false;
+  let el: Element | null = target;
+  while (el && el !== stopBoundary) {
+    const tag = el.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "OPTION") {
+      return true;
+    }
+    if (el instanceof HTMLElement && el.isContentEditable) {
+      return true;
+    }
+    if (
+      el.hasAttribute("data-swipe-ignore") ||
+      el.hasAttribute("data-nav-track") ||
+      el.getAttribute("role") === "slider"
+    ) {
+      return true;
+    }
+    if (el instanceof HTMLElement && el.scrollWidth > el.clientWidth + 2) {
+      if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+        const overflowX = window.getComputedStyle(el).overflowX;
+        if (overflowX === "auto" || overflowX === "scroll" || overflowX === "overlay") {
+          return true;
+        }
+      }
+    }
+    el = el.parentElement;
+  }
+  return false;
 }
 
 /**
@@ -188,6 +441,33 @@ export interface NavPillFlowEvent {
   readonly isDragRelease: boolean;
 }
 
+export interface NavPillMotionFrame {
+  /** Primary-axis offset (left for horizontal, top for vertical). */
+  readonly left: number;
+  /** Primary-axis size (width for horizontal, height for vertical). */
+  readonly width: number;
+  readonly velocityPxPerSec: number;
+  readonly tabs: readonly NavTabRect[];
+  /** True while actively dragging or springing; false once settled at rest. */
+  readonly active: boolean;
+}
+
+/**
+ * Shared zero-setState imperative sync bus connecting the mobile 3-panel content carousel
+ * and MobileBottomNav Liquid Glass pill for bidirectional 1:1 gesture & spring synchronization.
+ */
+export interface MobileCarouselSyncBus {
+  onPillMotionFrame:
+    ((progress: number, velocityProgressPerSec: number, active: boolean) => void) | null;
+  onCarouselMotionFrame:
+    ((progress: number, velocityProgressPerSec: number, dragging: boolean) => void) | null;
+  onCarouselReleaseSpring:
+    | ((targetSlotIndex: number, velocityProgressPerSec: number, isDragRelease: boolean) => void)
+    | null;
+  onCarouselSettle: ((targetSlotIndex: number) => void) | null;
+  ensurePrimaryTabsMounted: (() => void) | null;
+}
+
 export interface UseNavPillDragOptions {
   readonly trackRef: RefObject<HTMLElement | null>;
   readonly pillRef: RefObject<HTMLSpanElement | null>;
@@ -218,6 +498,8 @@ export interface UseNavPillDragOptions {
   readonly onDragFrame?: (frame: NavPillDragFrame) => void;
   /** Optional imperative spring launch hook on tap or drag release. Zero setState. */
   readonly onFlowLaunch?: (event: NavPillFlowEvent) => void;
+  /** Optional imperative per-frame motion hook fired during pill drag, spring, and settle. Zero setState. */
+  readonly onMotionFrame?: (frame: NavPillMotionFrame) => void;
 }
 
 export interface UseNavPillDragResult {
@@ -227,6 +509,22 @@ export interface UseNavPillDragResult {
   readonly shouldSuppressClick: () => boolean;
   /** True while the user is actively dragging the pill (reads ref, zero re-renders). */
   readonly isDraggingRef: RefObject<boolean>;
+  /** Synchronize the pill 1:1 from an external continuous carousel progress (0..primaryCount-1). */
+  readonly syncExternalProgress: (
+    progress: number,
+    velocityProgressPerSec: number,
+    dragging: boolean,
+    primaryCount?: number,
+  ) => void;
+  /** Notify the pill & WebGL Waterline that an external carousel release spring has started toward `targetSlot`. */
+  readonly commitExternalSpring: (
+    targetSlot: number,
+    velocityProgressPerSec: number,
+    isDragRelease: boolean,
+    primaryCount?: number,
+  ) => void;
+  /** Snap pill cleanly at rest after an external carousel spring settles on `targetSlot`. */
+  readonly settleExternalSlot: (targetSlot: number) => void;
 }
 
 interface VelocitySample {
@@ -287,8 +585,10 @@ export function useNavPillDrag({
   onGeometrySync,
   onDragFrame,
   onFlowLaunch,
+  onMotionFrame,
 }: UseNavPillDragOptions): UseNavPillDragResult {
   const isDraggingRef = useRef(false);
+  const externalDrivenRef = useRef(false);
 
   const tabsRef = useRef<NavTabRect[]>([]);
   const trackOriginRef = useRef(0);
@@ -296,6 +596,9 @@ export function useNavPillDrag({
 
   const springRef = useRef<SpringState>({ x: 0, v: 0 });
   const targetXRef = useRef(0);
+  const sizeSpringRef = useRef<SpringState>({ x: 0, v: 0 });
+  const targetSizeRef = useRef(0);
+  const baseDomSizeRef = useRef(0);
   const stretchVelStateRef = useRef<SpringState>({ x: 0, v: 0 });
   const dragVelocityRef = useRef(0);
   const modeRef = useRef<MotionMode>("idle");
@@ -323,6 +626,7 @@ export function useNavPillDrag({
     onGeometrySync,
     onDragFrame,
     onFlowLaunch,
+    onMotionFrame,
   });
   useLayoutEffect(() => {
     optionsRef.current = {
@@ -337,6 +641,7 @@ export function useNavPillDrag({
       onGeometrySync,
       onDragFrame,
       onFlowLaunch,
+      onMotionFrame,
     };
   }, [
     slotCount,
@@ -350,6 +655,7 @@ export function useNavPillDrag({
     onGeometrySync,
     onDragFrame,
     onFlowLaunch,
+    onMotionFrame,
   ]);
 
   const setWillChange = useCallback(
@@ -375,21 +681,37 @@ export function useNavPillDrag({
     modeRef.current = "idle";
     dragVelocityRef.current = 0;
     springRef.current.v = 0;
+    sizeSpringRef.current.v = 0;
     stretchVelStateRef.current.x = 0;
     stretchVelStateRef.current.v = 0;
     setWillChange(false);
   }, [setWillChange]);
 
+  const applyPillSize = useCallback(
+    (sizePx: number) => {
+      const pill = pillRef.current;
+      if (!pill || sizePx <= 0) return;
+      baseDomSizeRef.current = sizePx;
+      if (optionsRef.current.orientation === "vertical") {
+        pill.style.height = `${sizePx.toFixed(2)}px`;
+      } else {
+        pill.style.width = `${sizePx.toFixed(2)}px`;
+      }
+    },
+    [pillRef],
+  );
+
   const paintPill = useCallback(
-    (posPx: number, stretchVelocity: number) => {
+    (posPx: number, sizePx: number, stretchVelocity: number) => {
       const pill = pillRef.current;
       if (!pill) return;
       const tabs = tabsRef.current;
       const orient = optionsRef.current.orientation;
       const isVertical = orient === "vertical";
-      const slotSize = tabs[visualSlotRef.current]?.width ?? tabs[0]?.width ?? 0;
+      const fallbackSize = tabs[visualSlotRef.current]?.width ?? tabs[0]?.width ?? 0;
+      const effectiveSize = sizePx > 0 ? sizePx : fallbackSize;
 
-      if (!measuredRef.current || slotSize <= 0) {
+      if (!measuredRef.current || effectiveSize <= 0) {
         pill.style.transform = isVertical
           ? `translate3d(0, ${visualSlotRef.current * 100}%, 0)`
           : `translate3d(${visualSlotRef.current * 100}%, 0, 0)`;
@@ -401,39 +723,51 @@ export function useNavPillDrag({
 
       const { scaleX, scaleY, leadOffsetPx } = computePillStretch(
         stretchVelocity,
-        slotSize,
+        effectiveSize,
         stretchEnabled,
         orient,
       );
-      const drawPos = posPx + leadOffsetPx;
+
+      // GPU-composited size morph around transform-origin: center center (0 layout reflow per frame).
+      // Shifting translate by (effectiveSize - baseSize) * 0.5 aligns the scaled visual top/left to exact `posPx`.
+      const baseSize = baseDomSizeRef.current > 0 ? baseDomSizeRef.current : effectiveSize;
+      const morphScale = baseSize > 0 ? clamp(effectiveSize / baseSize, 0.25, 4) : 1;
+      const centerAlignedPos = posPx + (effectiveSize - baseSize) * 0.5;
+      const drawPos = centerAlignedPos + leadOffsetPx;
+
+      const finalScaleX = isVertical ? scaleX : scaleX * morphScale;
+      const finalScaleY = isVertical ? scaleY * morphScale : scaleY;
+
       const translate = isVertical
         ? `translate3d(0, ${drawPos.toFixed(2)}px, 0)`
         : `translate3d(${drawPos.toFixed(2)}px, 0, 0)`;
 
-      if (Math.abs(scaleX - 1) < 0.001 && Math.abs(scaleY - 1) < 0.001) {
+      if (Math.abs(finalScaleX - 1) < 0.001 && Math.abs(finalScaleY - 1) < 0.001) {
         pill.style.transform = translate;
       } else {
-        pill.style.transform = `${translate} scale3d(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)}, 1)`;
+        pill.style.transform = `${translate} scale3d(${finalScaleX.toFixed(4)}, ${finalScaleY.toFixed(4)}, 1)`;
       }
     },
     [pillRef],
   );
 
-  const applyPillSize = useCallback(
-    (sizePx: number) => {
-      const pill = pillRef.current;
-      if (!pill) return;
-      if (optionsRef.current.orientation === "vertical") {
-        pill.style.height = `${sizePx.toFixed(2)}px`;
-      } else {
-        pill.style.width = `${sizePx.toFixed(2)}px`;
-      }
+  const emitMotionFrame = useCallback(
+    (left: number, width: number, vel: number, active: boolean) => {
+      const tabs = tabsRef.current;
+      if (tabs.length === 0) return;
+      optionsRef.current.onMotionFrame?.({
+        left,
+        width,
+        velocityPxPerSec: vel,
+        tabs,
+        active,
+      });
     },
-    [pillRef],
+    [],
   );
 
   const snapPillToSlot = useCallback(
-    (slotIndex: number) => {
+    (slotIndex: number, emitMotion = true) => {
       const safeSlot = clamp(slotIndex, 0, Math.max(0, optionsRef.current.slotCount - 1));
       visualSlotRef.current = safeSlot;
       stopLoop();
@@ -441,13 +775,18 @@ export function useNavPillDrag({
       if (tab && measuredRef.current) {
         springRef.current.x = tab.left;
         targetXRef.current = tab.left;
+        sizeSpringRef.current.x = tab.width;
+        targetSizeRef.current = tab.width;
         applyPillSize(tab.width);
-        paintPill(tab.left, 0);
+        paintPill(tab.left, tab.width, 0);
+        if (emitMotion) {
+          emitMotionFrame(tab.left, tab.width, 0, false);
+        }
       } else {
-        paintPill(0, 0);
+        paintPill(0, 0, 0);
       }
     },
-    [applyPillSize, paintPill, stopLoop],
+    [applyPillSize, emitMotionFrame, paintPill, stopLoop],
   );
 
   const measureGeometry = useCallback(
@@ -509,13 +848,20 @@ export function useNavPillDrag({
 
       const activeTab = nextTabs[clamp(visualSlotRef.current, 0, nextTabs.length - 1)];
       if (activeTab) {
-        applyPillSize(activeTab.width);
-        if (syncPosition && !isDraggingRef.current && modeRef.current === "idle") {
+        const isIdle =
+          !isDraggingRef.current && !externalDrivenRef.current && modeRef.current === "idle";
+        if (isIdle || baseDomSizeRef.current <= 0) {
+          applyPillSize(activeTab.width);
+          sizeSpringRef.current.x = activeTab.width;
+          targetSizeRef.current = activeTab.width;
+        }
+        if (syncPosition && isIdle) {
           springRef.current.x = activeTab.left;
           targetXRef.current = activeTab.left;
-          paintPill(activeTab.left, 0);
+          paintPill(activeTab.left, activeTab.width, 0);
         } else if (modeRef.current === "release-spring" || modeRef.current === "tap-spring") {
           targetXRef.current = activeTab.left;
+          targetSizeRef.current = activeTab.width;
         }
         const pillRect = pill.getBoundingClientRect();
         optionsRef.current.onGeometrySync?.({
@@ -550,7 +896,7 @@ export function useNavPillDrag({
         const stretchTarget = stretchEnabled ? dragVelocityRef.current : 0;
         const stretchMoving = stepSpring(stretchVelStateRef.current, stretchTarget, 24, 0.78, dt);
 
-        paintPill(springRef.current.x, stretchVelStateRef.current.x);
+        paintPill(springRef.current.x, sizeSpringRef.current.x, stretchVelStateRef.current.x);
 
         if (
           stretchMoving ||
@@ -570,6 +916,13 @@ export function useNavPillDrag({
         const zeta = !isLiquid ? 1.0 : mode === "release-spring" ? 0.68 : 0.88;
 
         const posMoving = stepSpring(springRef.current, targetXRef.current, omega, zeta, dt);
+        const sizeMoving = stepSpring(
+          sizeSpringRef.current,
+          targetSizeRef.current,
+          omega,
+          zeta,
+          dt,
+        );
         const stretchTarget = stretchEnabled ? springRef.current.v * 0.72 : 0;
         const stretchMoving = stepSpring(stretchVelStateRef.current, stretchTarget, 26, 0.82, dt);
 
@@ -577,20 +930,31 @@ export function useNavPillDrag({
           !posMoving ||
           (Math.abs(springRef.current.x - targetXRef.current) < 0.25 &&
             Math.abs(springRef.current.v) < 6);
+        const sizeClose =
+          !sizeMoving ||
+          (Math.abs(sizeSpringRef.current.x - targetSizeRef.current) < 0.25 &&
+            Math.abs(sizeSpringRef.current.v) < 6);
         const stretchClose = !stretchMoving || Math.abs(stretchVelStateRef.current.x) < 6;
 
-        if (posClose && stretchClose) {
+        if (posClose && sizeClose && stretchClose) {
           springRef.current.x = targetXRef.current;
           springRef.current.v = 0;
+          sizeSpringRef.current.x = targetSizeRef.current;
+          sizeSpringRef.current.v = 0;
           stretchVelStateRef.current.x = 0;
           stretchVelStateRef.current.v = 0;
-          paintPill(targetXRef.current, 0);
+          if (Math.abs(baseDomSizeRef.current - targetSizeRef.current) > 0.25) {
+            applyPillSize(targetSizeRef.current);
+          }
+          paintPill(targetXRef.current, targetSizeRef.current, 0);
+          emitMotionFrame(targetXRef.current, targetSizeRef.current, 0, false);
           modeRef.current = "idle";
           setWillChange(false);
           return;
         }
 
-        paintPill(springRef.current.x, stretchVelStateRef.current.x);
+        paintPill(springRef.current.x, sizeSpringRef.current.x, stretchVelStateRef.current.x);
+        emitMotionFrame(springRef.current.x, sizeSpringRef.current.x, springRef.current.v, true);
         rafIdRef.current = window.requestAnimationFrame(runFrame);
         return;
       }
@@ -599,7 +963,7 @@ export function useNavPillDrag({
     };
 
     tickRef.current = runFrame;
-  }, [paintPill, setWillChange]);
+  }, [applyPillSize, emitMotionFrame, paintPill, setWillChange]);
 
   const ensureLoopRunning = useCallback(() => {
     if (rafIdRef.current || typeof window === "undefined") return;
@@ -607,20 +971,25 @@ export function useNavPillDrag({
       if (modeRef.current === "release-spring" || modeRef.current === "tap-spring") {
         springRef.current.x = targetXRef.current;
         springRef.current.v = 0;
+        sizeSpringRef.current.x = targetSizeRef.current;
+        sizeSpringRef.current.v = 0;
+        applyPillSize(targetSizeRef.current);
         modeRef.current = "idle";
       }
-      paintPill(springRef.current.x, 0);
+      paintPill(springRef.current.x, sizeSpringRef.current.x, 0);
+      emitMotionFrame(springRef.current.x, sizeSpringRef.current.x, 0, false);
       setWillChange(false);
       return;
     }
     lastFrameTsRef.current = performance.now();
     rafIdRef.current = window.requestAnimationFrame((now) => tickRef.current(now));
-  }, [paintPill, setWillChange]);
+  }, [applyPillSize, emitMotionFrame, paintPill, setWillChange]);
 
   const launchSpringToSlot = useCallback(
     (slotIndex: number, springKind: "release-spring" | "tap-spring", initialVelocity?: number) => {
       const safeSlot = clamp(slotIndex, 0, Math.max(0, optionsRef.current.slotCount - 1));
       visualSlotRef.current = safeSlot;
+      externalDrivenRef.current = false;
 
       const shouldAnimate = optionsRef.current.animate && !prefersReducedMotion();
       if (!measuredRef.current) {
@@ -633,16 +1002,25 @@ export function useNavPillDrag({
         return;
       }
 
-      applyPillSize(tab.width);
+      // Preserve current visual size so GPU scale morphs smoothly without frame-0 height blink
+      if (sizeSpringRef.current.x <= 0) {
+        sizeSpringRef.current.x = baseDomSizeRef.current > 0 ? baseDomSizeRef.current : tab.width;
+      }
+      if (baseDomSizeRef.current <= 0) {
+        applyPillSize(sizeSpringRef.current.x);
+      }
 
       targetXRef.current = tab.left;
+      targetSizeRef.current = tab.width;
       if (initialVelocity !== undefined) {
         springRef.current.v = clamp(initialVelocity, -2800, 2800);
       }
 
       if (
         Math.abs(springRef.current.x - tab.left) < 0.4 &&
+        Math.abs(sizeSpringRef.current.x - tab.width) < 0.4 &&
         Math.abs(springRef.current.v) < 8 &&
+        Math.abs(sizeSpringRef.current.v) < 8 &&
         Math.abs(stretchVelStateRef.current.x) < 8
       ) {
         snapPillToSlot(safeSlot);
@@ -775,12 +1153,128 @@ export function useNavPillDrag({
     };
   }, [layoutKey, measureGeometry, trackRef]);
 
+  const syncExternalProgress = useCallback(
+    (progress: number, velocityProgressPerSec: number, dragging: boolean, primaryCount = 3) => {
+      if (isDraggingRef.current) return;
+      if (!measuredRef.current) {
+        measureGeometry(false);
+      }
+      const tabs = tabsRef.current;
+      if (tabs.length === 0) return;
+
+      externalDrivenRef.current = true;
+      if (rafIdRef.current && typeof window !== "undefined") {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = 0;
+      }
+      modeRef.current = "idle";
+
+      const tabStep =
+        tabs.length >= 2
+          ? Math.max(
+              1,
+              tabs[1]!.left + tabs[1]!.width * 0.5 - (tabs[0]!.left + tabs[0]!.width * 0.5),
+            )
+          : (tabs[0]?.width ?? 90);
+      const pillLeft = carouselProgressToPillLeft(progress, tabs, primaryCount);
+      const clampedIdx = clamp(Math.round(progress), 0, Math.min(primaryCount, tabs.length) - 1);
+      const pillSize = tabs[clampedIdx]?.width ?? tabs[0]!.width;
+      const pillVel = clamp(velocityProgressPerSec * tabStep, -2800, 2800);
+
+      springRef.current.x = pillLeft;
+      springRef.current.v = pillVel;
+      targetXRef.current = pillLeft;
+      sizeSpringRef.current.x = pillSize;
+      targetSizeRef.current = pillSize;
+      if (baseDomSizeRef.current <= 0) {
+        applyPillSize(pillSize);
+      }
+
+      const track = trackRef.current;
+      if (track) {
+        if (dragging) {
+          track.dataset.dragging = "true";
+        } else {
+          delete track.dataset.dragging;
+        }
+      }
+      setWillChange(true);
+
+      const stretchEnabled =
+        optionsRef.current.animate && optionsRef.current.liquidPhysics && !prefersReducedMotion();
+      const targetStretch = stretchEnabled ? pillVel * 0.72 : 0;
+      stretchVelStateRef.current.x = stretchVelStateRef.current.x * 0.45 + targetStretch * 0.55;
+      paintPill(pillLeft, pillSize, stretchVelStateRef.current.x);
+
+      if (dragging) {
+        optionsRef.current.onDragFrame?.({
+          left: pillLeft,
+          width: pillSize,
+          velocityPxPerSec: pillVel,
+        });
+      }
+    },
+    [applyPillSize, measureGeometry, paintPill, setWillChange, trackRef],
+  );
+
+  const commitExternalSpring = useCallback(
+    (
+      targetSlot: number,
+      velocityProgressPerSec: number,
+      isDragRelease: boolean,
+      primaryCount = 3,
+    ) => {
+      if (isDraggingRef.current) return;
+      if (!measuredRef.current) {
+        measureGeometry(false);
+      }
+      const tabs = tabsRef.current;
+      const safeSlot = clamp(targetSlot, 0, Math.max(0, Math.min(primaryCount, tabs.length) - 1));
+      visualSlotRef.current = safeSlot;
+      externalDrivenRef.current = true;
+      if (safeSlot !== optionsRef.current.activeSlotIndex) {
+        registerPendingCommit(safeSlot);
+      }
+      const track = trackRef.current;
+      if (track) {
+        delete track.dataset.dragging;
+      }
+      const targetTab = tabs[safeSlot];
+      if (!targetTab) return;
+      const tabStep =
+        tabs.length >= 2
+          ? Math.max(
+              1,
+              tabs[1]!.left + tabs[1]!.width * 0.5 - (tabs[0]!.left + tabs[0]!.width * 0.5),
+            )
+          : targetTab.width;
+      optionsRef.current.onFlowLaunch?.({
+        targetTab,
+        initialVelocityPxPerSec: clamp(velocityProgressPerSec * tabStep, -2800, 2800),
+        isDragRelease,
+      });
+    },
+    [measureGeometry, registerPendingCommit, trackRef],
+  );
+
+  const settleExternalSlot = useCallback(
+    (targetSlot: number) => {
+      externalDrivenRef.current = false;
+      const track = trackRef.current;
+      if (track) {
+        delete track.dataset.dragging;
+      }
+      snapPillToSlot(targetSlot, false);
+    },
+    [snapPillToSlot, trackRef],
+  );
+
   // Reconcile external route changes -> pill cleanly without ever snapping back during transitions or drag
   useEffect(() => {
     const prevSlot = prevExternalSlotRef.current;
     prevExternalSlotRef.current = activeSlotIndex;
 
-    if (isDraggingRef.current) return;
+    if (isDraggingRef.current || externalDrivenRef.current) return;
 
     const pending = pendingCommitRef.current;
     if (pending) {
@@ -849,11 +1343,14 @@ export function useNavPillDrag({
       const clientCoord = isVertical ? event.clientY : event.clientX;
       const localPos = clientCoord - trackOriginRef.current;
       const currentSlot = clamp(visualSlotRef.current, 0, tabs.length - 1);
-      const pillSize = tabs[currentSlot]!.width;
+      const pillSize =
+        sizeSpringRef.current.x > 0 ? sizeSpringRef.current.x : tabs[currentSlot]!.width;
       const pillCenter = springRef.current.x + pillSize / 2;
       const startedInPill = Math.abs(localPos - pillCenter) <= pillSize * 0.65;
       const caughtInFlight =
         startedInPill && (modeRef.current === "release-spring" || modeRef.current === "tap-spring");
+
+      externalDrivenRef.current = false;
 
       if (caughtInFlight) {
         // Interrupt mid-flight spring right under the finger so the user catches the glass lens
@@ -863,6 +1360,7 @@ export function useNavPillDrag({
         }
         modeRef.current = "idle";
         springRef.current.v = 0;
+        sizeSpringRef.current.v = 0;
       }
 
       sessionRef.current = {
@@ -907,11 +1405,12 @@ export function useNavPillDrag({
 
       const firstTab = tabs[0]!;
       const lastTab = tabs[tabs.length - 1]!;
-      const pillSize =
-        tabs[session.hoveredSlot]?.width ?? tabs[session.startSlot]?.width ?? firstTab.width;
-      const rawPos = localPos - session.grabOffsetPx - pillSize / 2;
-      const maxPos = lastTab.left + Math.max(0, lastTab.width - pillSize);
-      const nextPos = applyNavRubberBand(rawPos, firstTab.left, maxPos);
+      const firstCenter = firstTab.left + firstTab.width * 0.5;
+      const lastCenter = lastTab.left + lastTab.width * 0.5;
+      const rawCenter = localPos - session.grabOffsetPx;
+      const clampedCenter = applyNavRubberBand(rawCenter, firstCenter, lastCenter);
+      const smoothSize = interpolateNavPillSize(clampedCenter, tabs);
+      const nextPos = clampedCenter - smoothSize * 0.5;
 
       const dtSec = Math.max(0.008, (now - session.lastTs) / 1000);
       const instVel = clamp((localPos - session.lastLocalX) / dtSec, -3000, 3000);
@@ -927,41 +1426,34 @@ export function useNavPillDrag({
         session.samples.shift();
       }
 
-      // 1:1 tracking position (zero easing while pointer down)
+      // 1:1 tracking position & continuous interpolated size (zero layout reflow while pointer down)
       springRef.current.x = nextPos;
       springRef.current.v = dragVelocityRef.current;
+      sizeSpringRef.current.x = smoothSize;
+      targetSizeRef.current = smoothSize;
 
-      const nextHovered = resolveNavPillSlotIndex(
-        nextPos + pillSize / 2,
-        tabs,
-        session.hoveredSlot,
-      );
+      const nextHovered = resolveNavPillSlotIndex(clampedCenter, tabs, session.hoveredSlot);
       if (nextHovered !== session.hoveredSlot) {
         session.hoveredSlot = nextHovered;
         visualSlotRef.current = nextHovered;
-        const hoveredSize = tabs[nextHovered]?.width;
-        if (hoveredSize !== undefined && Math.abs(hoveredSize - pillSize) > 0.5) {
-          applyPillSize(hoveredSize);
-        }
         optionsRef.current.onBoundaryCross?.(nextHovered);
         optionsRef.current.onHoverSlotChange?.(nextHovered);
       }
 
-      const activePillSize = tabs[session.hoveredSlot]?.width ?? pillSize;
       optionsRef.current.onDragFrame?.({
         left: nextPos,
-        width: activePillSize,
+        width: smoothSize,
         velocityPxPerSec: dragVelocityRef.current,
       });
+      emitMotionFrame(nextPos, smoothSize, dragVelocityRef.current, true);
 
       const stretchEnabled =
         optionsRef.current.animate && optionsRef.current.liquidPhysics && !prefersReducedMotion();
 
+      paintPill(nextPos, smoothSize, stretchEnabled ? stretchVelStateRef.current.x : 0);
       if (stretchEnabled) {
-        // Coalesce transform + stretch spring inside the self-stopping rAF loop
+        // Coalesce velocity stretch spring inside the self-stopping rAF loop
         ensureLoopRunning();
-      } else {
-        paintPill(nextPos, 0);
       }
     };
 
@@ -992,7 +1484,12 @@ export function useNavPillDrag({
 
       const tabs = tabsRef.current;
       const pillSize =
-        tabs[session.hoveredSlot]?.width ?? tabs[session.startSlot]?.width ?? tabs[0]?.width ?? 0;
+        sizeSpringRef.current.x > 0
+          ? sizeSpringRef.current.x
+          : (tabs[session.hoveredSlot]?.width ??
+            tabs[session.startSlot]?.width ??
+            tabs[0]?.width ??
+            0);
       const releaseVel = cancelled ? 0 : computeReleaseVelocity(session.samples, now);
 
       const targetSlot = cancelled
@@ -1040,10 +1537,10 @@ export function useNavPillDrag({
       track.removeEventListener("lostpointercapture", onLostPointerCapture);
     };
   }, [
-    applyPillSize,
     armClickSuppression,
     clearClickSuppression,
     clearPendingCommit,
+    emitMotionFrame,
     ensureLoopRunning,
     launchSpringToSlot,
     measureGeometry,
@@ -1066,5 +1563,523 @@ export function useNavPillDrag({
     animateToSlot,
     shouldSuppressClick,
     isDraggingRef,
+    syncExternalProgress,
+    commitExternalSpring,
+    settleExternalSlot,
   };
+}
+
+export interface UseMobileCarouselSwipeOptions {
+  readonly viewportRef: RefObject<HTMLDivElement | null>;
+  readonly trackRef: RefObject<HTMLDivElement | null>;
+  readonly enabled: boolean;
+  readonly activeIndex: number;
+  readonly paneCount: number;
+  readonly animate: boolean;
+  readonly liquidPhysics: boolean;
+  readonly syncBusRef: RefObject<MobileCarouselSyncBus>;
+  readonly onCommitIndex: (index: number) => void;
+}
+
+export interface UseMobileCarouselSwipeResult {
+  readonly shouldSuppressClick: () => boolean;
+}
+
+interface CarouselVelocitySample {
+  readonly p: number;
+  readonly t: number;
+}
+
+interface CarouselPointerSession {
+  readonly pointerId: number;
+  startX: number;
+  readonly startY: number;
+  readonly startProgress: number;
+  readonly startIndex: number;
+  readonly caughtInFlight: boolean;
+  lockedAxis: "x" | "y" | null;
+  lastProgress: number;
+  lastTs: number;
+  samples: CarouselVelocitySample[];
+}
+
+type CarouselMotionMode = "idle" | "content-drag" | "content-spring" | "pill-driven";
+
+const CAROUSEL_SLOP_PX = 8;
+
+/**
+ * GPU-composited, zero-setState 1:1 horizontal swipe + damped-spring controller for the mobile
+ * 3-panel primary carousel, bidirectionally synchronized with MobileBottomNav via `syncBusRef`.
+ */
+export function useMobileCarouselSwipe({
+  viewportRef,
+  trackRef,
+  enabled,
+  activeIndex,
+  paneCount,
+  animate,
+  liquidPhysics,
+  syncBusRef,
+  onCommitIndex,
+}: UseMobileCarouselSwipeOptions): UseMobileCarouselSwipeResult {
+  const viewportWidthRef = useRef(0);
+  const springRef = useRef<SpringState>({ x: activeIndex, v: 0 });
+  const targetRef = useRef(activeIndex);
+  const modeRef = useRef<CarouselMotionMode>("idle");
+  const rafIdRef = useRef(0);
+  const lastFrameTsRef = useRef(0);
+  const willChangeOnRef = useRef(false);
+  const sessionRef = useRef<CarouselPointerSession | null>(null);
+  const suppressClickRef = useRef(false);
+  const suppressTimerRef = useRef<number | null>(null);
+
+  const optionsRef = useRef({
+    enabled,
+    activeIndex,
+    paneCount,
+    animate,
+    liquidPhysics,
+    onCommitIndex,
+  });
+  useLayoutEffect(() => {
+    optionsRef.current = {
+      enabled,
+      activeIndex,
+      paneCount,
+      animate,
+      liquidPhysics,
+      onCommitIndex,
+    };
+  }, [enabled, activeIndex, paneCount, animate, liquidPhysics, onCommitIndex]);
+
+  const setWillChange = useCallback(
+    (active: boolean) => {
+      const track = trackRef.current;
+      if (!track) return;
+      if (active && !willChangeOnRef.current) {
+        track.style.willChange = "transform";
+        willChangeOnRef.current = true;
+      } else if (!active && willChangeOnRef.current) {
+        track.style.willChange = "";
+        willChangeOnRef.current = false;
+      }
+    },
+    [trackRef],
+  );
+
+  const readViewportWidth = useCallback((): number => {
+    if (viewportWidthRef.current > 0) return viewportWidthRef.current;
+    const vp = viewportRef.current;
+    const measured =
+      vp?.clientWidth ||
+      vp?.getBoundingClientRect().width ||
+      (typeof window !== "undefined" ? window.innerWidth : 390);
+    if (measured > 0) {
+      viewportWidthRef.current = measured;
+    }
+    return Math.max(1, measured || 390);
+  }, [viewportRef]);
+
+  const paintTrack = useCallback(
+    (progress: number) => {
+      const track = trackRef.current;
+      if (!track) return;
+      const width = readViewportWidth();
+      const tx = -progress * width;
+      track.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
+    },
+    [readViewportWidth, trackRef],
+  );
+
+  const cancelSpringLoop = useCallback(() => {
+    if (rafIdRef.current && typeof window !== "undefined") {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = 0;
+    }
+  }, []);
+
+  const clearClickSuppression = useCallback(() => {
+    suppressClickRef.current = false;
+    if (suppressTimerRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(suppressTimerRef.current);
+      suppressTimerRef.current = null;
+    }
+  }, []);
+
+  const armClickSuppression = useCallback(() => {
+    clearClickSuppression();
+    suppressClickRef.current = true;
+    if (typeof window !== "undefined") {
+      suppressTimerRef.current = window.setTimeout(() => {
+        suppressTimerRef.current = null;
+        suppressClickRef.current = false;
+      }, GHOST_CLICK_SUPPRESS_MS);
+    }
+  }, [clearClickSuppression]);
+
+  const shouldSuppressClick = useCallback(() => {
+    if (!suppressClickRef.current) return false;
+    clearClickSuppression();
+    return true;
+  }, [clearClickSuppression]);
+
+  const tickRef = useRef<(now: number) => void>(() => {});
+
+  useLayoutEffect(() => {
+    const runFrame = (now: number) => {
+      rafIdRef.current = 0;
+      if (modeRef.current !== "content-spring") {
+        setWillChange(false);
+        return;
+      }
+
+      const dt = Math.min(0.032, Math.max(0.004, (now - lastFrameTsRef.current) / 1000 || 0.016));
+      lastFrameTsRef.current = now;
+
+      const isLiquid = optionsRef.current.liquidPhysics;
+      const omega = isLiquid ? 25 : 34;
+      const zeta = isLiquid ? 0.82 : 1.0;
+
+      const moving = stepSpring(springRef.current, targetRef.current, omega, zeta, dt);
+      const settled =
+        !moving ||
+        (Math.abs(springRef.current.x - targetRef.current) < 0.0012 &&
+          Math.abs(springRef.current.v) < 0.015);
+
+      if (settled) {
+        const finalIndex = clamp(
+          Math.round(targetRef.current),
+          0,
+          Math.max(0, optionsRef.current.paneCount - 1),
+        );
+        springRef.current.x = finalIndex;
+        springRef.current.v = 0;
+        paintTrack(finalIndex);
+        modeRef.current = "idle";
+        setWillChange(false);
+        syncBusRef.current.onCarouselSettle?.(finalIndex);
+        return;
+      }
+
+      paintTrack(springRef.current.x);
+      syncBusRef.current.onCarouselMotionFrame?.(springRef.current.x, springRef.current.v, false);
+      rafIdRef.current = window.requestAnimationFrame(runFrame);
+    };
+
+    tickRef.current = runFrame;
+  }, [paintTrack, setWillChange, syncBusRef]);
+
+  const launchContentSpring = useCallback(
+    (targetIndex: number, initialVelProgress: number, notifyPill: boolean) => {
+      const maxIndex = Math.max(0, optionsRef.current.paneCount - 1);
+      const safeTarget = clamp(Math.round(targetIndex), 0, maxIndex);
+      targetRef.current = safeTarget;
+
+      const shouldAnimate = optionsRef.current.animate && !prefersReducedMotion();
+      if (
+        !shouldAnimate ||
+        typeof window === "undefined" ||
+        typeof window.requestAnimationFrame !== "function"
+      ) {
+        cancelSpringLoop();
+        springRef.current.x = safeTarget;
+        springRef.current.v = 0;
+        modeRef.current = "idle";
+        paintTrack(safeTarget);
+        setWillChange(false);
+        if (notifyPill) {
+          syncBusRef.current.onCarouselSettle?.(safeTarget);
+        }
+        return;
+      }
+
+      springRef.current.v = clamp(initialVelProgress, -9, 9);
+      modeRef.current = "content-spring";
+      setWillChange(true);
+      if (notifyPill) {
+        syncBusRef.current.onCarouselReleaseSpring?.(safeTarget, springRef.current.v, true);
+      }
+      if (!rafIdRef.current) {
+        lastFrameTsRef.current = performance.now();
+        rafIdRef.current = window.requestAnimationFrame((now) => tickRef.current(now));
+      }
+    },
+    [cancelSpringLoop, paintTrack, setWillChange, syncBusRef],
+  );
+
+  // Register bottom-bar pill -> carousel imperative listener (zero setState)
+  useEffect(() => {
+    const bus = syncBusRef.current;
+    bus.onPillMotionFrame = (progress, _velProgress, active) => {
+      if (!optionsRef.current.enabled) return;
+      if (modeRef.current === "content-drag") return;
+      cancelSpringLoop();
+      const maxIndex = Math.max(0, optionsRef.current.paneCount - 1);
+      const clampedProgress = clamp(progress, -0.18, maxIndex + 0.18);
+      springRef.current.x = clampedProgress;
+      springRef.current.v = 0;
+      targetRef.current = clampedProgress;
+      modeRef.current = active ? "pill-driven" : "idle";
+      setWillChange(active);
+      paintTrack(clampedProgress);
+    };
+    return () => {
+      bus.onPillMotionFrame = null;
+    };
+  }, [cancelSpringLoop, paintTrack, setWillChange, syncBusRef]);
+
+  // Measure viewport width via ResizeObserver and snap cleanly when carousel mounts/resizes
+  useLayoutEffect(() => {
+    if (!enabled) return undefined;
+    const viewport = viewportRef.current;
+    if (!viewport || typeof window === "undefined") return undefined;
+
+    const syncWidth = () => {
+      const w = viewport.clientWidth || viewport.getBoundingClientRect().width;
+      if (w > 0) {
+        viewportWidthRef.current = w;
+        paintTrack(springRef.current.x);
+      }
+    };
+
+    syncWidth();
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver === "function") {
+      ro = new ResizeObserver(syncWidth);
+      ro.observe(viewport);
+    }
+    window.addEventListener("resize", syncWidth, { passive: true });
+    window.addEventListener("orientationchange", syncWidth, { passive: true });
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", syncWidth);
+      window.removeEventListener("orientationchange", syncWidth);
+    };
+  }, [enabled, paintTrack, viewportRef]);
+
+  // Synchronize carousel when becoming enabled or when route changes externally (never fighting an active drag/spring)
+  useLayoutEffect(() => {
+    if (!enabled) {
+      cancelSpringLoop();
+      modeRef.current = "idle";
+      setWillChange(false);
+      return;
+    }
+    const maxIndex = Math.max(0, paneCount - 1);
+    const safeIndex = clamp(activeIndex, 0, maxIndex);
+    if (modeRef.current === "idle") {
+      springRef.current.x = safeIndex;
+      springRef.current.v = 0;
+      targetRef.current = safeIndex;
+      paintTrack(safeIndex);
+    }
+  }, [activeIndex, cancelSpringLoop, enabled, paintTrack, paneCount, setWillChange]);
+
+  // Passive content-area horizontal swipe listeners (`touch-action: pan-y` preserves vertical scroll)
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const viewport = viewportRef.current;
+    const track = trackRef.current;
+    if (!viewport || !track) return undefined;
+
+    const computeReleaseVelocity = (
+      samples: readonly CarouselVelocitySample[],
+      now: number,
+    ): number => {
+      if (samples.length < 2) return 0;
+      const latest = samples[samples.length - 1]!;
+      if (now - latest.t > VELOCITY_WINDOW_MS) return 0;
+      let oldest = samples[0]!;
+      for (let i = samples.length - 2; i >= 0; i -= 1) {
+        const s = samples[i]!;
+        oldest = s;
+        if (latest.t - s.t >= 24) break;
+      }
+      const dtSec = (latest.t - oldest.t) / 1000;
+      if (dtSec < 0.004) return springRef.current.v;
+      return clamp((latest.p - oldest.p) / dtSec, -9, 9);
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+      clearClickSuppression();
+      if (!optionsRef.current.enabled) return;
+      if (sessionRef.current !== null) return;
+      if (event.pointerType && event.isPrimary === false) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="dialog"], [data-sheet-dialog="true"]')
+      ) {
+        return;
+      }
+      if (shouldIgnoreCarouselSwipeTarget(event.target, viewport)) return;
+
+      const caughtInFlight = modeRef.current === "content-spring";
+      if (caughtInFlight) {
+        cancelSpringLoop();
+        modeRef.current = "idle";
+        springRef.current.v = 0;
+      }
+
+      const now = performance.now();
+      const maxIndex = Math.max(0, optionsRef.current.paneCount - 1);
+      const startProgress = clamp(springRef.current.x, 0, maxIndex);
+
+      sessionRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startProgress,
+        startIndex: clamp(Math.round(startProgress), 0, maxIndex),
+        caughtInFlight,
+        lockedAxis: null,
+        lastProgress: startProgress,
+        lastTs: now,
+        samples: [{ p: startProgress, t: now }],
+      };
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+      const session = sessionRef.current;
+      if (!session || session.pointerId !== event.pointerId) return;
+      if (session.lockedAxis === "y") return;
+
+      const dx = event.clientX - session.startX;
+      const dy = event.clientY - session.startY;
+
+      if (session.lockedAxis === null) {
+        if (Math.hypot(dx, dy) < CAROUSEL_SLOP_PX) return;
+        if (Math.abs(dy) >= Math.abs(dx) * 0.9) {
+          session.lockedAxis = "y";
+          return;
+        }
+        session.lockedAxis = "x";
+        session.startX += Math.sign(dx) * Math.min(Math.abs(dx), CAROUSEL_SLOP_PX);
+        modeRef.current = "content-drag";
+        track.dataset.carouselDragging = "true";
+        setWillChange(true);
+        syncBusRef.current.ensurePrimaryTabsMounted?.();
+        try {
+          viewport.setPointerCapture(event.pointerId);
+        } catch {
+          // Synthetic or unsupported pointer capture environments
+        }
+      }
+
+      const now = performance.now();
+      const width = readViewportWidth();
+      const maxIndex = Math.max(0, optionsRef.current.paneCount - 1);
+      const rawProgress = session.startProgress - (event.clientX - session.startX) / width;
+      const nextProgress = applyCarouselRubberBand(rawProgress, 0, maxIndex);
+
+      const dtSec = Math.max(0.008, (now - session.lastTs) / 1000);
+      const instVel = clamp((nextProgress - session.lastProgress) / dtSec, -10, 10);
+      const smoothedVel = springRef.current.v * 0.42 + instVel * 0.58;
+      session.lastProgress = nextProgress;
+      session.lastTs = now;
+
+      session.samples.push({ p: nextProgress, t: now });
+      while (
+        session.samples.length > 8 ||
+        (session.samples.length > 2 && now - session.samples[0]!.t > VELOCITY_WINDOW_MS)
+      ) {
+        session.samples.shift();
+      }
+
+      springRef.current.x = nextProgress;
+      springRef.current.v = smoothedVel;
+      paintTrack(nextProgress);
+      syncBusRef.current.onCarouselMotionFrame?.(nextProgress, smoothedVel, true);
+    };
+
+    const finishPointer = (event: PointerEvent, cancelled: boolean) => {
+      const session = sessionRef.current;
+      if (!session || session.pointerId !== event.pointerId) return;
+      sessionRef.current = null;
+
+      try {
+        if (viewport.hasPointerCapture(event.pointerId)) {
+          viewport.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // Ignore capture release errors
+      }
+
+      if (session.lockedAxis !== "x") {
+        if (session.caughtInFlight) {
+          launchContentSpring(optionsRef.current.activeIndex, 0, true);
+        }
+        return;
+      }
+
+      delete track.dataset.carouselDragging;
+      armClickSuppression();
+
+      const now = performance.now();
+      const maxIndex = Math.max(0, optionsRef.current.paneCount - 1);
+      const releaseVel = cancelled ? 0 : computeReleaseVelocity(session.samples, now);
+      const targetIndex = cancelled
+        ? clamp(optionsRef.current.activeIndex, 0, maxIndex)
+        : resolveCarouselSwipeTarget({
+            currentProgress: springRef.current.x,
+            startIndex: session.startIndex,
+            maxIndex,
+            velocityProgressPerSec: releaseVel,
+          });
+
+      if (!cancelled && targetIndex !== optionsRef.current.activeIndex) {
+        optionsRef.current.onCommitIndex(targetIndex);
+      }
+
+      launchContentSpring(targetIndex, releaseVel, true);
+    };
+
+    const onPointerUp = (event: PointerEvent) => finishPointer(event, false);
+    const onPointerCancel = (event: PointerEvent) => finishPointer(event, true);
+    const onLostPointerCapture = (event: PointerEvent) => {
+      if (
+        sessionRef.current?.pointerId === event.pointerId &&
+        sessionRef.current.lockedAxis === "x"
+      ) {
+        finishPointer(event, true);
+      }
+    };
+
+    viewport.addEventListener("pointerdown", onPointerDown, { passive: true });
+    viewport.addEventListener("pointermove", onPointerMove, { passive: true });
+    viewport.addEventListener("pointerup", onPointerUp, { passive: true });
+    viewport.addEventListener("pointercancel", onPointerCancel, { passive: true });
+    viewport.addEventListener("lostpointercapture", onLostPointerCapture, { passive: true });
+
+    return () => {
+      viewport.removeEventListener("pointerdown", onPointerDown);
+      viewport.removeEventListener("pointermove", onPointerMove);
+      viewport.removeEventListener("pointerup", onPointerUp);
+      viewport.removeEventListener("pointercancel", onPointerCancel);
+      viewport.removeEventListener("lostpointercapture", onLostPointerCapture);
+    };
+  }, [
+    armClickSuppression,
+    cancelSpringLoop,
+    clearClickSuppression,
+    enabled,
+    launchContentSpring,
+    paintTrack,
+    readViewportWidth,
+    setWillChange,
+    syncBusRef,
+    trackRef,
+    viewportRef,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      cancelSpringLoop();
+      clearClickSuppression();
+    };
+  }, [cancelSpringLoop, clearClickSuppression]);
+
+  return { shouldSuppressClick };
 }

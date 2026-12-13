@@ -6,13 +6,17 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type RefObject,
 } from "react";
 import { Calculator, FolderOpen, Menu, Wheat } from "lucide-react";
 import {
+  pillLeftToCarouselProgress,
   useNavPillDrag,
+  type MobileCarouselSyncBus,
   type NavPillDragFrame,
   type NavPillFlowEvent,
   type NavPillGeometrySnapshot,
+  type NavPillMotionFrame,
 } from "../../hooks/use-nav-pill-drag";
 import type { AppRoute } from "../../hooks/use-prototype-store";
 import { pickLang } from "../../i18n";
@@ -28,6 +32,8 @@ export interface MobileBottomNavProps {
   readonly onNavigate: (route: AppRoute) => void;
   readonly onOpenDrawer: () => void;
   readonly language: AppLanguage;
+  /** Optional zero-setState sync bus shared with the mobile 3-panel content carousel. */
+  readonly carouselSyncRef?: RefObject<MobileCarouselSyncBus> | undefined;
 }
 
 const PRIMARY_MOBILE_ROUTES: readonly AppRoute[] = ["formulation", "ingredients", "recipes"];
@@ -64,6 +70,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
   onNavigate,
   onOpenDrawer,
   language,
+  carouselSyncRef,
 }: MobileBottomNavProps) {
   const isOverflowRoute = !PRIMARY_MOBILE_ROUTES.includes(route);
   const themeCtx = useOptionalThemeContext();
@@ -259,7 +266,37 @@ export const MobileBottomNav = memo(function MobileBottomNav({
     [commitRouteOnce, onOpenDrawer, setMenuDragHover],
   );
 
-  const { animateToSlot, shouldSuppressClick } = useNavPillDrag({
+  const handleMotionFrame = useCallback(
+    (frame: NavPillMotionFrame) => {
+      const bus = carouselSyncRef?.current;
+      if (!bus?.onPillMotionFrame) return;
+      const progress = pillLeftToCarouselProgress(
+        frame.left,
+        frame.width,
+        frame.tabs,
+        PRIMARY_MOBILE_ROUTES.length,
+      );
+      const tabStep =
+        frame.tabs.length >= 2
+          ? Math.max(
+              1,
+              frame.tabs[1]!.left +
+                frame.tabs[1]!.width * 0.5 -
+                (frame.tabs[0]!.left + frame.tabs[0]!.width * 0.5),
+            )
+          : Math.max(1, frame.width);
+      bus.onPillMotionFrame(progress, frame.velocityPxPerSec / tabStep, frame.active);
+    },
+    [carouselSyncRef],
+  );
+
+  const {
+    animateToSlot,
+    shouldSuppressClick,
+    syncExternalProgress,
+    commitExternalSpring,
+    settleExternalSlot,
+  } = useNavPillDrag({
     trackRef,
     pillRef,
     slotCount: MOBILE_SLOT_COUNT,
@@ -273,11 +310,32 @@ export const MobileBottomNav = memo(function MobileBottomNav({
     onGeometrySync: handleGeometrySync,
     onDragFrame: handleDragFrame,
     onFlowLaunch: handleFlowLaunch,
+    onMotionFrame: handleMotionFrame,
   });
+
+  useEffect(() => {
+    const bus = carouselSyncRef?.current;
+    if (!bus) return undefined;
+    bus.onCarouselMotionFrame = (progress, velProgress, dragging) => {
+      syncExternalProgress(progress, velProgress, dragging, PRIMARY_MOBILE_ROUTES.length);
+    };
+    bus.onCarouselReleaseSpring = (targetSlot, velProgress, isDragRelease) => {
+      commitExternalSpring(targetSlot, velProgress, isDragRelease, PRIMARY_MOBILE_ROUTES.length);
+    };
+    bus.onCarouselSettle = (targetSlot) => {
+      settleExternalSlot(targetSlot);
+    };
+    return () => {
+      bus.onCarouselMotionFrame = null;
+      bus.onCarouselReleaseSpring = null;
+      bus.onCarouselSettle = null;
+    };
+  }, [carouselSyncRef, commitExternalSpring, settleExternalSlot, syncExternalProgress]);
 
   const handlePrimaryTap = (slotIndex: number, id: AppRoute) => {
     if (shouldSuppressClick()) return;
     hapticSelection();
+    carouselSyncRef?.current?.ensurePrimaryTabsMounted?.();
     if (id === route) {
       const g = geomRef.current;
       if (g.activeWidth > 0) {
@@ -334,6 +392,9 @@ export const MobileBottomNav = memo(function MobileBottomNav({
         ref={trackRef}
         data-nav-track="true"
         data-waterline-active={mountWaterline && waterlineReady ? "true" : undefined}
+        onPointerDownCapture={() => {
+          carouselSyncRef?.current?.ensurePrimaryTabsMounted?.();
+        }}
         onClickCapture={(event) => {
           if (!shouldSuppressClick()) return;
           event.preventDefault();

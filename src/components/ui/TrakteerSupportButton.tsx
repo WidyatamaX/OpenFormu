@@ -27,10 +27,10 @@ export function TrakteerSupportButton({
   const isAntiSlop = useOptionalThemeContext()?.uiMode === "profesional";
   const supportUrl = getEffectiveSupportUrl();
   const label = pickLang(language, "Dukung via Trakteer", "Support via Trakteer");
-  const subtitle = pickLang(
+  const supportTooltip = pickLang(
     language,
-    "Traktir cendol & dukung riset OpenFormu",
-    "Treat creator to cendol & support OpenFormu",
+    "Dukung pengembangan OpenFormu",
+    "Support OpenFormu development",
   );
 
   if (variant === "settings") {
@@ -156,7 +156,7 @@ export function TrakteerSupportButton({
       rel="noopener noreferrer"
       onClick={(e) => handleExternalLinkClick(e, supportUrl)}
       aria-label={label}
-      title={subtitle}
+      title={supportTooltip}
       className={cn(
         "group flex w-full items-center gap-2.5 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
         isAntiSlop
@@ -202,18 +202,6 @@ export function TrakteerSupportButton({
           )}
         >
           {label}
-        </span>
-        <span
-          className={cn(
-            "block truncate text-[9.5px] font-medium",
-            isAntiSlop
-              ? "text-[var(--text-secondary)]"
-              : isAdaptive
-                ? "text-amber-900/85 dark:text-amber-200/85"
-                : "text-amber-200/80",
-          )}
-        >
-          {pickLang(language, "Traktir cendol kreator", "Treat creator to cendol")}
         </span>
       </span>
       <ExternalLink

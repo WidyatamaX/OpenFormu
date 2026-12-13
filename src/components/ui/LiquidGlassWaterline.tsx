@@ -595,6 +595,7 @@ export const LiquidGlassWaterline = forwardRef<
         draggingRef.current ||
         Math.abs(head.vx) > 25 ||
         Math.abs(head.vy) > 25 ||
+        Math.abs(head.vh) > 15 ||
         Math.hypot(head.x - tail.x, head.y - tail.y) > 4
           ? 1
           : 0;
@@ -608,10 +609,14 @@ export const LiquidGlassWaterline = forwardRef<
         Math.abs(head.w - target.w) < 0.2 &&
         Math.abs(head.h - target.h) < 0.2 &&
         Math.abs(head.vx) < 2 &&
-        Math.abs(head.vy) < 2;
+        Math.abs(head.vy) < 2 &&
+        Math.abs(head.vw) < 2 &&
+        Math.abs(head.vh) < 2;
       const tailSettled =
         Math.abs(tail.x - head.x) < 0.25 &&
         Math.abs(tail.y - head.y) < 0.25 &&
+        Math.abs(tail.w - head.w) < 0.25 &&
+        Math.abs(tail.h - head.h) < 0.25 &&
         Math.abs(tail.vx) < 2 &&
         Math.abs(tail.vy) < 2;
       const effectsSettled =

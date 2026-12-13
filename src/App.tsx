@@ -30,6 +30,7 @@ import { ExportDialog } from "./components/recipes/ExportDialog";
 import { SaveRecipeDialog } from "./components/recipes/SaveRecipeDialog";
 import { SavedRecipesPage } from "./components/recipes/SavedRecipesPage";
 import { SettingsPage } from "./components/settings/SettingsPage";
+import { useMobileCarouselSwipe, type MobileCarouselSyncBus } from "./hooks/use-nav-pill-drag";
 import { usePrototypeStore, type AppRoute } from "./hooks/use-prototype-store";
 import { usePwaStatus } from "./hooks/use-pwa-status";
 import { getNextLanguage } from "./i18n";
@@ -39,6 +40,7 @@ import type { Ingredient } from "./types";
 import { downloadTextFile } from "./utils/download";
 import { isRuminantSpecies } from "./utils/species";
 
+const PRIMARY_MOBILE_ROUTES: readonly AppRoute[] = ["formulation", "ingredients", "recipes"];
 const KEEP_ALIVE_ROUTES: ReadonlySet<AppRoute> = new Set([
   "formulation",
   "ingredients",
@@ -54,6 +56,15 @@ const SCROLL_RESTORE_ROUTES: ReadonlySet<AppRoute> = new Set([
   "recipes",
 ]);
 const SCROLLABLE_CONTAINER_SELECTOR = ".custom-scrollbar, .workspace-main-scrollbar";
+const MOBILE_CAROUSEL_MAX_WIDTH = 768;
+
+function readIsMobileCarouselViewport(): boolean {
+  if (typeof window === "undefined") return false;
+  if (typeof window.innerWidth === "number" && window.innerWidth > 0) {
+    return window.innerWidth < MOBILE_CAROUSEL_MAX_WIDTH;
+  }
+  return false;
+}
 
 /**
  * Prevents hidden keep-alive route subtrees from re-rendering in the background
@@ -91,16 +102,80 @@ function AppContent() {
   const [resultSubTab, setResultSubTab] = useState<ResultSubTab>("batch");
   const [resultSpotlight, setResultSpotlight] = useState<ResultSpotlightTarget>(null);
   const [mobileStep, setMobileStep] = useState<MobileStep>("ingredients");
-  const [visitedKeepAliveRoutes, setVisitedKeepAliveRoutes] = useState<readonly AppRoute[]>([
-    "formulation",
-  ]);
+  const [isMobileCarouselViewport, setIsMobileCarouselViewport] = useState<boolean>(
+    readIsMobileCarouselViewport,
+  );
+  const [visitedKeepAliveRoutes, setVisitedKeepAliveRoutes] = useState<readonly AppRoute[]>(() =>
+    readIsMobileCarouselViewport() ? ["formulation", "ingredients", "recipes"] : ["formulation"],
+  );
   const savedRouteScrollsRef = useRef<Map<AppRoute, Map<HTMLElement, SavedScrollPosition>>>(
     new Map(),
   );
   const savedMainScrollRef = useRef<Map<AppRoute, number>>(new Map());
   const currentRouteRef = useRef<AppRoute>(store.route);
+  const carouselViewportRef = useRef<HTMLDivElement | null>(null);
+  const carouselTrackRef = useRef<HTMLDivElement | null>(null);
+  const carouselSyncRef = useRef<MobileCarouselSyncBus>({
+    onPillMotionFrame: null,
+    onCarouselMotionFrame: null,
+    onCarouselReleaseSpring: null,
+    onCarouselSettle: null,
+    ensurePrimaryTabsMounted: null,
+  });
   const themeSignature = `${themeCtx.uiMode}:${themeCtx.paletteId}:${themeCtx.resolvedMode}`;
   const paneThemeSigRef = useRef<Map<AppRoute, string>>(new Map());
+
+  const ensurePrimaryTabsMounted = useCallback(() => {
+    setVisitedKeepAliveRoutes((prev) => {
+      const next = [...prev];
+      let changed = false;
+      for (const tab of PRIMARY_MOBILE_ROUTES) {
+        if (!next.includes(tab)) {
+          next.push(tab);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
+  useEffect(() => {
+    const bus = carouselSyncRef.current;
+    bus.ensurePrimaryTabsMounted = ensurePrimaryTabsMounted;
+    return () => {
+      bus.ensurePrimaryTabsMounted = null;
+    };
+  }, [ensurePrimaryTabsMounted]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const syncViewport = () => {
+      const mobile = readIsMobileCarouselViewport();
+      setIsMobileCarouselViewport(mobile);
+      if (mobile) {
+        ensurePrimaryTabsMounted();
+      }
+    };
+    syncViewport();
+    window.addEventListener("resize", syncViewport, { passive: true });
+    let mql: MediaQueryList | null = null;
+    if (typeof window.matchMedia === "function") {
+      try {
+        mql = window.matchMedia(`(min-width: ${MOBILE_CAROUSEL_MAX_WIDTH}px)`);
+        if (typeof mql.addEventListener === "function") {
+          mql.addEventListener("change", syncViewport);
+        }
+      } catch {
+        mql = null;
+      }
+    }
+    return () => {
+      window.removeEventListener("resize", syncViewport);
+      if (mql && typeof mql.removeEventListener === "function") {
+        mql.removeEventListener("change", syncViewport);
+      }
+    };
+  }, [ensurePrimaryTabsMounted]);
 
   // When unhiding a keep-alive pane after a theme/mode/palette change, snap colors in 0ms
   // so content-visibility:hidden never interpolates from stale cached styles.
@@ -174,32 +249,48 @@ function AppContent() {
     };
   }, []);
 
-  const captureRouteScroll = useCallback((routeToCapture: AppRoute) => {
-    if (typeof document === "undefined" || !SCROLL_RESTORE_ROUTES.has(routeToCapture)) return;
-    if (routeToCapture !== "formulation") {
-      const mainEl = document.getElementById("main-content");
-      if (mainEl) {
-        savedMainScrollRef.current.set(routeToCapture, mainEl.scrollTop);
+  const primaryRouteIndex = PRIMARY_MOBILE_ROUTES.indexOf(store.route);
+  const isPrimaryRoute = primaryRouteIndex !== -1;
+  const activePrimaryIndex = isPrimaryRoute ? primaryRouteIndex : 0;
+  const mobileCarouselActive = isMobileCarouselViewport && isPrimaryRoute;
+  const isVisualEffectsOff =
+    themeCtx.motionEngine === "css_native" || themeCtx.renderingEngine === "crisp";
+  const isProfesionalMode = themeCtx.uiMode === "profesional";
+
+  const captureRouteScroll = useCallback(
+    (routeToCapture: AppRoute) => {
+      if (typeof document === "undefined" || !SCROLL_RESTORE_ROUTES.has(routeToCapture)) return;
+      if (isMobileCarouselViewport && PRIMARY_MOBILE_ROUTES.includes(routeToCapture)) {
+        // Each primary mobile carousel pane stays mounted with its own persistent scroll container.
+        return;
       }
-    }
-    const pane = document.querySelector<HTMLElement>(`[data-route-pane="${routeToCapture}"]`);
-    if (!pane || pane.dataset.routeActive === "false") return;
-    const map = new Map<HTMLElement, SavedScrollPosition>();
-    const candidates: HTMLElement[] = [
-      pane,
-      ...Array.from(pane.querySelectorAll<HTMLElement>(SCROLLABLE_CONTAINER_SELECTOR)),
-    ];
-    for (const el of candidates) {
-      if (el.scrollTop > 0 || el.scrollLeft > 0) {
-        map.set(el, { top: el.scrollTop, left: el.scrollLeft });
+      if (routeToCapture !== "formulation") {
+        const mainEl = document.getElementById("main-content");
+        if (mainEl) {
+          savedMainScrollRef.current.set(routeToCapture, mainEl.scrollTop);
+        }
       }
-    }
-    savedRouteScrollsRef.current.set(routeToCapture, map);
-  }, []);
+      const pane = document.querySelector<HTMLElement>(`[data-route-pane="${routeToCapture}"]`);
+      if (!pane || pane.dataset.routeActive === "false") return;
+      const map = new Map<HTMLElement, SavedScrollPosition>();
+      const candidates: HTMLElement[] = [
+        pane,
+        ...Array.from(pane.querySelectorAll<HTMLElement>(SCROLLABLE_CONTAINER_SELECTOR)),
+      ];
+      for (const el of candidates) {
+        if (el.scrollTop > 0 || el.scrollLeft > 0) {
+          map.set(el, { top: el.scrollTop, left: el.scrollLeft });
+        }
+      }
+      savedRouteScrollsRef.current.set(routeToCapture, map);
+    },
+    [isMobileCarouselViewport],
+  );
 
   useLayoutEffect(() => {
     currentRouteRef.current = store.route;
     if (typeof document === "undefined") return undefined;
+    if (mobileCarouselActive) return undefined;
 
     const mainEl = document.getElementById("main-content");
     const targetMainTop =
@@ -256,7 +347,7 @@ function AppContent() {
         cancelAnimationFrame(rafId);
       }
     };
-  }, [store.route]);
+  }, [mobileCarouselActive, store.route]);
 
   const storeSetRoute = store.setRoute;
 
@@ -275,6 +366,28 @@ function AppContent() {
     },
     [captureRouteScroll, storeSetRoute],
   );
+
+  const handleCarouselCommitIndex = useCallback(
+    (index: number) => {
+      const targetRoute = PRIMARY_MOBILE_ROUTES[index];
+      if (targetRoute) {
+        handleNavigate(targetRoute);
+      }
+    },
+    [handleNavigate],
+  );
+
+  const { shouldSuppressClick: shouldSuppressCarouselClick } = useMobileCarouselSwipe({
+    viewportRef: carouselViewportRef,
+    trackRef: carouselTrackRef,
+    enabled: mobileCarouselActive,
+    activeIndex: activePrimaryIndex,
+    paneCount: PRIMARY_MOBILE_ROUTES.length,
+    animate: !isVisualEffectsOff,
+    liquidPhysics: !isProfesionalMode && !isVisualEffectsOff,
+    syncBusRef: carouselSyncRef,
+    onCommitIndex: handleCarouselCommitIndex,
+  });
 
   const isKeepAliveMounted = (r: AppRoute) =>
     store.route === r || visitedKeepAliveRoutes.includes(r);
@@ -373,6 +486,57 @@ function AppContent() {
     });
   };
 
+  const formulationContent = (
+    <FormulationWorkbench
+      store={store}
+      resultSubTab={resultSubTab}
+      onResultSubTabChange={setResultSubTab}
+      mobileStep={mobileStep}
+      onMobileStepChange={setMobileStep}
+      spotlightTarget={resultSpotlight}
+      onClearSpotlight={handleClearSpotlight}
+      onOpenSaveDialog={handleOpenSaveDialog}
+      onOpenExportDialog={handleOpenExportDialog}
+      onOpenAddIngredient={handleOpenAddIngredient}
+    />
+  );
+
+  const ingredientsContent = (
+    <IngredientLibraryPage
+      ingredients={libraryIngredients}
+      allNutrients={store.allNutrients}
+      customNutrients={store.config.customNutrients ?? []}
+      language={store.preferences.language}
+      decimalPlaces={decimalPlaces}
+      simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
+      tableViewTier={
+        store.preferences.tableViewTier ??
+        (store.config.enableAdvanceNutrients ? "advanced" : "basic")
+      }
+      onChangeTableViewTier={store.setTableViewTier}
+      showNdf={store.config.showNdf === true}
+      showBetn={store.config.showBetn === true}
+      onToggleActive={store.toggleIngredientActive}
+      onOpenAdd={handleOpenAddIngredient}
+      onEditIngredient={handleEditDbIngredient}
+      onImportIngredients={store.importIngredients}
+    />
+  );
+
+  const recipesContent = (
+    <SavedRecipesPage
+      recipes={store.recipes}
+      nutrientsCatalog={store.allNutrients}
+      language={store.preferences.language}
+      decimalPlaces={decimalPlaces}
+      onLoadRecipe={handleLoadRecipe}
+      onOpenSaveCurrent={handleOpenSaveDialog}
+      onOpenExport={handleOpenExportDialog}
+      onImportFeedJson={store.importFeedJson}
+      onDeleteRecipe={store.deleteRecipe}
+    />
+  );
+
   return (
     <AppShell
       route={store.route}
@@ -391,67 +555,127 @@ function AppContent() {
       onInstallApp={() => {
         void pwa.installApp();
       }}
+      carouselSyncRef={carouselSyncRef}
+      mobileCarouselActive={mobileCarouselActive}
     >
-      {/* Keep-alive tabs: preserve cached layout/style via content-visibility:hidden (zero display:none stalls, zero focus/height leak) */}
-      {isKeepAliveMounted("formulation") && (
+      {/* Mobile (<768px): 3-panel keep-alive horizontal sliding carousel synced 1:1 with MobileBottomNav pill.
+          Desktop (>=768px): single active route pane with keep-alive content-visibility caching. */}
+      {isMobileCarouselViewport ? (
         <div
-          data-route-pane="formulation"
-          data-route-active={store.route === "formulation" ? "true" : "false"}
-          aria-hidden={store.route !== "formulation" || undefined}
-          inert={store.route !== "formulation"}
-          className={
-            store.route === "formulation"
-              ? "route-pane-enter flex h-full min-h-0 flex-col"
-              : "keep-alive-pane-hidden"
-          }
+          ref={carouselViewportRef}
+          data-mobile-carousel="true"
+          data-carousel-active={mobileCarouselActive ? "true" : "false"}
+          onClickCapture={(event) => {
+            if (!shouldSuppressCarouselClick()) return;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          aria-hidden={!mobileCarouselActive || undefined}
+          inert={!mobileCarouselActive}
+          className={mobileCarouselActive ? "mobile-carousel-viewport" : "keep-alive-pane-hidden"}
         >
-          <KeepAliveRouteFreeze active={store.route === "formulation"}>
-            <FormulationWorkbench
-              store={store}
-              resultSubTab={resultSubTab}
-              onResultSubTabChange={setResultSubTab}
-              mobileStep={mobileStep}
-              onMobileStepChange={setMobileStep}
-              spotlightTarget={resultSpotlight}
-              onClearSpotlight={handleClearSpotlight}
-              onOpenSaveDialog={handleOpenSaveDialog}
-              onOpenExportDialog={handleOpenExportDialog}
-              onOpenAddIngredient={handleOpenAddIngredient}
-            />
-          </KeepAliveRouteFreeze>
-        </div>
-      )}
+          <div
+            ref={carouselTrackRef}
+            data-mobile-carousel-track="true"
+            className="mobile-carousel-track"
+          >
+            <div
+              data-route-pane="formulation"
+              data-carousel-pane="0"
+              data-route-active={store.route === "formulation" ? "true" : "false"}
+              aria-hidden={store.route !== "formulation" || undefined}
+              inert={store.route !== "formulation"}
+              className="mobile-carousel-pane flex flex-col overflow-hidden"
+            >
+              {isKeepAliveMounted("formulation") && (
+                <KeepAliveRouteFreeze active={store.route === "formulation"}>
+                  {formulationContent}
+                </KeepAliveRouteFreeze>
+              )}
+            </div>
 
-      {isKeepAliveMounted("ingredients") && (
-        <div
-          data-route-pane="ingredients"
-          data-route-active={store.route === "ingredients" ? "true" : "false"}
-          aria-hidden={store.route !== "ingredients" || undefined}
-          inert={store.route !== "ingredients"}
-          className={store.route === "ingredients" ? "route-pane-enter" : "keep-alive-pane-hidden"}
-        >
-          <KeepAliveRouteFreeze active={store.route === "ingredients"}>
-            <IngredientLibraryPage
-              ingredients={libraryIngredients}
-              allNutrients={store.allNutrients}
-              customNutrients={store.config.customNutrients ?? []}
-              language={store.preferences.language}
-              decimalPlaces={decimalPlaces}
-              simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
-              tableViewTier={
-                store.preferences.tableViewTier ??
-                (store.config.enableAdvanceNutrients ? "advanced" : "basic")
-              }
-              onChangeTableViewTier={store.setTableViewTier}
-              showNdf={store.config.showNdf === true}
-              showBetn={store.config.showBetn === true}
-              onToggleActive={store.toggleIngredientActive}
-              onOpenAdd={handleOpenAddIngredient}
-              onEditIngredient={handleEditDbIngredient}
-              onImportIngredients={store.importIngredients}
-            />
-          </KeepAliveRouteFreeze>
+            <div
+              data-route-pane="ingredients"
+              data-carousel-pane="1"
+              data-route-active={store.route === "ingredients" ? "true" : "false"}
+              aria-hidden={store.route !== "ingredients" || undefined}
+              inert={store.route !== "ingredients"}
+              className="mobile-carousel-pane workspace-main-scrollbar mobile-scroll-y overflow-y-auto overscroll-y-contain pb-[calc(5.5rem+var(--safe-area-bottom))]"
+            >
+              {isKeepAliveMounted("ingredients") && (
+                <KeepAliveRouteFreeze active={store.route === "ingredients"}>
+                  {ingredientsContent}
+                </KeepAliveRouteFreeze>
+              )}
+            </div>
+
+            <div
+              data-route-pane="recipes"
+              data-carousel-pane="2"
+              data-route-active={store.route === "recipes" ? "true" : "false"}
+              aria-hidden={store.route !== "recipes" || undefined}
+              inert={store.route !== "recipes"}
+              className="mobile-carousel-pane workspace-main-scrollbar mobile-scroll-y overflow-y-auto overscroll-y-contain pb-[calc(5.5rem+var(--safe-area-bottom))]"
+            >
+              {isKeepAliveMounted("recipes") && (
+                <KeepAliveRouteFreeze active={store.route === "recipes"}>
+                  {recipesContent}
+                </KeepAliveRouteFreeze>
+              )}
+            </div>
+          </div>
         </div>
+      ) : (
+        <>
+          {/* Keep-alive tabs: preserve cached layout/style via content-visibility:hidden (zero display:none stalls, zero focus/height leak) */}
+          {isKeepAliveMounted("formulation") && (
+            <div
+              data-route-pane="formulation"
+              data-route-active={store.route === "formulation" ? "true" : "false"}
+              aria-hidden={store.route !== "formulation" || undefined}
+              inert={store.route !== "formulation"}
+              className={
+                store.route === "formulation"
+                  ? "route-pane-enter flex h-full min-h-0 flex-col"
+                  : "keep-alive-pane-hidden"
+              }
+            >
+              <KeepAliveRouteFreeze active={store.route === "formulation"}>
+                {formulationContent}
+              </KeepAliveRouteFreeze>
+            </div>
+          )}
+
+          {isKeepAliveMounted("ingredients") && (
+            <div
+              data-route-pane="ingredients"
+              data-route-active={store.route === "ingredients" ? "true" : "false"}
+              aria-hidden={store.route !== "ingredients" || undefined}
+              inert={store.route !== "ingredients"}
+              className={
+                store.route === "ingredients" ? "route-pane-enter" : "keep-alive-pane-hidden"
+              }
+            >
+              <KeepAliveRouteFreeze active={store.route === "ingredients"}>
+                {ingredientsContent}
+              </KeepAliveRouteFreeze>
+            </div>
+          )}
+
+          {isKeepAliveMounted("recipes") && (
+            <div
+              data-route-pane="recipes"
+              data-route-active={store.route === "recipes" ? "true" : "false"}
+              aria-hidden={store.route !== "recipes" || undefined}
+              inert={store.route !== "recipes"}
+              className={store.route === "recipes" ? "route-pane-enter" : "keep-alive-pane-hidden"}
+            >
+              <KeepAliveRouteFreeze active={store.route === "recipes"}>
+                {recipesContent}
+              </KeepAliveRouteFreeze>
+            </div>
+          )}
+        </>
       )}
 
       {isKeepAliveMounted("requirements") && (
@@ -477,30 +701,6 @@ function AppContent() {
                 store.addRequirement(req);
                 handleNavigate("formulation");
               }}
-            />
-          </KeepAliveRouteFreeze>
-        </div>
-      )}
-
-      {isKeepAliveMounted("recipes") && (
-        <div
-          data-route-pane="recipes"
-          data-route-active={store.route === "recipes" ? "true" : "false"}
-          aria-hidden={store.route !== "recipes" || undefined}
-          inert={store.route !== "recipes"}
-          className={store.route === "recipes" ? "route-pane-enter" : "keep-alive-pane-hidden"}
-        >
-          <KeepAliveRouteFreeze active={store.route === "recipes"}>
-            <SavedRecipesPage
-              recipes={store.recipes}
-              nutrientsCatalog={store.allNutrients}
-              language={store.preferences.language}
-              decimalPlaces={decimalPlaces}
-              onLoadRecipe={handleLoadRecipe}
-              onOpenSaveCurrent={handleOpenSaveDialog}
-              onOpenExport={handleOpenExportDialog}
-              onImportFeedJson={store.importFeedJson}
-              onDeleteRecipe={store.deleteRecipe}
             />
           </KeepAliveRouteFreeze>
         </div>

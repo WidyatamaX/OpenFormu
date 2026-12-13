@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Languages, Menu, Moon, Palette, RefreshCw, Sun } from "lucide-react";
 import { MotionConfig } from "motion/react";
@@ -9,6 +9,7 @@ import {
   useLiquidScrollTarget,
   type LiquidScrollFrame,
 } from "../../hooks/use-liquid-scroll";
+import type { MobileCarouselSyncBus } from "../../hooks/use-nav-pill-drag";
 import type { AppRoute } from "../../hooks/use-prototype-store";
 import { SUPPORTED_LANGUAGES, getLanguageMeta, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
@@ -35,6 +36,10 @@ export interface AppShellProps {
   readonly isInstalled?: boolean;
   readonly onApplyUpdate?: () => void;
   readonly onInstallApp?: () => void;
+  /** Optional zero-setState sync bus shared between the mobile 3-panel carousel and MobileBottomNav. */
+  readonly carouselSyncRef?: RefObject<MobileCarouselSyncBus> | undefined;
+  /** True when mobile (<768px) primary routes are rendered inside the independent-scroll sliding carousel. */
+  readonly mobileCarouselActive?: boolean | undefined;
   readonly children: ReactNode;
 }
 
@@ -57,6 +62,8 @@ export function AppShell({
   isOnline = true,
   needRefresh = false,
   onApplyUpdate,
+  carouselSyncRef,
+  mobileCarouselActive = false,
   children,
 }: AppShellProps) {
   const [drawerMode, setDrawerMode] = useState<"closed" | "mobile-secondary" | "tablet-all">(
@@ -116,7 +123,7 @@ export function AppShell({
 
   useLiquidScrollSource(
     mainScrollRef,
-    isEnhanced && !isInstantMode && route !== "formulation",
+    isEnhanced && !isInstantMode && !mobileCarouselActive && route !== "formulation",
     route,
   );
 
@@ -190,8 +197,9 @@ export function AppShell({
 
           <div className="workspace-canvas relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden overscroll-none">
             <header
+              data-app-header="true"
               className={cn(
-                "safe-area-header landscape-compact-header relative z-20 flex min-h-[54px] shrink-0 items-center justify-between gap-2 sm:gap-3",
+                "safe-area-header landscape-compact-header relative z-20 flex min-h-[54px] shrink-0 items-center justify-between gap-2 sm:gap-3 lg:h-[64px] lg:min-h-[64px]",
                 isEnhanced
                   ? "border-b border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] shadow-[inset_0_-1px_0_var(--glass-rim-top,transparent)]"
                   : isProfesional
@@ -452,9 +460,11 @@ export function AppShell({
               tabIndex={-1}
               className={cn(
                 "safe-area-main-x min-h-0 min-w-0 flex-1 overflow-x-hidden overscroll-contain focus:outline-none",
-                route === "formulation"
-                  ? "overflow-hidden"
-                  : "workspace-main-scrollbar touch-pan-y overflow-y-auto pb-[calc(5.5rem+var(--safe-area-bottom))] md:pb-4 lg:pb-0",
+                mobileCarouselActive
+                  ? "flex flex-col overflow-hidden"
+                  : route === "formulation"
+                    ? "overflow-hidden"
+                    : "workspace-main-scrollbar touch-pan-y overflow-y-auto pb-[calc(5.5rem+var(--safe-area-bottom))] md:pb-4 lg:pb-0",
               )}
             >
               {children}
@@ -467,6 +477,7 @@ export function AppShell({
           onNavigate={onNavigate}
           onOpenDrawer={handleOpenMobileDrawer}
           language={language}
+          carouselSyncRef={carouselSyncRef}
         />
 
         <MobileNavDrawer
