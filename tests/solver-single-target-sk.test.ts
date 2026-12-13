@@ -139,7 +139,7 @@ describe("Algoritma Internal Serat Kasar (SK / cf) Mode 1 Angka (Single Target)"
         expect(ruminantBand!.upperMediumCap).toBeNull();
         expect(ruminantBand!.overMediumObjCoeff).toBeNull();
         expect(ruminantBand!.underHighObjCoeff).toBeGreaterThan(0);
-        expect(ruminantBand!.overHighObjCoeff).toBeCloseTo(ruminantBand!.underHighObjCoeff, 8);
+        expect(ruminantBand!.overHighObjCoeff).toBeGreaterThan(0);
       }
     });
 

@@ -35,22 +35,28 @@ export const SINGLE_TARGET_CF_RUMINANT_BAND: SingleTargetFiberBandRatios = {
 
 /**
  * Pengali bobot penalti piecewise-linear relatif terhadap skala objektif aktif:
- * - `high` >> `medium` (rasio 10×) agar zona menengah atas (>93%–97% unggas) hanya dipakai bila zona utama tidak tercapai,
- *   dan zona luar (<83% / >97% unggas; <88% / >98% ruminansia) selalu mengalahkan deviasi lunak biaya maupun surplus nutrien lain (mis. LK),
- *   namun tetap ribuan hingga jutaan kali lebih kecil daripada penalti elastik Big-M (>= 50.000) sehingga tidak pernah merusak kelayakan nutrien lain.
+ * - Unggas: `high` (25×) >> `medium` (2.5×, tepat 10× lebih ringan) agar zona utama 83%–93% selalu menang atas
+ *   deviasi lunak biaya & surplus LK (mis. dedak/CPO), zona >93%–97% dipakai halus saat perlu, dan luar band (<83%/>97%)
+ *   ditolak kuat tanpa pernah menandingi penalti elastik Big-M (>= 50.000).
+ * - Ruminansia: sisi bawah (`<88%`, 15×) menarik kuat masuk 88%–98% tanpa mengorbankan mineral; sisi atas (`>98%`, 2.5×)
+ *   cukup kuat mengalahkan perbedaan biaya hijauan murah namun tidak pernah memaksa pelanggaran keseimbangan Ca/P/TDN
+ *   ketika himpunan bahan (mis. sapi perah produksi rendah) secara fisik tidak dapat memenuhi Ca & P sekaligus SK <= 98% T.
  */
-const GOAL_HIGH_PENALTY_MULTIPLIER = 25.0;
-const GOAL_MEDIUM_PENALTY_MULTIPLIER = 2.5;
+const POULTRY_GOAL_HIGH_PENALTY_MULTIPLIER = 25.0;
+const POULTRY_GOAL_MEDIUM_PENALTY_MULTIPLIER = 2.5;
+const RUMINANT_GOAL_UNDER_HIGH_MULTIPLIER = 15.0;
+const RUMINANT_GOAL_OVER_HIGH_MULTIPLIER = 2.5;
 const GOAL_P1_UPPER_PULL_MULTIPLIER = 0.65;
 
 /**
  * Skala penalti khusus Mode 5 (Chebyshev minimax):
  * - Cukup kuat di luar band agar deviasi SK luar-band mendominasi `D` (1.0) dari surplus lunak nutrien lain (mis. LK),
  *   sekaligus tetap ribuan kali lebih kecil daripada penalti elastik Big-M.
- * - `medium` (poultry >93%–97%) tepat 10× lebih ringan daripada `high`.
+ * - Unggas `medium` (>93%–97%) tepat 10× lebih ringan daripada `high`.
  */
-const CHEBYSHEV_HIGH_PENALTY_WEIGHT = 15.0;
-const CHEBYSHEV_MEDIUM_PENALTY_WEIGHT = 1.5;
+const POULTRY_CHEBYSHEV_HIGH_PENALTY_WEIGHT = 15.0;
+const POULTRY_CHEBYSHEV_MEDIUM_PENALTY_WEIGHT = 1.5;
+const RUMINANT_CHEBYSHEV_HIGH_PENALTY_WEIGHT = 5.0;
 
 export interface ComputeSingleTargetFiberBandInput {
   readonly singleTargetMode: boolean;
@@ -145,6 +151,10 @@ export function computeSingleTargetFiberBand(
     upperMediumMax !== null ? Math.max(EPS, upperMediumMax - primaryMax) : null;
 
   if (input.useChebyshev) {
+    const chebHighWeight =
+      commodity === "poultry"
+        ? POULTRY_CHEBYSHEV_HIGH_PENALTY_WEIGHT
+        : RUMINANT_CHEBYSHEV_HIGH_PENALTY_WEIGHT;
     return {
       commodity,
       target,
@@ -152,18 +162,27 @@ export function computeSingleTargetFiberBand(
       primaryMax,
       upperMediumMax,
       upperMediumCap,
-      underHighObjCoeff: CHEBYSHEV_HIGH_PENALTY_WEIGHT / scale,
-      overMediumObjCoeff: upperMediumCap !== null ? CHEBYSHEV_MEDIUM_PENALTY_WEIGHT / scale : null,
-      overHighObjCoeff: CHEBYSHEV_HIGH_PENALTY_WEIGHT / scale,
+      underHighObjCoeff: chebHighWeight / scale,
+      overMediumObjCoeff:
+        upperMediumCap !== null ? POULTRY_CHEBYSHEV_MEDIUM_PENALTY_WEIGHT / scale : null,
+      overHighObjCoeff: chebHighWeight / scale,
       p1UpperPullObjCoeff: null,
     };
   }
 
   const baseScale = Math.max(input.effGoalWeight, input.wCost * 1.5, 0.25);
-  const underHighObjCoeff = (baseScale * GOAL_HIGH_PENALTY_MULTIPLIER) / scale;
+  const underHighMult =
+    commodity === "poultry"
+      ? POULTRY_GOAL_HIGH_PENALTY_MULTIPLIER
+      : RUMINANT_GOAL_UNDER_HIGH_MULTIPLIER;
+  const overHighMult =
+    commodity === "poultry"
+      ? POULTRY_GOAL_HIGH_PENALTY_MULTIPLIER
+      : RUMINANT_GOAL_OVER_HIGH_MULTIPLIER;
+  const underHighObjCoeff = (baseScale * underHighMult) / scale;
   const overMediumObjCoeff =
-    upperMediumCap !== null ? (baseScale * GOAL_MEDIUM_PENALTY_MULTIPLIER) / scale : null;
-  const overHighObjCoeff = (baseScale * GOAL_HIGH_PENALTY_MULTIPLIER) / scale;
+    upperMediumCap !== null ? (baseScale * POULTRY_GOAL_MEDIUM_PENALTY_MULTIPLIER) / scale : null;
+  const overHighObjCoeff = (baseScale * overHighMult) / scale;
   const p1UpperPullObjCoeff =
     input.tier === "P1" ? (baseScale * GOAL_P1_UPPER_PULL_MULTIPLIER) / scale : null;
 

@@ -749,15 +749,30 @@ export function buildLpModel(
           target,
           constraint.idealTarget,
         );
+      const fiberBand = computeSingleTargetFiberBand({
+        singleTargetMode,
+        nutrientId: constraint.nutrientId,
+        isUpperOnly,
+        target,
+        species: requirement.species,
+        tier,
+        useChebyshev: false,
+        effGoalWeight,
+        wCost,
+      });
       // Untuk batas maksimal (SK/cf & max-only non-ANF): kelebihan di atas max ditolak kuat,
       // sedangkan tarikan ke bawah mendekati target aktif penuh untuk ruminansia/non-plafon,
       // dan pada SK broiler tetap fisiologis rendah di P3–P5 namun mengikuti P1/P2 bila diminta eksplisit.
+      // Saat fiberBand aktif, seluruh penalti atas & bawah SK dikelola tunggal oleh baris fiberBand agar tidak dobel.
       // Untuk ANF/kadar air/abu max-only: jangan pernah menghukum nilai rendah (negCoeff = 0).
-      const posCoeff = isCf
-        ? (effGoalWeight * 2.5) / goalScale
-        : isMaxOnlyAnf || isUpperOnly
-          ? (effGoalWeight * 2.0) / goalScale
-          : effGoalWeight / goalScale;
+      const posCoeff =
+        fiberBand !== null
+          ? 0
+          : isCf
+            ? (effGoalWeight * 2.5) / goalScale
+            : isMaxOnlyAnf || isUpperOnly
+              ? (effGoalWeight * 2.0) / goalScale
+              : effGoalWeight / goalScale;
       const upperNegScale =
         tier === "P1"
           ? 1.0
@@ -774,17 +789,6 @@ export function buildLpModel(
                 : tier === "P5"
                   ? 0.25
                   : 0.8;
-      const fiberBand = computeSingleTargetFiberBand({
-        singleTargetMode,
-        nutrientId: constraint.nutrientId,
-        isUpperOnly,
-        target,
-        species: requirement.species,
-        tier,
-        useChebyshev: false,
-        effGoalWeight,
-        wCost,
-      });
       const negCoeff =
         fiberBand !== null || isMaxOnlyAnf || (isCeilingMax && !isCf)
           ? 0
