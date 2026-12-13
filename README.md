@@ -38,10 +38,6 @@ Saat target belum tercapai, Saran Bahan memprioritaskan bahan pakan yang umum di
 
 Katalog bahan resmi bisa diperbarui sekali klik lewat tombol **Update Database** yang mengambil berkas JSON statis dari GitHub. Bahan buatan sendiri (`isCustom`) dan harga lokal yang sudah diubah tidak akan terhapus saat sinkronisasi.
 
-### Tampilan, Warna, dan Bahasa
-
-Antarmuka menyediakan tiga mode tampilan: **Standar** (mode biasa yang ringan dan datar), **Enhance** (mode bawaan dengan permukaan kaca solid dan animasi halus), serta **Profesional** (tata letak padat bergaya lembar kerja laboratorium). Ada **6 palet warna** teruji kontras WCAG 2.1 untuk mode Terang dan Gelap: _Indigo Glasial_, _Botani Emas_, _Karbon Sitrus_, _Terrakota Lempung_, _Kobalt Pesisir_, dan _Bordeaux Arsip_. Seluruh antarmuka tersedia dalam **8 bahasa**: Bahasa Indonesia, Inggris, Spanyol, Prancis, Jerman, Mandarin Sederhana, Jepang, dan Korea.
-
 ## Batas Perhitungan dan Pengaman Nutrisi
 
 Beberapa aturan sengaja dikunci keras agar hasil di layar tidak menyesatkan di lapangan:
