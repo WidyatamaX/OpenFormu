@@ -1,6 +1,6 @@
 import { Coffee, ExternalLink, Heart } from "lucide-react";
 import { pickLang } from "../../i18n";
-import { DEFAULT_SUPPORT_REDIRECT_URL, getEffectiveSupportUrl } from "../../storage";
+import { DEFAULT_SUPPORT_REDIRECT_URL, getEffectiveSupportUrl } from "../../storage/catalogSync";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage } from "../../types";
 import { cn } from "../../utils/cn";

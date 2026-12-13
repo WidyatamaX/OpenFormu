@@ -331,7 +331,7 @@ async function isStateInfeasible(
 
   if (!stateHasStochasticData(state)) {
     const model = buildLpModel(state.ingredients, state.requirement, state.config, buildOpts);
-    const out = await solveLp(toLpString(model));
+    const out = await solveLp(toLpString(model), { includeRanging: false });
     if (out.solution.Status !== "Optimal") {
       return true;
     }
@@ -348,7 +348,7 @@ async function isStateInfeasible(
 
   // PR-04: cek kelayakan SLP stokastik (seed deterministik + iterasi linearisasi Munford).
   const seedModel = buildLpModel(state.ingredients, state.requirement, state.config, buildOpts);
-  const seedOut = await solveLp(toLpString(seedModel));
+  const seedOut = await solveLp(toLpString(seedModel), { includeRanging: false });
   if (seedOut.solution.Status !== "Optimal") {
     return true;
   }
@@ -376,7 +376,7 @@ async function isStateInfeasible(
       ...buildOpts,
       stochastic: { xPrev, rubberBandAnchorX: seedX },
     });
-    const linOut = await solveLp(toLpString(linModel));
+    const linOut = await solveLp(toLpString(linModel), { includeRanging: false });
     lastModel = linModel;
     lastOut = linOut;
     if (linOut.solution.Status !== "Optimal") {

@@ -181,12 +181,17 @@ export const ResultsPanel = memo(function ResultsPanel({
     [result.nutrients],
   );
 
+  const constraintMap = useMemo(
+    () => new Map((requirement?.constraints ?? []).map((c) => [c.nutrientId, c])),
+    [requirement?.constraints],
+  );
+
   const evaluatedSummaryRows = useMemo(() => {
     const stochasticActive =
       config.enableStochasticSlp === true && (result.stochasticIterations ?? 0) >= 0;
     return visibleSummaryNutrients.map((nut) => {
       const res = nutrientResultMap.get(nut.id);
-      const rawConstraint = requirement?.constraints.find((c) => c.nutrientId === nut.id);
+      const rawConstraint = constraintMap.get(nut.id);
       const isDefaultEnabled =
         (nut.tier ?? "basic") === "basic" || nut.isCustom === true || isDerivedNutrient(nut.id);
       const isConstraintActive =
@@ -243,6 +248,7 @@ export const ResultsPanel = memo(function ResultsPanel({
   }, [
     visibleSummaryNutrients,
     nutrientResultMap,
+    constraintMap,
     requirement,
     singleMode,
     config.enableElasticFallback,

@@ -15,7 +15,7 @@ import {
   MOCK_SAVED_RECIPES,
   evaluateMockFormulation,
 } from "../../src/data/mock-state";
-import * as storageModule from "../../src/storage";
+import * as exportPdfModule from "../../src/storage/exportPdf";
 import { THEME_STORAGE_KEYS, ThemeProvider } from "../../src/theme";
 import type { FormulationResult } from "../../src/types";
 
@@ -185,7 +185,7 @@ describe("M3 Slice 2: Database Bahan, Standar Nutrien, Resep Tersimpan & Dialog 
     const user = userEvent.setup();
     window.localStorage.setItem(THEME_STORAGE_KEYS.uiMode, "anti-slop");
 
-    vi.spyOn(storageModule, "generateRecipePdf").mockImplementation(() => {
+    vi.spyOn(exportPdfModule, "generateRecipePdf").mockImplementation(() => {
       throw new Error("Gagal cetak resep");
     });
 
@@ -224,7 +224,7 @@ describe("M3 Slice 2: Database Bahan, Standar Nutrien, Resep Tersimpan & Dialog 
 
     const exportBtns = screen.getAllByRole("button", { name: /Ekspor PDF/i });
     await user.click(exportBtns[1]!);
-    expect(screen.getByRole("alert")).toHaveTextContent(/Gagal cetak resep/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Gagal cetak resep/i);
 
     // SaveRecipeDialog syncs defaultName on open & binds htmlFor/id
     const { rerender: rerenderSave } = render(

@@ -84,11 +84,13 @@
     visibility: hidden;
   }
 
-  /* Prevent stale cached theme/mode colors from interpolating via transition-colors when unhiding a keep-alive pane */
+  /* Prevent stale cached theme/mode colors from interpolating via transition-colors when unhiding a keep-alive pane.
+     Uses rare class gates (.keep-alive-pane-hidden, .theme-snap-active, html.ui-mode-profesional)
+     so Blink's ancestor bloom filter rejects these rules in O(1) during normal scrolling/renders. */
   .keep-alive-pane-hidden,
   .keep-alive-pane-hidden *,
-  [data-route-pane][data-theme-snap="true"] *,
-  [data-ui-mode="profesional"] [data-route-pane] * {
+  .theme-snap-active *,
+  html.ui-mode-profesional [data-route-pane] * {
     transition-duration: 0s !important;
   }
 

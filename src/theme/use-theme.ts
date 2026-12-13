@@ -207,6 +207,7 @@ function applyThemeToDocument(
   root.setAttribute("data-engine-mode", renderingEngine);
   root.setAttribute("data-motion-engine", motionEngine);
   root.classList.toggle("dark", resolvedMode === "dark");
+  root.classList.toggle("ui-mode-profesional", uiMode === "profesional");
   root.removeAttribute("data-amoled");
 
   const effectiveBlur = !isEnhanced || renderingEngine === "crisp" ? 0 : Math.min(glassBlurPx, 12);

@@ -12,7 +12,7 @@ import {
 import { Plus, RefreshCw, Search, X } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { pickLang } from "../../i18n";
-import { fetchRemoteCatalogUpdate } from "../../storage";
+import { fetchRemoteCatalogUpdate } from "../../storage/catalogSync";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, FeedClassCode, Ingredient, Nutrient, TableViewTier } from "../../types";
 import { cn } from "../../utils/cn";

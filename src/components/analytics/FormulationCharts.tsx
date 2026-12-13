@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientDisplayName, getNutrientShortName, pickLang } from "../../i18n";
 import { useTheme } from "../../theme";
@@ -38,44 +38,47 @@ export const FormulationCharts = memo(function FormulationCharts({
   const isAntiSlop = uiMode === "profesional";
   const themeSignature = `${paletteId}-${resolvedMode}`;
 
-  const ingMap = new Map(ingredients.map((i) => [i.id, i]));
-  const nutMap = new Map(allNutrients.map((n) => [n.id, n]));
-  const totalCostContribution = composition.reduce(
-    (sum, item) => sum + Math.max(0, item.costContribution ?? 0),
-    0,
+  const ingMap = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);
+  const nutMap = useMemo(() => new Map(allNutrients.map((n) => [n.id, n])), [allNutrients]);
+  const totalCostContribution = useMemo(
+    () => composition.reduce((sum, item) => sum + Math.max(0, item.costContribution ?? 0), 0),
+    [composition],
   );
-
-  const radarItems = nutrients
-    .filter((n) => n.min !== undefined || n.max !== undefined)
-    .slice(0, 6);
 
   const cx = 90;
   const cy = 90;
   const maxR = 54;
 
-  const getPolygonPoints = (ratios: readonly number[]) =>
-    ratios
-      .map((r, i) => {
-        const angle = (Math.PI * 2 * i) / Math.max(ratios.length, 1) - Math.PI / 2;
-        const clamped = Math.max(0.15, Math.min(1.25, r));
-        const px = cx + Math.cos(angle) * maxR * clamped;
-        const py = cy + Math.sin(angle) * maxR * clamped;
-        return `${px.toFixed(1)},${py.toFixed(1)}`;
-      })
-      .join(" ");
+  const { radarItems, targetPolygon, actualPolygon } = useMemo(() => {
+    const items = nutrients.filter((n) => n.min !== undefined || n.max !== undefined).slice(0, 6);
+    const getPolygonPoints = (ratios: readonly number[]) =>
+      ratios
+        .map((r, i) => {
+          const angle = (Math.PI * 2 * i) / Math.max(ratios.length, 1) - Math.PI / 2;
+          const clamped = Math.max(0.15, Math.min(1.25, r));
+          const px = cx + Math.cos(angle) * maxR * clamped;
+          const py = cy + Math.sin(angle) * maxR * clamped;
+          return `${px.toFixed(1)},${py.toFixed(1)}`;
+        })
+        .join(" ");
 
-  const targetPolygon = getPolygonPoints(radarItems.map(() => 1));
-  const actualRatios = radarItems.map((n) => {
-    const ref =
-      n.min !== undefined && n.max !== undefined
-        ? (n.min + n.max) / 2
-        : (n.min ?? n.max ?? (n.value || 1));
-    const halfSpan = n.min !== undefined && n.max !== undefined ? Math.abs(n.max - n.min) / 2 : 0;
-    const scale = Math.max(Math.abs(ref), halfSpan);
-    if (scale > 0) return 1 + (n.value - ref) / scale;
-    return 1 + n.value / Math.max(Math.abs(n.value), 1);
-  });
-  const actualPolygon = getPolygonPoints(actualRatios);
+    const targetPoly = getPolygonPoints(items.map(() => 1));
+    const actualRatios = items.map((n) => {
+      const ref =
+        n.min !== undefined && n.max !== undefined
+          ? (n.min + n.max) / 2
+          : (n.min ?? n.max ?? (n.value || 1));
+      const halfSpan = n.min !== undefined && n.max !== undefined ? Math.abs(n.max - n.min) / 2 : 0;
+      const scale = Math.max(Math.abs(ref), halfSpan);
+      if (scale > 0) return 1 + (n.value - ref) / scale;
+      return 1 + n.value / Math.max(Math.abs(n.value), 1);
+    });
+    return {
+      radarItems: items,
+      targetPolygon: targetPoly,
+      actualPolygon: getPolygonPoints(actualRatios),
+    };
+  }, [nutrients]);
 
   const chartCardClass = isAntiSlop
     ? "rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3"

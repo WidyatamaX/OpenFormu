@@ -1,6 +1,6 @@
 import { memo, useCallback } from "react";
 import { ChevronRight, RotateCcw } from "lucide-react";
-import { resolveFeedClass } from "../../data/feed-classes";
+import { getFeedClassCached } from "../database/ingredientIndexCache";
 import { getCategoryLabel, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Basis, Ingredient } from "../../types";
@@ -99,7 +99,7 @@ const IngredientMobileCard = memo(function IngredientMobileCard({
   const max = ing.inclusion?.max ?? 100;
   const invalidBounds = min > max;
   const hasOverride = ing.priceOverride !== undefined;
-  const feedClass = resolveFeedClass(ing);
+  const feedClass = getFeedClassCached(ing);
   const ingName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
 
   const handlePriceCommit = useCallback(

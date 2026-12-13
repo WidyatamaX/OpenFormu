@@ -6,7 +6,7 @@ import {
   resolveFeedClass,
 } from "../../data/feed-classes";
 import { pickLang } from "../../i18n";
-import { isCustomIngredient } from "../../storage";
+import { isCustomIngredient } from "../../storage/catalogSync";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Basis, FeedClassCode, Ingredient } from "../../types";
 import { normalizeIngredientToBasis } from "../../utils/basis";
@@ -101,7 +101,14 @@ function buildInitialFormState(editingIngredient?: Ingredient | null): ModalForm
   };
 }
 
-export const AddEditIngredientModal = memo(function AddEditIngredientModal({
+export const AddEditIngredientModal = memo(function AddEditIngredientModal(
+  props: AddEditIngredientModalProps,
+) {
+  if (!props.open) return null;
+  return <AddEditIngredientModalBody {...props} />;
+});
+
+function AddEditIngredientModalBody({
   open,
   language = "id",
   editingIngredient = null,
@@ -560,4 +567,4 @@ export const AddEditIngredientModal = memo(function AddEditIngredientModal({
       </div>
     </SheetDialog>
   );
-});
+}

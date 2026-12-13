@@ -97,6 +97,7 @@ export function usePwaStatus(): PwaStatus {
   useEffect(() => {
     if (!swSupported) return;
     let active = true;
+    const cleanups: Array<() => void> = [];
 
     const attachRegistration = (reg: ServiceWorkerRegistration | undefined) => {
       if (!active || !reg) return;
@@ -107,10 +108,10 @@ export function usePwaStatus(): PwaStatus {
         setWaitingWorker(reg.waiting);
         setNeedRefresh(true);
       }
-      reg.addEventListener("updatefound", () => {
+      const handleUpdateFound = () => {
         const installing = reg.installing;
         if (!installing) return;
-        installing.addEventListener("statechange", () => {
+        const handleStateChange = () => {
           if (!active) return;
           if (installing.state === "installed") {
             if (navigator.serviceWorker.controller) {
@@ -120,8 +121,12 @@ export function usePwaStatus(): PwaStatus {
               setOfflineReady(true);
             }
           }
-        });
-      });
+        };
+        installing.addEventListener("statechange", handleStateChange);
+        cleanups.push(() => installing.removeEventListener("statechange", handleStateChange));
+      };
+      reg.addEventListener("updatefound", handleUpdateFound);
+      cleanups.push(() => reg.removeEventListener("updatefound", handleUpdateFound));
     };
 
     void navigator.serviceWorker
@@ -142,6 +147,10 @@ export function usePwaStatus(): PwaStatus {
 
     return () => {
       active = false;
+      for (const fn of cleanups) {
+        fn();
+      }
+      cleanups.length = 0;
     };
   }, [swSupported]);
 

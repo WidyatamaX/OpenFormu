@@ -2171,11 +2171,11 @@ export async function recommendIngredientsForGapsVerified(
   if (signal?.aborted) return [];
 
   const guardedSolveLp: LpRunner = signal
-    ? async (lpString) => {
+    ? async (lpString, runOptions) => {
         if (signal.aborted) {
           throw new AdvisorAbortedError();
         }
-        return solveLp(lpString);
+        return solveLp(lpString, runOptions);
       }
     : solveLp;
 
@@ -2243,6 +2243,7 @@ export async function recommendIngredientsForGapsVerified(
         requirement,
         config,
         guardedSolveLp,
+        { skipSensitivity: true },
       );
       if (signal?.aborted) return [];
       let usedElasticFallback = false;
@@ -2264,6 +2265,7 @@ export async function recommendIngredientsForGapsVerified(
             requirement,
             elasticCfg,
             guardedSolveLp,
+            { skipSensitivity: true },
           );
           if (signal?.aborted) return [];
           elasticBaseline = {
@@ -2276,6 +2278,7 @@ export async function recommendIngredientsForGapsVerified(
           requirement,
           elasticCfg,
           guardedSolveLp,
+          { skipSensitivity: true },
         );
         if (signal?.aborted) return [];
         usedElasticFallback = true;
@@ -2309,6 +2312,7 @@ export async function recommendIngredientsForGapsVerified(
           requirement,
           compareConfig,
           guardedSolveLp,
+          { skipSensitivity: true },
         );
         if (signal?.aborted) return [];
         if (realTrial.status === "infeasible") continue;

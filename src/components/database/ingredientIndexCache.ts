@@ -4,7 +4,7 @@ import {
   resolveFeedClass,
   type FeedClassDefinition,
 } from "../../data/feed-classes";
-import { isCustomIngredient } from "../../storage";
+import { isCustomIngredient } from "../../storage/catalogSync";
 import type { AppLanguage, FeedClassCode, Ingredient } from "../../types";
 
 export interface IndexedIngredientEntry {

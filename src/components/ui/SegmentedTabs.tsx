@@ -42,6 +42,7 @@ export function SegmentedTabs<T extends string>({
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const hasMeasuredRef = useRef(false);
   const prevActiveIdxRef = useRef<number>(-1);
+  const restoreTransitionRafRef = useRef<number | null>(null);
 
   const themeCtx = useOptionalThemeContext();
   const uiMode = themeCtx?.uiMode ?? "enhanced";
@@ -96,7 +97,14 @@ export function SegmentedTabs<T extends string>({
       if (!hasMeasuredRef.current) {
         hasMeasuredRef.current = true;
         if (typeof requestAnimationFrame === "function") {
-          requestAnimationFrame(() => {
+          if (
+            restoreTransitionRafRef.current !== null &&
+            typeof cancelAnimationFrame === "function"
+          ) {
+            cancelAnimationFrame(restoreTransitionRafRef.current);
+          }
+          restoreTransitionRafRef.current = requestAnimationFrame(() => {
+            restoreTransitionRafRef.current = null;
             if (lensRef.current) {
               lensRef.current.style.transition = "";
             }
@@ -106,6 +114,15 @@ export function SegmentedTabs<T extends string>({
     },
     [activeIdx, isEnhanced],
   );
+
+  useEffect(() => {
+    return () => {
+      if (restoreTransitionRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(restoreTransitionRafRef.current);
+        restoreTransitionRafRef.current = null;
+      }
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const didTabChange = hasMeasuredRef.current && prevActiveIdxRef.current !== activeIdx;

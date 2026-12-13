@@ -1,15 +1,24 @@
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { FileText, FolderOpen, Plus, Trash2 } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { pickLang } from "../../i18n";
-import { generateRecipePdf, sanitizeFilenameSlug } from "../../storage";
+import { sanitizeFilenameSlug } from "../../storage/recipeTransfer";
 import { useOptionalThemeContext } from "../../theme";
 import type { AppLanguage, Nutrient, Recipe } from "../../types";
 import { cn } from "../../utils/cn";
 import { downloadBinaryFile } from "../../utils/download";
 import type { ValidationResult } from "../../utils/validators";
 import { Badge } from "../ui/Badge";
+import { getRecyclePoolSize } from "../ui/virtualRecyclePool";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 
@@ -27,8 +36,18 @@ export interface SavedRecipesPageProps {
   readonly onDeleteRecipe?: (id: string) => void;
 }
 
-const RECIPE_ROW_ESTIMATE_PX = 60;
+const RECIPE_ROW_HEIGHT_PX = 64;
 const RECIPE_VIRTUAL_THRESHOLD = 20;
+const RECIPE_OVERSCAN = 4;
+const RECIPE_TABLE_MIN_WIDTH_PX = 760;
+
+const RECIPE_COL_STYLES = {
+  name: { flex: "1.2 0 210px", minWidth: "210px" } as CSSProperties,
+  standard: { flex: "1 0 180px", minWidth: "180px" } as CSSProperties,
+  feeds: { width: "68px", flex: "0 0 68px" } as CSSProperties,
+  basis: { width: "80px", flex: "0 0 80px" } as CSSProperties,
+  actions: { width: "228px", flex: "0 0 228px" } as CSSProperties,
+} as const;
 
 interface SavedRecipeRowProps {
   readonly recipe: Recipe;
@@ -38,6 +57,7 @@ interface SavedRecipeRowProps {
   readonly exportPdfLabel: string;
   readonly openLabel: string;
   readonly deletePrefix: string;
+  readonly translateY?: number | undefined;
   readonly onExportPdf: (recipe: Recipe) => void;
   readonly onLoadRecipe: (id: string) => void;
   readonly onDeleteRecipe?: ((id: string) => void) | undefined;
@@ -51,34 +71,73 @@ const SavedRecipeRow = memo(function SavedRecipeRow({
   exportPdfLabel,
   openLabel,
   deletePrefix,
+  translateY,
   onExportPdf,
   onLoadRecipe,
   onDeleteRecipe,
 }: SavedRecipeRowProps) {
+  const rowStyle: CSSProperties =
+    translateY !== undefined
+      ? {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: `${RECIPE_ROW_HEIGHT_PX}px`,
+          transform: `translate3d(0, ${translateY}px, 0)`,
+          contain: "strict",
+        }
+      : {
+          height: `${RECIPE_ROW_HEIGHT_PX}px`,
+          contain: "strict",
+        };
+
   return (
-    <tr className="cv-auto-row transition-colors hover:bg-[var(--bg-sunken)]">
-      <td className="px-3.5 py-2.5">
-        <div className="font-bold text-[var(--text-primary)]">{recipe.name}</div>
+    <tr
+      role="row"
+      style={rowStyle}
+      className="flex w-full items-center border-b border-[var(--border-subtle)] transition-colors hover:bg-[var(--bg-sunken)]"
+    >
+      <td
+        role="cell"
+        style={RECIPE_COL_STYLES.name}
+        className="min-w-0 overflow-hidden px-3.5 py-2"
+      >
+        <div className="truncate font-bold text-[var(--text-primary)]">{recipe.name}</div>
         {recipe.notes && (
-          <div className="mt-0.5 max-w-md truncate text-[11px] text-[var(--text-muted)]">
-            {recipe.notes}
-          </div>
+          <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">{recipe.notes}</div>
         )}
       </td>
-      <td className="px-3 py-2.5 font-medium text-[var(--text-secondary)]">
+      <td
+        role="cell"
+        style={RECIPE_COL_STYLES.standard}
+        className="min-w-0 truncate px-3 py-2 font-medium text-[var(--text-secondary)]"
+      >
         {language === "id"
           ? recipe.requirement.name
           : (recipe.requirement.nameEn ?? recipe.requirement.name)}
       </td>
-      <td className="px-2.5 py-2.5 text-center tabular-nums text-[var(--text-secondary)]">
+      <td
+        role="cell"
+        style={RECIPE_COL_STYLES.feeds}
+        className="px-2.5 py-2 text-center tabular-nums text-[var(--text-secondary)]"
+      >
         {activeFeedCount}
       </td>
-      <td className="px-2.5 py-2.5 text-center">
+      <td
+        role="cell"
+        style={RECIPE_COL_STYLES.basis}
+        className="flex justify-center px-2.5 py-2 text-center"
+      >
         <Badge tone={recipe.config?.activeBasis === "dry_matter" ? "emerald" : "sky"}>
           {recipe.config?.activeBasis === "dry_matter" ? dmLabel : "As-Fed"}
         </Badge>
       </td>
-      <td className="px-3.5 py-2.5 text-right">
+      <td
+        role="cell"
+        style={RECIPE_COL_STYLES.actions}
+        className="flex justify-end px-3.5 py-2 text-right"
+      >
         <div className="inline-flex items-center justify-end gap-1.5">
           <Button
             variant="secondary"
@@ -140,7 +199,7 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
   } | null>(null);
 
   const handleExportRecipePdf = useCallback(
-    (recipe: Recipe) => {
+    async (recipe: Recipe) => {
       try {
         const mergedMap = new Map<string, Nutrient>(nutrientsCatalog.map((n) => [n.id, n]));
         for (const custom of recipe.config?.customNutrients ?? []) {
@@ -148,6 +207,7 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
             mergedMap.set(custom.id, custom);
           }
         }
+        const { generateRecipePdf } = await import("../../storage/exportPdf");
         const bytes = generateRecipePdf({
           recipe,
           nutrientsCatalog: Array.from(mergedMap.values()),
@@ -180,6 +240,70 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
     [decimalPlaces, language, nutrientsCatalog],
   );
 
+  const handleExportRecipePdfClick = useCallback(
+    (recipe: Recipe) => {
+      void handleExportRecipePdf(recipe);
+    },
+    [handleExportRecipePdf],
+  );
+
+  const observeElementOffset = useCallback(
+    (
+      instance: { scrollElement: HTMLElement | null },
+      cb: (offset: number, isScrolling: boolean) => void,
+    ) => {
+      const el = instance.scrollElement;
+      if (!el) return undefined;
+      let lastOffset = el.scrollTop;
+      let lastCommitTs = 0;
+      let rafId: number | null = null;
+      let endTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const emit = (isScrolling: boolean, force = false) => {
+        const nextTop = el.scrollTop;
+        const delta = Math.abs(nextTop - lastOffset);
+        if (!force && isScrolling) {
+          if (delta < 160) return;
+          // Time-gate every in-flight commit (flings included); the 65ms scroll-end
+          // timer always commits the exact resting offset.
+          const now = performance.now();
+          if (now - lastCommitTs < 80) return;
+          lastCommitTs = now;
+        }
+        lastOffset = nextTop;
+        if (isScrolling && !force) {
+          startTransition(() => cb(nextTop, true));
+        } else {
+          cb(nextTop, isScrolling);
+        }
+      };
+
+      emit(false, true);
+
+      const onScroll = () => {
+        if (rafId === null) {
+          rafId = requestAnimationFrame(() => {
+            rafId = null;
+            emit(true, false);
+          });
+        }
+        if (endTimer !== null) clearTimeout(endTimer);
+        endTimer = setTimeout(() => {
+          endTimer = null;
+          emit(false, true);
+        }, 65);
+      };
+
+      el.addEventListener("scroll", onScroll, { passive: true });
+      return () => {
+        el.removeEventListener("scroll", onScroll);
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        if (endTimer !== null) clearTimeout(endTimer);
+      };
+    },
+    [],
+  );
+
   const recipeRows = useMemo(
     () =>
       recipes.map((r) => {
@@ -196,23 +320,21 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
   const rowVirtualizer = useVirtualizer({
     count: useVirtual ? recipeRows.length : 0,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => RECIPE_ROW_ESTIMATE_PX,
-    overscan: 4,
+    estimateSize: () => RECIPE_ROW_HEIGHT_PX,
+    overscan: RECIPE_OVERSCAN,
     initialRect: { width: 880, height: 540 },
+    observeElementOffset,
   });
 
   const virtualRows = useVirtual ? rowVirtualizer.getVirtualItems() : [];
+  const recipePoolSize = getRecyclePoolSize(
+    rowVirtualizer.scrollRect?.height ?? 540,
+    RECIPE_ROW_HEIGHT_PX,
+    RECIPE_OVERSCAN,
+    virtualRows.length,
+  );
   const totalVirtualSize = useVirtual ? rowVirtualizer.getTotalSize() : 0;
-  const visibleRows = useVirtual
-    ? virtualRows.length > 0
-      ? virtualRows.map((vr) => recipeRows[vr.index]!).filter(Boolean)
-      : recipeRows.slice(0, RECIPE_VIRTUAL_THRESHOLD)
-    : recipeRows;
-  const topPad = useVirtual && virtualRows.length > 0 ? virtualRows[0]!.start : 0;
-  const bottomPad =
-    useVirtual && virtualRows.length > 0
-      ? Math.max(0, totalVirtualSize - virtualRows[virtualRows.length - 1]!.end)
-      : 0;
+  const usePositionedVirtual = useVirtual && virtualRows.length > 0;
 
   const dmLabel = pickLang(language, "BK", "DM");
   const exportPdfLabel = pickLang(language, "Ekspor PDF", "Export PDF");
@@ -293,52 +415,104 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
               useVirtual && "max-h-[68vh] overflow-y-auto overscroll-y-auto",
             )}
           >
-            <table className="w-full border-collapse text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]">
-                <tr>
-                  <th className="border-b border-[var(--border-subtle)] px-3.5 py-2.5">
+            <table
+              role="table"
+              style={{ minWidth: `${RECIPE_TABLE_MIN_WIDTH_PX}px` }}
+              className="block w-full border-collapse text-left text-xs"
+            >
+              <thead
+                role="rowgroup"
+                className="sticky top-0 z-10 block w-full bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]"
+              >
+                <tr
+                  role="row"
+                  className="flex w-full items-center border-b border-[var(--border-subtle)]"
+                >
+                  <th role="columnheader" style={RECIPE_COL_STYLES.name} className="px-3.5 py-2.5">
                     {pickLang(language, "Nama Project Resep", "Recipe Project Name")}
                   </th>
-                  <th className="border-b border-[var(--border-subtle)] px-3 py-2.5">
+                  <th
+                    role="columnheader"
+                    style={RECIPE_COL_STYLES.standard}
+                    className="px-3 py-2.5"
+                  >
                     {pickLang(language, "Standar Ternak", "Livestock Standard")}
                   </th>
-                  <th className="border-b border-[var(--border-subtle)] px-2.5 py-2.5 text-center">
+                  <th
+                    role="columnheader"
+                    style={RECIPE_COL_STYLES.feeds}
+                    className="px-2.5 py-2.5 text-center"
+                  >
                     {pickLang(language, "Bahan", "Feeds")}
                   </th>
-                  <th className="border-b border-[var(--border-subtle)] px-2.5 py-2.5 text-center">
+                  <th
+                    role="columnheader"
+                    style={RECIPE_COL_STYLES.basis}
+                    className="px-2.5 py-2.5 text-center"
+                  >
                     {pickLang(language, "Basis", "Basis")}
                   </th>
-                  <th className="border-b border-[var(--border-subtle)] px-3.5 py-2.5 text-right">
+                  <th
+                    role="columnheader"
+                    style={RECIPE_COL_STYLES.actions}
+                    className="px-3.5 py-2.5 text-right"
+                  >
                     {pickLang(language, "Aksi", "Actions")}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
-                {topPad > 0 && (
-                  <tr aria-hidden="true">
-                    <td colSpan={5} style={{ height: `${topPad}px`, padding: 0, border: 0 }} />
-                  </tr>
-                )}
-                {visibleRows.map(({ recipe, activeFeedCount }) => (
-                  <SavedRecipeRow
-                    key={recipe.id}
-                    recipe={recipe}
-                    activeFeedCount={activeFeedCount}
-                    language={language}
-                    dmLabel={dmLabel}
-                    exportPdfLabel={exportPdfLabel}
-                    openLabel={openLabel}
-                    deletePrefix={deletePrefix}
-                    onExportPdf={handleExportRecipePdf}
-                    onLoadRecipe={onLoadRecipe}
-                    onDeleteRecipe={onDeleteRecipe}
-                  />
-                ))}
-                {bottomPad > 0 && (
-                  <tr aria-hidden="true">
-                    <td colSpan={5} style={{ height: `${bottomPad}px`, padding: 0, border: 0 }} />
-                  </tr>
-                )}
+              <tbody
+                role="rowgroup"
+                style={
+                  usePositionedVirtual
+                    ? {
+                        display: "block",
+                        position: "relative",
+                        width: "100%",
+                        height: `${totalVirtualSize}px`,
+                        contain: "strict",
+                      }
+                    : { display: "block", width: "100%" }
+                }
+              >
+                {usePositionedVirtual
+                  ? virtualRows.map((vr) => {
+                      const row = recipeRows[vr.index];
+                      if (!row) return null;
+                      return (
+                        <SavedRecipeRow
+                          key={`rec-slot-${vr.index % recipePoolSize}`}
+                          recipe={row.recipe}
+                          activeFeedCount={row.activeFeedCount}
+                          language={language}
+                          dmLabel={dmLabel}
+                          exportPdfLabel={exportPdfLabel}
+                          openLabel={openLabel}
+                          deletePrefix={deletePrefix}
+                          translateY={vr.start}
+                          onExportPdf={handleExportRecipePdfClick}
+                          onLoadRecipe={onLoadRecipe}
+                          onDeleteRecipe={onDeleteRecipe}
+                        />
+                      );
+                    })
+                  : (useVirtual ? recipeRows.slice(0, RECIPE_VIRTUAL_THRESHOLD) : recipeRows).map(
+                      ({ recipe, activeFeedCount }) => (
+                        <SavedRecipeRow
+                          key={recipe.id}
+                          recipe={recipe}
+                          activeFeedCount={activeFeedCount}
+                          language={language}
+                          dmLabel={dmLabel}
+                          exportPdfLabel={exportPdfLabel}
+                          openLabel={openLabel}
+                          deletePrefix={deletePrefix}
+                          onExportPdf={handleExportRecipePdfClick}
+                          onLoadRecipe={onLoadRecipe}
+                          onDeleteRecipe={onDeleteRecipe}
+                        />
+                      ),
+                    )}
               </tbody>
             </table>
           </div>

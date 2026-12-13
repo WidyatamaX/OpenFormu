@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -188,7 +188,14 @@ function PrecisionPracticalGuide({
   );
 }
 
-export function PrecisionEngineDialog({
+export const PrecisionEngineDialog = memo(function PrecisionEngineDialog(
+  props: PrecisionEngineDialogProps,
+) {
+  if (!props.open) return null;
+  return <PrecisionEngineDialogBody {...props} />;
+});
+
+function PrecisionEngineDialogBody({
   open,
   onClose,
   config,

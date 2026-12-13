@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, Plus, Search } from "lucide-react";
@@ -18,6 +19,7 @@ import { cn } from "../../utils/cn";
 import { resolveDisplayDigits } from "../../utils/locale-number";
 import { isPoultrySpecies, isRuminantSpecies } from "../../utils/species";
 import { Badge } from "../ui/Badge";
+import { getRecyclePoolSize } from "../ui/virtualRecyclePool";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Input } from "../ui/Input";
@@ -136,8 +138,20 @@ function getIndexedRequirements(
   return entries;
 }
 
-const REQ_ROW_ESTIMATE_PX = 58;
+const REQ_ROW_HEIGHT_PX = 64;
 const REQ_VIRTUAL_THRESHOLD = 24;
+const REQ_OVERSCAN = 4;
+const REQ_TABLE_MIN_WIDTH_PX = 860;
+
+const REQ_COL_STYLES = {
+  profile: { flex: "1 0 220px", minWidth: "220px" } as CSSProperties,
+  source: { width: "132px", flex: "0 0 132px" } as CSSProperties,
+  basis: { width: "80px", flex: "0 0 80px" } as CSSProperties,
+  cp: { width: "92px", flex: "0 0 92px" } as CSSProperties,
+  energy: { width: "120px", flex: "0 0 120px" } as CSSProperties,
+  cap: { width: "108px", flex: "0 0 108px" } as CSSProperties,
+  action: { width: "108px", flex: "0 0 108px" } as CSSProperties,
+} as const;
 
 interface RequirementRowProps {
   readonly entry: IndexedRequirementEntry;
@@ -149,6 +163,7 @@ interface RequirementRowProps {
   readonly dmBasisLabel: string;
   readonly activeLabel: string;
   readonly useLabel: string;
+  readonly translateY?: number | undefined;
   readonly onSelectAndUse: (id: string) => void;
 }
 
@@ -162,6 +177,7 @@ const RequirementRow = memo(function RequirementRow({
   dmBasisLabel,
   activeLabel,
   useLabel,
+  translateY,
   onSelectAndUse,
 }: RequirementRowProps) {
   const { req, cp, me, tdn, ca, p, speciesLabel, shortSourceRaw } = entry;
@@ -177,42 +193,87 @@ const RequirementRow = memo(function RequirementRow({
       : emptyCell;
 
   const sourceText = isAntiSlop ? shortSourceRaw.replace(/\s*-\s*/g, ", ") : shortSourceRaw;
+  const rowStyle: CSSProperties =
+    translateY !== undefined
+      ? {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: `${REQ_ROW_HEIGHT_PX}px`,
+          transform: `translate3d(0, ${translateY}px, 0)`,
+          contain: "strict",
+        }
+      : {
+          height: `${REQ_ROW_HEIGHT_PX}px`,
+          contain: "strict",
+        };
 
   return (
     <tr
+      role="row"
+      style={rowStyle}
       className={cn(
-        "cv-auto-row transition-colors hover:bg-[var(--bg-sunken)]",
+        "flex w-full items-center border-b border-[var(--border-subtle)] transition-colors hover:bg-[var(--bg-sunken)]",
         isCurrent && "bg-[var(--status-success-soft)]",
       )}
     >
-      <td className="px-3 py-2">
-        <div className="font-semibold text-[var(--text-primary)]">
+      <td
+        role="cell"
+        style={REQ_COL_STYLES.profile}
+        className="min-w-0 overflow-hidden px-3 py-1.5"
+      >
+        <div className="truncate font-semibold text-[var(--text-primary)]">
           {language === "id" ? req.name : (req.nameEn ?? req.name)}
         </div>
-        <div className="text-[10px] text-[var(--text-muted)]">
+        <div className="truncate text-[10px] text-[var(--text-muted)]">
           {speciesLabel}
           {req.phase ? ` · ${req.phase}` : ""}
         </div>
       </td>
-      <td className="px-2.5 py-2 whitespace-nowrap">
+      <td
+        role="cell"
+        style={REQ_COL_STYLES.source}
+        className="overflow-hidden px-2.5 py-1.5 whitespace-nowrap"
+      >
         <Badge tone={req.id.startsWith("sni-") ? "emerald" : "neutral"}>{sourceText}</Badge>
       </td>
-      <td className="px-2 py-2 text-center">
+      <td
+        role="cell"
+        style={REQ_COL_STYLES.basis}
+        className="flex justify-center px-2 py-1.5 text-center"
+      >
         <Badge tone={req.basis === "as_fed" ? "sky" : "emerald"}>
           {req.basis === "as_fed" ? "As-Fed" : dmBasisLabel}
         </Badge>
       </td>
-      <td className="px-2.5 py-2 text-right font-semibold tabular-nums text-[var(--text-primary)]">
+      <td
+        role="cell"
+        style={REQ_COL_STYLES.cp}
+        className="overflow-hidden px-2.5 py-1.5 text-right font-semibold whitespace-nowrap tabular-nums text-[var(--text-primary)]"
+      >
         {cp ? formatBoundCell(cp.min, cp.max, cpDigits, emptyCell) : emptyCell}
       </td>
-      <td className="px-2.5 py-2 text-right tabular-nums text-[var(--text-secondary)]">
+      <td
+        role="cell"
+        style={REQ_COL_STYLES.energy}
+        className="overflow-hidden px-2.5 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]"
+      >
         {energyLabel}
       </td>
-      <td className="px-2.5 py-2 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
+      <td
+        role="cell"
+        style={REQ_COL_STYLES.cap}
+        className="overflow-hidden px-2.5 py-1.5 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]"
+      >
         {ca ? formatBoundCell(ca.min, ca.max, caDigits, emptyCell) : emptyCell} /{" "}
         {p ? formatBoundCell(p.min, p.max, pDigits, emptyCell) : emptyCell}
       </td>
-      <td className="px-3 py-2 text-right">
+      <td
+        role="cell"
+        style={REQ_COL_STYLES.action}
+        className="flex justify-end px-3 py-1.5 text-right"
+      >
         <Button
           variant={isCurrent ? "secondary" : "primary"}
           size="sm"
@@ -271,13 +332,71 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
     return out;
   }, [indexedEntries, deferredQuery, groupFilter]);
 
+  const observeElementOffset = useCallback(
+    (
+      instance: { scrollElement: HTMLElement | null },
+      cb: (offset: number, isScrolling: boolean) => void,
+    ) => {
+      const el = instance.scrollElement;
+      if (!el) return undefined;
+      let lastOffset = el.scrollTop;
+      let lastCommitTs = 0;
+      let rafId: number | null = null;
+      let endTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const emit = (isScrolling: boolean, force = false) => {
+        const nextTop = el.scrollTop;
+        const delta = Math.abs(nextTop - lastOffset);
+        if (!force && isScrolling) {
+          if (delta < 160) return;
+          // Time-gate every in-flight commit (flings included); the 65ms scroll-end
+          // timer always commits the exact resting offset.
+          const now = performance.now();
+          if (now - lastCommitTs < 80) return;
+          lastCommitTs = now;
+        }
+        lastOffset = nextTop;
+        if (isScrolling && !force) {
+          startTransition(() => cb(nextTop, true));
+        } else {
+          cb(nextTop, isScrolling);
+        }
+      };
+
+      emit(false, true);
+
+      const onScroll = () => {
+        if (rafId === null) {
+          rafId = requestAnimationFrame(() => {
+            rafId = null;
+            emit(true, false);
+          });
+        }
+        if (endTimer !== null) clearTimeout(endTimer);
+        endTimer = setTimeout(() => {
+          endTimer = null;
+          emit(false, true);
+        }, 65);
+      };
+
+      el.addEventListener("scroll", onScroll, { passive: true });
+      return () => {
+        el.removeEventListener("scroll", onScroll);
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        if (endTimer !== null) clearTimeout(endTimer);
+      };
+    },
+    [],
+  );
+
   const useVirtual = filteredEntries.length > REQ_VIRTUAL_THRESHOLD;
   const rowVirtualizer = useVirtualizer({
     count: useVirtual ? filteredEntries.length : 0,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => REQ_ROW_ESTIMATE_PX,
-    overscan: 4,
+    estimateSize: () => REQ_ROW_HEIGHT_PX,
+    overscan: REQ_OVERSCAN,
     initialRect: { width: 960, height: 600 },
+    observeElementOffset,
   });
 
   useEffect(() => {
@@ -287,17 +406,14 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
   }, [groupFilter, deferredQuery]);
 
   const virtualRows = useVirtual ? rowVirtualizer.getVirtualItems() : [];
+  const reqPoolSize = getRecyclePoolSize(
+    rowVirtualizer.scrollRect?.height ?? 600,
+    REQ_ROW_HEIGHT_PX,
+    REQ_OVERSCAN,
+    virtualRows.length,
+  );
   const totalVirtualSize = useVirtual ? rowVirtualizer.getTotalSize() : 0;
-  const visibleEntries = useVirtual
-    ? virtualRows.length > 0
-      ? virtualRows.map((vr) => filteredEntries[vr.index]!).filter(Boolean)
-      : filteredEntries.slice(0, REQ_VIRTUAL_THRESHOLD)
-    : filteredEntries;
-  const topPad = useVirtual && virtualRows.length > 0 ? virtualRows[0]!.start : 0;
-  const bottomPad =
-    useVirtual && virtualRows.length > 0
-      ? Math.max(0, totalVirtualSize - virtualRows[virtualRows.length - 1]!.end)
-      : 0;
+  const usePositionedVirtual = useVirtual && virtualRows.length > 0;
 
   const dmBasisLabel = pickLang(language, "BK", "DM");
   const activeLabel = pickLang(language, "Aktif", "Active");
@@ -476,42 +592,85 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
           style={{ touchAction: "pan-x pan-y" }}
           className="custom-scrollbar max-h-[68vh] overflow-auto overscroll-y-auto"
         >
-          <table className="w-full border-collapse text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]">
-              <tr>
-                <th className="border-b border-[var(--border-subtle)] px-3 py-2.5">
+          <table
+            role="table"
+            style={{ minWidth: `${REQ_TABLE_MIN_WIDTH_PX}px` }}
+            className="block w-full border-collapse text-left text-xs"
+          >
+            <thead
+              role="rowgroup"
+              className="sticky top-0 z-10 block w-full bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]"
+            >
+              <tr
+                role="row"
+                className="flex w-full items-center border-b border-[var(--border-subtle)]"
+              >
+                <th role="columnheader" style={REQ_COL_STYLES.profile} className="px-3 py-2.5">
                   {pickLang(language, "Profil & Fase Ternak", "Livestock Profile & Phase")}
                 </th>
-                <th className="border-b border-[var(--border-subtle)] px-2.5 py-2.5">
+                <th role="columnheader" style={REQ_COL_STYLES.source} className="px-2.5 py-2.5">
                   {pickLang(language, "Standar / Tahun", "Standard / Year")}
                 </th>
-                <th className="border-b border-[var(--border-subtle)] px-2 py-2.5 text-center">
+                <th
+                  role="columnheader"
+                  style={REQ_COL_STYLES.basis}
+                  className="px-2 py-2.5 text-center"
+                >
                   {pickLang(language, "Basis", "Basis")}
                 </th>
-                <th className="border-b border-[var(--border-subtle)] px-2.5 py-2.5 text-right">
+                <th
+                  role="columnheader"
+                  style={REQ_COL_STYLES.cp}
+                  className="px-2.5 py-2.5 text-right"
+                >
                   {simpleMode
                     ? pickLang(language, "PK (%)", "CP (%)")
                     : pickLang(language, "Protein Kasar (%)", "Crude Protein (%)")}
                 </th>
-                <th className="border-b border-[var(--border-subtle)] px-2.5 py-2.5 text-right">
+                <th
+                  role="columnheader"
+                  style={REQ_COL_STYLES.energy}
+                  className="px-2.5 py-2.5 text-right"
+                >
                   {simpleMode
                     ? pickLang(language, "EM / TDN", "ME / TDN")
                     : pickLang(language, "Energi Metabolis / TDN", "Metabolizable Energy / TDN")}
                 </th>
-                <th className="border-b border-[var(--border-subtle)] px-2.5 py-2.5 text-right">
+                <th
+                  role="columnheader"
+                  style={REQ_COL_STYLES.cap}
+                  className="px-2.5 py-2.5 text-right"
+                >
                   {simpleMode
                     ? "Ca / P (%)"
                     : pickLang(language, "Kalsium / Fosfor (%)", "Calcium / Phosphorus (%)")}
                 </th>
-                <th className="w-28 border-b border-[var(--border-subtle)] px-3 py-2.5 text-right">
+                <th
+                  role="columnheader"
+                  style={REQ_COL_STYLES.action}
+                  className="px-3 py-2.5 text-right"
+                >
                   {pickLang(language, "Aksi", "Action")}
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
+            <tbody
+              role="rowgroup"
+              style={
+                usePositionedVirtual
+                  ? {
+                      display: "block",
+                      position: "relative",
+                      width: "100%",
+                      height: `${totalVirtualSize}px`,
+                      contain: "strict",
+                    }
+                  : { display: "block", width: "100%" }
+              }
+            >
               {filteredEntries.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center">
+                <tr role="row" className="block w-full">
+                  <td role="cell" className="block w-full px-4 py-8 text-center">
                     <p className="text-xs font-medium text-[var(--text-secondary)]">
                       {requirements.length === 0
                         ? pickLang(
@@ -553,16 +712,13 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
                     </div>
                   </td>
                 </tr>
-              ) : (
-                <>
-                  {topPad > 0 && (
-                    <tr aria-hidden="true">
-                      <td colSpan={7} style={{ height: `${topPad}px`, padding: 0, border: 0 }} />
-                    </tr>
-                  )}
-                  {visibleEntries.map((entry) => (
+              ) : usePositionedVirtual ? (
+                virtualRows.map((vr) => {
+                  const entry = filteredEntries[vr.index];
+                  if (!entry) return null;
+                  return (
                     <RequirementRow
-                      key={entry.req.id}
+                      key={`req-slot-${vr.index % reqPoolSize}`}
                       entry={entry}
                       isCurrent={entry.req.id === activeRequirementId}
                       language={language}
@@ -572,124 +728,141 @@ export const RequirementLibraryPage = memo(function RequirementLibraryPage({
                       dmBasisLabel={dmBasisLabel}
                       activeLabel={activeLabel}
                       useLabel={useLabel}
+                      translateY={vr.start}
                       onSelectAndUse={onSelectAndUse}
                     />
-                  ))}
-                  {bottomPad > 0 && (
-                    <tr aria-hidden="true">
-                      <td colSpan={7} style={{ height: `${bottomPad}px`, padding: 0, border: 0 }} />
-                    </tr>
-                  )}
-                </>
+                  );
+                })
+              ) : (
+                (useVirtual
+                  ? filteredEntries.slice(0, REQ_VIRTUAL_THRESHOLD)
+                  : filteredEntries
+                ).map((entry) => (
+                  <RequirementRow
+                    key={entry.req.id}
+                    entry={entry}
+                    isCurrent={entry.req.id === activeRequirementId}
+                    language={language}
+                    decimalPlaces={decimalPlaces}
+                    isAntiSlop={isAntiSlop}
+                    emptyCell={emptyCell}
+                    dmBasisLabel={dmBasisLabel}
+                    activeLabel={activeLabel}
+                    useLabel={useLabel}
+                    onSelectAndUse={onSelectAndUse}
+                  />
+                ))
               )}
             </tbody>
           </table>
         </div>
       </Card>
 
-      <SheetDialog
-        open={openCreate}
-        onClose={handleCloseCreate}
-        title={pickLang(
-          language,
-          "Buat Profil Kebutuhan Ternak Baru",
-          "Create New Livestock Requirement Profile",
-        )}
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={handleCloseCreate}>
-              {pickLang(language, "Batal", "Cancel")}
-            </Button>
-            <Button variant="primary" onClick={handleCreate}>
-              {pickLang(language, "Buat & Pakai", "Create & Apply")}
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-3 text-xs">
-          {createError && (
-            <p
-              role="alert"
-              className="rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-soft)] p-3 font-medium text-[var(--status-danger)]"
-            >
-              {createError}
-            </p>
+      {openCreate && (
+        <SheetDialog
+          open={openCreate}
+          onClose={handleCloseCreate}
+          title={pickLang(
+            language,
+            "Buat Profil Kebutuhan Ternak Baru",
+            "Create New Livestock Requirement Profile",
           )}
-          <div>
-            <label
-              htmlFor={`${fieldId}-name`}
-              className="mb-1 block font-medium text-[var(--text-primary)]"
-            >
-              {pickLang(language, "Nama Profil / Fase", "Profile / Phase Name")}
-            </label>
-            <Input
-              id={`${fieldId}-name`}
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (createError) setCreateError(null);
-              }}
-              placeholder={pickLang(
-                language,
-                "Mis. Itik Petelur Fase Layer…",
-                "e.g. Laying Duck Layer Phase…",
-              )}
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={handleCloseCreate}>
+                {pickLang(language, "Batal", "Cancel")}
+              </Button>
+              <Button variant="primary" onClick={handleCreate}>
+                {pickLang(language, "Buat & Pakai", "Create & Apply")}
+              </Button>
+            </div>
+          }
+        >
+          <div className="space-y-3 text-xs">
+            {createError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-soft)] p-3 font-medium text-[var(--status-danger)]"
+              >
+                {createError}
+              </p>
+            )}
             <div>
               <label
-                htmlFor={`${fieldId}-species`}
+                htmlFor={`${fieldId}-name`}
                 className="mb-1 block font-medium text-[var(--text-primary)]"
               >
-                {pickLang(language, "Komoditas / Spesies", "Species")}
+                {pickLang(language, "Nama Profil / Fase", "Profile / Phase Name")}
               </label>
-              <ThemedSelect
-                id={`${fieldId}-species`}
-                ariaLabel={pickLang(language, "Komoditas / Spesies", "Species")}
-                modalTitle={pickLang(language, "Pilih Komoditas / Spesies", "Select Species")}
-                value={species}
-                language={language}
-                popoverMinWidthPx={220}
-                onChange={setSpecies}
-                options={[
-                  { value: "broiler", label: getSpeciesLabelI18n(language, "broiler") },
-                  { value: "layer", label: getSpeciesLabelI18n(language, "layer") },
-                  { value: "buras", label: getSpeciesLabelI18n(language, "buras") },
-                  { value: "duck", label: getSpeciesLabelI18n(language, "duck") },
-                  { value: "cattle_beef", label: getSpeciesLabelI18n(language, "cattle_beef") },
-                  { value: "cattle_dairy", label: getSpeciesLabelI18n(language, "cattle_dairy") },
-                  { value: "goat_sheep", label: getSpeciesLabelI18n(language, "goat_sheep") },
-                ]}
+              <Input
+                id={`${fieldId}-name`}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (createError) setCreateError(null);
+                }}
+                placeholder={pickLang(
+                  language,
+                  "Mis. Itik Petelur Fase Layer…",
+                  "e.g. Laying Duck Layer Phase…",
+                )}
               />
             </div>
-            <div>
-              <label
-                htmlFor={`${fieldId}-basis`}
-                className="mb-1 block font-medium text-[var(--text-primary)]"
-              >
-                {pickLang(language, "Basis Standar", "Standard Basis")}
-              </label>
-              <ThemedSelect
-                id={`${fieldId}-basis`}
-                ariaLabel={pickLang(language, "Basis Standar", "Standard Basis")}
-                modalTitle={pickLang(language, "Pilih Basis Standar", "Select Standard Basis")}
-                value={basis}
-                language={language}
-                popoverMinWidthPx={190}
-                onChange={(val) => setBasis(val as Basis)}
-                options={[
-                  { value: "as_fed", label: "As-Fed" },
-                  {
-                    value: "dry_matter",
-                    label: pickLang(language, "Bahan Kering (BK)", "Dry Matter (DM)"),
-                  },
-                ]}
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor={`${fieldId}-species`}
+                  className="mb-1 block font-medium text-[var(--text-primary)]"
+                >
+                  {pickLang(language, "Komoditas / Spesies", "Species")}
+                </label>
+                <ThemedSelect
+                  id={`${fieldId}-species`}
+                  ariaLabel={pickLang(language, "Komoditas / Spesies", "Species")}
+                  modalTitle={pickLang(language, "Pilih Komoditas / Spesies", "Select Species")}
+                  value={species}
+                  language={language}
+                  popoverMinWidthPx={220}
+                  onChange={setSpecies}
+                  options={[
+                    { value: "broiler", label: getSpeciesLabelI18n(language, "broiler") },
+                    { value: "layer", label: getSpeciesLabelI18n(language, "layer") },
+                    { value: "buras", label: getSpeciesLabelI18n(language, "buras") },
+                    { value: "duck", label: getSpeciesLabelI18n(language, "duck") },
+                    { value: "cattle_beef", label: getSpeciesLabelI18n(language, "cattle_beef") },
+                    { value: "cattle_dairy", label: getSpeciesLabelI18n(language, "cattle_dairy") },
+                    { value: "goat_sheep", label: getSpeciesLabelI18n(language, "goat_sheep") },
+                  ]}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor={`${fieldId}-basis`}
+                  className="mb-1 block font-medium text-[var(--text-primary)]"
+                >
+                  {pickLang(language, "Basis Standar", "Standard Basis")}
+                </label>
+                <ThemedSelect
+                  id={`${fieldId}-basis`}
+                  ariaLabel={pickLang(language, "Basis Standar", "Standard Basis")}
+                  modalTitle={pickLang(language, "Pilih Basis Standar", "Select Standard Basis")}
+                  value={basis}
+                  language={language}
+                  popoverMinWidthPx={190}
+                  onChange={(val) => setBasis(val as Basis)}
+                  options={[
+                    { value: "as_fed", label: "As-Fed" },
+                    {
+                      value: "dry_matter",
+                      label: pickLang(language, "Bahan Kering (BK)", "Dry Matter (DM)"),
+                    },
+                  ]}
+                />
+              </div>
             </div>
           </div>
-        </div>
-      </SheetDialog>
+        </SheetDialog>
+      )}
     </div>
   );
 });

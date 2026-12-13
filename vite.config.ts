@@ -120,13 +120,9 @@ export default defineConfig(({ mode }) => {
             ) {
               return "data-requirements";
             }
-            if (
-              normalized.includes("/src/storage/exportPdf") ||
-              normalized.includes("/src/storage/exportCsvXlsx") ||
-              normalized.includes("/src/storage/pdfLogoAsset")
-            ) {
-              return "export-tools";
-            }
+            // Export modules (exportPdf / exportCsvXlsx / pdfLogoAsset) are reached only via
+            // dynamic import(), so natural code-splitting keeps them in a lazy chunk. A manual
+            // group here would also capture shared app utilities and get modulepreloaded.
             return undefined;
           },
         },

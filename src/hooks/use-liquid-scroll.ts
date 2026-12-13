@@ -185,6 +185,11 @@ export function useLiquidScrollSource(
                 ro?.observe(node);
               }
             }
+            for (const node of Array.from(rec.removedNodes)) {
+              if (node instanceof Element) {
+                ro?.unobserve(node);
+              }
+            }
           }
           scheduleMaxScrollSync();
         });

@@ -10,7 +10,8 @@ import {
 } from "react";
 import { ChevronDown, Layers, Plus, Search, SlidersHorizontal, Table } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { FEED_CLASSES, getFeedClassLabel, resolveFeedClass } from "../../data/feed-classes";
+import { FEED_CLASSES, getFeedClassLabel } from "../../data/feed-classes";
+import { getFeedClassCached } from "../database/ingredientIndexCache";
 import { useLiquidScrollSource } from "../../hooks/use-liquid-scroll";
 import { useIsDesktopLayout } from "../../hooks/use-media-query";
 import type { PrototypeStore } from "../../hooks/use-prototype-store";
@@ -54,6 +55,32 @@ export interface FormulationWorkbenchProps {
 }
 
 const EMPTY_CONFLICTS: readonly ConflictDiagnostic[] = [];
+const catalogHaystackCache = new WeakMap<
+  Ingredient,
+  Map<string, { readonly feedClass: FeedClassCode; readonly haystack: string }>
+>();
+
+function getCatalogSearchEntry(
+  ing: Ingredient,
+  language: string,
+  classLabelByCode: ReadonlyMap<FeedClassCode, string>,
+): { readonly feedClass: FeedClassCode; readonly haystack: string } {
+  let byLang = catalogHaystackCache.get(ing);
+  if (!byLang) {
+    byLang = new Map();
+    catalogHaystackCache.set(ing, byLang);
+  }
+  const existing = byLang.get(language);
+  if (existing) return existing;
+  const feedClass = getFeedClassCached(ing);
+  const entry = {
+    feedClass,
+    haystack:
+      `${ing.name} ${ing.nameEn ?? ""} ${ing.source} ${classLabelByCode.get(feedClass) ?? ""}`.toLowerCase(),
+  };
+  byLang.set(language, entry);
+  return entry;
+}
 
 /** Freezes hidden keep-alive mobile step subtrees so background tabs skip React re-renders. */
 const KeepAliveStepFreeze = memo(
@@ -303,33 +330,36 @@ export const FormulationWorkbench = memo(function FormulationWorkbench({
     [store.ingredients],
   );
 
-  // Pre-index normalized search fields once per catalog/language change so typing is O(N) string match only
-  const catalogSearchIndex = useMemo(
-    () =>
-      store.ingredients.map((ing) => {
-        const feedClass = resolveFeedClass(ing);
-        return {
-          ing,
-          feedClass,
-          haystack:
-            `${ing.name} ${ing.nameEn ?? ""} ${ing.source} ${getFeedClassLabel(language, feedClass)}`.toLowerCase(),
-        };
-      }),
-    [store.ingredients, language],
-  );
+  const catalogClassLabelMap = useMemo(() => {
+    const map = new Map<FeedClassCode, string>();
+    for (const fc of FEED_CLASSES) {
+      map.set(fc.code, getFeedClassLabel(language, fc.code));
+    }
+    return map;
+  }, [language]);
 
-  // Tabel 2: Daftar semua bahan (dapat dicari & difilter berdasarkan 8 kelas bahan pakan)
+  // Tabel 2: Daftar semua bahan (hanya dihitung pada Desktop ketika katalog aktif/terlihat)
   const allCatalogFiltered = useMemo(() => {
+    if (!isDesktopLayout) return store.ingredients;
     const q = deferredCatalogSearch.trim().toLowerCase();
     if (!q && catalogClassFilter === "all") return store.ingredients;
     const matched: Ingredient[] = [];
-    for (const entry of catalogSearchIndex) {
+    for (let i = 0; i < store.ingredients.length; i++) {
+      const ing = store.ingredients[i]!;
+      const entry = getCatalogSearchEntry(ing, language, catalogClassLabelMap);
       if (catalogClassFilter !== "all" && entry.feedClass !== catalogClassFilter) continue;
       if (q && !entry.haystack.includes(q)) continue;
-      matched.push(entry.ing);
+      matched.push(ing);
     }
     return matched;
-  }, [store.ingredients, catalogSearchIndex, deferredCatalogSearch, catalogClassFilter]);
+  }, [
+    isDesktopLayout,
+    store.ingredients,
+    deferredCatalogSearch,
+    catalogClassFilter,
+    language,
+    catalogClassLabelMap,
+  ]);
 
   const mobileStepOptions = useMemo(
     () => [
@@ -913,22 +943,22 @@ export const FormulationWorkbench = memo(function FormulationWorkbench({
         onShowResults={handleShowResultsStep}
       />
 
-      <IngredientDetailSheet
-        ingredient={editingIngredient}
-        allNutrients={store.allNutrients}
-        open={editingIngredient !== null}
-        stochasticEnabled={store.config.enableStochasticSlp === true}
-        globalZeroInclusion={store.config.globalZeroInclusion}
-        decimalPlaces={decimalPlaces}
-        isSessionModified={
-          editingIngredient ? store.sessionModifiedIngredientIds.has(editingIngredient.id) : false
-        }
-        onClose={handleCloseDetail}
-        onUpdate={store.updateIngredient}
-        onResetPrice={store.resetPriceOverride}
-        onResetToDatabase={store.resetIngredientSessionEdit}
-        language={language}
-      />
+      {editingIngredient !== null && (
+        <IngredientDetailSheet
+          ingredient={editingIngredient}
+          allNutrients={store.allNutrients}
+          open
+          stochasticEnabled={store.config.enableStochasticSlp === true}
+          globalZeroInclusion={store.config.globalZeroInclusion}
+          decimalPlaces={decimalPlaces}
+          isSessionModified={store.sessionModifiedIngredientIds.has(editingIngredient.id)}
+          onClose={handleCloseDetail}
+          onUpdate={store.updateIngredient}
+          onResetPrice={store.resetPriceOverride}
+          onResetToDatabase={store.resetIngredientSessionEdit}
+          language={language}
+        />
+      )}
     </div>
   );
 });

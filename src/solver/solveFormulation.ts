@@ -23,6 +23,8 @@ import type { GroupLimitRule, LpModel } from "./types";
 
 export interface SolveOptions {
   readonly groupLimits?: readonly GroupLimitRule[];
+  /** Lewati ranging, econPass, directional shadow price, dan IIS — dipakai oleh probe internal (mis. ingredientAdvisor). */
+  readonly skipSensitivity?: boolean;
 }
 
 const DINKELBACH_MAX_ITER = 20;
@@ -79,6 +81,7 @@ async function runPass(
   elastic: boolean,
   fractionalLambda?: number,
   stochasticXPrev?: ReadonlyMap<string, number>,
+  includeRanging = true,
 ): Promise<PassResult> {
   const model = buildLpModel(ingredients, requirement, config, {
     elastic,
@@ -86,7 +89,7 @@ async function runPass(
     ...(fractionalLambda !== undefined ? { fractionalLambda } : {}),
     ...(stochasticXPrev !== undefined ? { stochastic: { xPrev: stochasticXPrev } } : {}),
   });
-  const output = await solveLp(toLpString(model));
+  const output = await solveLp(toLpString(model), { includeRanging });
   const parsed = parseHighsResult(model, output, ingredients, requirement, config, warnings);
   return { model, output, parsed };
 }
@@ -141,12 +144,13 @@ async function runStochasticSlp(
   groupLimits: readonly GroupLimitRule[],
   warnings: readonly ConflictDiagnostic[],
   elastic: boolean,
+  includeRanging = true,
 ): Promise<PassResult & { readonly iterations: number; readonly converged: boolean }> {
   const maxIter = Math.max(1, config.stochasticMaxIter ?? 12);
   const alpha = Math.min(1, Math.max(0, config.stochasticDamping ?? 0.5)) || 0.5;
   const tol = config.stochasticTolerance ?? 1e-5;
 
-  // Pass 0: seed deterministik untuk mendapatkan titik linearisasi awal x^(0).
+  // Pass 0: seed deterministik untuk mendapatkan titik linearisasi awal x^(0) (tidak butuh ranging).
   const seed = await runPass(
     ingredients,
     requirement,
@@ -155,6 +159,9 @@ async function runStochasticSlp(
     groupLimits,
     warnings,
     elastic,
+    undefined,
+    undefined,
+    false,
   );
   if (seed.output.solution.Status !== "Optimal") {
     return { ...seed, iterations: 0, converged: false };
@@ -175,7 +182,7 @@ async function runStochasticSlp(
       groupLimits,
       stochastic: { xPrev, rubberBandAnchorX: seedX },
     });
-    const output = await solveLp(toLpString(model));
+    const output = await solveLp(toLpString(model), { includeRanging });
     iterations++;
     lastModel = model;
     lastOutput = output;
@@ -251,6 +258,7 @@ async function runDinkelbach(
   groupLimits: readonly GroupLimitRule[],
   warnings: readonly ConflictDiagnostic[],
   elastic: boolean,
+  includeRanging = true,
 ): Promise<PassResult> {
   const denNut = config.fractionalObjective!.nutrientId;
   let lambda = 0;
@@ -263,6 +271,8 @@ async function runDinkelbach(
     warnings,
     elastic,
     lambda,
+    undefined,
+    false,
   );
 
   if (lastPass.output.solution.Status !== "Optimal") {
@@ -285,6 +295,8 @@ async function runDinkelbach(
       warnings,
       elastic,
       lambda,
+      undefined,
+      includeRanging,
     );
     if (pass.output.solution.Status !== "Optimal") {
       return pass;
@@ -307,6 +319,8 @@ export async function solveFormulationWithRunner(
   options: SolveOptions = {},
 ): Promise<FormulationResult> {
   const groupLimits = options.groupLimits ?? [];
+  const skipSensitivity = options.skipSensitivity === true;
+  const includeRanging = !skipSensitivity;
 
   const precheck = runPrecheck(ingredients, requirement, config, groupLimits);
   const warnings = precheck.diagnostics.filter((d) => d.severity === "warning");
@@ -316,6 +330,7 @@ export async function solveFormulationWithRunner(
     const firstErr = structuralErrors[0]!;
     const hasActiveIngredients = ingredients.some((i) => i.isActive !== false);
     const canBuildModelForIis =
+      !skipSensitivity &&
       hasActiveIngredients &&
       structuralErrors.every(
         (err) => err.code === "INCLUSION_SUM_EXCEEDS_100" || err.code === "INCLUSION_MAX_UNDER_100",
@@ -342,7 +357,16 @@ export async function solveFormulationWithRunner(
 
   const solveOne = (elastic: boolean) =>
     config.fractionalObjective
-      ? runDinkelbach(ingredients, requirement, config, solveLp, groupLimits, warnings, elastic)
+      ? runDinkelbach(
+          ingredients,
+          requirement,
+          config,
+          solveLp,
+          groupLimits,
+          warnings,
+          elastic,
+          includeRanging,
+        )
       : useSlp
         ? runStochasticSlp(
             ingredients,
@@ -352,8 +376,20 @@ export async function solveFormulationWithRunner(
             groupLimits,
             warnings,
             elastic,
+            includeRanging,
           )
-        : runPass(ingredients, requirement, config, solveLp, groupLimits, warnings, elastic);
+        : runPass(
+            ingredients,
+            requirement,
+            config,
+            solveLp,
+            groupLimits,
+            warnings,
+            elastic,
+            undefined,
+            undefined,
+            includeRanging,
+          );
 
   const finalize = async (r: PassResult): Promise<FormulationResult> => {
     const slp = r as Partial<{ iterations: number; converged: boolean }>;
@@ -378,6 +414,7 @@ export async function solveFormulationWithRunner(
     // Pada Mode 1 Angka (`targetInputMode === "single"`), proyeksikan batas efektif Mode 1 Angka ke `econRequirement`
     // agar `shadowPrice` dan `rhsRange` selalu selaras dengan batas aktif (termasuk kendala `idealTarget`-only).
     if (
+      !skipSensitivity &&
       result.status === "optimal" &&
       !r.model.isPureCostObjective &&
       !r.model.elasticMode &&
@@ -523,6 +560,7 @@ export async function solveFormulationWithRunner(
       }
     } else if (
       // PR-02: pada Mode 1 murni (range), hitung directional shadow price (±δ) langsung pada result.
+      !skipSensitivity &&
       result.status === "optimal" &&
       result.costPerKg !== null &&
       r.model.isPureCostObjective &&
@@ -551,7 +589,9 @@ export async function solveFormulationWithRunner(
       const baseRes = await finalize(hard);
       return {
         ...baseRes,
-        ...(await withIis(ingredients, requirement, config, solveLp, groupLimits, false)),
+        ...(skipSensitivity
+          ? {}
+          : await withIis(ingredients, requirement, config, solveLp, groupLimits, false)),
       };
     }
     return finalize(hard);
@@ -562,7 +602,9 @@ export async function solveFormulationWithRunner(
     const baseRes = await finalize(elastic);
     return {
       ...baseRes,
-      ...(await withIis(ingredients, requirement, config, solveLp, groupLimits, true)),
+      ...(skipSensitivity
+        ? {}
+        : await withIis(ingredients, requirement, config, solveLp, groupLimits, true)),
     };
   }
   return finalize(elastic);
@@ -629,7 +671,18 @@ async function attachDirectionalShadowPrices(
             return { ...c, max: (c.max ?? 0) + shift };
           }),
         };
-        const pass = await runPass(ingredients, nextReq, config, solveLp, groupLimits, [], false);
+        const pass = await runPass(
+          ingredients,
+          nextReq,
+          config,
+          solveLp,
+          groupLimits,
+          [],
+          false,
+          undefined,
+          undefined,
+          false,
+        );
         return pass.parsed.status === "optimal" ? pass.parsed.costPerKg : null;
       };
 

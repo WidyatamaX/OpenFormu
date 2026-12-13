@@ -34,7 +34,7 @@ import { useMobileCarouselSwipe, type MobileCarouselSyncBus } from "./hooks/use-
 import { usePrototypeStore, type AppRoute } from "./hooks/use-prototype-store";
 import { usePwaStatus } from "./hooks/use-pwa-status";
 import { getNextLanguage } from "./i18n";
-import { FEED_JSON_MIME } from "./storage";
+import { FEED_JSON_MIME } from "./storage/recipeTransfer";
 import { ThemeProvider, useTheme } from "./theme";
 import type { Ingredient } from "./types";
 import { downloadTextFile } from "./utils/download";
@@ -57,6 +57,61 @@ const SCROLL_RESTORE_ROUTES: ReadonlySet<AppRoute> = new Set([
 ]);
 const SCROLLABLE_CONTAINER_SELECTOR = ".custom-scrollbar, .workspace-main-scrollbar";
 const MOBILE_CAROUSEL_MAX_WIDTH = 768;
+
+const ACTIVE_CLONE_CACHE = new WeakMap<
+  Ingredient,
+  { activeTrue?: Ingredient; activeFalse?: Ingredient }
+>();
+
+function getIngredientWithActiveFlag(
+  dbIng: Ingredient,
+  activeFlag: boolean | undefined,
+): Ingredient {
+  if (activeFlag === undefined || activeFlag === dbIng.isActive) {
+    return dbIng;
+  }
+  let entry = ACTIVE_CLONE_CACHE.get(dbIng);
+  if (!entry) {
+    entry = {};
+    ACTIVE_CLONE_CACHE.set(dbIng, entry);
+  }
+  if (activeFlag) {
+    if (!entry.activeTrue) {
+      entry.activeTrue = { ...dbIng, isActive: true };
+    }
+    return entry.activeTrue;
+  }
+  if (!entry.activeFalse) {
+    entry.activeFalse = { ...dbIng, isActive: false };
+  }
+  return entry.activeFalse;
+}
+
+/**
+ * Keyed by the `databaseIngredients` array: keeps the previous library array
+ * identity when a formulation edit leaves every row's `isActive` flag unchanged,
+ * so IngredientLibraryPage's WeakMap index/format caches stay warm.
+ */
+const LIBRARY_ARRAY_CACHE = new WeakMap<readonly Ingredient[], readonly Ingredient[]>();
+
+function stabilizeLibraryArray(
+  key: readonly Ingredient[],
+  next: readonly Ingredient[],
+): readonly Ingredient[] {
+  const prev = LIBRARY_ARRAY_CACHE.get(key);
+  if (prev && prev.length === next.length) {
+    let identical = true;
+    for (let i = 0; i < next.length; i++) {
+      if (prev[i] !== next[i]) {
+        identical = false;
+        break;
+      }
+    }
+    if (identical) return prev;
+  }
+  LIBRARY_ARRAY_CACHE.set(key, next);
+  return next;
+}
 
 function readIsMobileCarouselViewport(): boolean {
   if (typeof window === "undefined") return false;
@@ -187,21 +242,25 @@ function AppContent() {
     const pane = document.querySelector<HTMLElement>(`[data-route-pane="${store.route}"]`);
     if (!pane) return undefined;
     pane.dataset.themeSnap = "true";
+    pane.classList.add("theme-snap-active");
     // Force style flush so final theme colors apply with transition-duration: 0s before next frame
     void pane.offsetHeight;
     let rafId = 0;
     if (typeof requestAnimationFrame === "function") {
       rafId = requestAnimationFrame(() => {
         delete pane.dataset.themeSnap;
+        pane.classList.remove("theme-snap-active");
       });
     } else {
       delete pane.dataset.themeSnap;
+      pane.classList.remove("theme-snap-active");
     }
     return () => {
       if (rafId && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafId);
       }
       delete pane.dataset.themeSnap;
+      pane.classList.remove("theme-snap-active");
     };
   }, [store.route, themeSignature]);
 
@@ -323,7 +382,10 @@ function AppContent() {
       }
       if (savedInner) {
         for (const [el, pos] of savedInner.entries()) {
-          if (!el.isConnected) continue;
+          if (!el.isConnected) {
+            savedInner.delete(el);
+            continue;
+          }
           if (pos.top > 0) {
             el.scrollTop = pos.top;
             if (Math.abs(el.scrollTop - pos.top) > 4 && attemptsLeft > 0) {
@@ -407,73 +469,89 @@ function AppContent() {
     },
     [store.databaseIngredients],
   );
+  const {
+    loadRecipe: storeLoadRecipe,
+    selectPreset: storeSelectPreset,
+    addRequirement: storeAddRequirement,
+    setLanguage: storeSetLanguage,
+    exportAllBackupJson: storeExportAllBackupJson,
+    updatePreferences: storeUpdatePreferences,
+    saveDatabaseIngredientEdit: storeSaveDatabaseIngredientEdit,
+    addIngredient: storeAddIngredient,
+  } = store;
+  const pwaInstallApp = pwa.installApp;
+
   const handleLoadRecipe = useCallback(
     (recipeId: string) => {
       captureRouteScroll(currentRouteRef.current);
-      store.loadRecipe(recipeId);
+      storeLoadRecipe(recipeId);
     },
-    [captureRouteScroll, store],
+    [captureRouteScroll, storeLoadRecipe],
   );
 
   const decimalPlaces = store.preferences.decimalPlaces ?? 0;
   const hasRumenEvaluation = isRuminantSpecies(store.activeRequirement.species);
 
   const libraryIngredients = useMemo<readonly Ingredient[]>(() => {
-    const activeById = new Map(store.ingredients.map((item) => [item.id, item.isActive] as const));
-    return store.databaseIngredients.map((dbIng) => {
-      const activeFlag = activeById.get(dbIng.id);
-      if (activeFlag === undefined || activeFlag === dbIng.isActive) {
-        return dbIng;
-      }
-      return { ...dbIng, isActive: activeFlag };
-    });
+    const activeById = new Map<string, boolean | undefined>();
+    for (let i = 0; i < store.ingredients.length; i++) {
+      const item = store.ingredients[i]!;
+      activeById.set(item.id, item.isActive);
+    }
+    const next = store.databaseIngredients.map((dbIng) =>
+      getIngredientWithActiveFlag(dbIng, activeById.get(dbIng.id)),
+    );
+    return stabilizeLibraryArray(store.databaseIngredients, next);
   }, [store.databaseIngredients, store.ingredients]);
 
-  const handleExportAllBackup = () => {
-    const json = store.exportAllBackupJson();
+  const handleExportAllBackup = useCallback(() => {
+    const json = storeExportAllBackupJson();
     const dateStamp = new Date().toISOString().slice(0, 10);
     downloadTextFile(json, `openformu-backup-${dateStamp}.json`, FEED_JSON_MIME);
-  };
+  }, [storeExportAllBackupJson]);
 
-  const handleAdvancedShortcut = (target: AdvancedShortcutTarget) => {
-    if (target === "shadow_price") {
-      setResultSubTab("dual");
-      setResultSpotlight("dual");
-      setMobileStep("results");
-      handleNavigate("formulation");
-    } else if (target === "what_if") {
-      setResultSubTab("whatif");
-      setResultSpotlight("whatif");
-      setMobileStep("results");
-      handleNavigate("formulation");
-    } else if (target === "fractional_objective") {
-      setPrecisionFocusSection("fractional");
-      setPrecisionOpen(true);
-      handleNavigate("formulation");
-    } else if (target === "stochastic_slp") {
-      setPrecisionFocusSection("stochastic");
-      setPrecisionOpen(true);
-      handleNavigate("formulation");
-    } else if (target === "enzyme_rumen") {
-      setPrecisionFocusSection("enzyme");
-      setPrecisionOpen(true);
-      handleNavigate("formulation");
-    }
-  };
+  const handleAdvancedShortcut = useCallback(
+    (target: AdvancedShortcutTarget) => {
+      if (target === "shadow_price") {
+        setResultSubTab("dual");
+        setResultSpotlight("dual");
+        setMobileStep("results");
+        handleNavigate("formulation");
+      } else if (target === "what_if") {
+        setResultSubTab("whatif");
+        setResultSpotlight("whatif");
+        setMobileStep("results");
+        handleNavigate("formulation");
+      } else if (target === "fractional_objective") {
+        setPrecisionFocusSection("fractional");
+        setPrecisionOpen(true);
+        handleNavigate("formulation");
+      } else if (target === "stochastic_slp") {
+        setPrecisionFocusSection("stochastic");
+        setPrecisionOpen(true);
+        handleNavigate("formulation");
+      } else if (target === "enzyme_rumen") {
+        setPrecisionFocusSection("enzyme");
+        setPrecisionOpen(true);
+        handleNavigate("formulation");
+      }
+    },
+    [handleNavigate],
+  );
 
-  const handleJumpToRumenEvaluator = () => {
+  const handleJumpToRumenEvaluator = useCallback(() => {
     setPrecisionOpen(false);
     setPrecisionFocusSection(null);
     setResultSubTab("batch");
     setResultSpotlight("rumen");
     setMobileStep("results");
     handleNavigate("formulation");
-  };
+  }, [handleNavigate]);
 
-  const handleToggleLightDark = () => {
+  const handleToggleLightDark = useCallback(() => {
     const nextResolved = themeCtx.resolvedMode === "light" ? "dark" : "light";
     themeCtx.toggleLightDark();
-    store.updatePreferences({
+    storeUpdatePreferences({
       theme: nextResolved,
       themePalette: themeCtx.paletteId,
       themeModeSetting: nextResolved,
@@ -484,7 +562,62 @@ function AppContent() {
       glassBlurPx: themeCtx.glassBlurPx,
       glowIntensityPct: themeCtx.glowIntensityPct,
     });
-  };
+  }, [storeUpdatePreferences, themeCtx]);
+
+  const handleToggleLanguage = useCallback(() => {
+    storeSetLanguage(getNextLanguage(store.preferences.language));
+  }, [store.preferences.language, storeSetLanguage]);
+
+  const handleInstallApp = useCallback(() => {
+    void pwaInstallApp();
+  }, [pwaInstallApp]);
+
+  const handleSelectAndUseRequirement = useCallback(
+    (id: string) => {
+      storeSelectPreset(id);
+      handleNavigate("formulation");
+    },
+    [handleNavigate, storeSelectPreset],
+  );
+
+  const handleCreateRequirement = useCallback(
+    (req: Parameters<typeof storeAddRequirement>[0]) => {
+      storeAddRequirement(req);
+      handleNavigate("formulation");
+    },
+    [handleNavigate, storeAddRequirement],
+  );
+
+  const handleOpenWorkbench = useCallback(() => {
+    handleNavigate("formulation");
+  }, [handleNavigate]);
+
+  const handleOpenPrecisionDialog = useCallback(() => {
+    setPrecisionFocusSection(null);
+    setPrecisionOpen(true);
+  }, []);
+
+  const handleCloseSaveDialog = useCallback(() => setSaveOpen(false), []);
+  const handleCloseExportDialog = useCallback(() => setExportOpen(false), []);
+  const handleCloseAddIngredient = useCallback(() => {
+    setAddIngredientOpen(false);
+    setEditingDbIngredient(null);
+  }, []);
+  const handleSaveIngredient = useCallback(
+    (savedIngredient: Ingredient) => {
+      if (editingDbIngredient) {
+        storeSaveDatabaseIngredientEdit(savedIngredient, editingDbIngredient);
+      } else {
+        storeAddIngredient(savedIngredient);
+      }
+    },
+    [editingDbIngredient, storeAddIngredient, storeSaveDatabaseIngredientEdit],
+  );
+  const handleClosePrecisionDialog = useCallback(() => {
+    setPrecisionOpen(false);
+    setPrecisionFocusSection(null);
+  }, []);
+  const handleClearPrecisionFocus = useCallback(() => setPrecisionFocusSection(null), []);
 
   const formulationContent = (
     <FormulationWorkbench
@@ -544,7 +677,7 @@ function AppContent() {
       language={store.preferences.language}
       theme={themeCtx.resolvedMode}
       onToggleTheme={handleToggleLightDark}
-      onToggleLanguage={() => store.setLanguage(getNextLanguage(store.preferences.language))}
+      onToggleLanguage={handleToggleLanguage}
       onSelectLanguage={store.setLanguage}
       isOnline={pwa.isOnline}
       offlineReady={pwa.offlineReady}
@@ -552,9 +685,7 @@ function AppContent() {
       canInstall={pwa.canInstall}
       isInstalled={pwa.isInstalled}
       onApplyUpdate={pwa.applyUpdate}
-      onInstallApp={() => {
-        void pwa.installApp();
-      }}
+      onInstallApp={handleInstallApp}
       carouselSyncRef={carouselSyncRef}
       mobileCarouselActive={mobileCarouselActive}
     >
@@ -693,14 +824,8 @@ function AppContent() {
               language={store.preferences.language}
               decimalPlaces={decimalPlaces}
               simpleMode={store.preferences.simpleMode ?? !store.config.enableAdvanceNutrients}
-              onSelectAndUse={(id) => {
-                store.selectPreset(id);
-                handleNavigate("formulation");
-              }}
-              onCreateProfile={(req) => {
-                store.addRequirement(req);
-                handleNavigate("formulation");
-              }}
+              onSelectAndUse={handleSelectAndUseRequirement}
+              onCreateProfile={handleCreateRequirement}
             />
           </KeepAliveRouteFreeze>
         </div>
@@ -717,7 +842,7 @@ function AppContent() {
           <KeepAliveRouteFreeze active={store.route === "advanced"}>
             <AdvancedModulesPreview
               language={store.preferences.language}
-              onOpenWorkbench={() => handleNavigate("formulation")}
+              onOpenWorkbench={handleOpenWorkbench}
               onOpenShortcut={handleAdvancedShortcut}
             />
           </KeepAliveRouteFreeze>
@@ -743,10 +868,7 @@ function AppContent() {
               onSetDecimalPlaces={store.setDecimalPlaces}
               onSetTableViewTier={store.setTableViewTier}
               onSetGlobalZeroInclusion={store.setGlobalZeroInclusion}
-              onOpenPrecisionDialog={() => {
-                setPrecisionFocusSection(null);
-                setPrecisionOpen(true);
-              }}
+              onOpenPrecisionDialog={handleOpenPrecisionDialog}
               storageStats={store.storageStats}
               storageWarnings={store.storageWarnings}
               pwaStatus={pwa}
@@ -758,64 +880,60 @@ function AppContent() {
         </div>
       )}
 
-      <SaveRecipeDialog
-        open={saveOpen}
-        defaultName={
-          store.preferences.language === "id"
-            ? store.activeRequirement.name
-            : (store.activeRequirement.nameEn ?? store.activeRequirement.name)
-        }
-        language={store.preferences.language}
-        onClose={() => setSaveOpen(false)}
-        onSave={store.saveCurrentRecipe}
-      />
-
-      <ExportDialog
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        ingredients={store.ingredients}
-        requirement={store.activeRequirement}
-        config={store.config}
-        result={store.result}
-        nutrientsCatalog={store.allNutrients}
-        decimalPlaces={decimalPlaces}
-        language={store.preferences.language}
-      />
-
-      <AddEditIngredientModal
-        open={addIngredientOpen}
-        language={store.preferences.language}
-        editingIngredient={editingDbIngredient}
-        existingIngredients={store.databaseIngredients}
-        onClose={() => {
-          setAddIngredientOpen(false);
-          setEditingDbIngredient(null);
-        }}
-        onSave={(savedIngredient) => {
-          if (editingDbIngredient) {
-            store.saveDatabaseIngredientEdit(savedIngredient, editingDbIngredient);
-          } else {
-            store.addIngredient(savedIngredient);
+      {saveOpen && (
+        <SaveRecipeDialog
+          open={saveOpen}
+          defaultName={
+            store.preferences.language === "id"
+              ? store.activeRequirement.name
+              : (store.activeRequirement.nameEn ?? store.activeRequirement.name)
           }
-        }}
-      />
+          language={store.preferences.language}
+          onClose={handleCloseSaveDialog}
+          onSave={store.saveCurrentRecipe}
+        />
+      )}
 
-      <PrecisionEngineDialog
-        open={precisionOpen}
-        onClose={() => {
-          setPrecisionOpen(false);
-          setPrecisionFocusSection(null);
-        }}
-        config={store.config}
-        allNutrients={store.allNutrients}
-        stochasticIterations={store.result.stochasticIterations}
-        language={store.preferences.language}
-        focusSection={precisionFocusSection}
-        onClearFocus={() => setPrecisionFocusSection(null)}
-        hasRumenEvaluation={hasRumenEvaluation}
-        onJumpToRumenEvaluator={handleJumpToRumenEvaluator}
-        onUpdatePrecision={store.updatePrecisionConfig}
-      />
+      {exportOpen && (
+        <ExportDialog
+          open={exportOpen}
+          onClose={handleCloseExportDialog}
+          ingredients={store.ingredients}
+          requirement={store.activeRequirement}
+          config={store.config}
+          result={store.result}
+          nutrientsCatalog={store.allNutrients}
+          decimalPlaces={decimalPlaces}
+          language={store.preferences.language}
+        />
+      )}
+
+      {addIngredientOpen && (
+        <AddEditIngredientModal
+          open={addIngredientOpen}
+          language={store.preferences.language}
+          editingIngredient={editingDbIngredient}
+          existingIngredients={store.databaseIngredients}
+          onClose={handleCloseAddIngredient}
+          onSave={handleSaveIngredient}
+        />
+      )}
+
+      {precisionOpen && (
+        <PrecisionEngineDialog
+          open={precisionOpen}
+          onClose={handleClosePrecisionDialog}
+          config={store.config}
+          allNutrients={store.allNutrients}
+          stochasticIterations={store.result.stochasticIterations}
+          language={store.preferences.language}
+          focusSection={precisionFocusSection}
+          onClearFocus={handleClearPrecisionFocus}
+          hasRumenEvaluation={hasRumenEvaluation}
+          onJumpToRumenEvaluator={handleJumpToRumenEvaluator}
+          onUpdatePrecision={store.updatePrecisionConfig}
+        />
+      )}
     </AppShell>
   );
 }

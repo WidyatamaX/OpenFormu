@@ -14,12 +14,11 @@ import {
   solveFormulation,
   type IngredientSuggestion,
 } from "../solver";
+import { isCustomIngredient } from "../storage/catalogSync";
 import {
   clearAllUserData as clearAllUserDataDb,
   estimateSnapshotBytes,
   hydrateOrSeedDatabase,
-  isCustomIngredient,
-  parseFeedJson,
   resetAllSampleData as resetAllSampleDataDb,
   saveActiveSessionToDb,
   saveIngredientsToDb,
@@ -29,7 +28,8 @@ import {
   type SessionBasisConversionSnapshot,
   type SessionIngredientOverride,
   type StorageStats,
-} from "../storage";
+} from "../storage/db";
+import { parseFeedJson } from "../storage/recipeTransfer";
 import type {
   AppLanguage,
   Basis,
@@ -661,6 +661,12 @@ export function usePrototypeStore(): PrototypeStore {
     return modified;
   }, [databaseIngredients, sessionIngredientOverrides]);
 
+  const lastPersistedIngredientsRef = useRef<readonly Ingredient[] | null>(null);
+  const lastPersistedRequirementsRef = useRef<readonly Requirement[] | null>(null);
+  const lastPersistedRecipesRef = useRef<readonly Recipe[] | null>(null);
+  const lastPersistedPreferencesRef = useRef<UserPreferences | null>(null);
+  const skipNextSessionPersistRef = useRef(false);
+
   // Hidrasi asinkron awal dari IndexedDB (graceful fallback bila IDB tidak tersedia)
   useEffect(() => {
     let active = true;
@@ -672,6 +678,7 @@ export function usePrototypeStore(): PrototypeStore {
         snapshot.requirements[0]!;
 
       let restoredOverrides: Readonly<Record<string, SessionIngredientOverride>>;
+      let didHealOverrides = false;
       if (snapshot.activeSession.sessionIngredientOverrides !== undefined) {
         restoredOverrides = snapshot.activeSession.sessionIngredientOverrides;
       } else if (needsLegacyActivePoolSelfHeal(snapshot.ingredients, hydratedActiveReq)) {
@@ -681,6 +688,7 @@ export function usePrototypeStore(): PrototypeStore {
           hydratedActiveReq,
           hydratedActiveReq.id.startsWith("dynamic-") ? "dynamic" : "preset",
         );
+        didHealOverrides = true;
       } else {
         restoredOverrides = {};
       }
@@ -690,6 +698,12 @@ export function usePrototypeStore(): PrototypeStore {
         snapshot.activeSession.basisConversionSnapshot.baseReq.basis !== hydratedActiveReq.basis
           ? snapshot.activeSession.basisConversionSnapshot
           : null;
+
+      lastPersistedIngredientsRef.current = snapshot.ingredients;
+      lastPersistedRequirementsRef.current = snapshot.requirements;
+      lastPersistedRecipesRef.current = snapshot.savedRecipes;
+      lastPersistedPreferencesRef.current = snapshot.preferences;
+      skipNextSessionPersistRef.current = !didHealOverrides;
 
       basisConversionRef.current = restoredBasisSnapshot;
       setBasisConversionSnapshot(restoredBasisSnapshot);
@@ -714,7 +728,9 @@ export function usePrototypeStore(): PrototypeStore {
   // Persistensi katalog permanen ke IndexedDB hanya sesudah hidrasi awal selesai (terisolasi dari edit sesi formulasi)
   useEffect(() => {
     if (!isHydrated || storageMode !== "indexeddb") return;
+    if (lastPersistedIngredientsRef.current === databaseIngredients) return;
     const timer = setTimeout(() => {
+      lastPersistedIngredientsRef.current = databaseIngredients;
       void saveIngredientsToDb(databaseIngredients);
     }, 200);
     return () => clearTimeout(timer);
@@ -722,7 +738,9 @@ export function usePrototypeStore(): PrototypeStore {
 
   useEffect(() => {
     if (!isHydrated || storageMode !== "indexeddb") return;
+    if (lastPersistedRequirementsRef.current === requirements) return;
     const timer = setTimeout(() => {
+      lastPersistedRequirementsRef.current = requirements;
       void saveRequirementsToDb(requirements);
     }, 200);
     return () => clearTimeout(timer);
@@ -730,7 +748,9 @@ export function usePrototypeStore(): PrototypeStore {
 
   useEffect(() => {
     if (!isHydrated || storageMode !== "indexeddb") return;
+    if (lastPersistedRecipesRef.current === recipes) return;
     const timer = setTimeout(() => {
+      lastPersistedRecipesRef.current = recipes;
       void saveRecipesToDb(recipes);
     }, 200);
     return () => clearTimeout(timer);
@@ -738,6 +758,10 @@ export function usePrototypeStore(): PrototypeStore {
 
   useEffect(() => {
     if (!isHydrated || storageMode !== "indexeddb") return;
+    if (skipNextSessionPersistRef.current) {
+      skipNextSessionPersistRef.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
       void saveActiveSessionToDb({
         id: "current",
@@ -764,7 +788,9 @@ export function usePrototypeStore(): PrototypeStore {
 
   useEffect(() => {
     if (!isHydrated || storageMode !== "indexeddb") return;
+    if (lastPersistedPreferencesRef.current === preferences) return;
     const timer = setTimeout(() => {
+      lastPersistedPreferencesRef.current = preferences;
       void savePreferencesToDb(preferences);
     }, 200);
     return () => clearTimeout(timer);
@@ -2083,6 +2109,11 @@ export function usePrototypeStore(): PrototypeStore {
     hasExplicitSimpleModeRef.current = false;
     updateBasisConversion(null);
     const snapshot = await resetAllSampleDataDb();
+    lastPersistedIngredientsRef.current = snapshot.ingredients;
+    lastPersistedRequirementsRef.current = snapshot.requirements;
+    lastPersistedRecipesRef.current = snapshot.savedRecipes;
+    lastPersistedPreferencesRef.current = snapshot.preferences;
+    skipNextSessionPersistRef.current = true;
     setDatabaseIngredients(snapshot.ingredients);
     setSessionIngredientOverrides({});
     setSessionExtraIngredients([]);
@@ -2100,6 +2131,9 @@ export function usePrototypeStore(): PrototypeStore {
   const resetAllMock = useCallback(() => {
     hasExplicitSimpleModeRef.current = false;
     updateBasisConversion(null);
+    lastPersistedIngredientsRef.current = MOCK_INGREDIENTS;
+    lastPersistedRequirementsRef.current = MOCK_REQUIREMENTS;
+    skipNextSessionPersistRef.current = true;
     setDatabaseIngredients(MOCK_INGREDIENTS);
     setSessionIngredientOverrides({});
     setSessionExtraIngredients([]);
@@ -2118,6 +2152,11 @@ export function usePrototypeStore(): PrototypeStore {
     hasExplicitSimpleModeRef.current = false;
     updateBasisConversion(null);
     const snapshot = await clearAllUserDataDb();
+    lastPersistedIngredientsRef.current = snapshot.ingredients;
+    lastPersistedRequirementsRef.current = snapshot.requirements;
+    lastPersistedRecipesRef.current = snapshot.savedRecipes;
+    lastPersistedPreferencesRef.current = snapshot.preferences;
+    skipNextSessionPersistRef.current = true;
     setDatabaseIngredients(snapshot.ingredients);
     setSessionIngredientOverrides({});
     setSessionExtraIngredients([]);
@@ -2132,72 +2171,141 @@ export function usePrototypeStore(): PrototypeStore {
     setSessionDirty(false);
   }, [updateBasisConversion]);
 
-  return {
-    route,
-    setRoute,
-    ingredients,
-    databaseIngredients,
-    sessionModifiedIngredientIds,
-    requirements,
-    allNutrients,
-    activeRequirement,
-    hasActiveRequirementOverride: activeRequirementOverride !== null,
-    config,
-    result,
-    verifiedSuggestions: demoScenario === "auto" ? verifiedSuggestions : null,
-    isSolving,
-    recalculate,
-    isHydrated,
-    storageMode,
-    storageStats,
-    storageWarnings,
-    recipes,
-    preferences,
-    demoScenario,
-    setDemoScenario,
-    selectPreset,
-    applyDynamicRequirement,
-    updateIngredient,
-    batchUpdateSessionIngredients,
-    resetIngredientSessionEdit,
-    resetAllSessionIngredientEdits,
-    toggleIngredientActive,
-    saveDatabaseIngredientEdit,
-    importIngredients,
-    addIngredient,
-    resetPriceOverride,
-    updateConstraint,
-    addCustomNutrient,
-    removeCustomNutrient,
-    updateCustomNutrientBasis,
-    addRequirement,
-    setActiveBasis,
-    setOptimizationMode,
-    setTargetInputMode,
-    setBatchSizeKg,
-    toggleAdvanceNutrients,
-    toggleShowNdf,
-    toggleShowBetn,
-    setDecimalPlaces,
-    setTableViewTier,
-    toggleDigestibleBasis,
-    toggleElasticFallback,
-    updatePrecisionConfig,
-    setGlobalZeroInclusion,
-    setManualLock,
-    clearManualLocks,
-    saveCurrentRecipe,
-    loadRecipe,
-    importFeedJson,
-    deleteRecipe,
-    exportAllBackupJson,
-    setLanguage,
-    setTheme,
-    updatePreferences,
-    resetAllMock,
-    resetAllSampleData,
-    clearAllUserData,
-  };
+  const resolvedVerifiedSuggestions = demoScenario === "auto" ? verifiedSuggestions : null;
+  const hasActiveRequirementOverride = activeRequirementOverride !== null;
+
+  return useMemo(
+    () => ({
+      route,
+      setRoute,
+      ingredients,
+      databaseIngredients,
+      sessionModifiedIngredientIds,
+      requirements,
+      allNutrients,
+      activeRequirement,
+      hasActiveRequirementOverride,
+      config,
+      result,
+      verifiedSuggestions: resolvedVerifiedSuggestions,
+      isSolving,
+      recalculate,
+      isHydrated,
+      storageMode,
+      storageStats,
+      storageWarnings,
+      recipes,
+      preferences,
+      demoScenario,
+      setDemoScenario,
+      selectPreset,
+      applyDynamicRequirement,
+      updateIngredient,
+      batchUpdateSessionIngredients,
+      resetIngredientSessionEdit,
+      resetAllSessionIngredientEdits,
+      toggleIngredientActive,
+      saveDatabaseIngredientEdit,
+      importIngredients,
+      addIngredient,
+      resetPriceOverride,
+      updateConstraint,
+      addCustomNutrient,
+      removeCustomNutrient,
+      updateCustomNutrientBasis,
+      addRequirement,
+      setActiveBasis,
+      setOptimizationMode,
+      setTargetInputMode,
+      setBatchSizeKg,
+      toggleAdvanceNutrients,
+      toggleShowNdf,
+      toggleShowBetn,
+      setDecimalPlaces,
+      setTableViewTier,
+      toggleDigestibleBasis,
+      toggleElasticFallback,
+      updatePrecisionConfig,
+      setGlobalZeroInclusion,
+      setManualLock,
+      clearManualLocks,
+      saveCurrentRecipe,
+      loadRecipe,
+      importFeedJson,
+      deleteRecipe,
+      exportAllBackupJson,
+      setLanguage,
+      setTheme,
+      updatePreferences,
+      resetAllMock,
+      resetAllSampleData,
+      clearAllUserData,
+    }),
+    [
+      route,
+      ingredients,
+      databaseIngredients,
+      sessionModifiedIngredientIds,
+      requirements,
+      allNutrients,
+      activeRequirement,
+      hasActiveRequirementOverride,
+      config,
+      result,
+      resolvedVerifiedSuggestions,
+      isSolving,
+      recalculate,
+      isHydrated,
+      storageMode,
+      storageStats,
+      storageWarnings,
+      recipes,
+      preferences,
+      demoScenario,
+      selectPreset,
+      applyDynamicRequirement,
+      updateIngredient,
+      batchUpdateSessionIngredients,
+      resetIngredientSessionEdit,
+      resetAllSessionIngredientEdits,
+      toggleIngredientActive,
+      saveDatabaseIngredientEdit,
+      importIngredients,
+      addIngredient,
+      resetPriceOverride,
+      updateConstraint,
+      addCustomNutrient,
+      removeCustomNutrient,
+      updateCustomNutrientBasis,
+      addRequirement,
+      setActiveBasis,
+      setOptimizationMode,
+      setTargetInputMode,
+      setBatchSizeKg,
+      toggleAdvanceNutrients,
+      toggleShowNdf,
+      toggleShowBetn,
+      setDecimalPlaces,
+      setTableViewTier,
+      toggleDigestibleBasis,
+      toggleElasticFallback,
+      updatePrecisionConfig,
+      setGlobalZeroInclusion,
+      setManualLock,
+      clearManualLocks,
+      saveCurrentRecipe,
+      loadRecipe,
+      importFeedJson,
+      deleteRecipe,
+      exportAllBackupJson,
+      setLanguage,
+      setTheme,
+      updatePreferences,
+      resetAllMock,
+      resetAllSampleData,
+      clearAllUserData,
+    ],
+  );
 }
 
 export { MOCK_NUTRIENTS };

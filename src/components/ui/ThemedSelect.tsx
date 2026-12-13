@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { pickLang } from "../../i18n";
@@ -73,7 +73,7 @@ function getOverlayFocusables(container: HTMLElement): HTMLElement[] {
  * - Desktop (>= 768px): popover elegan terikat ke trigger
  * - Mobile (< 768px): modal bottom-sheet nyaman sentuh dengan bilah pencarian & section divider non-interaktif
  */
-export function ThemedSelect({
+export const ThemedSelect = memo(function ThemedSelect({
   id,
   ariaLabel,
   value,
@@ -114,6 +114,7 @@ export function ThemedSelect({
   );
 
   const filteredOptions = useMemo(() => {
+    if (!open) return [];
     const q = query.trim().toLowerCase();
     if (!q) return options;
     return options.filter(
@@ -122,9 +123,12 @@ export function ThemedSelect({
         (opt.subtitle?.toLowerCase().includes(q) ?? false) ||
         (opt.group?.toLowerCase().includes(q) ?? false),
     );
-  }, [options, query]);
+  }, [open, options, query]);
 
-  const grouped = useMemo(() => groupOptions(filteredOptions), [filteredOptions]);
+  const grouped = useMemo(
+    () => (open ? groupOptions(filteredOptions) : []),
+    [open, filteredOptions],
+  );
 
   const openMenu = useCallback(() => {
     setIsMobileViewport(isViewportMobile());
@@ -632,4 +636,4 @@ export function ThemedSelect({
       {overlay}
     </>
   );
-}
+});

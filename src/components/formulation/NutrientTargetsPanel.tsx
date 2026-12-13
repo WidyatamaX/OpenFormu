@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { resolveFeedClass } from "../../data/feed-classes";
+import { getFeedClassCached } from "../database/ingredientIndexCache";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import type { ConstraintPatch } from "../../hooks/use-prototype-store";
 import {
@@ -1462,7 +1462,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                   language === "id"
                     ? sug.ingredient.name
                     : (sug.ingredient.nameEn ?? sug.ingredient.name);
-                const feedClass = resolveFeedClass(sug.ingredient);
+                const feedClass = getFeedClassCached(sug.ingredient);
                 return (
                   <div
                     key={sug.ingredient.id}

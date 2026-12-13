@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { memo, useId, useState } from "react";
 import { pickLang } from "../../i18n";
 import type { AppLanguage } from "../../types";
 import { Button } from "../ui/Button";
@@ -13,7 +13,12 @@ export interface SaveRecipeDialogProps {
   readonly onSave: (name: string, notes?: string) => void;
 }
 
-export function SaveRecipeDialog({
+export const SaveRecipeDialog = memo(function SaveRecipeDialog(props: SaveRecipeDialogProps) {
+  if (!props.open) return null;
+  return <SaveRecipeDialogBody {...props} />;
+});
+
+function SaveRecipeDialogBody({
   open,
   defaultName,
   language = "id",

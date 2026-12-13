@@ -744,6 +744,11 @@ export const LiquidGlassWaterline = forwardRef<
       if (cur) {
         cur.gl.deleteBuffer(cur.buffer);
         cur.gl.deleteProgram(cur.program);
+        try {
+          cur.gl.getExtension("WEBGL_lose_context")?.loseContext();
+        } catch {
+          // Ignore headless/jsdom WebGL extension errors during unmount cleanup
+        }
         glRef.current = null;
       }
     };

@@ -10,7 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { ChevronDown, Columns3, GripVertical, RotateCcw, Sliders, X } from "lucide-react";
-import { resolveFeedClass } from "../../data/feed-classes";
+import { getFeedClassCached } from "../database/ingredientIndexCache";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
 import { useOptionalThemeContext } from "../../theme";
@@ -145,7 +145,7 @@ const IngredientTableRow = memo(function IngredientTableRow({
   const hasInclusion = inclusionPct > 0.005;
   const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
   const compactName = nameColWidth < 145;
-  const feedClass = resolveFeedClass(ing);
+  const feedClass = getFeedClassCached(ing);
   const dmDigits = resolveDisplayDigits("%", "dm", decimalPlaces, ing.dryMatter);
   const minDigits = resolveDisplayDigits("%", "min", decimalPlaces, min);
   const maxDigits = resolveDisplayDigits("%", "max", decimalPlaces, max);
@@ -575,7 +575,7 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
       }
     };
 
-    window.addEventListener("resize", handleResize);
+    window.addEventListener("resize", handleResize, { passive: true });
     window.addEventListener("mousedown", handleOutside);
     window.addEventListener("keydown", handleKeyDown, true);
     return () => {
@@ -645,10 +645,12 @@ export const IngredientDesktopTable = memo(function IngredientDesktopTable({
 
     window.addEventListener("pointermove", handleMove);
     window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
     };
   }, [isResizing]);
 

@@ -1,12 +1,8 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { AlertTriangle, Download, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { MOCK_NUTRIENTS } from "../../data/mock-state";
 import { pickLang } from "../../i18n";
-import {
-  generateFormulationPdf,
-  generateFormulationXlsx,
-  sanitizeFilenameSlug,
-} from "../../storage";
+import { sanitizeFilenameSlug } from "../../storage/recipeTransfer";
 import { useOptionalThemeContext } from "../../theme";
 import type {
   AppLanguage,
@@ -38,7 +34,12 @@ export interface ExportDialogProps {
 /**
  * Dialog Ekspor profesional untuk hasil formulasi (PDF Executive berlogo OpenFormu & Excel 4-Sheet).
  */
-export function ExportDialog({
+export const ExportDialog = memo(function ExportDialog(props: ExportDialogProps) {
+  if (!props.open) return null;
+  return <ExportDialogBody {...props} />;
+});
+
+function ExportDialogBody({
   open,
   onClose,
   ingredients,
@@ -72,8 +73,9 @@ export function ExportDialog({
     (n) => n.status === "below_min" || n.status === "above_max",
   ).length;
 
-  const handleDownloadPdfFull = () => {
+  const handleDownloadPdfFull = async () => {
     try {
+      const { generateFormulationPdf } = await import("../../storage/exportPdf");
       const bytes = generateFormulationPdf({
         recipeName: effectiveTitle,
         mode: "full",
@@ -104,8 +106,9 @@ export function ExportDialog({
     }
   };
 
-  const handleDownloadPdfBatch = () => {
+  const handleDownloadPdfBatch = async () => {
     try {
+      const { generateFormulationPdf } = await import("../../storage/exportPdf");
       const bytes = generateFormulationPdf({
         recipeName: effectiveTitle,
         mode: "batch_only",
@@ -140,8 +143,9 @@ export function ExportDialog({
     }
   };
 
-  const handleDownloadXlsxFull = () => {
+  const handleDownloadXlsxFull = async () => {
     try {
+      const { generateFormulationXlsx } = await import("../../storage/exportCsvXlsx");
       const bytes = generateFormulationXlsx({
         recipeName: effectiveTitle,
         ingredients,
@@ -320,7 +324,9 @@ export function ExportDialog({
           <button
             type="button"
             disabled={isInfeasibleOrEmpty}
-            onClick={handleDownloadPdfFull}
+            onClick={() => {
+              void handleDownloadPdfFull();
+            }}
             className={cn(
               "group flex min-h-24 cursor-pointer flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-left transition-[border-color,background-color,transform] duration-150 hover:border-[var(--color-primary)] hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
               !isAntiSlop &&
@@ -353,7 +359,9 @@ export function ExportDialog({
           <button
             type="button"
             disabled={!isOptimal}
-            onClick={handleDownloadPdfBatch}
+            onClick={() => {
+              void handleDownloadPdfBatch();
+            }}
             title={
               isOptimal
                 ? pickLang(
@@ -398,7 +406,9 @@ export function ExportDialog({
           <button
             type="button"
             disabled={isInfeasibleOrEmpty}
-            onClick={handleDownloadXlsxFull}
+            onClick={() => {
+              void handleDownloadXlsxFull();
+            }}
             className={cn(
               "group flex min-h-20 cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-left transition-[border-color,background-color,transform] duration-150 hover:border-emerald-500/70 hover:bg-[var(--bg-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2",
               !isAntiSlop &&

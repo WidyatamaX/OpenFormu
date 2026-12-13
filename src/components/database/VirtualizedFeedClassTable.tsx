@@ -15,10 +15,11 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, Pencil } from "lucide-react";
 import { getFeedClassLabel, type FeedClassDefinition } from "../../data/feed-classes";
 import { getNutrientDisplayName, getNutrientFullName, pickLang } from "../../i18n";
-import { isCustomIngredient } from "../../storage";
+import { isCustomIngredient } from "../../storage/catalogSync";
 import type { AppLanguage, FeedClassCode, Ingredient, Nutrient } from "../../types";
 import { cn } from "../../utils/cn";
 import { Badge } from "../ui/Badge";
+import { getRecyclePoolSize } from "../ui/virtualRecyclePool";
 import { Button } from "../ui/Button";
 import { FeedClassIcon } from "../ui/FeedClassIcon";
 import { getFormattedIngredientCache, getFormattedNutrientCell } from "./formatCache";
@@ -92,6 +93,17 @@ interface FlexColumnWidths {
   readonly totalMinWidthPx: number;
 }
 
+interface FlexColumnStyles {
+  readonly use: CSSProperties;
+  readonly name: CSSProperties;
+  readonly edit: CSSProperties;
+  readonly basis: CSSProperties;
+  readonly price: CSSProperties;
+  readonly dm: CSSProperties;
+  readonly bound: CSSProperties;
+  readonly nut: CSSProperties;
+}
+
 const ROW_HEIGHT_COMPACT_PX = 56;
 const ROW_HEIGHT_EXPANDED_PX = 72;
 const HEADER_ROW_HEIGHT_PX = 64;
@@ -99,7 +111,7 @@ const EMPTY_ROW_HEIGHT_PX = 68;
 const VIEWPORT_HEIGHT_PX = 360;
 const SINGLE_TABLE_VIRTUAL_THRESHOLD = 10;
 const UNIFIED_VIRTUAL_THRESHOLD = 28;
-const RECYCLE_SLOT_POOL_SIZE = 32;
+const UNIFIED_OVERSCAN = 5;
 
 const BASIS_AF_CLASS =
   "inline-flex items-center gap-1 rounded-full border border-[var(--status-info-border)] bg-[var(--status-info-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-info)] shadow-[0_2px_10px_-2px_color-mix(in_srgb,var(--status-info)_22%,transparent)]";
@@ -151,6 +163,27 @@ function computeFlexColumnWidths(
   };
 }
 
+function buildFlexColumnStyles(w: FlexColumnWidths): FlexColumnStyles {
+  return {
+    use: { width: `${w.usePx}px`, flex: `0 0 ${w.usePx}px` },
+    name: { width: `${w.namePx}px`, flex: `1 0 ${w.namePx}px` },
+    edit: { width: `${w.editPx}px`, flex: `0 0 ${w.editPx}px` },
+    basis: { width: `${w.basisPx}px`, flex: `0 0 ${w.basisPx}px` },
+    price: { width: `${w.pricePx}px`, flex: `0 0 ${w.pricePx}px` },
+    dm: { width: `${w.dmPx}px`, flex: `0 0 ${w.dmPx}px` },
+    bound: { width: `${w.boundPx}px`, flex: `0 0 ${w.boundPx}px` },
+    nut: { width: `${w.nutPx}px`, flex: `0 0 ${w.nutPx}px` },
+  };
+}
+
+function readIsMobileTableViewport(): boolean {
+  if (typeof window === "undefined") return false;
+  if (typeof window.innerWidth === "number" && window.innerWidth > 0) {
+    return window.innerWidth < 768;
+  }
+  return false;
+}
+
 function findVerticalScrollAncestor(el: HTMLElement | null): HTMLElement | null {
   if (!el || typeof window === "undefined") return null;
   let current: HTMLElement | null = el.parentElement;
@@ -186,8 +219,10 @@ interface UnifiedFlexRowProps {
   readonly decimalPlaces: 0 | 1 | 2;
   readonly isProfesional: boolean;
   readonly expandNameCol: boolean;
-  readonly colWidths: FlexColumnWidths;
+  readonly nameColPx: number;
+  readonly colStyles: FlexColumnStyles;
   readonly rowHeightPx: number;
+  readonly strictContain: boolean;
   readonly translateY?: number | undefined;
   readonly coreCols: CoreColsVisibility;
   readonly visibleNutrients: readonly Nutrient[];
@@ -200,7 +235,7 @@ interface UnifiedFlexRowProps {
 }
 
 /**
- * GPU-positioned flex table row with exact fixed height and layout/style containment.
+ * GPU-positioned flex table row with exact fixed height and strict/size-layout-style containment.
  * When virtualized (`translateY !== undefined`), positioned via `transform: translate3d(0, y, 0)`
  * so mounting/unmounting sibling rows NEVER shifts layout boxes (CLS === 0.0000) and NEVER
  * triggers full-table reflow.
@@ -211,8 +246,10 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
   decimalPlaces,
   isProfesional,
   expandNameCol,
-  colWidths,
+  nameColPx,
+  colStyles,
   rowHeightPx,
+  strictContain,
   translateY,
   coreCols,
   visibleNutrients,
@@ -227,6 +264,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
   const isCustom = isCustomIngredient(ing);
   const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
   const formatted = getFormattedIngredientCache(ing, decimalPlaces);
+  const rowContain = strictContain ? "strict" : "size layout style";
 
   const rowStyle: CSSProperties =
     translateY !== undefined
@@ -237,11 +275,11 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
           width: "100%",
           height: `${rowHeightPx}px`,
           transform: `translate3d(0, ${translateY}px, 0)`,
-          contain: "layout style",
+          contain: rowContain,
         }
       : {
           height: `${rowHeightPx}px`,
-          contain: "layout style",
+          contain: rowContain,
         };
 
   return (
@@ -258,7 +296,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
     >
       <td
         role="cell"
-        style={{ width: `${colWidths.usePx}px`, flex: `0 0 ${colWidths.usePx}px` }}
+        style={colStyles.use}
         className={cn(
           "flex items-center justify-center border-r border-[var(--border-subtle)] px-2 py-1 text-center md:sticky md:left-0 md:z-10 md:px-3",
           isCustom
@@ -280,7 +318,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
         role="cell"
         title={`${displayName} - ${ing.source}`}
         onClick={onToggleExpandNameCol}
-        style={{ width: `${colWidths.namePx}px`, flex: `1 0 ${colWidths.namePx}px` }}
+        style={colStyles.name}
         className={cn(
           "flex min-w-0 cursor-pointer items-center overflow-hidden border-r border-[var(--border-subtle)] px-2 py-1 md:sticky md:left-14 md:z-10 md:px-3",
           isCustom ? "bg-amber-50 dark:bg-amber-950/70" : "bg-[var(--bg-surface)]",
@@ -293,7 +331,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
               <span
                 className={cn(
                   "min-w-0 font-semibold text-[var(--text-primary)]",
-                  expandNameCol || colWidths.namePx >= 260
+                  expandNameCol || nameColPx >= 260
                     ? "line-clamp-2 leading-snug break-words whitespace-normal"
                     : "truncate",
                 )}
@@ -312,7 +350,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
       </td>
       <td
         role="cell"
-        style={{ width: `${colWidths.editPx}px`, flex: `0 0 ${colWidths.editPx}px` }}
+        style={colStyles.edit}
         className="flex items-center justify-center border-r border-[var(--border-subtle)] px-2 py-1 text-center"
       >
         <button
@@ -337,7 +375,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
       {coreCols.basis && (
         <td
           role="cell"
-          style={{ width: `${colWidths.basisPx}px`, flex: `0 0 ${colWidths.basisPx}px` }}
+          style={colStyles.basis}
           className="flex items-center justify-center px-2 py-1 text-center"
         >
           <span
@@ -358,7 +396,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
       {coreCols.price && (
         <td
           role="cell"
-          style={{ width: `${colWidths.pricePx}px`, flex: `0 0 ${colWidths.pricePx}px` }}
+          style={colStyles.price}
           className="flex items-center justify-end overflow-hidden px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-primary)]"
         >
           {formatted.priceText}
@@ -367,7 +405,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
       {coreCols.dm && (
         <td
           role="cell"
-          style={{ width: `${colWidths.dmPx}px`, flex: `0 0 ${colWidths.dmPx}px` }}
+          style={colStyles.dm}
           className="flex items-center justify-end overflow-hidden px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]"
         >
           {formatted.dmText}
@@ -377,14 +415,14 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
         <>
           <td
             role="cell"
-            style={{ width: `${colWidths.boundPx}px`, flex: `0 0 ${colWidths.boundPx}px` }}
+            style={colStyles.bound}
             className="flex items-center justify-end overflow-hidden px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]"
           >
             {formatted.minText}
           </td>
           <td
             role="cell"
-            style={{ width: `${colWidths.boundPx}px`, flex: `0 0 ${colWidths.boundPx}px` }}
+            style={colStyles.bound}
             className="flex items-center justify-end overflow-hidden px-2 py-1 text-right whitespace-nowrap tabular-nums text-[var(--text-secondary)]"
           >
             {formatted.maxText}
@@ -398,7 +436,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
           <td
             key={nut.id}
             role="cell"
-            style={{ width: `${colWidths.nutPx}px`, flex: `0 0 ${colWidths.nutPx}px` }}
+            style={colStyles.nut}
             className={cn(
               "flex items-center justify-end overflow-hidden px-2.5 py-1 text-right whitespace-nowrap tabular-nums",
               hasVal ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]",
@@ -438,11 +476,11 @@ const FeedClassHeaderRow = memo(function FeedClassHeaderRow({
           width: "100%",
           height: `${HEADER_ROW_HEIGHT_PX}px`,
           transform: `translate3d(0, ${translateY}px, 0)`,
-          contain: "layout style",
+          contain: "size layout style",
         }
       : {
           height: `${HEADER_ROW_HEIGHT_PX}px`,
-          contain: "layout style",
+          contain: "size layout style",
         };
 
   return (
@@ -517,7 +555,7 @@ const FeedClassEmptyRow = memo(function FeedClassEmptyRow({
           width: "100%",
           height: `${EMPTY_ROW_HEIGHT_PX}px`,
           transform: `translate3d(0, ${translateY}px, 0)`,
-          contain: "layout style",
+          contain: "size layout style",
         }
       : {
           minHeight: `${EMPTY_ROW_HEIGHT_PX}px`,
@@ -561,7 +599,7 @@ interface UnifiedTableHeaderProps {
   readonly language: AppLanguage;
   readonly simpleMode: boolean;
   readonly expandNameCol: boolean;
-  readonly colWidths: FlexColumnWidths;
+  readonly colStyles: FlexColumnStyles;
   readonly coreCols: CoreColsVisibility;
   readonly visibleNutrients: readonly Nutrient[];
   readonly onToggleExpandNameCol: () => void;
@@ -572,7 +610,7 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
   language,
   simpleMode,
   expandNameCol,
-  colWidths,
+  colStyles,
   coreCols,
   visibleNutrients,
   onToggleExpandNameCol,
@@ -586,14 +624,14 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
       <tr role="row" className="flex w-full items-stretch border-b border-[var(--border-subtle)]">
         <th
           role="columnheader"
-          style={{ width: `${colWidths.usePx}px`, flex: `0 0 ${colWidths.usePx}px` }}
+          style={colStyles.use}
           className="flex items-center justify-center border-r border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 text-center md:sticky md:left-0 md:z-20 md:px-3"
         >
           {pickLang(language, "Pakai", "Use")}
         </th>
         <th
           role="columnheader"
-          style={{ width: `${colWidths.namePx}px`, flex: `1 0 ${colWidths.namePx}px` }}
+          style={colStyles.name}
           className="relative flex items-center border-r border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 pr-4 md:sticky md:left-14 md:z-20 md:px-3"
         >
           <div className="flex w-full items-center justify-between gap-1.5">
@@ -639,7 +677,7 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
         </th>
         <th
           role="columnheader"
-          style={{ width: `${colWidths.editPx}px`, flex: `0 0 ${colWidths.editPx}px` }}
+          style={colStyles.edit}
           className="flex items-center justify-center border-r border-[var(--border-subtle)] px-2 py-2 text-center whitespace-nowrap"
         >
           {pickLang(language, "Edit", "Edit")}
@@ -647,7 +685,7 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
         {coreCols.basis && (
           <th
             role="columnheader"
-            style={{ width: `${colWidths.basisPx}px`, flex: `0 0 ${colWidths.basisPx}px` }}
+            style={colStyles.basis}
             className="flex items-center justify-center px-2 py-2 text-center"
           >
             {pickLang(language, "Basis", "Basis")}
@@ -656,7 +694,7 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
         {coreCols.price && (
           <th
             role="columnheader"
-            style={{ width: `${colWidths.pricePx}px`, flex: `0 0 ${colWidths.pricePx}px` }}
+            style={colStyles.price}
             className="flex items-center justify-end px-2 py-2 text-right whitespace-nowrap"
           >
             {pickLang(language, "Harga/kg", "Price/kg")}
@@ -665,7 +703,7 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
         {coreCols.dm && (
           <th
             role="columnheader"
-            style={{ width: `${colWidths.dmPx}px`, flex: `0 0 ${colWidths.dmPx}px` }}
+            style={colStyles.dm}
             className="flex items-center justify-end px-2 py-2 text-right whitespace-nowrap"
           >
             {pickLang(language, "BK %", "DM %")}
@@ -675,14 +713,14 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
           <>
             <th
               role="columnheader"
-              style={{ width: `${colWidths.boundPx}px`, flex: `0 0 ${colWidths.boundPx}px` }}
+              style={colStyles.bound}
               className="flex items-center justify-end px-2 py-2 text-right whitespace-nowrap"
             >
               Min %
             </th>
             <th
               role="columnheader"
-              style={{ width: `${colWidths.boundPx}px`, flex: `0 0 ${colWidths.boundPx}px` }}
+              style={colStyles.bound}
               className="flex items-center justify-end px-2 py-2 text-right whitespace-nowrap"
             >
               Max %
@@ -697,7 +735,7 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
               key={nut.id}
               role="columnheader"
               title={`${fullLabel} (${nut.unit})`}
-              style={{ width: `${colWidths.nutPx}px`, flex: `0 0 ${colWidths.nutPx}px` }}
+              style={colStyles.nut}
               className="flex flex-col items-end justify-center px-2.5 py-2 text-right whitespace-nowrap"
             >
               <div className="text-[var(--text-primary)]">{headerLabel}</div>
@@ -767,7 +805,9 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
   const tableWrapperRef = useRef<HTMLDivElement | null>(null);
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
+  const [isMobileTable, setIsMobileTable] = useState<boolean>(readIsMobileTableViewport);
   const prevMarginRef = useRef(0);
+  const isScrollingRef = useRef(false);
 
   const rowHeightPx = expandNameCol ? ROW_HEIGHT_EXPANDED_PX : ROW_HEIGHT_COMPACT_PX;
   const labels = useMemo(() => buildRowStaticLabels(language), [language]);
@@ -797,6 +837,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
       ),
     [expandNameCol, nameColWidth, simpleMode, coreCols, visibleNutrients.length],
   );
+  const colStyles = useMemo(() => buildFlexColumnStyles(colWidths), [colWidths]);
 
   const flatRows = useMemo<readonly FlatDatabaseRow[]>(() => {
     const out: FlatDatabaseRow[] = [];
@@ -849,6 +890,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
 
   useLayoutEffect(() => {
     const syncScrollContainer = () => {
+      setIsMobileTable(readIsMobileTableViewport());
       const ancestor = findVerticalScrollAncestor(cardRef.current);
       setScrollEl((prev) => (prev === ancestor ? prev : ancestor));
       measureScrollMargin(ancestor);
@@ -864,11 +906,27 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
     if (!scrollEl || !cardRef.current || typeof ResizeObserver === "undefined") return;
     const parent = cardRef.current.parentElement;
     if (!parent) return;
+    let measureRafId: number | null = null;
     const ro = new ResizeObserver(() => {
-      measureScrollMargin(scrollEl);
+      if (isScrollingRef.current || measureRafId !== null) return;
+      if (typeof requestAnimationFrame === "function") {
+        measureRafId = requestAnimationFrame(() => {
+          measureRafId = null;
+          if (!isScrollingRef.current) {
+            measureScrollMargin(scrollEl);
+          }
+        });
+      } else {
+        measureScrollMargin(scrollEl);
+      }
     });
     ro.observe(parent);
-    return () => ro.disconnect();
+    return () => {
+      if (measureRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(measureRafId);
+      }
+      ro.disconnect();
+    };
   }, [scrollEl, measureScrollMargin]);
 
   useEffect(() => {
@@ -905,9 +963,8 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
 
       let lastCommittedOffset = el.scrollTop;
       let lastCommitTs = 0;
-      const QUANTIZE_STEP_PX = 216;
-      const EXTREME_FLING_DELTA_PX = 360;
-      const FLING_COALESCE_MS = 110;
+      const QUANTIZE_STEP_PX = 224;
+      const SCROLL_COALESCE_MS = 96;
 
       const emit = (isScrolling: boolean, force = false) => {
         if (isSharedOuterScroll && pane?.getAttribute("data-route-active") === "false") return;
@@ -915,8 +972,10 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
         const delta = Math.abs(currentTop - lastCommittedOffset);
         if (!force && isScrolling) {
           if (delta < QUANTIZE_STEP_PX) return;
+          // Time-gate every in-flight commit (flings included); the 65ms scroll-end
+          // timer always commits the exact resting offset.
           const now = performance.now();
-          if (delta > EXTREME_FLING_DELTA_PX && now - lastCommitTs < FLING_COALESCE_MS) {
+          if (now - lastCommitTs < SCROLL_COALESCE_MS) {
             return;
           }
           lastCommitTs = now;
@@ -937,6 +996,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
 
       const onScroll = () => {
         if (isSharedOuterScroll && pane?.getAttribute("data-route-active") === "false") return;
+        isScrollingRef.current = true;
         if (rafId === null) {
           rafId = requestAnimationFrame(() => {
             rafId = null;
@@ -946,8 +1006,9 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
         if (scrollEndTimer !== null) clearTimeout(scrollEndTimer);
         scrollEndTimer = setTimeout(() => {
           scrollEndTimer = null;
+          isScrollingRef.current = false;
           emit(false, true);
-        }, 70);
+        }, 65);
       };
 
       el.addEventListener("scroll", onScroll, { passive: true });
@@ -964,6 +1025,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
       }
 
       return () => {
+        isScrollingRef.current = false;
         el.removeEventListener("scroll", onScroll);
         if (rafId !== null) cancelAnimationFrame(rafId);
         if (scrollEndTimer !== null) clearTimeout(scrollEndTimer);
@@ -977,7 +1039,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
     count: useVirtual ? flatRows.length : 0,
     getScrollElement: () => scrollEl,
     estimateSize: estimateRowSize,
-    overscan: 5,
+    overscan: UNIFIED_OVERSCAN,
     scrollMargin,
     initialRect: { width: 960, height: 840 },
     observeElementOffset,
@@ -992,6 +1054,12 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
   const virtualRows = useVirtual ? rowVirtualizer.getVirtualItems() : [];
   const totalVirtualSize = useVirtual ? rowVirtualizer.getTotalSize() : 0;
   const usePositionedVirtual = useVirtual && virtualRows.length > 0;
+  const slotPoolSize = getRecyclePoolSize(
+    rowVirtualizer.scrollRect?.height ?? 840,
+    Math.min(rowHeightPx, HEADER_ROW_HEIGHT_PX),
+    UNIFIED_OVERSCAN,
+    virtualRows.length,
+  );
 
   return (
     <div ref={cardRef}>
@@ -1017,7 +1085,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
               language={language}
               simpleMode={simpleMode}
               expandNameCol={expandNameCol}
-              colWidths={colWidths}
+              colStyles={colStyles}
               coreCols={coreCols}
               visibleNutrients={visibleNutrients}
               onToggleExpandNameCol={onToggleExpandNameCol}
@@ -1032,7 +1100,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
                       position: "relative",
                       width: "100%",
                       height: `${totalVirtualSize}px`,
-                      contain: "layout style",
+                      contain: "size layout style",
                     }
                   : { display: "block", width: "100%" }
               }
@@ -1042,7 +1110,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
                     const entry = flatRows[vr.index];
                     if (!entry) return null;
                     const y = Math.max(0, vr.start - scrollMargin);
-                    const slotKey = `${entry.kind}-slot-${vr.index % RECYCLE_SLOT_POOL_SIZE}`;
+                    const slotKey = `${entry.kind}-slot-${vr.index % slotPoolSize}`;
                     if (entry.kind === "header") {
                       return (
                         <FeedClassHeaderRow
@@ -1077,8 +1145,10 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
                         decimalPlaces={decimalPlaces}
                         isProfesional={isProfesional}
                         expandNameCol={expandNameCol}
-                        colWidths={colWidths}
+                        nameColPx={colWidths.namePx}
+                        colStyles={colStyles}
                         rowHeightPx={rowHeightPx}
+                        strictContain={isMobileTable}
                         translateY={y}
                         coreCols={coreCols}
                         visibleNutrients={visibleNutrients}
@@ -1125,8 +1195,10 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
                           decimalPlaces={decimalPlaces}
                           isProfesional={isProfesional}
                           expandNameCol={expandNameCol}
-                          colWidths={colWidths}
+                          nameColPx={colWidths.namePx}
+                          colStyles={colStyles}
                           rowHeightPx={rowHeightPx}
+                          strictContain={isMobileTable}
                           coreCols={coreCols}
                           visibleNutrients={visibleNutrients}
                           labels={labels}
@@ -1187,6 +1259,8 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
       ),
     [expandNameCol, nameColWidth, simpleMode, coreCols, visibleNutrients.length],
   );
+  const colStyles = useMemo(() => buildFlexColumnStyles(colWidths), [colWidths]);
+  const strictMobile = readIsMobileTableViewport();
 
   const rowVirtualizer = useVirtualizer({
     count: useVirtual ? items.length : 0,
@@ -1224,7 +1298,7 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
           language={language}
           simpleMode={simpleMode}
           expandNameCol={expandNameCol}
-          colWidths={colWidths}
+          colStyles={colStyles}
           coreCols={coreCols}
           visibleNutrients={visibleNutrients}
           onToggleExpandNameCol={onToggleExpandNameCol}
@@ -1239,7 +1313,7 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                   position: "relative",
                   width: "100%",
                   height: `${totalVirtualSize}px`,
-                  contain: "layout style",
+                  contain: "size layout style",
                 }
               : { display: "block", width: "100%" }
           }
@@ -1256,8 +1330,10 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                     decimalPlaces={decimalPlaces}
                     isProfesional={isProfesional}
                     expandNameCol={expandNameCol}
-                    colWidths={colWidths}
+                    nameColPx={colWidths.namePx}
+                    colStyles={colStyles}
                     rowHeightPx={rowHeightPx}
+                    strictContain={strictMobile}
                     translateY={vr.start}
                     coreCols={coreCols}
                     visibleNutrients={visibleNutrients}
@@ -1278,8 +1354,10 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                   decimalPlaces={decimalPlaces}
                   isProfesional={isProfesional}
                   expandNameCol={expandNameCol}
-                  colWidths={colWidths}
+                  nameColPx={colWidths.namePx}
+                  colStyles={colStyles}
                   rowHeightPx={rowHeightPx}
+                  strictContain={strictMobile}
                   coreCols={coreCols}
                   visibleNutrients={visibleNutrients}
                   labels={labels}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IngredientLibraryPage } from "../../src/components/database/IngredientLibraryPage";
@@ -87,8 +87,11 @@ describe("UI Export PDF-Only, 8 Kelas Database, TSV Paste & Settings Formulasi",
     expect(pdfFullBtn).toBeEnabled();
     expect(pdfBatchBtn).toBeEnabled();
 
+    // PDF generators load via dynamic import(), so downloads complete asynchronously.
     await user.click(pdfFullBtn);
+    await waitFor(() => expect(binSpy).toHaveBeenCalledTimes(1));
     await user.click(pdfBatchBtn);
+    await waitFor(() => expect(binSpy).toHaveBeenCalledTimes(2));
 
     expect(binSpy).toHaveBeenCalledTimes(2);
     expect(binSpy.mock.calls[0]![1]).toMatch(/-lengkap\.pdf$/);
@@ -155,7 +158,7 @@ describe("UI Export PDF-Only, 8 Kelas Database, TSV Paste & Settings Formulasi",
     const pdfButtons = screen.getAllByRole("button", { name: /^Ekspor PDF$/i });
     expect(pdfButtons.length).toBe(MOCK_SAVED_RECIPES.length);
     await user.click(pdfButtons[0]!);
-    expect(binSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(binSpy).toHaveBeenCalledTimes(1));
     expect(binSpy.mock.calls[0]![1]).toMatch(/\.pdf$/);
 
     const openButtons = screen.getAllByRole("button", { name: /^Buka$/i });
