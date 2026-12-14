@@ -109,6 +109,125 @@ export function resolveSingleTargetValue(constraint: NutrientConstraint): number
  * Mengembalikan batas efektif (min/max) untuk LP, precheck, dan verifikasi pasca-solve
  * sesuai mode input aktif ("range" vs "single").
  */
+export interface SingleModeGreenBounds {
+  readonly target: number;
+  readonly min?: number;
+  readonly max?: number;
+  readonly isUpperOnly: boolean;
+  readonly isRuminantCf: boolean;
+  readonly isAnfHardCap: boolean;
+  /** True untuk batas atas lunak Mode 1 Angka (nutrien 2-sisi & SK ruminansia TMR) yang boleh relax di Pass Elastik tanpa memicu infeasible palsu. */
+  readonly isSoftUpper: boolean;
+}
+
+/**
+ * Menyelaraskan batas zona HIJAU Mode 1 Angka antara matriks LP (`buildModel.ts`) dan validator status UI (`evaluateNutrientTargetStatus`):
+ * - Nutrien 2-sisi (PK, EM, TDN, LK, Ca, P, asam amino, dll.): kotak hijau `[T - lowerTol, T + upperTol]`
+ *   dengan `lowerTol = 2,5%` saat toleransi aktif & non-P1 (0% bila Mode Ketat atau P1), `upperTol = 2,5%`, `isSoftUpper = true`.
+ * - SK ruminansia TMR (`cf` non-upper-only): `[0.88 * T, T]` (atau `T + 2,5%` saat elastis & non-P1), `isSoftUpper = true`.
+ * - Batas plafon atas (`isUpperOnly`, mis. SK unggas, ANF/toksin, abu, kadar air): `max = T` (dengan hard ceiling `+2,5%` untuk non-ANF/non-P1; `0%` untuk ANF).
+ */
+export function resolveSingleModeGreenBounds(
+  constraint: NutrientConstraint,
+  species: string | undefined,
+  customNutrient: Pick<Nutrient, "tier" | "name" | "nameEn"> | undefined,
+  allowBoundTolerance: boolean,
+): SingleModeGreenBounds | null {
+  const target = resolveSingleTargetValue(constraint);
+  if (target === null || !Number.isFinite(target)) return null;
+
+  const nutId = constraint.nutrientId;
+  const isUpperOnly = isUpperBoundOnlyNutrient(nutId, constraint);
+  const isRuminantCf = nutId === "cf" && target > 1e-9 && isRuminantSpecies(species);
+  const isAnfHardCap = isAnfOrPhysicalMaxNutrient(nutId, customNutrient);
+  const tier = normalizeConstraintTier(constraint.tier);
+  const isP1 = tier === "P1";
+  const allowance = resolveMaxBoundOverAllowance(nutId, target, TARGET_STATUS_TOLERANCE);
+
+  // Periksa SK ruminansia SEBELUM isUpperOnly agar batas bawah zona 88%-98% tidak tertimpa 97,5%:
+  // - Pada preset TMR dengan rentang `[min, max]` eksplisit: kotak hijau [0.88 T, T (+2,5% non-P1)], isSoftUpper = true.
+  // - Pada konsentrat / max-only ruminansia (`min === undefined`): jangan kunci hard `min` agar pool rendah serat ketat
+  //   tetap feasible; tarikan masuk 88%-98% ditangani oleh `singleTargetFiberBand`.
+  if (isRuminantCf) {
+    if (constraint.min !== undefined) {
+      if (!allowBoundTolerance) {
+        return {
+          target,
+          max:
+            !isP1 && constraint.max !== undefined && Number.isFinite(constraint.max)
+              ? Math.max(constraint.max, target)
+              : target,
+          isUpperOnly: false,
+          isRuminantCf: true,
+          isAnfHardCap: false,
+          isSoftUpper: !isP1,
+        };
+      }
+      return {
+        target,
+        min: target * 0.88,
+        max: target,
+        isUpperOnly: false,
+        isRuminantCf: true,
+        isAnfHardCap: false,
+        isSoftUpper: true,
+      };
+    }
+    return {
+      target,
+      max: target,
+      isUpperOnly: true,
+      isRuminantCf: true,
+      isAnfHardCap: false,
+      isSoftUpper: false,
+    };
+  }
+
+  if (isUpperOnly) {
+    return {
+      target,
+      max: target,
+      isUpperOnly: true,
+      isRuminantCf: false,
+      isAnfHardCap,
+      isSoftUpper: false,
+    };
+  }
+
+  if (!isDerivedNutrient(nutId) && target <= 1e-9) {
+    return {
+      target,
+      min: target,
+      isUpperOnly: false,
+      isRuminantCf: false,
+      isAnfHardCap: false,
+      isSoftUpper: true,
+    };
+  }
+
+  if (!allowBoundTolerance) {
+    return {
+      target,
+      min: target,
+      isUpperOnly: false,
+      isRuminantCf: false,
+      isAnfHardCap: false,
+      isSoftUpper: true,
+    };
+  }
+
+  const lowerTol = !isP1 ? allowance : 0;
+  return {
+    target,
+    min: target - lowerTol,
+    max: target + allowance,
+    isUpperOnly: false,
+    isRuminantCf: false,
+    isAnfHardCap: false,
+    isSoftUpper: true,
+  };
+}
+
 export function resolveEffectiveConstraintBounds(
   constraint: NutrientConstraint,
   singleTargetMode: boolean,
@@ -383,7 +502,14 @@ export function isCeilingOnlyMaxNutrient(
   if (isAnfOrPhysicalMaxNutrient(nutrientId, customNutrient)) return true;
   const idLower = nutrientId.trim().toLowerCase();
   if (idLower === "cf") {
-    if (isBroilerSpeciesId(species) || isPoultrySpecies(species)) return true;
+    // Seluruh ternak non-ruminansia (unggas, babi, ikan, kelinci) memperlakukan batas maksimal SK sebagai plafon atas sehat.
+    if (
+      isBroilerSpeciesId(species) ||
+      isPoultrySpecies(species) ||
+      (species !== undefined && !isRuminantSpecies(species))
+    ) {
+      return true;
+    }
     // Konsentrat ruminansia (SNI 3148/8819: cf max 14%, idealTarget 10% < max) bersifat plafon atas,
     // sedangkan kendala SK max-only ruminansia tanpa idealTarget < max tetap dievaluasi mendekati target.
     if (

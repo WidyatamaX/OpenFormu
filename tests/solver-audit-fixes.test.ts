@@ -39,7 +39,8 @@ describe("Solver Audit Regression Fixes (#8 & #9)", () => {
       expect(resolveSingleTargetValue(poultryCf)).toBe(5);
       expect(resolveEffectiveConstraintBounds(poultryCf, true)).toEqual({ max: 5 });
 
-      // Live HiGHS on beef-fattening in Single Mode: CF targets 18 (not 24), activates 88%-98% ruminant band, and is met
+      // Live HiGHS on beef-fattening in Single Mode (nonaktifkan Anti-Nol agar bahan unggas di MOCK_INGREDIENTS seperti cpo-oil/fish-meal tidak terpaksa 1%):
+      // CF targets 18 (not 24), activates 88%-98% ruminant band, and all nutrients are met (honest optimal).
       const beefReq = MOCK_REQUIREMENTS.find((r) => r.id === "beef-fattening")!;
       const beefIngs = MOCK_INGREDIENTS.map((i) =>
         i.id === "napier-grass" ? { ...i, isActive: true } : i,
@@ -47,7 +48,12 @@ describe("Solver Audit Regression Fixes (#8 & #9)", () => {
       const res = await solveFormulationWithRunner(
         beefIngs,
         beefReq,
-        { ...DEFAULT_CONFIG, activeBasis: "dry_matter", targetInputMode: "single" },
+        {
+          ...DEFAULT_CONFIG,
+          activeBasis: "dry_matter",
+          targetInputMode: "single",
+          globalZeroInclusion: { enforceNonZero: false, minIfSelected: 0 },
+        },
         solveLpInNode,
       );
       expect(res.status).toBe("optimal");

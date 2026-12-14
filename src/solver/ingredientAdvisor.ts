@@ -71,6 +71,22 @@ export interface IngredientSuggestion {
   readonly estimatedInclusionPct?: number;
   /** True bila kandidat hanya terverifikasi pada simulasi toleransi elastik (mode No Toleransi tetap infeasible jika 1 bahan saja). */
   readonly estimatedOnlyInElastic?: boolean;
+  /** Jumlah nutrien merah (below_min/above_max) tersisa pasca penambahan bahan (hasil simulasi HiGHS). */
+  readonly projectedRedCount?: number;
+  /** True bila penambahan bahan ini (atau pasangan 2-langkahnya) membawa seluruh nutrien menjadi HIJAU (0 merah). */
+  readonly achievesAllGreen?: boolean;
+  /** Bahan komplementer kedua (Langkah 2/2) apabila 1 bahan tunggal belum cukup menutup 2 arah gap sekaligus. */
+  readonly companionIngredient?: Ingredient;
+  /** Estimasi inklusi (%) bahan komplementer kedua hasil simulasi pasangan HiGHS. */
+  readonly companionInclusionPct?: number;
+  /** True bila kandidat optimal di bawah 1% sehingga saat diaktifkan perlu kelonggaran Anti-Nol (`minIfSelected: 0`). */
+  readonly relaxAntiZeroOnInclude?: boolean;
+}
+
+export interface AdvisorBottleneckReport {
+  readonly redNutrientIds: readonly string[];
+  readonly reasonsId: readonly string[];
+  readonly reasonsEn: readonly string[];
 }
 
 const normalizedBasisCache = new WeakMap<Ingredient, Partial<Record<Basis, Ingredient>>>();
@@ -1549,9 +1565,11 @@ function rankCandidatesForGaps(
   result: FormulationResult,
   allNutrients: readonly Nutrient[],
   dismissedIds: ReadonlySet<string>,
+  options?: { readonly allowActiveFamily?: boolean },
 ): readonly IngredientSuggestion[] {
   const gaps = detectNutrientGaps(allIngredients, requirement, config, result);
   if (gaps.length === 0) return [];
+  const allowActiveFamily = options?.allowActiveFamily === true;
 
   const singleMode = config.targetInputMode === "single";
   const activeConstraints = resolveActiveConstraints(requirement, config);
@@ -1667,21 +1685,29 @@ function rankCandidatesForGaps(
     if ((ing.inclusion?.max ?? 100) <= 0) return false;
     const meta = getIngredientAdvisorMeta(ing);
     if (meta.isExcluded) return false;
-    if (activeFamilies.has(meta.familyKey)) return false;
+    if (!allowActiveFamily && activeFamilies.has(meta.familyKey)) return false;
     return isSpeciesCompatible(ing, requirement.species);
   });
 
   if (baseInactiveCandidates.length === 0) return [];
 
-  // Hindari menyarankan bahan makro yang datanya kosong (null -> dianggap 0 oleh LP) pada energi utama (EM/TDN)
-  // apabila masih ada kandidat lain yang memiliki data energi valid, karena bahan berenergi 0 pasti berakhir inklusi 0%.
-  const hasEnergyCompleteCandidate = baseInactiveCandidates.some((ing) => {
-    if (!MACRO_FEED_CATEGORIES.has(ing.category)) return false;
-    const norm = getNormalizedIngredientCached(ing, config.activeBasis, config.customNutrients);
-    if (requiresPoultryMe && (resolveNutrientValue(norm, "me_poultry") ?? 0) <= 0) return false;
-    if (requiresRuminantTdn && (resolveNutrientValue(norm, "tdn") ?? 0) <= 0) return false;
-    return true;
-  });
+  // Hindari menyarankan bahan makro berenergi 0 (data null) HANYA jika ada defisit energi utama
+  // dan tidak ada celah pengenceran surplus (karena bahan rendah/nol energi justru efektif mengencerkan surplus EM/TDN/LK).
+  const hasSurplusRedGap = gaps.some((g) => g.isViolation && g.direction === "decrease");
+  const hasEnergyDeficitGap = gaps.some(
+    (g) => g.direction === "increase" && (g.nutrientId === "me_poultry" || g.nutrientId === "tdn"),
+  );
+  const filterZeroEnergyMacros =
+    !hasSurplusRedGap && (hasEnergyDeficitGap || requiresPoultryMe || requiresRuminantTdn);
+  const hasEnergyCompleteCandidate =
+    filterZeroEnergyMacros &&
+    baseInactiveCandidates.some((ing) => {
+      if (!MACRO_FEED_CATEGORIES.has(ing.category)) return false;
+      const norm = getNormalizedIngredientCached(ing, config.activeBasis, config.customNutrients);
+      if (requiresPoultryMe && (resolveNutrientValue(norm, "me_poultry") ?? 0) <= 0) return false;
+      if (requiresRuminantTdn && (resolveNutrientValue(norm, "tdn") ?? 0) <= 0) return false;
+      return true;
+    });
 
   const inactiveCandidates = hasEnergyCompleteCandidate
     ? baseInactiveCandidates.filter((ing) => {
@@ -1722,7 +1748,14 @@ function rankCandidatesForGaps(
       const scale = Math.max(Math.abs(gap.targetValue), 1e-3);
       const domainW = Math.max(0.35, gap.domainWeight ?? 1.0);
       const tierW = gap.priorityWeight ?? 1.0;
-      const priorityW = (gap.isViolation ? 2.4 : 1.15) * domainW * tierW;
+      const dualBoost = (() => {
+        const sp = resMap.get(gap.nutrientId)?.shadowPrice;
+        if (sp === undefined || sp === null || !Number.isFinite(sp) || Math.abs(sp) <= 1e-6) {
+          return 1.0;
+        }
+        return 1.0 + Math.min(0.45, Math.log10(1 + Math.abs(sp)) * 0.15);
+      })();
+      const priorityW = (gap.isViolation ? 2.6 : 1.15) * domainW * tierW * dualBoost;
 
       if (gap.direction === "increase") {
         // Kandidat harus lebih kaya dari kondisi saat ini & mampu menarik rata-rata naik
@@ -2054,6 +2087,7 @@ const MICRO_ADVISOR_CATEGORIES = new Set(["mineral", "premix", "additive", "enzy
 
 interface GapSeverity {
   readonly unmetCount: number;
+  readonly redWeightedError: number;
   readonly totalRelGap: number;
 }
 
@@ -2064,23 +2098,28 @@ function computeResultGapSeverity(
   res: FormulationResult,
 ): GapSeverity {
   if (res.status === "infeasible" || res.nutrients.length === 0) {
-    return { unmetCount: Number.POSITIVE_INFINITY, totalRelGap: Number.POSITIVE_INFINITY };
+    return {
+      unmetCount: Number.POSITIVE_INFINITY,
+      redWeightedError: Number.POSITIVE_INFINITY,
+      totalRelGap: Number.POSITIVE_INFINITY,
+    };
   }
   const unmetCount = res.nutrients.filter(
     (n) => n.status === "below_min" || n.status === "above_max",
   ).length;
   const gaps = detectNutrientGaps(ingredients, requirement, config, res);
-  const totalRelGap = gaps.reduce(
-    (sum, g) => sum + g.relativeGap * (g.isViolation ? 2.5 : 1.0) * (g.priorityWeight ?? 1.0),
-    0,
-  );
-  return { unmetCount, totalRelGap };
-}
-
-function getFormulationStatusRank(status: FormulationResult["status"]): number {
-  if (status === "optimal") return 2;
-  if (status === "near_feasible") return 1;
-  return 0;
+  let redWeightedError = 0;
+  let totalRelGap = 0;
+  for (const g of gaps) {
+    const w = g.priorityWeight ?? 1.0;
+    if (g.isViolation) {
+      redWeightedError += g.relativeGap * w;
+      totalRelGap += g.relativeGap * 2.5 * w;
+    } else {
+      totalRelGap += g.relativeGap * w;
+    }
+  }
+  return { unmetCount, redWeightedError, totalRelGap };
 }
 
 function passesVerifiedAcceptanceGate(params: {
@@ -2100,68 +2139,43 @@ function passesVerifiedAcceptanceGate(params: {
     becameElasticFeasible,
   } = params;
 
-  // 1. Jangan pernah menurunkan status formulasi (optimal -> near_feasible/infeasible, near_feasible -> infeasible)
-  if (getFormulationStatusRank(trial.status) < getFormulationStatusRank(compareBaseRes.status)) {
+  if (trial.status === "infeasible" || trial.status === "error") {
     return false;
   }
 
-  // 2. Jangan pernah menambah jumlah nutrien tidak terpenuhi (mencegah 0-unmet -> 2-unmet atau 5 -> 6)
+  // 1. Jangan pernah menambah jumlah nutrien merah
   if (trialSeverity.unmetCount > compareBaseline.unmetCount) {
     return false;
   }
 
-  const sameUnmet = trialSeverity.unmetCount === compareBaseline.unmetCount;
-  if (sameUnmet && Number.isFinite(compareBaseline.totalRelGap)) {
-    // Jika jumlah nutrien bermasalah tidak berkurang, jangan pernah memperburuk totalRelGap
-    if (trialSeverity.totalRelGap > compareBaseline.totalRelGap + 1e-4) {
-      return false;
+  // 2. Saat masih ada nutrien merah (atau baseline infeasible), WAJIB ada perbaikan merah yang nyata
+  // (hapus improvedCostAtEqualFit agar tidak pernah menyarankan bahan yang hanya menghemat Rp 2/kg tanpa memperbaiki merah).
+  if (compareBaseline.unmetCount > 0 || !Number.isFinite(compareBaseline.unmetCount)) {
+    if (becameFeasible || becameElasticFeasible) return true;
+    if (trialSeverity.unmetCount < compareBaseline.unmetCount) return true;
+    if (
+      trialSeverity.unmetCount === compareBaseline.unmetCount &&
+      Number.isFinite(compareBaseline.redWeightedError) &&
+      compareBaseline.redWeightedError > 1e-6 &&
+      trialSeverity.redWeightedError < compareBaseline.redWeightedError * 0.92
+    ) {
+      return true;
     }
-
-    // Lindungi dari lonjakan biaya ekstrem ketika tidak ada pengurangan jumlah nutrien bermasalah
-    const baseCost = compareBaseRes.costPerKg;
-    const trialCost = trial.costPerKg;
-    if (baseCost !== null && baseCost > 1e-3 && trialCost !== null) {
-      const relCostJump = (trialCost - baseCost) / baseCost;
-      if (compareBaseline.unmetCount === 0 && relCostJump > 0.25) {
-        return false;
-      }
-      if (compareBaseline.unmetCount > 0) {
-        const gapReductionRatio =
-          compareBaseline.totalRelGap > 1e-6
-            ? (compareBaseline.totalRelGap - trialSeverity.totalRelGap) /
-              compareBaseline.totalRelGap
-            : 0;
-        if (relCostJump > 0.4 && gapReductionRatio < 0.35) {
-          return false;
-        }
-      }
-    }
+    return false;
   }
 
-  const reducedUnmet = trialSeverity.unmetCount < compareBaseline.unmetCount;
-  const reducedGap =
-    trialSeverity.unmetCount <= compareBaseline.unmetCount &&
-    trialSeverity.totalRelGap < compareBaseline.totalRelGap - 1e-3;
-  const reducedRelaxation =
-    (compareBaseRes.relaxationPenalty ?? 0) > 0 &&
-    (trial.relaxationPenalty ?? 0) < (compareBaseRes.relaxationPenalty ?? 0) * 0.98 &&
-    trialSeverity.unmetCount <= compareBaseline.unmetCount &&
-    trialSeverity.totalRelGap <= compareBaseline.totalRelGap + 1e-4;
-  const improvedCostAtEqualFit =
-    trialSeverity.unmetCount <= compareBaseline.unmetCount &&
-    trialSeverity.totalRelGap <= compareBaseline.totalRelGap + 1e-3 &&
-    compareBaseRes.costPerKg !== null &&
-    trial.costPerKg !== null &&
-    trial.costPerKg < compareBaseRes.costPerKg - 1;
+  // 3. Saat baseline sudah 0 merah (saran soft rubber-band/keseimbangan): lindungi dari lonjakan biaya ekstrem
+  if (trialSeverity.totalRelGap > compareBaseline.totalRelGap + 1e-4) {
+    return false;
+  }
+  const baseCost = compareBaseRes.costPerKg;
+  const trialCost = trial.costPerKg;
+  if (baseCost !== null && baseCost > 1e-3 && trialCost !== null) {
+    const relCostJump = (trialCost - baseCost) / baseCost;
+    if (relCostJump > 0.25) return false;
+  }
 
-  return (
-    becameFeasible ||
-    becameElasticFeasible ||
-    reducedUnmet ||
-    reducedGap ||
-    reducedRelaxation ||
-    improvedCostAtEqualFit
-  );
+  return trialSeverity.totalRelGap < compareBaseline.totalRelGap - 1e-3;
 }
 
 class AdvisorAbortedError extends Error {
@@ -2171,11 +2185,236 @@ class AdvisorAbortedError extends Error {
   }
 }
 
+function buildDiverseShortlist(
+  ranked: readonly IngredientSuggestion[],
+  limit: number,
+): readonly IngredientSuggestion[] {
+  if (ranked.length <= limit) return ranked;
+  const selected: IngredientSuggestion[] = [];
+  const seen = new Set<string>();
+  const add = (item: IngredientSuggestion) => {
+    if (seen.has(item.ingredient.id) || selected.length >= limit) return;
+    seen.add(item.ingredient.id);
+    selected.push(item);
+  };
+
+  // 1. Ambil 2 kandidat terbaik untuk setiap nutrien target berbeda agar gap defisit & surplus sama-sama terwakili
+  const perNutrientCount = new Map<string, number>();
+  for (const item of ranked) {
+    const primaryNut = item.targetNutrientIds[0];
+    if (!primaryNut) continue;
+    const count = perNutrientCount.get(primaryNut) ?? 0;
+    if (count < 2) {
+      add(item);
+      perNutrientCount.set(primaryNut, count + 1);
+    }
+  }
+
+  // 2. Isi sisanya dengan skor heuristik tertinggi (termasuk high/medium serta top specialty terbaik)
+  const byRawScore = [...ranked].sort((a, b) => b.score - a.score);
+  for (const item of ranked.slice(0, Math.ceil(limit * 0.7))) {
+    add(item);
+  }
+  for (const item of byRawScore) {
+    add(item);
+  }
+  return selected;
+}
+
+interface VerifiedCandidateRecord {
+  readonly suggestion: IngredientSuggestion;
+  readonly projectedRedCount: number;
+  readonly achievesAllGreen: boolean;
+  readonly redErrorReduction: number;
+  readonly costDelta: number;
+  readonly trialResult: FormulationResult;
+  readonly trialPool: readonly Ingredient[];
+}
+
+function availabilityRank(tier: IndonesiaAvailabilityTier): number {
+  if (tier === "high") return 2;
+  if (tier === "medium") return 1;
+  return 0;
+}
+
+function sortVerifiedRecords(
+  records: readonly VerifiedCandidateRecord[],
+): VerifiedCandidateRecord[] {
+  return [...records].sort((a, b) => {
+    // 1. 1-klik ALL GREEN (tanpa pasangan) selalu menang di atas 2-klik atau parsial
+    const aOneClickGreen = a.achievesAllGreen && !a.suggestion.companionIngredient ? 1 : 0;
+    const bOneClickGreen = b.achievesAllGreen && !b.suggestion.companionIngredient ? 1 : 0;
+    if (aOneClickGreen !== bOneClickGreen) return bOneClickGreen - aOneClickGreen;
+
+    // 2. 2-klik ALL GREEN di atas perbaikan parsial yang tetap merah
+    const aGreen = a.achievesAllGreen ? 1 : 0;
+    const bGreen = b.achievesAllGreen ? 1 : 0;
+    if (aGreen !== bGreen) return bGreen - aGreen;
+
+    // 3. Jumlah nutrien merah tersisa lebih sedikit
+    if (a.projectedRedCount !== b.projectedRedCount) {
+      return a.projectedRedCount - b.projectedRedCount;
+    }
+
+    // 4. Jika sama-sama mencapai jumlah merah identik, utamakan ketersediaan Indonesia
+    //    kecuali kandidat lain menurunkan error merah >25% lebih besar
+    const errDiffSignificant =
+      Math.max(a.redErrorReduction, b.redErrorReduction) > 1e-4 &&
+      Math.abs(a.redErrorReduction - b.redErrorReduction) /
+        Math.max(a.redErrorReduction, b.redErrorReduction, 1e-6) >
+        0.25;
+    if (errDiffSignificant) {
+      return b.redErrorReduction - a.redErrorReduction;
+    }
+    const availDiff =
+      availabilityRank(b.suggestion.availabilityTier) -
+      availabilityRank(a.suggestion.availabilityTier);
+    if (availDiff !== 0) return availDiff;
+
+    if (Math.abs(b.redErrorReduction - a.redErrorReduction) > 1e-4) {
+      return b.redErrorReduction - a.redErrorReduction;
+    }
+    return a.costDelta - b.costDelta;
+  });
+}
+
 /**
- * Verifikasi saran bahan langsung memakai solver LP HiGHS aktual:
- * 1) Uji masuk alami (tanpa paksaan Anti-Nol pada kandidat, sambil menjaga Anti-Nol bahan aktif).
- * 2) Uji klik nyata (dengan aturan Anti-Nol & batas inklusi nyata kandidat) bila inklusi alami < min efektif.
- * Menjamin bahan terpakai (> 0%), aman terhadap Anti-Nol, dan tidak pernah memperburuk status/nutrisi/biaya ekstrem.
+ * Mendiagnosis bottleneck matematis spesifik ketika seluruh database tidak memiliki bahan
+ * yang bisa memperbaiki nutrien merah / infeasible (menghilangkan dead-end senyap di UI).
+ */
+export function diagnoseAdvisorBottleneck(
+  allIngredients: readonly Ingredient[],
+  _requirement: Requirement,
+  config: FormulationConfig,
+  result: FormulationResult,
+  allNutrients: readonly Nutrient[],
+): AdvisorBottleneckReport | null {
+  const redNuts = result.nutrients.filter(
+    (n) => n.status === "below_min" || n.status === "above_max",
+  );
+  if (result.status !== "infeasible" && redNuts.length === 0) {
+    return null;
+  }
+
+  const activeIngs = allIngredients.filter((ing) => ing.isActive !== false);
+  const compMap = new Map(result.composition.map((c) => [c.ingredientId, c.fraction * 100]));
+  const reasonsId: string[] = [];
+  const reasonsEn: string[] = [];
+
+  // 1. Deteksi bahan aktif terkunci pada batas Max ketat (< 100%)
+  const cappedActive = activeIngs
+    .map((ing) => {
+      const bounds = resolveEffectiveInclusion(ing, config);
+      const usedPct = compMap.get(ing.id) ?? 0;
+      return { ing, bounds, usedPct };
+    })
+    .filter(
+      ({ bounds, usedPct }) =>
+        !bounds.isLocked &&
+        bounds.maxPct < 99.5 &&
+        usedPct >= bounds.maxPct - 0.15 &&
+        usedPct > 0.1,
+    )
+    .sort((a, b) => b.usedPct - a.usedPct)
+    .slice(0, 2);
+
+  if (cappedActive.length > 0) {
+    const namesId = cappedActive
+      .map((x) => `${x.ing.name} (maks ${x.bounds.maxPct.toFixed(0)}%)`)
+      .join(", ");
+    const namesEn = cappedActive
+      .map((x) => `${x.ing.nameEn ?? x.ing.name} (max ${x.bounds.maxPct.toFixed(0)}%)`)
+      .join(", ");
+    reasonsId.push(
+      `Ruang formulasi tertahan batas maksimum bahan aktif: ${namesId}. Naikkan batas Max atau aktifkan bahan komplementer lain.`,
+    );
+    reasonsEn.push(
+      `Formulation headroom is capped by active ingredient max bounds: ${namesEn}. Raise max limits or unlock alternatives.`,
+    );
+  }
+
+  // 2. Deteksi Manual Locks
+  const lockIds = Object.keys(config.manualLocks ?? {});
+  if (lockIds.length > 0) {
+    const lockNames = lockIds
+      .slice(0, 3)
+      .map((id) => activeIngs.find((i) => i.id === id)?.name ?? id)
+      .join(", ");
+    reasonsId.push(
+      `Terdapat ${lockIds.length} bahan terkunci manual (${lockNames}) yang mempersempit ruang optimasi.`,
+    );
+    reasonsEn.push(
+      `${lockIds.length} manually locked ingredient(s) (${lockNames}) restrict feasible combinations.`,
+    );
+  }
+
+  // 3. Deteksi Anti-Nol menahan bahan penyumbang surplus
+  const antiZero = config.globalZeroInclusion;
+  const hasAboveMax = redNuts.some((n) => n.status === "above_max");
+  if (antiZero?.enforceNonZero && (antiZero.minIfSelected ?? 0) > 0 && hasAboveMax) {
+    const minPct = antiZero.minIfSelected;
+    const pinnedAtMin = activeIngs
+      .filter((ing) => {
+        const b = resolveEffectiveInclusion(ing, config);
+        const used = compMap.get(ing.id) ?? 0;
+        return b.antiNolApplied && used <= b.minPct + 0.15 && used > 0;
+      })
+      .slice(0, 2);
+    if (pinnedAtMin.length > 0) {
+      const listId = pinnedAtMin.map((i) => i.name).join(", ");
+      const listEn = pinnedAtMin.map((i) => i.nameEn ?? i.name).join(", ");
+      reasonsId.push(
+        `Aturan Anti-Nol (min ${minPct}%) menahan ${listId} tetap masuk dan menyumbang kelebihan nutrien. Nonaktifkan bahan tsb atau turunkan Anti-Nol.`,
+      );
+      reasonsEn.push(
+        `Anti-Zero rule (min ${minPct}%) keeps ${listEn} active and contributing excess nutrients. Disable them or relax Anti-Zero.`,
+      );
+    }
+  }
+
+  // 4. Deteksi Mode No Toleransi atau konflik target fisik
+  if (!config.enableElasticFallback && result.status === "infeasible") {
+    reasonsId.push(
+      "Mode Ketat (No Toleransi) aktif sehingga target tidak boleh meleset sedikit pun. Aktifkan Mode Toleransi Target atau longgarkan target.",
+    );
+    reasonsEn.push(
+      "Strict No-Tolerance mode is active. Enable Target Tolerance mode or widen conflicting nutrient bounds.",
+    );
+  }
+
+  if (reasonsId.length === 0) {
+    const redLabelsId = redNuts
+      .slice(0, 3)
+      .map((n) => getNutrientShortLabel(n.nutrientId, allNutrients, "id"))
+      .join(", ");
+    const redLabelsEn = redNuts
+      .slice(0, 3)
+      .map((n) => getNutrientShortLabel(n.nutrientId, allNutrients, "en"))
+      .join(", ");
+    reasonsId.push(
+      redLabelsId
+        ? `Target ${redLabelsId} saling bertarik secara fisik pada batas inklusi saat ini; sesuaikan prioritas (P1–P5), target, atau nonaktifkan bahan penyumbang berlebih.`
+        : "Kombinasi target dan batas bahan saat ini saling bertentangan secara fisik; periksa batas Min/Max bahan atau nonaktifkan bahan berlebih.",
+    );
+    reasonsEn.push(
+      redLabelsEn
+        ? `Targets for ${redLabelsEn} physically conflict under current inclusion caps; adjust priorities (P1–P5), targets, or disable excess-contributing feeds.`
+        : "Current nutrient targets and ingredient limits physically conflict; review inclusion bounds or disable surplus-heavy feeds.",
+    );
+  }
+
+  return {
+    redNutrientIds: redNuts.map((n) => n.nutrientId),
+    reasonsId,
+    reasonsEn,
+  };
+}
+
+/**
+ * Verifikasi saran bahan 3-tahap langsung memakai solver LP HiGHS aktual:
+ * - Tahap 1: Pra-ranking berbasis gap multi-nutrien (defisit & surplus) + shadow price dual + pengenceran 100%.
+ * - Tahap 2: Batch lookahead LP solve & re-ranking ketat berdasarkan reduksi nutrien merah aktual (1-klik ALL GREEN teratas).
+ * - Tahap 3: Beam search pasangan komplementer 2-langkah (A + B) apabila 1 bahan tunggal belum mampu membawa ke 0 merah.
  */
 export async function recommendIngredientsForGapsVerified(
   allIngredients: readonly Ingredient[],
@@ -2198,25 +2437,16 @@ export async function recommendIngredientsForGapsVerified(
         if (signal.aborted) {
           throw new AdvisorAbortedError();
         }
-        return solveLp(lpString, runOptions);
+        const out = await solveLp(lpString, runOptions);
+        if (signal.aborted) {
+          throw new AdvisorAbortedError();
+        }
+        return out;
       }
     : solveLp;
 
   const maxSuggestions = options?.maxSuggestions ?? 3;
   const dismissedIds = options?.dismissedIds ?? new Set<string>();
-  const ranked = rankCandidatesForGaps(
-    allIngredients,
-    requirement,
-    config,
-    result,
-    allNutrients,
-    dismissedIds,
-  );
-  if (ranked.length === 0) return [];
-
-  const shortlistLimit = Math.max(12, maxSuggestions * 3);
-  const preCandidates = ranked.slice(0, shortlistLimit);
-
   const activeIngs = allIngredients.filter((ing) => ing.isActive !== false);
   const totalActiveMinPct = activeIngs.reduce(
     (sum, ing) => sum + resolveEffectiveInclusion(ing, config).minPct,
@@ -2228,107 +2458,100 @@ export async function recommendIngredientsForGapsVerified(
     readonly severity: GapSeverity;
   } | null = null;
 
-  const verified: IngredientSuggestion[] = [];
-  try {
-    for (const cand of preCandidates) {
-      if (signal?.aborted) return [];
-      if (verified.length >= maxSuggestions) break;
-      if (
-        cand.availabilityTier === "low" &&
-        verified.some((item) => item.availabilityTier !== "low")
-      ) {
-        break;
-      }
+  const evaluateSingleCandidate = async (
+    cand: IngredientSuggestion,
+  ): Promise<VerifiedCandidateRecord | null> => {
+    const realCandBounds = resolveEffectiveInclusion(cand.ingredient, config);
+    if (
+      realCandBounds.maxPct <= 1e-3 ||
+      (cand.ingredient.inclusion?.min ?? 0) > realCandBounds.maxPct + 1e-6
+    ) {
+      return null;
+    }
+    if (totalActiveMinPct + (cand.ingredient.inclusion?.min ?? 0) > 100 + 1e-6) {
+      return null;
+    }
 
-      // Tolak seketika bila batas inklusi nyata kandidat (termasuk Anti-Nol) mustahil atau membuat total Min > 100%
-      const realCandBounds = resolveEffectiveInclusion(cand.ingredient, config);
-      if (
-        realCandBounds.maxPct <= 1e-3 ||
-        realCandBounds.minPct > realCandBounds.maxPct + 1e-6 ||
-        totalActiveMinPct + realCandBounds.minPct > 100 + 1e-6
-      ) {
-        continue;
-      }
+    const naturalProbePool: readonly Ingredient[] = [
+      ...activeIngs,
+      {
+        ...cand.ingredient,
+        isActive: true,
+        zeroInclusionRule: { enforceNonZero: false, minIfSelected: 0 },
+      },
+    ];
+    const minEnterFrac = MICRO_ADVISOR_CATEGORIES.has(cand.ingredient.category) ? 5e-4 : 3e-3;
 
-      // Langkah 1 (Natural-entry check): bahan aktif menjaga Anti-Nol nyata, kandidat diuji tanpa paksaan Anti-Nol
-      const naturalProbePool: readonly Ingredient[] = [
-        ...activeIngs,
-        {
-          ...cand.ingredient,
-          isActive: true,
-          zeroInclusionRule: { enforceNonZero: false, minIfSelected: 0 },
-        },
-      ];
-      const minEnterFrac = MICRO_ADVISOR_CATEGORIES.has(cand.ingredient.category) ? 5e-4 : 3e-3;
+    let trial = await solveFormulationWithRunner(
+      naturalProbePool,
+      requirement,
+      config,
+      guardedSolveLp,
+      { skipSensitivity: true },
+    );
+    if (signal?.aborted) return null;
+    let usedElasticFallback = false;
+    let compareBaseline = baselineSeverity;
+    let compareBaseRes = result;
+    let compareConfig = config;
 
-      let trial = await solveFormulationWithRunner(
-        naturalProbePool,
-        requirement,
-        config,
-        guardedSolveLp,
-        { skipSensitivity: true },
-      );
-      if (signal?.aborted) return [];
-      let usedElasticFallback = false;
-      let compareBaseline = baselineSeverity;
-      let compareBaseRes = result;
-      let compareConfig = config;
-
-      // Jika kondisi awal infeasible di Mode No Toleransi dan 1 bahan saja belum cukup menutup semua celah sekaligus,
-      // uji dengan elastic trial namun tandai `estimatedOnlyInElastic: true` tanpa menjanjikan badge `~XX%` klik tunggal.
-      if (
-        trial.status === "infeasible" &&
-        result.status === "infeasible" &&
-        !config.enableElasticFallback
-      ) {
-        const elasticCfg: FormulationConfig = { ...config, enableElasticFallback: true };
-        if (elasticBaseline === null) {
-          const baseElasticRes = await solveFormulationWithRunner(
-            activeIngs,
-            requirement,
-            elasticCfg,
-            guardedSolveLp,
-            { skipSensitivity: true },
-          );
-          if (signal?.aborted) return [];
-          elasticBaseline = {
-            result: baseElasticRes,
-            severity: computeResultGapSeverity(activeIngs, requirement, elasticCfg, baseElasticRes),
-          };
-        }
-        trial = await solveFormulationWithRunner(
-          naturalProbePool,
+    if (
+      trial.status === "infeasible" &&
+      result.status === "infeasible" &&
+      !config.enableElasticFallback
+    ) {
+      const elasticCfg: FormulationConfig = { ...config, enableElasticFallback: true };
+      if (elasticBaseline === null) {
+        const baseElasticRes = await solveFormulationWithRunner(
+          activeIngs,
           requirement,
           elasticCfg,
           guardedSolveLp,
           { skipSensitivity: true },
         );
-        if (signal?.aborted) return [];
-        usedElasticFallback = true;
-        compareBaseline = elasticBaseline.severity;
-        compareBaseRes = elasticBaseline.result;
-        compareConfig = elasticCfg;
+        if (signal?.aborted) return null;
+        elasticBaseline = {
+          result: baseElasticRes,
+          severity: computeResultGapSeverity(activeIngs, requirement, elasticCfg, baseElasticRes),
+        };
       }
+      trial = await solveFormulationWithRunner(
+        naturalProbePool,
+        requirement,
+        elasticCfg,
+        guardedSolveLp,
+        { skipSensitivity: true },
+      );
+      if (signal?.aborted) return null;
+      usedElasticFallback = true;
+      compareBaseline = elasticBaseline.severity;
+      compareBaseRes = elasticBaseline.result;
+      compareConfig = elasticCfg;
+    }
 
-      if (trial.status === "infeasible") continue;
-      const naturalCandFrac =
-        trial.composition.find((c) => c.ingredientId === cand.ingredient.id)?.fraction ?? 0;
-      if (naturalCandFrac < minEnterFrac) continue;
+    if (trial.status === "infeasible" || trial.status === "error") return null;
+    const naturalCandFrac =
+      trial.composition.find((c) => c.ingredientId === cand.ingredient.id)?.fraction ?? 0;
+    if (naturalCandFrac < minEnterFrac) return null;
 
-      // Langkah 2 (Real-click safety check): bila Anti-Nol atau aturan lokal memaksa minPct > proporsi masuk alami,
-      // verifikasi ulang persis dengan konfigurasi klik nyata agar tidak pernah merusak feasibilitas/kualitas.
-      let finalTrial = trial;
-      let finalPool = naturalProbePool;
-      let finalCandFrac = naturalCandFrac;
-      const effectiveMinPct = realCandBounds.minPct;
+    let finalTrial = trial;
+    let finalPool = naturalProbePool;
+    let finalCandFrac = naturalCandFrac;
+    const effectiveMinPct = realCandBounds.minPct;
 
-      if (effectiveMinPct > 0 && naturalCandFrac * 100 < effectiveMinPct - 1e-4) {
+    if (
+      effectiveMinPct > 0 &&
+      (naturalCandFrac * 100 < effectiveMinPct - 1e-4 ||
+        totalActiveMinPct + effectiveMinPct > 100 + 1e-6)
+    ) {
+      const canTestRealClick =
+        realCandBounds.minPct <= realCandBounds.maxPct + 1e-6 &&
+        totalActiveMinPct + effectiveMinPct <= 100 + 1e-6;
+      let realAccepted = false;
+      if (canTestRealClick) {
         const realClickPool: readonly Ingredient[] = [
           ...activeIngs,
-          {
-            ...cand.ingredient,
-            isActive: true,
-          },
+          { ...cand.ingredient, isActive: true },
         ];
         const realTrial = await solveFormulationWithRunner(
           realClickPool,
@@ -2337,52 +2560,317 @@ export async function recommendIngredientsForGapsVerified(
           guardedSolveLp,
           { skipSensitivity: true },
         );
-        if (signal?.aborted) return [];
-        if (realTrial.status === "infeasible") continue;
+        if (signal?.aborted) return null;
         const realFrac =
           realTrial.composition.find((c) => c.ingredientId === cand.ingredient.id)?.fraction ?? 0;
-        if (realFrac < minEnterFrac) continue;
-        finalTrial = realTrial;
-        finalPool = realClickPool;
-        finalCandFrac = realFrac;
+        const realSev = computeResultGapSeverity(
+          realClickPool,
+          requirement,
+          compareConfig,
+          realTrial,
+        );
+        if (
+          realTrial.status !== "infeasible" &&
+          realFrac >= minEnterFrac &&
+          passesVerifiedAcceptanceGate({
+            compareBaseRes,
+            compareBaseline,
+            trial: realTrial,
+            trialSeverity: realSev,
+            becameFeasible: result.status === "infeasible" && !usedElasticFallback,
+            becameElasticFeasible: usedElasticFallback && compareBaseRes.status === "infeasible",
+          })
+        ) {
+          finalTrial = realTrial;
+          finalPool = realClickPool;
+          finalCandFrac = realFrac;
+          realAccepted = true;
+        }
       }
-
-      const trialSeverity = computeResultGapSeverity(
-        finalPool,
-        requirement,
-        compareConfig,
-        finalTrial,
-      );
-      const becameFeasible = result.status === "infeasible" && !usedElasticFallback;
-      const becameElasticFeasible =
-        usedElasticFallback &&
-        compareBaseRes.status === "infeasible" &&
-        finalTrial.status !== "infeasible";
-
-      if (
-        passesVerifiedAcceptanceGate({
-          compareBaseRes,
-          compareBaseline,
-          trial: finalTrial,
-          trialSeverity,
-          becameFeasible,
-          becameElasticFeasible,
-        })
-      ) {
-        verified.push({
-          ...cand,
-          ...(usedElasticFallback
-            ? { estimatedOnlyInElastic: true }
-            : { estimatedInclusionPct: finalCandFrac * 100 }),
-        });
+      if (!realAccepted) {
+        // Hormati aturan Anti-Nol global & lokal pengguna: jangan sarankan kandidat yang akan gagal/infeasible saat diklik nyata.
+        return null;
       }
     }
+
+    const trialSeverity = computeResultGapSeverity(
+      finalPool,
+      requirement,
+      compareConfig,
+      finalTrial,
+    );
+    const becameFeasible = result.status === "infeasible" && !usedElasticFallback;
+    const becameElasticFeasible =
+      usedElasticFallback &&
+      compareBaseRes.status === "infeasible" &&
+      finalTrial.status !== "infeasible";
+
+    if (
+      !passesVerifiedAcceptanceGate({
+        compareBaseRes,
+        compareBaseline,
+        trial: finalTrial,
+        trialSeverity,
+        becameFeasible,
+        becameElasticFeasible,
+      })
+    ) {
+      return null;
+    }
+
+    const achievesAllGreen =
+      !usedElasticFallback && finalTrial.status === "optimal" && trialSeverity.unmetCount === 0;
+    const redErrorReduction =
+      Number.isFinite(compareBaseline.redWeightedError) &&
+      Number.isFinite(trialSeverity.redWeightedError)
+        ? Math.max(0, compareBaseline.redWeightedError - trialSeverity.redWeightedError)
+        : becameFeasible || becameElasticFeasible
+          ? 10
+          : 0;
+    const costDelta =
+      compareBaseRes.costPerKg !== null && finalTrial.costPerKg !== null
+        ? finalTrial.costPerKg - compareBaseRes.costPerKg
+        : 0;
+
+    return {
+      suggestion: {
+        ...cand,
+        ...(usedElasticFallback
+          ? { estimatedOnlyInElastic: true }
+          : { estimatedInclusionPct: finalCandFrac * 100 }),
+        projectedRedCount: trialSeverity.unmetCount,
+        achievesAllGreen,
+      },
+      projectedRedCount: trialSeverity.unmetCount,
+      achievesAllGreen,
+      redErrorReduction,
+      costDelta,
+      trialResult: finalTrial,
+      trialPool: finalPool,
+    };
+  };
+
+  try {
+    const rankedPrimary = rankCandidatesForGaps(
+      allIngredients,
+      requirement,
+      config,
+      result,
+      allNutrients,
+      dismissedIds,
+      { allowActiveFamily: false },
+    );
+    const shortlist = buildDiverseShortlist(
+      rankedPrimary,
+      Math.min(20, Math.max(12, maxSuggestions * 4)),
+    );
+
+    const records: VerifiedCandidateRecord[] = [];
+    let greenHighCount = 0;
+
+    for (const cand of shortlist) {
+      if (signal?.aborted) return [];
+      const rec = await evaluateSingleCandidate(cand);
+      if (rec) {
+        records.push(rec);
+        if (rec.achievesAllGreen && rec.suggestion.availabilityTier !== "low") {
+          greenHighCount++;
+          if (greenHighCount >= maxSuggestions) break;
+        }
+      }
+    }
+
+    const hasUnmetReds =
+      result.status === "infeasible" ||
+      (Number.isFinite(baselineSeverity.unmetCount) && baselineSeverity.unmetCount > 0);
+
+    // Fallback keluarga sama (varian profil nutrien berbeda) bila 0 kandidat lolos namun masih ada nutrien merah
+    if (records.length === 0 && hasUnmetReds) {
+      const rankedExpanded = rankCandidatesForGaps(
+        allIngredients,
+        requirement,
+        config,
+        result,
+        allNutrients,
+        dismissedIds,
+        { allowActiveFamily: true },
+      );
+      const testedIds = new Set(shortlist.map((c) => c.ingredient.id));
+      const fallbackList = buildDiverseShortlist(
+        rankedExpanded.filter((c) => !testedIds.has(c.ingredient.id)),
+        8,
+      );
+      for (const cand of fallbackList) {
+        if (signal?.aborted) return [];
+        const rec = await evaluateSingleCandidate(cand);
+        if (rec) records.push(rec);
+      }
+    }
+
+    // Tahap 3: Pencarian Pasangan Komplementer 2-Langkah (A + B -> 0 Merah)
+    // Dijalankan hanya jika masih ada nutrien merah, belum ada kandidat 1-klik ALL GREEN,
+    // dan bukan mode No Toleransi infeasible (agar saran elastis-saja tidak memalsukan estimasi inklusi 1-klik).
+    const hasOneClickGreen = records.some((r) => r.achievesAllGreen);
+    const isStrictInfeasibleElasticHint =
+      config.enableElasticFallback === false && result.status === "infeasible";
+    if (hasUnmetReds && !hasOneClickGreen && !isStrictInfeasibleElasticHint) {
+      const sortedSingle = sortVerifiedRecords(records);
+      const seedRecords: VerifiedCandidateRecord[] = sortedSingle.slice(0, 3);
+      const fallbackSeeds: IngredientSuggestion[] =
+        seedRecords.length === 0 ? shortlist.slice(0, 2) : [];
+
+      const pairSeeds: Array<{
+        readonly candA: IngredientSuggestion;
+        readonly poolA: readonly Ingredient[];
+        readonly resA: FormulationResult;
+        readonly baseRecordIdx: number | null;
+      }> = [];
+
+      for (let i = 0; i < seedRecords.length; i++) {
+        const rec = seedRecords[i]!;
+        const idxInRecords = records.indexOf(rec);
+        pairSeeds.push({
+          candA: rec.suggestion,
+          poolA: rec.trialPool,
+          resA: rec.trialResult,
+          baseRecordIdx: idxInRecords >= 0 ? idxInRecords : null,
+        });
+      }
+
+      for (const seedA of fallbackSeeds) {
+        if (signal?.aborted) return [];
+        const poolA: readonly Ingredient[] = [
+          ...activeIngs,
+          { ...seedA.ingredient, isActive: true },
+        ];
+        const resA = await solveFormulationWithRunner(poolA, requirement, config, guardedSolveLp, {
+          skipSensitivity: true,
+        });
+        pairSeeds.push({ candA: seedA, poolA, resA, baseRecordIdx: null });
+      }
+
+      const bestSingleRedCount =
+        sortedSingle.length > 0 ? sortedSingle[0]!.projectedRedCount : baselineSeverity.unmetCount;
+
+      for (const seed of pairSeeds) {
+        if (signal?.aborted) return [];
+        const allWithA = allIngredients.map((ing) =>
+          ing.id === seed.candA.ingredient.id ? { ...ing, isActive: true } : ing,
+        );
+        const partnersRanked = rankCandidatesForGaps(
+          allWithA,
+          requirement,
+          config,
+          seed.resA,
+          allNutrients,
+          dismissedIds,
+          { allowActiveFamily: false },
+        );
+        const partnerShortlist = buildDiverseShortlist(partnersRanked, 4);
+
+        let bestPair: {
+          readonly partner: IngredientSuggestion;
+          readonly fracA: number;
+          readonly fracB: number;
+          readonly pairRes: FormulationResult;
+          readonly pairSev: GapSeverity;
+        } | null = null;
+
+        for (const candB of partnerShortlist) {
+          if (signal?.aborted) return [];
+          const pairPool: readonly Ingredient[] = [
+            ...seed.poolA,
+            { ...candB.ingredient, isActive: true },
+          ];
+          const pairRes = await solveFormulationWithRunner(
+            pairPool,
+            requirement,
+            config,
+            guardedSolveLp,
+            { skipSensitivity: true },
+          );
+          if (pairRes.status === "infeasible" || pairRes.status === "error") continue;
+          const fracA =
+            pairRes.composition.find((c) => c.ingredientId === seed.candA.ingredient.id)
+              ?.fraction ?? 0;
+          const fracB =
+            pairRes.composition.find((c) => c.ingredientId === candB.ingredient.id)?.fraction ?? 0;
+          const minA = MICRO_ADVISOR_CATEGORIES.has(seed.candA.ingredient.category) ? 5e-4 : 3e-3;
+          const minB = MICRO_ADVISOR_CATEGORIES.has(candB.ingredient.category) ? 5e-4 : 3e-3;
+          if (fracA < minA || fracB < minB) continue;
+
+          const pairSev = computeResultGapSeverity(pairPool, requirement, config, pairRes);
+          const improvesOverSingle =
+            pairSev.unmetCount === 0 || pairSev.unmetCount < bestSingleRedCount;
+          if (!improvesOverSingle) continue;
+
+          if (
+            bestPair === null ||
+            pairSev.unmetCount < bestPair.pairSev.unmetCount ||
+            (pairSev.unmetCount === bestPair.pairSev.unmetCount &&
+              pairSev.redWeightedError < bestPair.pairSev.redWeightedError - 1e-4)
+          ) {
+            bestPair = { partner: candB, fracA, fracB, pairRes, pairSev };
+            if (pairSev.unmetCount === 0 && pairRes.status === "optimal") break;
+          }
+        }
+
+        if (bestPair !== null) {
+          const pairAllGreen =
+            bestPair.pairRes.status === "optimal" && bestPair.pairSev.unmetCount === 0;
+          const bNameId = bestPair.partner.ingredient.name;
+          const bNameEn = bestPair.partner.ingredient.nameEn ?? bNameId;
+          const pairNoteId = pairAllGreen
+            ? `Langkah 1/2: kombinasikan dengan ${bNameId} (~${(bestPair.fracB * 100).toFixed(1)}%) → semua nutrien HIJAU.`
+            : `Langkah 1/2: kombinasikan dengan ${bNameId} (~${(bestPair.fracB * 100).toFixed(1)}%) → sisa ${bestPair.pairSev.unmetCount} merah.`;
+          const pairNoteEn = pairAllGreen
+            ? `Step 1/2: pair with ${bNameEn} (~${(bestPair.fracB * 100).toFixed(1)}%) → all nutrients GREEN.`
+            : `Step 1/2: pair with ${bNameEn} (~${(bestPair.fracB * 100).toFixed(1)}%) → ${bestPair.pairSev.unmetCount} red remaining.`;
+
+          const upgradedSuggestion: IngredientSuggestion = {
+            ...seed.candA,
+            estimatedInclusionPct: bestPair.fracA * 100,
+            projectedRedCount: bestPair.pairSev.unmetCount,
+            achievesAllGreen: pairAllGreen,
+            companionIngredient: bestPair.partner.ingredient,
+            companionInclusionPct: bestPair.fracB * 100,
+            reasonId: `${seed.candA.reasonId} ${pairNoteId}`,
+            reasonEn: `${seed.candA.reasonEn} ${pairNoteEn}`,
+          };
+
+          const pairRec: VerifiedCandidateRecord = {
+            suggestion: upgradedSuggestion,
+            projectedRedCount: bestPair.pairSev.unmetCount,
+            achievesAllGreen: pairAllGreen,
+            redErrorReduction:
+              Number.isFinite(baselineSeverity.redWeightedError) &&
+              Number.isFinite(bestPair.pairSev.redWeightedError)
+                ? Math.max(0, baselineSeverity.redWeightedError - bestPair.pairSev.redWeightedError)
+                : 10,
+            costDelta:
+              result.costPerKg !== null && bestPair.pairRes.costPerKg !== null
+                ? bestPair.pairRes.costPerKg - result.costPerKg
+                : 0,
+            trialResult: bestPair.pairRes,
+            trialPool: seed.poolA,
+          };
+
+          if (seed.baseRecordIdx !== null) {
+            records[seed.baseRecordIdx] = pairRec;
+          } else {
+            records.push(pairRec);
+          }
+          if (pairAllGreen) break;
+        }
+      }
+    }
+
+    const finalSorted = sortVerifiedRecords(records);
+    return finalSorted.slice(0, maxSuggestions).map((r) => r.suggestion);
   } catch (err) {
     if (err instanceof AdvisorAbortedError) {
       return [];
     }
     throw err;
   }
-
-  return verified;
 }

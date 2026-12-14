@@ -2,6 +2,21 @@
 
 Semua perubahan penting pada **OpenFormu** dicatat di halaman ini, diurutkan dari pembaruan paling baru ke rilis awal.
 
+## [1.4.1] - 2026-12-14
+
+Rilis tambalan untuk menyelaraskan mesin LP Mode Target Tunggal (_Single Mode_), menghidupkan kontrol prioritas `P1`–`P5`, merombak mesin Saran Bahan 3-tahap agar mencapai kondisi hijau dalam 1–2 klik tanpa jalan buntu, serta memperbaiki bug UI tabel Database Bahan dan antarmuka mobile.
+
+### Solver LP Mode Single, Prioritas P1–P5, dan Saran Bahan
+
+- Menyelaraskan batas kotak hijau `±2,5%` di dalam model LP (`resolveSingleModeGreenBounds`) dan evaluator UI (`parseResult.ts`), menghapus asimetri penalti defisit vs surplus, serta menjamin status `optimal` tidak pernah muncul ketika masih ada nutrien merah (`near_feasible` jujur).
+- Menjadikan kontrol prioritas `P1`–`P5` aktif di seluruh mode (`16 / 4 / 1 / 0.25 / 0.0625`), menambahkan tie-breaker Chebyshev pada Mode 5, menjeda _Rubber Band_ otomatis di Mode Single, dan mencegah bom `infeasible` saat 1 klik `P1` dengan relaksasi prioritas tertinggi (`500×M`) ketika _Toleransi Target_ aktif (sementara ANF/toksin dan Mode Ketat tetap `0%`).
+- Merancang ulang Saran Bahan menjadi 3 tahap berbasis shadow-price/dual dan verifikasi HiGHS nyata: mendukung pengenceran nutrien berlebih, mencari pasangan komplementer 2 bahan (**Masukkan 2 Bahan**) ketika 1 bahan tunggal belum cukup, serta menampilkan **Diagnostik Bottleneck** spesifik bila seluruh katalog terhalang batas inklusi atau konflik fisik.
+
+### Antarmuka Database Bahan dan Mobile
+
+- Menghilangkan celah kosong atas pada karusel Database Bahan mobile dengan pengukur tinggi `MutationObserver` penuh, menjaga header kolom nutrien tetap `sticky top-0` sinkron horizontal `1:1` saat tabel digeser, serta mem-pin kolom `Nama Bahan` secara ringkas di layar ponsel.
+- Menghilangkan kedipan (_blink_) bottom-sheet `SheetDialog` dengan animasi slide-up solid opaque, merapikan halaman _Resep Tersimpan_ menjadi kartu mobile ringkas (`< 768px`) dan tabel desktop `820px` tanpa tumpang tindih tombol ekspor, serta menahan efek cahaya kapsul navigasi bawah (`overflow-hidden`).
+
 ## [1.4.0] - 2026-12-13
 
 Rilis minor dengan pembaruan antarmuka lintas perangkat, optimasi performa 60-120 FPS, perbaikan akurasi audit nutrisi serta solver, dan pembaruan buku panduan serta dokumentasi publik.

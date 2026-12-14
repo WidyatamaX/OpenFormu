@@ -1288,25 +1288,99 @@
     animation: openformu-pane-enter var(--duration-quick) var(--ease-out) backwards;
   }
 
-  /* Drawer & Sheet GPU Entrance (Emil Kowalski / transitions.dev drawer curve) */
+  /* Drawer & Sheet GPU Entrance & Exit (solid slide-up for bottom sheets; no semi-transparent ghosting or layer-demotion header clip) */
   .sheet-backdrop-enter {
-    animation: openformu-backdrop-enter var(--duration-quick) var(--ease-out) backwards;
+    animation: openformu-backdrop-enter var(--duration-quick) var(--ease-out) both;
+  }
+
+  .sheet-backdrop-exit {
+    animation: openformu-backdrop-exit 160ms var(--ease-out) both;
   }
 
   .sheet-panel-enter {
-    animation: openformu-sheet-enter var(--duration-sheet) var(--ease-drawer) backwards;
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    isolation: isolate;
+    animation: openformu-sheet-enter var(--duration-sheet) var(--ease-drawer) both;
   }
 
-  [data-ui-mode="biasa"] .sheet-panel-enter {
+  .sheet-panel-exit {
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    isolation: isolate;
+    animation: openformu-sheet-exit 160ms var(--ease-out) both;
+  }
+
+  .sheet-bottom-panel-enter {
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    isolation: isolate;
+    animation: openformu-bottom-sheet-enter var(--duration-sheet) var(--ease-drawer) both;
+  }
+
+  .sheet-bottom-panel-exit {
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    isolation: isolate;
+    animation: openformu-bottom-sheet-exit 160ms var(--ease-out) both;
+  }
+
+  @media (max-width: 767px) {
+    .sheet-responsive-panel-enter {
+      transform: translate3d(0, 0, 0);
+      backface-visibility: hidden;
+      isolation: isolate;
+      animation: openformu-bottom-sheet-enter var(--duration-sheet) var(--ease-drawer) both;
+    }
+
+    .sheet-responsive-panel-exit {
+      transform: translate3d(0, 0, 0);
+      backface-visibility: hidden;
+      isolation: isolate;
+      animation: openformu-bottom-sheet-exit 160ms var(--ease-out) both;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .sheet-responsive-panel-enter {
+      transform: translate3d(0, 0, 0);
+      backface-visibility: hidden;
+      isolation: isolate;
+      animation: openformu-sheet-enter var(--duration-sheet) var(--ease-drawer) both;
+    }
+
+    .sheet-responsive-panel-exit {
+      transform: translate3d(0, 0, 0);
+      backface-visibility: hidden;
+      isolation: isolate;
+      animation: openformu-sheet-exit 160ms var(--ease-out) both;
+    }
+  }
+
+  [data-ui-mode="biasa"] .sheet-panel-enter,
+  [data-ui-mode="biasa"] .sheet-bottom-panel-enter,
+  [data-ui-mode="biasa"] .sheet-responsive-panel-enter {
     animation-duration: var(--duration-quick);
   }
 
   [data-ui-mode="profesional"] .route-pane-enter,
   [data-ui-mode="profesional"] .sheet-backdrop-enter,
+  [data-ui-mode="profesional"] .sheet-backdrop-exit,
   [data-ui-mode="profesional"] .sheet-panel-enter,
+  [data-ui-mode="profesional"] .sheet-panel-exit,
+  [data-ui-mode="profesional"] .sheet-bottom-panel-enter,
+  [data-ui-mode="profesional"] .sheet-bottom-panel-exit,
+  [data-ui-mode="profesional"] .sheet-responsive-panel-enter,
+  [data-ui-mode="profesional"] .sheet-responsive-panel-exit,
   [data-motion-engine="css_native"] .route-pane-enter,
   [data-motion-engine="css_native"] .sheet-backdrop-enter,
+  [data-motion-engine="css_native"] .sheet-backdrop-exit,
   [data-motion-engine="css_native"] .sheet-panel-enter,
+  [data-motion-engine="css_native"] .sheet-panel-exit,
+  [data-motion-engine="css_native"] .sheet-bottom-panel-enter,
+  [data-motion-engine="css_native"] .sheet-bottom-panel-exit,
+  [data-motion-engine="css_native"] .sheet-responsive-panel-enter,
+  [data-motion-engine="css_native"] .sheet-responsive-panel-exit,
   [data-motion-engine="css_native"] .mi-badge-pop {
     animation: none !important;
   }
@@ -1403,6 +1477,15 @@
   }
 }
 
+@keyframes openformu-backdrop-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes openformu-sheet-enter {
   from {
     opacity: 0.01;
@@ -1411,6 +1494,39 @@
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes openformu-sheet-exit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.99);
+  }
+}
+
+@keyframes openformu-bottom-sheet-enter {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes openformu-bottom-sheet-exit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 100%, 0);
   }
 }
 

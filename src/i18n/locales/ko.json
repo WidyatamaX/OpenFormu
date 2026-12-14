@@ -836,5 +836,11 @@
   "Min value cannot exceed Max.": "최소값은 최대값보다 클 수 없습니다.",
   "Maximum limit of 50 custom nutrients reached.": "사용자 지정 영양소 최대 한도(50개)에 도달했습니다.",
   "DM/head/day": "건물/두/일",
-  "As-Fed/head/day": "원물/두/일"
+  "As-Fed/head/day": "원물/두/일",
+  "2 Feeds → All Green": "원료 2종 → 전체 충족",
+  "1-Click → All Green": "1클릭 → 전체 충족",
+  "Include 2 Feeds": "원료 2종 추가",
+  "Formulation bottleneck diagnostics": "배합 병목 진단",
+  "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "단일 원료로 남은 격차를 해소할 수 없음 — 병목 감지됨",
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "단일 목표 모드에서는 ±2.5% 충족 범위 및 P1–P5 우선순위와의 충돌을 막기 위해 자동으로 일시 중지됩니다."
 }

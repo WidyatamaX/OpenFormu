@@ -166,11 +166,11 @@ export const MobileBottomNav = memo(function MobileBottomNav({
       activeLeft: snap.activeTab.left,
       activeWidth: snap.activeTab.width,
     };
-    const h = Math.max(24, snap.pillHeight);
+    const h = Math.max(24, snap.pillHeight - 2);
     waterlineRef.current?.syncLayout(snap.trackWidth, snap.trackHeight, snap.trackHeight * 0.5, {
       cx: snap.activeTab.left + snap.activeTab.width * 0.5,
-      cy: snap.pillTop + h * 0.5,
-      w: snap.activeTab.width,
+      cy: snap.pillTop + snap.pillHeight * 0.5,
+      w: Math.max(24, snap.activeTab.width - 2),
       h,
       r: h * 0.5,
     });
@@ -178,12 +178,12 @@ export const MobileBottomNav = memo(function MobileBottomNav({
 
   const handleDragFrame = useCallback((frame: NavPillDragFrame) => {
     const g = geomRef.current;
-    const h = Math.max(24, g.pillHeight);
+    const h = Math.max(24, g.pillHeight - 2);
     waterlineRef.current?.setHeadImmediate(
       {
         cx: frame.left + frame.width * 0.5,
-        cy: g.pillTop + h * 0.5,
-        w: frame.width,
+        cy: g.pillTop + g.pillHeight * 0.5,
+        w: Math.max(24, frame.width - 2),
         h,
         r: h * 0.5,
       },
@@ -193,12 +193,12 @@ export const MobileBottomNav = memo(function MobileBottomNav({
 
   const handleFlowLaunch = useCallback((event: NavPillFlowEvent) => {
     const g = geomRef.current;
-    const h = Math.max(24, g.pillHeight);
+    const h = Math.max(24, g.pillHeight - 2);
     waterlineRef.current?.flowTo(
       {
         cx: event.targetTab.left + event.targetTab.width * 0.5,
-        cy: g.pillTop + h * 0.5,
-        w: event.targetTab.width,
+        cy: g.pillTop + g.pillHeight * 0.5,
+        w: Math.max(24, event.targetTab.width - 2),
         h,
         r: h * 0.5,
       },
@@ -400,7 +400,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
         className={cn(
           "relative grid touch-none grid-cols-4 select-none",
           isEnhanced
-            ? "liquid-nav-capsule pointer-events-auto mx-auto max-w-md rounded-full p-1"
+            ? "liquid-nav-capsule pointer-events-auto mx-auto max-w-md overflow-hidden rounded-full p-1"
             : "h-full w-full items-stretch gap-1",
         )}
       >
@@ -413,7 +413,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
           className={cn(
             "liquid-nav-lens pointer-events-none absolute left-0",
             isEnhanced
-              ? "top-1 bottom-1 rounded-full"
+              ? "top-1.5 bottom-1.5 rounded-full"
               : isProfesional
                 ? "top-0 bottom-0 rounded-md"
                 : "top-0 bottom-0 rounded-xl",

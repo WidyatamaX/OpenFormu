@@ -836,5 +836,11 @@
   "Min value cannot exceed Max.": "La valeur Min ne peut pas dépasser Max.",
   "Maximum limit of 50 custom nutrients reached.": "Limite maximale de 50 nutriments personnalisés atteinte.",
   "DM/head/day": "MS/animal/j",
-  "As-Fed/head/day": "Brut/animal/j"
+  "As-Fed/head/day": "Brut/animal/j",
+  "2 Feeds → All Green": "2 ingrédients → Tout au vert",
+  "1-Click → All Green": "1 clic → Tout au vert",
+  "Include 2 Feeds": "Inclure 2 ingrédients",
+  "Formulation bottleneck diagnostics": "Diagnostic des goulots d'étranglement de formulation",
+  "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "Aucun ingrédient seul ne comble les écarts restants — Goulot détecté",
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "Mis en pause automatiquement en mode Cible Unique pour éviter tout conflit avec la zone verte ±2,5 % et les priorités P1–P5."
 }

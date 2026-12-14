@@ -136,9 +136,16 @@ function computeFlexColumnWidths(
   simpleMode: boolean,
   coreCols: CoreColsVisibility,
   nutrientCount: number,
+  isMobileTable = false,
 ): FlexColumnWidths {
   const usePx = 56;
-  const namePx = expandNameCol ? 320 : nameColWidth;
+  const namePx = isMobileTable
+    ? expandNameCol
+      ? 230
+      : Math.min(nameColWidth, 132)
+    : expandNameCol
+      ? 320
+      : nameColWidth;
   const editPx = 122;
   const basisPx = 68;
   const pricePx = 106;
@@ -274,7 +281,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
   const isCustom = isCustomIngredient(ing);
   const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
   const formatted = getFormattedIngredientCache(ing, decimalPlaces);
-  const rowContain = strictContain ? "strict" : "size layout style";
+  const rowContain = strictContain ? "size layout style" : "size layout style";
 
   const rowStyle: CSSProperties =
     translateY !== undefined
@@ -330,7 +337,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
         onClick={onToggleExpandNameCol}
         style={colStyles.name}
         className={cn(
-          "flex min-w-0 cursor-pointer items-center overflow-hidden border-r border-[var(--border-subtle)] px-2 py-1 md:sticky md:left-14 md:z-10 md:px-3",
+          "sticky left-0 z-10 flex min-w-0 cursor-pointer items-center overflow-hidden border-r border-[var(--border-subtle)] px-2 py-1 shadow-[2px_0_6px_-3px_rgba(0,0,0,0.22)] md:left-14 md:px-3",
           isCustom ? "bg-amber-50 dark:bg-amber-950/70" : "bg-[var(--bg-surface)]",
         )}
       >
@@ -661,7 +668,7 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
         <th
           role="columnheader"
           style={colStyles.name}
-          className="relative flex items-center border-r border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 pr-4 md:sticky md:left-14 md:z-20 md:px-3"
+          className="sticky left-0 z-20 flex items-center border-r border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 pr-4 shadow-[2px_0_6px_-3px_rgba(0,0,0,0.22)] md:left-14 md:px-3"
         >
           <div className="flex w-full items-center justify-between gap-1.5">
             <span>{pickLang(language, "Nama Bahan", "Ingredient")}</span>
@@ -833,6 +840,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
 }: UnifiedFeedDatabaseTableProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const tableWrapperRef = useRef<HTMLDivElement | null>(null);
+  const stickyHeaderViewportRef = useRef<HTMLDivElement | null>(null);
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
   const [isMobileTable, setIsMobileTable] = useState<boolean>(readIsMobileTableViewport);
@@ -868,8 +876,9 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
         simpleMode,
         coreCols,
         visibleNutrients.length,
+        isMobileTable,
       ),
-    [expandNameCol, nameColWidth, simpleMode, coreCols, visibleNutrients.length],
+    [expandNameCol, nameColWidth, simpleMode, coreCols, visibleNutrients.length, isMobileTable],
   );
   const colStyles = useMemo(() => buildFlexColumnStyles(colWidths), [colWidths]);
 
@@ -1030,6 +1039,9 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
 
       const onScroll = () => {
         if (isSharedOuterScroll && pane?.getAttribute("data-route-active") === "false") return;
+        if (prevMarginRef.current === 0 && pane?.getAttribute("data-route-active") !== "false") {
+          measureScrollMargin(el);
+        }
         isScrollingRef.current = true;
         if (rafId === null) {
           rafId = requestAnimationFrame(() => {
@@ -1047,8 +1059,11 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
 
       el.addEventListener("scroll", onScroll, { passive: true });
 
+      // Selalu pantau aktivasi route pane baik pada desktop (#main-content shared scroll)
+      // maupun mobile carousel (di mana `el === pane`), agar `scrollMargin` segera terukur saat tab dibuka
+      // dan tidak pernah terkunci di 0 (mencegah lubang kosong ~300px di atas baris tabel).
       let mo: MutationObserver | null = null;
-      if (isSharedOuterScroll && pane && typeof MutationObserver !== "undefined") {
+      if (pane && typeof MutationObserver !== "undefined") {
         mo = new MutationObserver(() => {
           if (pane.getAttribute("data-route-active") !== "false") {
             measureScrollMargin(el);
@@ -1083,7 +1098,23 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
     if (useVirtual) {
       rowVirtualizer.measure();
     }
-  }, [useVirtual, rowHeightPx, rowVirtualizer]);
+  }, [useVirtual, rowHeightPx, scrollMargin, rowVirtualizer]);
+
+  useEffect(() => {
+    const bodyScroll = tableWrapperRef.current;
+    const headerScroll = stickyHeaderViewportRef.current;
+    if (!bodyScroll || !headerScroll) return;
+    const syncHorizontal = () => {
+      if (headerScroll.scrollLeft !== bodyScroll.scrollLeft) {
+        headerScroll.scrollLeft = bodyScroll.scrollLeft;
+      }
+    };
+    syncHorizontal();
+    bodyScroll.addEventListener("scroll", syncHorizontal, { passive: true });
+    return () => {
+      bodyScroll.removeEventListener("scroll", syncHorizontal);
+    };
+  }, [colWidths.totalMinWidthPx]);
 
   const virtualRows = useVirtual ? rowVirtualizer.getVirtualItems() : [];
   const totalVirtualSize = useVirtual ? rowVirtualizer.getTotalSize() : 0;
@@ -1099,19 +1130,18 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
     <div ref={cardRef}>
       <div
         className={cn(
-          "contain-db-table",
           isProfesional
             ? "rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
             : "rounded-2xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--bg-surface-elevated)] shadow-[inset_0_1px_0_0_var(--glass-rim-top,rgba(255,255,255,0.65))]",
         )}
       >
+        {/* Header kolom nutrien selalu sticky di atas (scroll vertikal) dan tersinkronisasi 1:1 saat scroll horizontal */}
         <div
-          ref={tableWrapperRef}
-          style={{ touchAction: "pan-x pan-y" }}
-          className="custom-scrollbar overflow-x-auto overscroll-x-contain"
+          ref={stickyHeaderViewportRef}
+          className="sticky top-0 z-30 overflow-x-hidden rounded-t-[inherit] bg-[var(--bg-sunken)] shadow-[0_2px_6px_-2px_rgba(0,0,0,0.18)]"
         >
           <table
-            role="table"
+            role="presentation"
             style={{ minWidth: `${colWidths.totalMinWidthPx}px` }}
             className="block w-full border-collapse text-left text-xs"
           >
@@ -1125,6 +1155,18 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
               onToggleExpandNameCol={onToggleExpandNameCol}
               onStartResizeNameCol={onStartResizeNameCol}
             />
+          </table>
+        </div>
+        <div
+          ref={tableWrapperRef}
+          style={{ touchAction: "pan-x pan-y" }}
+          className="custom-scrollbar overflow-x-auto overscroll-x-contain"
+        >
+          <table
+            role="table"
+            style={{ minWidth: `${colWidths.totalMinWidthPx}px` }}
+            className="block w-full border-collapse text-left text-xs"
+          >
             <tbody
               role="rowgroup"
               style={
@@ -1291,6 +1333,7 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
     () => <FeedClassIcon code={meta.code} language={language} className="mt-0.5 shrink-0" />,
     [meta.code, language],
   );
+  const strictMobile = readIsMobileTableViewport();
   const colWidths = useMemo(
     () =>
       computeFlexColumnWidths(
@@ -1299,11 +1342,11 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
         simpleMode,
         coreCols,
         visibleNutrients.length,
+        strictMobile,
       ),
-    [expandNameCol, nameColWidth, simpleMode, coreCols, visibleNutrients.length],
+    [expandNameCol, nameColWidth, simpleMode, coreCols, visibleNutrients.length, strictMobile],
   );
   const colStyles = useMemo(() => buildFlexColumnStyles(colWidths), [colWidths]);
-  const strictMobile = readIsMobileTableViewport();
 
   const rowVirtualizer = useVirtualizer({
     count: useVirtual ? items.length : 0,

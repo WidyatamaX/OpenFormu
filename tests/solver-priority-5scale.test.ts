@@ -215,17 +215,17 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
     expect(cpRbVarP5).toBeDefined();
     expect(cpRbVarP1!.objectiveCoeff).toBeGreaterThan(cpRbVarP5!.objectiveCoeff * 4);
 
-    // Verifikasi hasil solve langsung: saat CP diberi prioritas P1 (tarikan over kuat), CP lebih dekat ke softMax dibanding saat P5
+    // Verifikasi hasil solve langsung Mode 1: saat CP diberi prioritas P1 (tarikan over kuat), CP lebih dekat ke softMax dibanding saat P5
     const resRbP1 = await solveFormulationWithRunner(
       [cheapHighCp, balancedEnergy],
       reqP1,
-      { ...baseCfg, rubberBandStrength: "balanced" },
+      { ...baseCfg, optimizationMode: 1, rubberBandStrength: "balanced" },
       solveLpInNode,
     );
     const resRbP5 = await solveFormulationWithRunner(
       [cheapHighCp, balancedEnergy],
       reqP5,
-      { ...baseCfg, rubberBandStrength: "balanced" },
+      { ...baseCfg, optimizationMode: 1, rubberBandStrength: "balanced" },
       solveLpInNode,
     );
     expect(resRbP1.status).toBe("optimal");
@@ -298,7 +298,7 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
     expect(meDevWhenP1).toBeLessThan(cpDevWhenP5);
   });
 
-  it("4. Elastic Mode & IIS: P1 tidak pernah dilonggarkan, P5 longgar sebelum P2, dan banner menampilkan label human-readable", async () => {
+  it("4. Elastic Mode & IIS: P1 aman near_feasible saat Elastic ON (menang mutlak atas P5), keras infeasible di Mode Ketat, & IIS menampilkan P1 · Mutlak", async () => {
     const hardConflictReq: Requirement = {
       id: "req-p1-hard",
       name: "P1 Hard",
@@ -309,10 +309,21 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
         { nutrientId: "ca", min: 5, tier: "P5", enabled: true },
       ],
     };
+    // Saat Mode 1 Angka + Elastic Fallback ON: tidak meledak menjadi "Formula Tidak Ditemukan", melainkan near_feasible dengan CP P1 dimaksimalkan ke plafon fisik (46% = 100% SBM)
+    const resElastic = await solveFormulationWithRunner(
+      [lowCaCorn, highCpSbm],
+      hardConflictReq,
+      { ...baseCfg, targetInputMode: "single", enableElasticFallback: true },
+      solveLpInNode,
+    );
+    expect(resElastic.status).toBe("near_feasible");
+    expect(resElastic.nutrients.find((n) => n.nutrientId === "cp")!.value).toBeCloseTo(46, 2);
+
+    // Saat Mode Rentang (atau Mode Ketat): P1 wajib keras infeasible & IIS mengidentifikasi P1 · Mutlak
     const resHard = await solveFormulationWithRunner(
       [lowCaCorn, highCpSbm],
       hardConflictReq,
-      { ...baseCfg, enableElasticFallback: true },
+      { ...baseCfg, targetInputMode: "range", enableElasticFallback: true },
       solveLpInNode,
     );
     expect(resHard.status).toBe("infeasible");
@@ -320,7 +331,7 @@ describe("R3 Solver — 5-Scale Priority (P1-P5) Full Coupling", () => {
     const iis = await findMinimalIis(
       [lowCaCorn, highCpSbm],
       hardConflictReq,
-      { ...baseCfg, enableElasticFallback: true },
+      { ...baseCfg, targetInputMode: "range", enableElasticFallback: true },
       solveLpInNode,
     );
     const cpIis = iis.find((i) => i.targetId === "cp");

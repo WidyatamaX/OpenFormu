@@ -225,10 +225,15 @@ function PrecisionEngineDialogBody({
             "Dijeda otomatis pada Mode 5 (Chebyshev Minimax).",
             "Auto-paused in Mode 5 (Chebyshev Minimax).",
           )
-        : null;
+        : config.targetInputMode === "single"
+          ? pickLang(
+              language,
+              "Dijeda otomatis pada Mode Target 1 Angka agar tidak berkonflik dengan kotak hijau ±2,5% dan prioritas P1–P5.",
+              "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.",
+            )
+          : null;
   const isRubberBandBypassed = rubberBandStrength !== "off" && rubberBandBypassReason !== null;
-  const isRubberBandSingleTargetActive =
-    rubberBandStrength !== "off" && !isRubberBandBypassed && config.targetInputMode === "single";
+  const isRubberBandSingleTargetActive = false;
   const fractionalRef = useRef<HTMLDivElement | null>(null);
   const stochasticRef = useRef<HTMLDivElement | null>(null);
   const enzymeRef = useRef<HTMLDivElement | null>(null);

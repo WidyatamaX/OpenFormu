@@ -13,7 +13,6 @@ import type {
 } from "../types";
 import { computeAsFedFractions } from "../utils/basis";
 import { isDerivedNutrient } from "../utils/equations";
-import { isRuminantSpecies } from "../utils/species";
 import { MAX_BOUND_OVER_TOLERANCE, RATIO_DENOMINATOR_FLOOR } from "./buildModel";
 import type { LpSolveOutput } from "./highsTypes";
 import {
@@ -21,6 +20,7 @@ import {
   BETN_NUTRIENT_IDS,
   DIGESTIBLE_NUTRIENT_IDS,
   evaluateNutrientTargetStatus,
+  isAnfOrPhysicalMaxNutrient,
   isHardZeroMaxTolerance,
   isUpperBoundOnlyNutrient,
   NDF_NUTRIENT_IDS,
@@ -33,6 +33,7 @@ import {
   resolveMaxBoundOverAllowance,
   resolveRequirementVariance,
   resolveSafeNutrientValue,
+  resolveSingleModeGreenBounds,
   resolveSingleTargetValue,
 } from "./modelHelpers";
 import { computeIngredientEnzymeUplift } from "./enzymes";
@@ -248,7 +249,7 @@ export function parseHighsResult(
   const rowViolations: string[] = [];
   let anyConstraintViolated = false;
   let anyOutsideToleranceViolated = false;
-  let anySoftSingleCfDeviated = false;
+  let usedToleranceWithinGreenBox = false;
   const violatedDetails: ConflictDiagnostic[] = [];
 
   // Periksa slack elastis aktif pada seluruh baris (termasuk nutrien stokastik, rasio, dan grup)
@@ -458,12 +459,25 @@ export function parseHighsResult(
       constraint && singleTargetMode ? resolveSingleTargetValue(constraint) : null;
 
     if (constraint) {
+      const customMeta = customNutrientMap.get(nutId);
+      const isAnfHard = isAnfOrPhysicalMaxNutrient(nutId, customMeta);
+      const isUpperOnly = isUpperBoundOnlyNutrient(nutId, constraint);
+      const isP1 = normalizeConstraintTier(constraint.tier) === "P1";
+      const allowBoundTol =
+        config.enableElasticFallback !== false && !(model.stochasticActive && hasStochasticMargin);
+
+      const singleGreen = singleTargetMode
+        ? resolveSingleModeGreenBounds(constraint, requirement.species, customMeta, allowBoundTol)
+        : null;
+      const checkMin = singleTargetMode ? singleGreen?.min : min;
+      const checkMax = singleTargetMode ? singleGreen?.max : max;
+
       const belowMin =
-        min !== undefined &&
-        (val - effectiveMargin < min - VERIFY_TOL || (nutSlack?.neg ?? 0) > VERIFY_TOL);
+        checkMin !== undefined &&
+        (val - effectiveMargin < checkMin - VERIFY_TOL || (nutSlack?.neg ?? 0) > VERIFY_TOL);
       const aboveMax =
-        max !== undefined &&
-        (val + effectiveMargin > max + VERIFY_TOL || (nutSlack?.pos ?? 0) > VERIFY_TOL);
+        checkMax !== undefined &&
+        (val + effectiveMargin > checkMax + VERIFY_TOL || (nutSlack?.pos ?? 0) > VERIFY_TOL);
 
       const evaluated = evaluateNutrientTargetStatus({
         nutrientId: nutId,
@@ -473,124 +487,119 @@ export function parseHighsResult(
         ...(constraint.idealTarget !== undefined ? { idealTarget: constraint.idealTarget } : {}),
         singleMode: singleTargetMode,
         singleTarget: resolvedSingleTarget,
-        isUpperOnly: isUpperBoundOnlyNutrient(nutId, constraint),
+        isUpperOnly,
         species: requirement.species,
-        customNutrient: customNutrientMap.get(nutId),
+        customNutrient: customMeta,
         ...(effectiveMargin > 0 ? { stochasticMargin: effectiveMargin } : {}),
-        allowBoundTolerance:
-          config.enableElasticFallback !== false &&
-          !(model.stochasticActive && hasStochasticMargin),
+        allowBoundTolerance: allowBoundTol,
         tier: constraint.tier,
       });
 
       status = evaluated.status;
       deviation = evaluated.deviation;
 
-      if (belowMin && min !== undefined) {
-        anyConstraintViolated = true;
-        rowViolations.push(`${nutId} kurang (${val.toFixed(2)} < ${min})`);
-        if (evaluated.status === "below_min") {
-          anyOutsideToleranceViolated = true;
-          if (normalizeConstraintTier(constraint.tier) === "P1") {
-            hardP1Violated = true;
-            hardP1Messages.push(
-              `Kendala keras P1 "${nutId}" tidak terpenuhi (${(val - effectiveMargin).toFixed(4)} < min ${min}).`,
-            );
+      // Sinkronisasi 100% antara status solver LP dan indikator hijau/merah UI:
+      // setiap nutrien merah (`below_min`/`above_max`) pada sisi batas yang memang berlaku ditandai sebagai pelanggaran
+      // sehingga Pass 1 jatuh ke Pass 2 elastik dan tidak pernah mengeluarkan status `optimal` palsu.
+      // (Pada Mode Rentang dengan `min`-only tanpa `max`, kelebihan di atas `min` bukan pelanggaran batas max.)
+      const isHardCeilingMax =
+        !singleTargetMode || (singleGreen !== null && !singleGreen.isSoftUpper);
+      const allowRelaxP1Row = singleTargetMode && model.elasticMode && !isAnfHard;
+      const ignoreStrictMaxOnlyRuminantCfLow =
+        singleTargetMode &&
+        singleGreen?.isRuminantCf === true &&
+        singleGreen.isUpperOnly &&
+        !config.enableElasticFallback;
+      const effectiveEvalBelowMin =
+        evaluated.status === "below_min" &&
+        !ignoreStrictMaxOnlyRuminantCfLow &&
+        (singleTargetMode || min !== undefined);
+      const effectiveEvalAboveMax =
+        evaluated.status === "above_max" &&
+        (singleTargetMode
+          ? config.enableElasticFallback !== false || !singleGreen?.isSoftUpper || isP1
+          : max !== undefined);
+
+      // Deteksi pemanfaatan toleransi ±2,5% yang masih berstatus hijau ("met") agar pesan status jujur.
+      if (evaluated.status === "met" && allowBoundTol) {
+        if (singleTargetMode && resolvedSingleTarget !== null) {
+          if (
+            (!isUpperOnly && val - effectiveMargin < resolvedSingleTarget - VERIFY_TOL) ||
+            (isUpperOnly && val + effectiveMargin > resolvedSingleTarget + VERIFY_TOL)
+          ) {
+            usedToleranceWithinGreenBox = true;
           }
-          violatedDetails.push({
-            code: "NUTRIENT_UNREACHABLE",
-            severity: "warning",
-            targetId: nutId,
-            message: `Nutrien "${nutId}" berada di bawah target minimum (${val.toFixed(2)} vs min ${min}).`,
-          });
+        } else {
+          if (
+            (min !== undefined && val - effectiveMargin < min - VERIFY_TOL) ||
+            (max !== undefined && val + effectiveMargin > max + VERIFY_TOL)
+          ) {
+            usedToleranceWithinGreenBox = true;
+          }
         }
       }
-      if (aboveMax && max !== undefined) {
+
+      if (effectiveEvalBelowMin || (belowMin && checkMin !== undefined)) {
         anyConstraintViolated = true;
-        rowViolations.push(`${nutId} berlebih (${val.toFixed(2)} > ${max})`);
-        const hardZeroMax = isHardZeroMaxTolerance(
-          nutId,
-          constraint.tier,
-          customNutrientMap.get(nutId),
-        );
-        const maxAllowedOver = hardZeroMax
-          ? 0
-          : resolveMaxBoundOverAllowance(nutId, max, MAX_BOUND_OVER_TOLERANCE);
-        const maxAllowedCap = max + maxAllowedOver;
-        if (val + effectiveMargin > maxAllowedCap + VERIFY_TOL) {
-          maxHardCeilingViolated = true;
-          maxHardCeilingTargetId = maxHardCeilingTargetId ?? nutId;
-          maxHardCeilingMessages.push(
-            hardZeroMax
-              ? `Nutrien batas keras "${nutId}" melampaui plafon maksimal 0% (${(val + effectiveMargin).toFixed(4)} > maks ${max.toFixed(4)}).`
-              : `Nutrien "${nutId}" melampaui batas toleransi maksimal +2,5% (${(val + effectiveMargin).toFixed(2)} > plafon ${maxAllowedCap.toFixed(2)}).`,
-          );
-        }
-        if (evaluated.status === "above_max") {
+        const refMin = checkMin ?? resolvedSingleTarget ?? min ?? 0;
+        rowViolations.push(`${nutId} kurang (${val.toFixed(2)} < ${refMin.toFixed(2)})`);
+        if (effectiveEvalBelowMin) {
           anyOutsideToleranceViolated = true;
-          if (normalizeConstraintTier(constraint.tier) === "P1") {
+          if (isP1 && !allowRelaxP1Row) {
             hardP1Violated = true;
             hardP1Messages.push(
-              `Kendala keras P1 "${nutId}" melampaui batas (${(val + effectiveMargin).toFixed(4)} > max ${max}).`,
+              `Kendala keras P1 "${nutId}" tidak terpenuhi (${(val - effectiveMargin).toFixed(4)} < min ${refMin.toFixed(4)}).`,
             );
           }
           violatedDetails.push({
             code: "NUTRIENT_UNREACHABLE",
             severity: "warning",
             targetId: nutId,
-            message: `Nutrien "${nutId}" melampaui batas maksimum (${val.toFixed(2)} vs max ${max}).`,
+            message: isP1
+              ? `Prioritas P1 "${nutId}" belum tercapai penuh (${val.toFixed(2)} vs target ${refMin.toFixed(2)}) karena batas bahan aktif.`
+              : `Nutrien "${nutId}" berada di bawah target minimum (${val.toFixed(2)} vs target ${refMin.toFixed(2)}).`,
           });
         }
       }
 
-      // Khusus SK (cf) ruminansia pada Mode 1 Angka: `effBounds` hanya membatasi plafon atas `<= max`,
-      // namun status dievaluasi terhadap zona target tunggal [88% T, T + toleransi].
-      // Pada P1 selalu ditolak keras; pada mode toleransi aktif (default), deviasi di luar zona target
-      // ditandai sebagai `near_feasible` tanpa membatalkan kelayakan LP ketat (`enableElasticFallback: false`).
-      const isRuminantSingleCf =
-        singleTargetMode &&
-        nutId === "cf" &&
-        resolvedSingleTarget !== null &&
-        resolvedSingleTarget > 1e-9 &&
-        isRuminantSpecies(requirement.species);
-      if (isRuminantSingleCf) {
-        if (evaluated.status === "below_min" && !(belowMin && min !== undefined)) {
-          if (normalizeConstraintTier(constraint.tier) === "P1") {
-            hardP1Violated = true;
-            hardP1Messages.push(
-              `Kendala keras P1 "${nutId}" berada di bawah zona target tunggal (${(val - effectiveMargin).toFixed(4)} vs target ${resolvedSingleTarget.toFixed(4)}).`,
+      if (effectiveEvalAboveMax || (aboveMax && checkMax !== undefined)) {
+        anyConstraintViolated = true;
+        const refMax = checkMax ?? resolvedSingleTarget ?? max ?? 0;
+        rowViolations.push(`${nutId} berlebih (${val.toFixed(2)} > ${refMax.toFixed(2)})`);
+        if (isHardCeilingMax && max !== undefined) {
+          const strictZeroMax =
+            isAnfHard ||
+            (!allowRelaxP1Row && isHardZeroMaxTolerance(nutId, constraint.tier, customMeta));
+          const maxAllowedOver = strictZeroMax
+            ? 0
+            : resolveMaxBoundOverAllowance(nutId, max, MAX_BOUND_OVER_TOLERANCE);
+          const maxAllowedCap = max + maxAllowedOver;
+          if (val + effectiveMargin > maxAllowedCap + VERIFY_TOL) {
+            maxHardCeilingViolated = true;
+            maxHardCeilingTargetId = maxHardCeilingTargetId ?? nutId;
+            maxHardCeilingMessages.push(
+              strictZeroMax
+                ? `Nutrien batas keras "${nutId}" melampaui plafon maksimal 0% (${(val + effectiveMargin).toFixed(4)} > maks ${max.toFixed(4)}).`
+                : `Nutrien "${nutId}" melampaui batas toleransi maksimal +2,5% (${(val + effectiveMargin).toFixed(2)} > plafon ${maxAllowedCap.toFixed(2)}).`,
             );
-          } else if (config.enableElasticFallback !== false) {
-            anySoftSingleCfDeviated = true;
-            rowViolations.push(
-              `${nutId} kurang (${val.toFixed(2)} vs target ${resolvedSingleTarget.toFixed(2)})`,
-            );
-            violatedDetails.push({
-              code: "NUTRIENT_UNREACHABLE",
-              severity: "warning",
-              targetId: nutId,
-              message: `Nutrien "${nutId}" berada di bawah zona target tunggal (${val.toFixed(2)} vs target ${resolvedSingleTarget.toFixed(2)}).`,
-            });
           }
         }
-        if (evaluated.status === "above_max" && !(aboveMax && max !== undefined)) {
-          if (normalizeConstraintTier(constraint.tier) === "P1") {
+        if (effectiveEvalAboveMax) {
+          anyOutsideToleranceViolated = true;
+          if (isP1 && !allowRelaxP1Row) {
             hardP1Violated = true;
             hardP1Messages.push(
-              `Kendala keras P1 "${nutId}" melampaui target tunggal (${(val + effectiveMargin).toFixed(4)} vs target ${resolvedSingleTarget.toFixed(4)}).`,
+              `Kendala keras P1 "${nutId}" melampaui batas (${(val + effectiveMargin).toFixed(4)} > max ${refMax.toFixed(4)}).`,
             );
-          } else if (config.enableElasticFallback !== false) {
-            anySoftSingleCfDeviated = true;
-            rowViolations.push(
-              `${nutId} berlebih (${val.toFixed(2)} vs target ${resolvedSingleTarget.toFixed(2)})`,
-            );
-            violatedDetails.push({
-              code: "NUTRIENT_UNREACHABLE",
-              severity: "warning",
-              targetId: nutId,
-              message: `Nutrien "${nutId}" melampaui target tunggal (${val.toFixed(2)} vs target ${resolvedSingleTarget.toFixed(2)}).`,
-            });
           }
+          violatedDetails.push({
+            code: "NUTRIENT_UNREACHABLE",
+            severity: "warning",
+            targetId: nutId,
+            message: isP1
+              ? `Prioritas P1 "${nutId}" melampaui batas target (${val.toFixed(2)} vs batas ${refMax.toFixed(2)}) karena batas bahan aktif.`
+              : `Nutrien "${nutId}" melampaui batas maksimum (${val.toFixed(2)} vs batas ${refMax.toFixed(2)}).`,
+          });
         }
       }
     }
@@ -875,8 +884,7 @@ export function parseHighsResult(
   composition.sort((a, b) => b.fraction - a.fraction);
   opportunityCosts.sort((a, b) => a.reducedCost - b.reducedCost);
 
-  const isNearFeasible =
-    (model.elasticMode && anyOutsideToleranceViolated) || anySoftSingleCfDeviated;
+  const isNearFeasible = anyOutsideToleranceViolated;
   const finalStatus: FormulationResult["status"] = isNearFeasible ? "near_feasible" : "optimal";
   const allConflicts: readonly ConflictDiagnostic[] = isNearFeasible
     ? [...precheckWarnings, ...violatedDetails]
@@ -909,7 +917,7 @@ export function parseHighsResult(
     ? [
         `Mode Toleransi Target aktif: solusi terdekat ditemukan dengan penyesuaian ${rowViolations.length} kendala.`,
       ]
-    : model.elasticMode && anyConstraintViolated
+    : (model.elasticMode && anyConstraintViolated) || usedToleranceWithinGreenBox
       ? [
           "Optimasi Linear Programming HiGHS konvergen Optimal (dalam batas toleransi target ±2,5%).",
         ]

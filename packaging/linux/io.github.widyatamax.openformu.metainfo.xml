@@ -144,6 +144,23 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.4.1" date="2026-12-14">
+      <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.4.1</url>
+      <description>
+        <p>
+          Patch release unifying the Single-Target LP green-box tolerance and status evaluator,
+          making P1–P5 priority tiers responsive across all modes without 1-click infeasible bombs,
+          redesigning the 3-stage Ingredient Advisor with 2-feed complementary pairs and bottleneck
+          diagnostics, and fixing mobile database headers and bottom-sheet rendering.
+        </p>
+        <ul>
+          <li>Unified Single-Target LP bounds with ±2.5% green status checks, disabled conflicting Rubber Band in Single Mode, and eliminated false optimal states</li>
+          <li>Applied 4x geometric P1–P5 weights with Chebyshev tie-breakers and high-penalty elastic fallback on non-ANF P1 in Single Mode (keeping ANF and Strict Mode at 0%)</li>
+          <li>Upgraded Ingredient Advisor to 3-stage shadow-price screening, HiGHS lookahead, 2-feed complementary pairing, and explicit bottleneck diagnostics</li>
+          <li>Fixed Feed Database sticky nutrient headers, mobile carousel top gap, bottom-sheet blink, Saved Recipes mobile cards/820px table width, and bottom nav capsule glow containment</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.4.0" date="2026-12-13">
       <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.4.0</url>
       <description>
