@@ -40,8 +40,8 @@
         rasio Biaya/Nutrien, formulasi stokastik, serta diagnosis konflik Minimal IIS
       </li>
       <li>
-        Built-in nutrition libraries with 344 calibrated feed ingredients (Hartadi 1980, Kearl 1982,
-        NRC 1994) and 160+ livestock nutrient standards (SNI, NRC 1994, Kearl 1982, NRC 1988), plus
+        Built-in nutrition libraries with 355 calibrated feed ingredients (Hartadi 1980, Kearl 1982,
+        NRC 1994) and 166 livestock nutrient standards (SNI, NRC 1994, Kearl 1982, NRC 1988), plus
         dynamic Beef and Dairy cattle calculators
       </li>
       <li xml:lang="id">
@@ -67,8 +67,8 @@
         portabel .feed.json
       </li>
       <li>
-        Bilingual Indonesian and English interface with 5 curated themes across Light, Dark, and
-        AMOLED modes
+        8-language interface (id, en, es, fr, de, zh-CN, ja, ko) with 6 WCAG 2.1 Light and Dark
+        color palettes and 3 display modes (Standard, Enhance, Professional)
       </li>
       <li xml:lang="id">
         Antarmuka bilingual Bahasa Indonesia dan Inggris dengan 5 palet tema dalam mode Terang,
@@ -269,9 +269,8 @@
       <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.1.0</url>
       <description>
         <p>
-          Added the Rubber Band LP soft-target balancing system and comprehensive mathematical,
-          economic sensitivity, basis-consistency, enzyme uplift, and algebraic rumen evaluator
-          improvements.
+          Added the Rubber Band LP soft-target balancing system along with solver, economic
+          sensitivity, basis-consistency, enzyme uplift, and algebraic rumen evaluator improvements.
         </p>
       </description>
     </release>

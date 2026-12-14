@@ -1,45 +1,45 @@
-## Ringkasan
+## Summary
 
-<!-- Apa yang diubah dan mengapa? -->
+<!-- What changed and why? -->
 
 Closes #
 
-## Jenis Perubahan
+## Type of change
 
-- [ ] Fitur baru
-- [ ] Perbaikan bug
-- [ ] Solver / matematika formulasi
-- [ ] Data bahan pakan / profil nutrien
+- [ ] New feature
+- [ ] Bug fix
+- [ ] Solver / formulation math
+- [ ] Feed ingredient data / nutrient profile
 - [ ] UI / UX
-- [ ] Dokumentasi
+- [ ] Documentation
 - [ ] Refactor / chore
 
-## Checklist Sebelum Merge
+## Checklist before merge
 
-### Umum
+### General
 
-- [ ] Judul PR mengikuti Conventional Commits
-- [ ] `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test`, dan `npm run build` lulus
-- [ ] Tidak ada `any` / `@ts-ignore` tanpa alasan jelas
-- [ ] Tidak menambah ketergantungan runtime ke jaringan (offline-first tetap terjaga)
+- [ ] PR title follows Conventional Commits
+- [ ] `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` pass
+- [ ] No `any` or `@ts-ignore` without a clear reason
+- [ ] No new runtime network dependency added (offline-first preserved)
 
-### Akurasi Formulasi (jika relevan)
+### Formulation accuracy (if applicable)
 
-- [ ] Unit test mencakup kasus feasible dan infeasible
-- [ ] Basis As-Fed / BK konsisten dan satuan benar
-- [ ] Hasil diverifikasi terhadap hitungan manual atau referensi
+- [ ] Unit tests cover both feasible and infeasible cases
+- [ ] As-Fed / DM basis conversions and units are consistent
+- [ ] Output verified against manual calculation or literature reference
 
-### Data (jika relevan)
+### Data (if applicable)
 
-- [ ] Sumber data dicantumkan
-- [ ] Sesuai skema di `docs/data-schema.md`
+- [ ] Data source is cited
+- [ ] Matches schema in `docs/data-schema.md`
 
-### UI (jika relevan)
+### UI (if applicable)
 
-- [ ] Responsif di mobile dan desktop
-- [ ] Aksesibel (label, kontras, navigasi keyboard)
-- [ ] Screenshot atau rekaman singkat dilampirkan
+- [ ] Responsive on mobile and desktop
+- [ ] Accessible (labels, color contrast, keyboard navigation)
+- [ ] Screenshot or short recording attached
 
-### Dokumentasi
+### Documentation
 
-- [ ] `README.md`, `CHANGELOG.md`, atau dokumen terkait di `docs/` sudah disesuaikan
+- [ ] `README.md`, `CHANGELOG.md`, or relevant files under `docs/` updated

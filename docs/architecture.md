@@ -1,31 +1,31 @@
-# Arsitektur OpenFormu
+# OpenFormu Architecture
 
-OpenFormu dibangun dengan tiga batasan arsitektur utama:
+OpenFormu is built around three architectural constraints:
 
-1. **Berjalan penuh di sisi klien.** Tidak ada backend atau API formulasi. Semua optimasi LP, perhitungan nutrisi, dan ekspor berkas dieksekusi lokal di browser atau WebView.
-2. **Offline-first sejak muat pertama.** Aset aplikasi, font `@fontsource-variable/*`, dan berkas `highs-*.wasm` di-precache oleh Service Worker, sementara data kerja pengguna tersimpan di IndexedDB (`openformu-db`).
-3. **Domain murni terpisah dari UI.** Folder `src/solver/` dan `src/utils/` tidak mengimpor React sehingga rumus dan solver bisa diaudit serta diuji langsung di Node/Vitest.
+1. **Client-side only.** There is no backend server or formulation API. All LP solves, nutrition equations, and file exports run locally in the browser or native WebView.
+2. **Offline-first after first load.** App bundles, `@fontsource-variable/*` fonts, and `highs-*.wasm` are precached by the Service Worker, while working data lives in IndexedDB (`openformu-db`).
+3. **Pure domain code isolated from UI.** Modules under `src/solver/` and `src/utils/` do not import React, so formulas and LP models can be audited and tested directly in Node and Vitest.
 
-## Alur Data Formulasi
+## Formulation data flow
 
 ```mermaid
 flowchart TD
-  A["UI: Tabel Bahan Pakan (components)"] --> C["State: usePrototypeStore"]
-  B["UI: Target Nutrien & Pengaturan Presisi"] --> C
-  C --> D["Normalisasi Basis As-Fed/BK & Enzim (utils)"]
-  D --> E["precheck: cek awal & BASIS_MISMATCH"]
-  E -->|lolos| F["buildModel + rubberBand: matriks LP & zona lunak"]
-  E -->|gagal| K["FormulationResult + IIS / Saran Bahan"]
-  F --> G["toLpString: format CPLEX LP"]
+  A["UI: Feed Ingredient Table (components)"] --> C["State: usePrototypeStore"]
+  B["UI: Nutrient Targets & Precision Settings"] --> C
+  C --> D["As-Fed/DM Basis & Enzyme Normalization (utils)"]
+  D --> E["precheck: feasibility & BASIS_MISMATCH check"]
+  E -->|pass| F["buildModel + rubberBand: LP matrix & soft zones"]
+  E -->|fail| K["FormulationResult + IIS / Ingredient Advisor"]
+  F --> G["toLpString: CPLEX LP format"]
   G --> H["Web Worker: HiGHS WASM solve()"]
-  H --> I["solveFormulation: pass utama + pass ekonomi murni"]
-  I --> J["parseResult + verifikasi 1e-6 + plafon keras"]
+  H --> I["solveFormulation: main pass + pure-cost economic pass"]
+  I --> J["parseResult + 1e-6 verification + hard ceilings"]
   J --> K
-  K --> L["UI: ResultsPanel, ShadowPriceTab, Ekspor PDF/XLSX"]
+  K --> L["UI: ResultsPanel, ShadowPriceTab, PDF/XLSX Export"]
   C <--> M[("IndexedDB (openformu-db)")]
 ```
 
-## Urutan Eksekusi Solver
+## Solver execution sequence
 
 ```mermaid
 sequenceDiagram
@@ -33,39 +33,39 @@ sequenceDiagram
   participant Hook as usePrototypeStore
   participant Client as solverClient
   participant W as highs.worker
-  UI->>Hook: bahan, harga, target, atau opsi berubah
-  Hook->>Hook: debounce 120 ms (tiket monotonic)
+  UI->>Hook: ingredient, price, target, or option changed
+  Hook->>Hook: debounce 120 ms (monotonic ticket)
   Hook->>Client: solveFormulation(ingredients, req, config)
-  Client->>W: postMessage(lpString, id) [Pass Utama / SLP + Rubber Band]
+  Client->>W: postMessage(lpString, id) [Main Pass / SLP + Rubber Band]
   W->>W: HiGHS simplex (presolve off) + ranging
-  opt Rubber Band atau Mode 2-5 aktif
-    Client->>W: postMessage(lpEconString, id) [Pass Ekonomi Murni]
-    W-->>Client: dual & tangga harga biaya murni
+  opt Rubber Band or Mode 2-5 active
+    Client->>W: postMessage(lpEconString, id) [Pure-Cost Economic Pass]
+    W-->>Client: pure-cost duals & price ladders
   end
   W-->>Client: LpSolveOutput(id)
-  Client-->>Hook: FormulationResult (verifikasi 1e-6, biaya riil terpisah)
-  Hook->>Hook: abaikan hasil bila tiket sudah usang
-  Hook-->>UI: perbarui hasil, grafik, dan saran bahan
+  Client-->>Hook: FormulationResult (1e-6 verified, real cost separated)
+  Hook->>Hook: discard result if ticket is stale
+  Hook-->>UI: update results, charts, and ingredient advisor
 ```
 
-## Pembagian Modul
+## Module layout
 
-| Folder           | Tanggung Jawab                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/types`      | Kontrak tipe domain kanonik (`Ingredient`, `Nutrient`, `Requirement`, `FormulationConfig`, `FormulationResult`, `Recipe`, `UserPreferences`, `ConstraintTier`, `UiMode`, `AppLanguage`).                                                                                                                                                                                                                                                                                     |
-| `src/data`       | Katalog **355 bahan pakan** (11 bahan awal kerja + 344 bahan terkalibrasi Hartadi 1980, Kearl 1982, dan NRC 1994 di `hartadi-feeds.ts`), klasifikasi 8 kelas pakan IFN (`feed-classes.ts`), serta **166 standar kebutuhan ternak** (`sni-requirements.ts`, `kearl-requirements.ts`, `mock-state.ts`, ditambah rentang literatur `EE`/`CF` di `standard-nutrient-ranges.ts`).                                                                                                 |
-| `src/solver`     | Mesin LP/SLP murni: `precheck`, `buildModel`, `modelHelpers`, `rubberBand`, `toLpString`, `parseResult`, `solveFormulation`, `highs.worker`, `solverClient`, `iis`, `criticalStepping`, `enzymes`, `stochastic`, `rumenEvaluator`, dan `ingredientAdvisor`.                                                                                                                                                                                                                  |
-| `src/storage`    | Persistensi IndexedDB `openformu-db` via `idb` (`db.ts`, termasuk migrasi non-destruktif dan fallback memori), sinkronisasi katalog statis GitHub (`catalogSync.ts`), transfer resep `.feed.json` (`recipeTransfer.ts`), serta modul ekspor _lazy-loaded_ CSV/XLSX (`exportCsvXlsx.ts`) dan PDF 1.4 tiga template (`exportPdf.ts`).                                                                                                                                          |
-| `src/i18n`       | Lokalisasi sinkron **8 bahasa** (`id`, `en`, `es`, `fr`, `de`, `zh-CN`, `ja`, `ko`) lewat `pickLang`, kamus statis di `src/i18n/locales/`, dan penerjemah pola dinamis `dynamic-patterns.ts`.                                                                                                                                                                                                                                                                                |
-| `src/utils`      | Fungsi murni: konversi basis (`basis.ts`), persamaan energi dan elektrolit (`equations.ts`), kalkulator sapi dinamis Kearl/NRC (`cattle-requirements.ts`), prioritas `P1`-`P5` (`priorityTier.ts`), parser angka lokal (`locale-number.ts`), impor CSV/TSV (`ingredientCsvImport.ts`, `tsvPaste.ts`), validasi (`validators.ts`), pengunduhan lintas platform (`download.ts`), pembuka tautan eksternal (`external-link.ts`), dan umpan balik haptik Android (`haptics.ts`). |
-| `src/hooks`      | State utama aplikasi (`usePrototypeStore` untuk sinkronisasi IndexedDB, sesi formulasi, dan antrean solve), status instalasi PWA (`usePwaStatus`), serta hook navigasi/gestur sentuh (`use-nav-pill-drag.ts`, `use-liquid-scroll.ts`).                                                                                                                                                                                                                                       |
-| `src/theme`      | Sistem tema **6 palet warna × Terang/Gelap** (`palettes.ts`, `themes.css`, `ThemeProvider.tsx`, `use-theme.ts`) dengan **3 Mode Tampilan**: `biasa` (Standar), `enhanced` (Enhance, permukaan Solid Glass), dan `profesional` ([profesional.css](../src/theme/profesional.css)). Menyertakan sinkronisasi PWA `theme-color` (`pwa-theme-sync.ts`) dan jembatan status bar Android (`android-theme-bridge.ts`).                                                               |
-| `src/components` | Antarmuka React 19 + Tailwind CSS v4: shell desktop dan navigasi kapsul mobile (`layout/`), workbench formulasi (`formulation/`), panel hasil/grafik/harga bayangan/batch mixer (`analytics/`), database bahan tervirtualisasi `@tanstack/react-virtual` dan pustaka kebutuhan (`database/`), resep tersimpan & impor/ekspor (`recipes/`), pengaturan (`settings/`), serta primitif UI aksesibel (`ui/`).                                                                    |
+| Directory        | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/types`      | Canonical domain type contracts (`Ingredient`, `Nutrient`, `Requirement`, `FormulationConfig`, `FormulationResult`, `Recipe`, `UserPreferences`, `ConstraintTier`, `UiMode`, `AppLanguage`).                                                                                                                                                                                                                                                                            |
+| `src/data`       | Catalog of **355 feed ingredients** (11 starter feeds plus 344 calibrated entries from Hartadi 1980, Kearl 1982, and NRC 1994 in `hartadi-feeds.ts`), 8-class IFN feed taxonomy (`feed-classes.ts`), and **166 livestock nutrient standards** (`sni-requirements.ts`, `kearl-requirements.ts`, `mock-state.ts`, plus literature `EE`/`CF` bounds in `standard-nutrient-ranges.ts`).                                                                                     |
+| `src/solver`     | Pure LP/SLP engine: `precheck`, `buildModel`, `modelHelpers`, `rubberBand`, `toLpString`, `parseResult`, `solveFormulation`, `highs.worker`, `solverClient`, `iis`, `criticalStepping`, `enzymes`, `stochastic`, `rumenEvaluator`, and `ingredientAdvisor`.                                                                                                                                                                                                             |
+| `src/storage`    | IndexedDB persistence (`openformu-db` via `idb` in `db.ts`, including non-destructive migrations and in-memory fallback), static GitHub catalog sync (`catalogSync.ts`), `.feed.json` recipe transfer (`recipeTransfer.ts`), and lazy-loaded CSV/XLSX (`exportCsvXlsx.ts`) and 3-template PDF 1.4 (`exportPdf.ts`) exporters.                                                                                                                                           |
+| `src/i18n`       | Synchronous **8-language** localization (`id`, `en`, `es`, `fr`, `de`, `zh-CN`, `ja`, `ko`) via `pickLang`, static locale dictionaries in `src/i18n/locales/`, and dynamic pattern translation in `dynamic-patterns.ts`.                                                                                                                                                                                                                                                |
+| `src/utils`      | Pure helpers: basis conversion (`basis.ts`), energy and electrolyte equations (`equations.ts`), dynamic Kearl/NRC cattle calculators (`cattle-requirements.ts`), `P1`-`P5` priorities (`priorityTier.ts`), locale number parsing (`locale-number.ts`), CSV/TSV import (`ingredientCsvImport.ts`, `tsvPaste.ts`), validation (`validators.ts`), cross-platform downloads (`download.ts`), external URL opening (`external-link.ts`), and Android haptics (`haptics.ts`). |
+| `src/hooks`      | Core app state (`usePrototypeStore` for IndexedDB sync, formulation session state, and solve queuing), PWA install state (`usePwaStatus`), and mobile navigation/touch hooks (`use-nav-pill-drag.ts`, `use-liquid-scroll.ts`).                                                                                                                                                                                                                                          |
+| `src/theme`      | Theme system with **6 color palettes x Light/Dark** (`palettes.ts`, `themes.css`, `ThemeProvider.tsx`, `use-theme.ts`) and **3 display modes**: `biasa` (Standard), `enhanced` (Enhance, Solid Glass surfaces), and `profesional` ([profesional.css](../src/theme/profesional.css)). Includes PWA `theme-color` sync (`pwa-theme-sync.ts`) and Android status bar bridging (`android-theme-bridge.ts`).                                                                 |
+| `src/components` | React 19 + Tailwind CSS v4 interface: desktop shell and mobile pill navigation (`layout/`), formulation workbench (`formulation/`), results/charts/shadow-price/batch panels (`analytics/`), `@tanstack/react-virtual` feed database and requirement library (`database/`), saved recipes and import/export (`recipes/`), settings (`settings/`), and accessible UI primitives (`ui/`).                                                                                 |
 
-## Performa, Offline, dan Target Platform
+## Performance, offline caching, and platform targets
 
-Rute utama di `App.tsx` dimuat malas saat pertama dibuka lalu dipertahankan tetap terpasang (_keep-alive_) agar perpindahan tab tidak memicu render ulang penuh. Di Database Bahan dan tabel katalog, 355 baris bahan divirtualisasi memakai `@tanstack/react-virtual` bersama cache pemformatan `Intl` sehingga scroll tetap halus di HP maupun desktop.
+Main routes in `App.tsx` are lazy-loaded on first visit and kept mounted (_keep-alive_) so switching tabs avoids full re-renders. Both the Feed Database and catalog tables virtualize all 355 rows through `@tanstack/react-virtual` with cached `Intl` formatters so scrolling stays smooth on mobile and desktop.
 
-Untuk akses offline, `vite-plugin-pwa` (`generateSW`, `autoUpdate`) men-cache aset statis beserta `highs-*.wasm` hingga batas `6 MB`. Path dasar mengikuti `VITE_BASE_PATH` (`/OpenFormu/` untuk GitHub Pages dan `./` untuk build native atau lokal). Data kerja disimpan di IndexedDB `"openformu-db"` dalam 5 _object store_: `ingredients`, `requirements`, `recipes`, `active_session`, dan `preferences`. Bila browser memblokir IndexedDB, aplikasi jatuh aman ke penyimpanan memori sementara dan menampilkan pemberitahuan di Pengaturan.
+For offline use, `vite-plugin-pwa` (`generateSW`, `autoUpdate`) precaches static assets and `highs-*.wasm` up to a `6 MB` limit. Base paths follow `VITE_BASE_PATH` (`/OpenFormu/` for GitHub Pages and `./` for native or portable builds). Working state is stored in IndexedDB `"openformu-db"` across 5 object stores: `ingredients`, `requirements`, `recipes`, `active_session`, and `preferences`. If the browser blocks IndexedDB, the app falls back to temporary in-memory storage and displays a notice in Settings.
 
-Untuk target native, pembungkus desktop Windows dan Linux di `src-tauri/` (Tauri v2) meluncurkan jendela maximized dan memakai plugin opener, dialog, serta filesystem agar tautan luar terbuka di browser sistem dan file ekspor memakai dialog simpan bawaan. Di sisi Android, proyek Capacitor 8 di `android/` berjalan edge-to-edge (`WindowCompat`), meneruskan `WindowInsets` ke variabel CSS `--android-inset-*`, memakai `@capacitor/haptics` untuk umpan balik sentuh ringan, serta `@capacitor/filesystem` dan `@capacitor/share` untuk ekspor. Jalur unduhan untuk semua platform dipusatkan di [download.ts](../src/utils/download.ts).
+Native builds wrap the same web bundle: Windows and Linux desktop builds under `src-tauri/` (Tauri v2) launch maximized and use the opener, dialog, and filesystem plugins for external links and native save dialogs. On Android, the Capacitor 8 project under `android/` runs edge-to-edge (`WindowCompat`), forwards `WindowInsets` to `--android-inset-*` CSS variables, uses `@capacitor/haptics` for touch feedback, and exports files via `@capacitor/filesystem` and `@capacitor/share`. Cross-platform download routing is centralized in [download.ts](../src/utils/download.ts).

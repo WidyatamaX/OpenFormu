@@ -1,46 +1,46 @@
 ---
-name: 🐞 Bug Report
-about: Laporkan kesalahan kalkulasi, solver, atau tampilan UI
+name: Bug Report
+about: Report a calculation, solver, or UI bug
 title: "[BUG] "
 labels: bug, triage
 assignees: ""
 ---
 
-## Jenis Bug
+## Bug type
 
-- [ ] Kalkulasi / hasil formulasi salah
-- [ ] Solver error / infeasible yang tidak wajar
-- [ ] UI / tampilan
-- [ ] Offline / PWA / penyimpanan
-- [ ] Lainnya
+- [ ] Calculation or formulation result is wrong
+- [ ] Solver error or unexpected infeasible result
+- [ ] UI or layout issue
+- [ ] Offline / PWA / local storage
+- [ ] Other
 
-## Deskripsi
+## Description
 
-<!-- Jelaskan bug secara singkat dan jelas -->
+<!-- Describe the bug briefly and clearly -->
 
-## Langkah Reproduksi
+## Steps to reproduce
 
 1.
 2.
 3.
 
-## Data Input (untuk bug kalkulasi)
+## Input data (for calculation bugs)
 
-<!-- Lampirkan ekspor JSON formulasi, atau tuliskan bahan, kandungan nutrien, harga, dan target min/max -->
+<!-- Attach an exported .feed.json file, or list the active ingredients, nutrient values, prices, basis, and min/max targets -->
 
 ```json
 
 ```
 
-## Hasil yang Diharapkan
+## Expected behavior
 
-## Hasil Aktual
+## Actual behavior
 
-## Screenshot
+## Screenshots
 
-## Lingkungan
+## Environment
 
-- Browser & versi:
-- OS / perangkat:
-- Mode: online / offline / PWA terinstal
-- Versi / commit OpenFormu:
+- Browser and version:
+- OS / device:
+- Mode: online / offline / installed PWA / desktop / Android
+- OpenFormu version or commit:

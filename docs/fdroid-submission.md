@@ -1,24 +1,24 @@
-# Panduan Distribusi Android dan F-Droid
+# Android and F-Droid Distribution Guide
 
-Dokumen ini merangkum konfigurasi Android **OpenFormu**, draf resep `metadata/io.github.widyatamax.openformu.yml` untuk **`fdroiddata`**, serta pembuatan keystore untuk APK bertanda tangan di GitHub Releases.
+This document covers the **OpenFormu** Android configuration, the draft `metadata/io.github.widyatamax.openformu.yml` recipe for **`fdroiddata`**, and release keystore setup for signed APKs on GitHub Releases.
 
-## Persiapan di Repositori
+## Repository setup
 
-- Package ID kanonik `io.github.widyatamax.openformu` sudah diseragamkan pada `capacitor.config.json`, `android/app/build.gradle`, `strings.xml`, dan `MainActivity.java`.
-- Plugin `com.google.gms:google-services` yang tidak terpakai telah dihapus dari Gradle.
-- Blok metadata Google Play `dependenciesInfo` dimatikan (`includeInApk = false`, `includeInBundle = false`) pada `android/app/build.gradle`.
-- `./gradlew assembleRelease` mendukung dua skenario: tanpa variabel environment keystore (lingkungan build F-Droid) menghasilkan `app-release-unsigned.apk`, sedangkan di GitHub Actions saat Secrets keystore terisi menghasilkan `app-release.apk` bertanda tangan resmi.
-- Metadata Fastlane tersedia di `fastlane/metadata/android/en-US/` dan `fastlane/metadata/android/id/`, lengkap dengan deskripsi, changelog, ikon `512x512`, dan 5 tangkapan layar ponsel.
-- `AndroidManifest.xml` hanya meminta izin `android.permission.INTERNET` (opsional untuk sinkronisasi katalog bahan statis dari GitHub).
+- Canonical package ID `io.github.widyatamax.openformu` is aligned across `capacitor.config.json`, `android/app/build.gradle`, `strings.xml`, and `MainActivity.java`.
+- The unused `com.google.gms:google-services` Gradle plugin has been removed.
+- Google Play's `dependenciesInfo` block is disabled (`includeInApk = false`, `includeInBundle = false`) in `android/app/build.gradle`.
+- `./gradlew assembleRelease` supports two build paths: without keystore environment variables (F-Droid build servers), it outputs `app-release-unsigned.apk`; in GitHub Actions with keystore secrets configured, it outputs a signed `app-release.apk`.
+- Fastlane metadata lives in `fastlane/metadata/android/en-US/` and `fastlane/metadata/android/id/`, including descriptions, changelogs, a `512x512` icon, and 5 phone screenshots.
+- `AndroidManifest.xml` requests only `android.permission.INTERNET` (used optionally when the user triggers static feed catalog sync from GitHub).
 
-## Langkah Pengajuan ke `fdroiddata`
+## Submitting to `fdroiddata`
 
-1. Pastikan seluruh perubahan dan metadata Fastlane sudah di-merge ke `main`, lalu buat dan push tag rilis (misalnya `v1.4.2` dengan `versionCode 19` sesuai `android/app/build.gradle`).
-2. Masuk ke [GitLab F-Droid](https://gitlab.com/fdroid) lalu fork repositori `fdroid/fdroiddata`.
-3. Buat branch baru (misalnya `add-openformu`) dan tambahkan berkas `metadata/io.github.widyatamax.openformu.yml` mengikuti draf di bawah ini, sesuaikan `commit`, `versionName`, dan `versionCode` dengan tag rilis terbaru.
-4. Buka Merge Request ke `fdroid/fdroiddata` dan pantau hasil pemindaian CI serta catatan maintainer.
+1. Merge all changes and Fastlane metadata into `main`, then create and push a release tag (for example, `v1.4.2` with `versionCode 19` matching `android/app/build.gradle`).
+2. Sign in to [F-Droid GitLab](https://gitlab.com/fdroid) and fork `fdroid/fdroiddata`.
+3. Create a new branch (such as `add-openformu`) and add `metadata/io.github.widyatamax.openformu.yml` using the draft below, updating `commit`, `versionName`, and `versionCode` to match the latest release tag.
+4. Open a Merge Request against `fdroid/fdroiddata` and follow CI scan results and reviewer feedback.
 
-## Draf Resep `metadata/io.github.widyatamax.openformu.yml`
+## Draft `metadata/io.github.widyatamax.openformu.yml` recipe
 
 ```yaml
 Categories:
@@ -42,7 +42,7 @@ Builds:
     subdir: android/app
     sudo:
       - curl -Lo /tmp/node.tar.gz https://nodejs.org/download/release/v22.14.0/node-v22.14.0-linux-x64.tar.gz
-      - echo "9d942932535988091034dc94cc5f42b6dc8784d6366df3a36c4c9ccb3996f0c2  /tmp/node.tar.gz" | sha256sum -c -
+      - echo "9d94293253988091034dc94cc5f42b6dc8784d6366df3a36c4c9ccb3996f0c2  /tmp/node.tar.gz" | sha256sum -c -
       - tar xzf /tmp/node.tar.gz --strip-components=1 -C /usr/local/
       - rm -f /tmp/node.tar.gz
       - echo "deb https://deb.debian.org/debian trixie main" > /etc/apt/sources.list.d/trixie.list
@@ -54,8 +54,8 @@ Builds:
       - npm ci
       - npm run build:native
       - npx cap sync android
-      # Pertahankan 4 subproyek Gradle Capacitor yang dirujuk android/capacitor.settings.gradle,
-      # lalu bersihkan paket node_modules lain dan folder dist/ sebelum scan & gradle.
+      # Keep the 4 Capacitor Gradle subprojects referenced by android/capacitor.settings.gradle,
+      # then remove the rest of node_modules and dist/ before scanning and Gradle build.
       - mkdir -p .fdroid-cap/@capacitor
       - mv node_modules/@capacitor/android node_modules/@capacitor/filesystem node_modules/@capacitor/haptics node_modules/@capacitor/share .fdroid-cap/@capacitor/
       - rm -rf node_modules dist
@@ -70,15 +70,15 @@ CurrentVersion: 1.4.2
 CurrentVersionCode: 19
 ```
 
-Catatan penting saat peninjauan:
+Review notes:
 
-- Jangan menaruh `node_modules` utuh di `scandelete`, karena `fdroidserver` menjalankan `scandelete` sebelum `gradle: yes` sementara `android/capacitor.settings.gradle` membutuhkan keempat modul Capacitor tersebut.
-- OpenFormu memakai paket npm berlisensi MIT `highs` (`github.com/lovasoa/highs-js`) yang membawa berkas `highs.wasm` hasil kompilasi Emscripten. Maintainer F-Droid utama bisa meminta kompilasi ulang `highs.wasm` dari sumber lewat `emscripten` pada tahap `prebuild`.
-- Sembari menunggu proses tinjauan F-Droid utama, APK bertanda tangan dari GitHub Releases juga dapat diajukan ke **IzzyOnDroid** di [Codeberg IzzyOnDroid](https://codeberg.org/IzzyOnDroid) agar langsung muncul di klien F-Droid.
+- Do not put the entire `node_modules` folder in `scandelete`, because `fdroidserver` runs `scandelete` before `gradle: yes` and `android/capacitor.settings.gradle` needs those four Capacitor modules.
+- OpenFormu uses the MIT-licensed `highs` npm package (`github.com/lovasoa/highs-js`), which ships an Emscripten-compiled `highs.wasm`. Mainline F-Droid reviewers may ask to compile `highs.wasm` from source via `emscripten` during `prebuild`.
+- While mainline F-Droid review is pending, signed APKs from GitHub Releases can also be submitted to **IzzyOnDroid** via [Codeberg IzzyOnDroid](https://codeberg.org/IzzyOnDroid) so users can install them from F-Droid clients sooner.
 
-## Menyiapkan Keystore untuk GitHub Releases
+## Setting up a keystore for GitHub Releases
 
-Buat satu release keystore lokal (jangan pernah di-commit ke Git):
+Generate a local release keystore (never commit it to Git):
 
 ```bash
 keytool -genkeypair -v \
@@ -89,11 +89,11 @@ keytool -genkeypair -v \
   -validity 10000
 ```
 
-Konversi file keystore ke Base64 lalu simpan keempat secret berikut di **GitHub Repository -> Settings -> Secrets and variables -> Actions**:
+Base64-encode the keystore file and add these four secrets under **GitHub Repository -> Settings -> Secrets and variables -> Actions**:
 
-1. `ANDROID_KEYSTORE_BASE64`: isi Base64 dari `openformu-release.keystore`
-2. `ANDROID_KEYSTORE_PASSWORD`: kata sandi keystore
+1. `ANDROID_KEYSTORE_BASE64`: Base64 contents of `openformu-release.keystore`
+2. `ANDROID_KEYSTORE_PASSWORD`: keystore password
 3. `ANDROID_KEY_ALIAS`: `openformu`
-4. `ANDROID_KEY_PASSWORD`: kata sandi key alias
+4. `ANDROID_KEY_PASSWORD`: key alias password
 
-Simpan salinan cadangan `openformu-release.keystore` dan kata sandinya di tempat aman secara offline. Jika keystore hilang, pengguna lama tidak bisa memperbarui aplikasi secara langsung tanpa mencopot versi sebelumnya.
+Keep an offline backup of `openformu-release.keystore` and its passwords. If the keystore is lost, existing users cannot upgrade in place without uninstalling the previous version first.
