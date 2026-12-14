@@ -37,11 +37,11 @@ export function normalizeConstraintTier(
 }
 
 const PRIORITY_GOAL_WEIGHTS: Readonly<Record<ConstraintTier, number>> = {
-  P1: 4.0,
-  P2: 2.0,
+  P1: 16.0,
+  P2: 4.0,
   P3: 1.0,
-  P4: 0.5,
-  P5: 0.2,
+  P4: 0.25,
+  P5: 0.0625,
 };
 
 export function getPriorityGoalWeight(
@@ -54,11 +54,12 @@ export function getPriorityGoalWeight(
 export function getPriorityElasticPenalty(
   baseM: number,
   tier: ConstraintTier | LegacyConstraintTier | (string & {}) | undefined,
+  allowRelaxP1 = false,
 ): number | null {
   const canonical = normalizeConstraintTier(tier);
   switch (canonical) {
     case "P1":
-      return null;
+      return allowRelaxP1 ? baseM * 500 : null;
     case "P2":
       return baseM * 100;
     case "P3":

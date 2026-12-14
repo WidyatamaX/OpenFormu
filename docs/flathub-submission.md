@@ -25,10 +25,10 @@ Jika diterima di Flathub, server build Flathub mengompilasi OpenFormu langsung d
 
    Jika tag sudah dibuat tanpa `Cargo.lock`, salin `Cargo.lock` yang sama dengan hasil generator ke root fork `flathub` lalu aktifkan blok fallback `type: file` di `sources:` pada `io.github.widyatamax.openformu.yml`.
 
-2. Perbarui tag rilis pada `metainfo.xml`, merge ke `main`, buat tag rilis (misalnya `v1.4.0`), lalu catat hash commit 40 karakter untuk disematkan ke manifest:
+2. Perbarui tag rilis pada `metainfo.xml`, merge ke `main`, buat tag rilis (misalnya `v1.4.1`), lalu catat hash commit 40 karakter untuk disematkan ke manifest:
 
    ```bash
-   git rev-parse v1.4.0^{commit}
+   git rev-parse v1.4.1^{commit}
    ```
 
 3. Empat tangkapan layar desktop 16:9 (`1280x720`) tersimpan di `packaging/linux/screenshots/`. Pastikan URL `<image>` di `metainfo.xml` menunjuk ke tag rilis tetap, bukan branch bergerak.

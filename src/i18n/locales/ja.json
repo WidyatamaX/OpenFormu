@@ -836,5 +836,11 @@
   "Min value cannot exceed Max.": "最小値は最大値を超えることはできません。",
   "Maximum limit of 50 custom nutrients reached.": "カスタム栄養素の上限（50件）に達しました。",
   "DM/head/day": "乾物/頭/日",
-  "As-Fed/head/day": "現物/頭/日"
+  "As-Fed/head/day": "現物/頭/日",
+  "2 Feeds → All Green": "2 原料 → すべて適合",
+  "1-Click → All Green": "1 クリック → すべて適合",
+  "Include 2 Feeds": "2 原料を追加",
+  "Formulation bottleneck diagnostics": "配合ボトルネック診断",
+  "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "単一原料では残りの不足を解消できません — ボトルネックを検出",
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "単一目標モードでは ±2.5% 適合帯および P1–P5 優先度との競合を防ぐため自動一時停止されます。"
 }

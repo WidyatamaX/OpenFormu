@@ -250,8 +250,27 @@ export const FormulationWorkbench = memo(function FormulationWorkbench({
   );
 
   const handleActivateSuggestedIngredient = useCallback(
-    (id: string) => {
-      updateIngredient(id, { isActive: true });
+    (id: string, options?: { readonly relaxAntiZero?: boolean }) => {
+      updateIngredient(id, {
+        isActive: true,
+        ...(options?.relaxAntiZero
+          ? { zeroInclusionRule: { enforceNonZero: false, minIfSelected: 0 } }
+          : {}),
+      });
+    },
+    [updateIngredient],
+  );
+
+  const handleActivateSuggestedPair = useCallback(
+    (ids: readonly string[], options?: { readonly relaxAntiZero?: boolean }) => {
+      for (const id of ids) {
+        updateIngredient(id, {
+          isActive: true,
+          ...(options?.relaxAntiZero
+            ? { zeroInclusionRule: { enforceNonZero: false, minIfSelected: 0 } }
+            : {}),
+        });
+      }
     },
     [updateIngredient],
   );
@@ -392,6 +411,7 @@ export const FormulationWorkbench = memo(function FormulationWorkbench({
       targetInputMode={store.config.targetInputMode ?? "range"}
       onChangeTargetInputMode={store.setTargetInputMode}
       onActivateSuggestedIngredient={handleActivateSuggestedIngredient}
+      onActivateSuggestedPair={handleActivateSuggestedPair}
       enableAdvance={store.config.enableAdvanceNutrients}
       tableViewTier={tableViewTier}
       showNdf={showNdf}

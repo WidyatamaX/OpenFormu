@@ -27,6 +27,7 @@ import {
   resolveNutrientGoalTarget,
   resolveRequirementVariance,
   resolveSafeNutrientValue,
+  resolveSingleModeGreenBounds,
   resolveSingleTargetValue,
 } from "./modelHelpers";
 import { isRuminantSpecies } from "../utils/species";
@@ -58,6 +59,8 @@ interface ElasticRowOverrides {
   readonly negPenaltyScale?: number;
   readonly posPenaltyScale?: number;
   readonly posUpperBound?: number;
+  /** Izinkan baris P1 non-ANF direlaksasi dengan penalti tertinggi (1000×M) saat Elastic Fallback aktif agar tidak langsung infeasible. */
+  readonly allowRelaxP1?: boolean;
 }
 
 /** Nilai nutrien bahan (0 bila N/A), termasuk turunan dEB/DCAD dari Na/K/Cl/S. */
@@ -72,8 +75,9 @@ function filterNonZeroTerms(terms: readonly LpTerm[]): readonly LpTerm[] {
 function tierPenalty(
   tier: ConstraintTier | LegacyConstraintTier | undefined,
   baseM: number,
+  allowRelaxP1 = false,
 ): number {
-  return getPriorityElasticPenalty(baseM, tier) ?? baseM * 100;
+  return getPriorityElasticPenalty(baseM, tier, allowRelaxP1) ?? baseM * 1000;
 }
 
 export function buildLpModel(
@@ -264,10 +268,11 @@ export function buildLpModel(
     const posBound = elasticOverrides?.posUpperBound;
     const allowPosSlack = posBound === undefined || posBound > EPS;
     const canRelaxRow = sense === "<=" ? allowPosSlack : true;
+    const allowRelaxP1 = elasticOverrides?.allowRelaxP1 === true;
     const relaxable =
       elasticMode &&
       !forceHard &&
-      canonicalTier !== "P1" &&
+      (canonicalTier !== "P1" || allowRelaxP1) &&
       meta.kind !== "sum_to_one" &&
       canRelaxRow;
 
@@ -282,7 +287,7 @@ export function buildLpModel(
       return;
     }
 
-    const penaltyBase = tierPenalty(canonicalTier, elasticPenaltyM);
+    const penaltyBase = tierPenalty(canonicalTier, elasticPenaltyM, allowRelaxP1);
     const penalty = penaltyBase / computeScaleFactor(scaleForElastic);
     let slackNegVar: string | undefined;
     let slackPosVar: string | undefined;
@@ -364,19 +369,102 @@ export function buildLpModel(
       return { terms: shifted, rhsDelta: lin.rhsShift };
     };
 
-    const eff = resolveEffectiveConstraintBounds(c, singleTargetMode, requirement.species);
     const isCf = c.nutrientId === "cf";
-    const isUpperOnly = singleTargetMode && isUpperBoundOnlyNutrient(c.nutrientId, c);
     const baseTier = normalizeConstraintTier(c.tier);
     const customMeta = customNutrientMap.get(c.nutrientId);
-    // Hanya promosikan batas maksimal default (P3) ke P2; hormati P4/P5 eksplisit agar prioritas tetap lembut.
-    const effectiveMaxTier: ConstraintTier =
-      (isUpperOnly || isCf) && baseTier === "P3" ? "P2" : baseTier;
+    const isAnfHard = isAnfOrPhysicalMaxNutrient(c.nutrientId, customMeta);
+    // Hormati pilihan prioritas pengguna P1–P5 secara eksak tanpa override tersembunyi P3->P2 atau P3->P4.
+    // Pada Mode 1 Angka (target titik tunggal), P1 non-ANF direlaksasi di penalti tertinggi (500×M) saat elastis aktif
+    // agar 1 klik P1 tidak langsung meledak "Formula Tidak Ditemukan", sementara Mode Rentang tetap mempertahankan
+    // kontrak P1 Mutlak (keras 0% + IIS) dan ANF/toksin selalu keras 0% di kedua mode.
+    const effectiveMaxTier: ConstraintTier = baseTier;
+    const effectiveMinTier: ConstraintTier = baseTier;
+    const allowRelaxP1 = singleTargetMode && elasticMode && !isAnfHard;
+
+    if (singleTargetMode) {
+      const green = resolveSingleModeGreenBounds(
+        c,
+        requirement.species,
+        customMeta,
+        !noToleranceMode,
+      );
+      if (green === null) continue;
+
+      if (green.min !== undefined) {
+        const { terms, rhsDelta } = shiftTerms(baseTerms, ">=");
+        pushConstraintRow(
+          "nut_min",
+          terms,
+          ">=",
+          green.min + rhsDelta,
+          {
+            kind: "nutrient_min",
+            nutrientId: c.nutrientId,
+            boundValue: green.min,
+            isSingleGreenBound: true,
+          },
+          green.target,
+          effectiveMinTier,
+          false,
+          {
+            allowRelaxP1,
+            negPenaltyScale: 1.15,
+          },
+        );
+      }
+
+      if (green.max !== undefined) {
+        const { terms, rhsDelta } = shiftTerms(baseTerms, "<=");
+        if (green.isSoftUpper) {
+          // Batas atas zona hijau Mode 1 Angka (nutrien 2-sisi & SK ruminansia TMR):
+          // pada Pass 1 menjaga hasil 100% hijau; pada Pass 2 elastik bebas relax (unbounded ew)
+          // dengan bobot bertingkat P1–P5 sehingga tidak pernah meledak infeasible palsu.
+          pushConstraintRow(
+            "nut_max",
+            terms,
+            "<=",
+            green.max + rhsDelta,
+            {
+              kind: "nutrient_max",
+              nutrientId: c.nutrientId,
+              boundValue: green.max,
+              isSingleGreenBound: true,
+            },
+            green.target,
+            effectiveMaxTier,
+            false,
+            {
+              allowRelaxP1,
+              posPenaltyScale: 1.0,
+            },
+          );
+        } else {
+          // Plafon keras satu arah (SK unggas, ANF/toksin, abu, kadar air, max-only):
+          // ANF/fisik selalu keras 0%; non-ANF memiliki plafon atas +2,5% saat elastis aktif.
+          const strictZeroMax = isAnfHard || (!elasticMode && baseTier === "P1");
+          pushConstraintRow(
+            "nut_max",
+            terms,
+            "<=",
+            green.max + rhsDelta,
+            { kind: "nutrient_max", nutrientId: c.nutrientId, boundValue: green.max },
+            green.target,
+            effectiveMaxTier,
+            strictZeroMax,
+            {
+              allowRelaxP1: !isAnfHard && elasticMode,
+              posUpperBound: isAnfHard
+                ? 0
+                : resolveMaxBoundOverAllowance(c.nutrientId, green.max, MAX_BOUND_OVER_TOLERANCE),
+            },
+          );
+        }
+      }
+      continue;
+    }
+
+    const eff = resolveEffectiveConstraintBounds(c, false, requirement.species);
     const hardZeroMax = isHardZeroMaxTolerance(c.nutrientId, effectiveMaxTier, customMeta);
-    // Pada ruminansia, SK minimum penting secara fisiologis rumen (pertahankan baseTier);
-    // pada non-ruminansia (unggas), kekurangan SK di bawah min boleh dilonggarkan lebih lembut.
-    const effectiveMinTier: ConstraintTier =
-      isCf && !isRuminant && baseTier === "P3" ? "P4" : baseTier;
 
     if (eff.min !== undefined && eff.max !== undefined && Math.abs(eff.min - eff.max) <= EPS) {
       pushConstraintRow(
@@ -717,12 +805,15 @@ export function buildLpModel(
   };
 
   if (useGoals) {
-    const perGoalWeight = wDev / Math.sqrt(Math.max(goalTargets.length, 1));
+    // Pada Mode 1 Angka tanpa kotak atas ±2,5% (Mode Ketat / No Toleransi), gunakan bobot deviasi penuh (`wDev`)
+    // agar tarikan target nutrien (seperti Ca/P) tidak kalah oleh harga bahan maupun band SK.
+    const perGoalWeight =
+      singleTargetMode && noToleranceMode
+        ? wDev
+        : wDev / Math.sqrt(Math.max(goalTargets.length, 1));
     const goalPriorityWeights = goalTargets.map((gt) =>
       getPriorityGoalWeight(normalizeConstraintTier(gt.tier ?? gt.constraint.tier)),
     );
-    const meanWeight =
-      goalPriorityWeights.reduce((sum, w) => sum + w, 0) / Math.max(goalPriorityWeights.length, 1);
 
     goalTargets.forEach((gt, gIdx) => {
       const { constraint, target } = gt;
@@ -731,8 +822,9 @@ export function buildLpModel(
       const goalScale = computeScaleFactor(target);
       const tier = normalizeConstraintTier(gt.tier ?? constraint.tier);
       const pWeight = goalPriorityWeights[gIdx] ?? 1.0;
-      const priorityFactor = (pWeight / meanWeight) * Math.sqrt(meanWeight);
-      const effGoalWeight = perGoalWeight * priorityFactor;
+      // Terapkan bobot prioritas geometrik P1–P5 secara langsung tanpa peredaman meanWeight
+      // sehingga klik P1–P5 selalu memiliki kontras matematis tegas (4× per tingkat, 256× P1 vs P5).
+      const effGoalWeight = perGoalWeight * pWeight;
       const isCf = constraint.nutrientId === "cf";
       const customMeta = customNutrientMap.get(constraint.nutrientId);
       const isMaxOnlyAnf =
@@ -858,7 +950,9 @@ export function buildLpModel(
       const tier = normalizeConstraintTier(gt.tier ?? constraint.tier);
       const pWeight = getPriorityGoalWeight(tier);
       const weightedScale = goalScale / pWeight;
-      const tieBreaker = (1e-7 * pWeight) / Math.max(goalScale, 1e-9);
+      // Augmented Chebyshev (Steuer / Wierzbicki): α·W_goal (0.04*pWeight) jauh di atas tie-breaker biaya (1e-5)
+      // sehingga nutrien non-bottleneck tetap merespons klik P1–P5 secara tegas tanpa mengganggu dominasi D.
+      const tieBreaker = (0.04 * pWeight) / Math.max(goalScale, 1e-9);
       const customMeta = customNutrientMap.get(constraint.nutrientId);
       const isMaxOnlyAnf =
         isAnfOrPhysicalMaxNutrient(constraint.nutrientId, customMeta) &&
@@ -935,11 +1029,15 @@ export function buildLpModel(
   }
 
   // 5c. Rubber Band (Soft-Target / Deviation Penalty 2-tahap linear konveks)
-  // Aktif sebagai pendukung lembut (soft constraint) di Mode 1–4 rentang maupun Mode 1 Angka
-  // untuk mencegah over-formulation & under-formulation ekstrem tanpa pernah memicu infeasible.
+  // Khusus Mode Rentang (Range): dijeda otomatis pada Mode 1 Angka (konsisten dengan PrecisionEngineDialog)
+  // agar tidak berkonflik ganda dengan kotak hijau ±2,5% dan bobot presisi P1–P5.
   const rubberBandStrength = config.rubberBandStrength ?? DEFAULT_RUBBER_BAND_STRENGTH;
   const useRubberBand =
-    !fractional && !useChebyshev && rubberBandStrength !== "off" && costObjFactor > 0;
+    !singleTargetMode &&
+    !fractional &&
+    !useChebyshev &&
+    rubberBandStrength !== "off" &&
+    costObjFactor > 0;
   let rubberBandActive = false;
 
   if (useRubberBand) {
@@ -1018,13 +1116,8 @@ export function buildLpModel(
       });
     }
 
-    const meanRbWeight =
-      rbCandidates.length > 0
-        ? rbCandidates.reduce((sum, entry) => sum + entry.pWeight, 0) / rbCandidates.length
-        : 1;
-
     for (const entry of rbCandidates) {
-      const priorityMultiplier = (entry.pWeight / meanRbWeight) * Math.sqrt(meanRbWeight);
+      const priorityMultiplier = Math.min(8, Math.max(0.15, entry.pWeight));
       const rb =
         Math.abs(priorityMultiplier - 1) <= 1e-12
           ? entry.baseRb

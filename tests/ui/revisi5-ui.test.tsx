@@ -71,11 +71,18 @@ describe("Revisi 5 — Android Mobile/Landscape UX, Table Scroll, Mobile Nutrien
         onOpenAdd={vi.fn()}
       />,
     );
+    const libUseHeader = within(libContainer).getAllByRole("columnheader", {
+      name: /Pakai/i,
+    })[0]!;
+    expect(libUseHeader.className).toContain("md:sticky");
     const libNameHeader = within(libContainer).getAllByRole("columnheader", {
       name: /Nama Bahan/i,
     })[0]!;
-    expect(libNameHeader.className).toContain("md:sticky");
-    expect(libNameHeader.className).not.toMatch(/(^|\s)sticky(\s|$)/);
+    // Database Bahan mempertahankan sticky ringkas hanya pada Nama Bahan (left-0 mobile, left-14 desktop)
+    // agar angka nutrien di kanan selalu jelas pemilik bahannya tanpa menyita layar Android.
+    expect(libNameHeader.className).toContain("sticky");
+    expect(libNameHeader.className).toContain("left-0");
+    expect(libNameHeader.className).toContain("md:left-14");
 
     const { container: allCatContainer } = render(
       <AllIngredientsCatalogTable

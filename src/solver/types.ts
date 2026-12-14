@@ -17,8 +17,18 @@ export interface LpTerm {
 
 export type LpRowMeta =
   | { readonly kind: "sum_to_one" }
-  | { readonly kind: "nutrient_min"; readonly nutrientId: string; readonly boundValue: number }
-  | { readonly kind: "nutrient_max"; readonly nutrientId: string; readonly boundValue: number }
+  | {
+      readonly kind: "nutrient_min";
+      readonly nutrientId: string;
+      readonly boundValue: number;
+      readonly isSingleGreenBound?: boolean;
+    }
+  | {
+      readonly kind: "nutrient_max";
+      readonly nutrientId: string;
+      readonly boundValue: number;
+      readonly isSingleGreenBound?: boolean;
+    }
   | { readonly kind: "nutrient_eq"; readonly nutrientId: string; readonly boundValue: number }
   | { readonly kind: "denominator_floor"; readonly nutrientId: string; readonly floor: number }
   | {

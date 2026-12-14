@@ -303,7 +303,7 @@ describe("Tahap 2 — Livestock Nutrition Calculation, Basis & UI-Engine Sync Re
     expect(vitERes?.value).toBeCloseTo(20, 4);
   });
 
-  it("#145 #5: PrecisionEngineDialog accurately reports Rubber Band as active (damped) in Single-Target mode, and auto-paused only in Mode 5 or Fractional", () => {
+  it("#145 #5: PrecisionEngineDialog accurately reports Rubber Band as auto-paused in Single-Target mode, Mode 5, and Fractional", () => {
     const { rerender } = render(
       <PrecisionEngineDialog
         open
@@ -320,10 +320,25 @@ describe("Tahap 2 — Livestock Nutrition Calculation, Basis & UI-Engine Sync Re
       />,
     );
 
+    expect(screen.getByText("Dijeda Otomatis")).toBeInTheDocument();
+    expect(screen.getByText(/Dijeda otomatis pada Mode Target 1 Angka/i)).toBeInTheDocument();
+
+    rerender(
+      <PrecisionEngineDialog
+        open
+        onClose={vi.fn()}
+        config={{
+          ...DEFAULT_CONFIG,
+          optimizationMode: 1,
+          targetInputMode: "range",
+          rubberBandStrength: "balanced",
+        }}
+        allNutrients={MOCK_NUTRIENTS}
+        language="id"
+        onUpdatePrecision={vi.fn()}
+      />,
+    );
     expect(screen.queryByText("Dijeda Otomatis")).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/Aktif dengan redaman halus bersama pendekatan Mode Target 1 Angka/i),
-    ).toBeInTheDocument();
 
     rerender(
       <PrecisionEngineDialog
@@ -406,15 +421,30 @@ describe("Tahap 2 — Livestock Nutrition Calculation, Basis & UI-Engine Sync Re
     const pdfText = new TextDecoder("latin1").decode(pdfBytes);
     expect(pdfText).toContain("T:18.9");
 
-    // When cf is P1, deviation outside target zone is strictly rejected as infeasible
+    // When cf is P1: with Elastic Fallback ON returns near_feasible (never 1-click bomb!),
+    // while with strict No-Tolerance mode (enableElasticFallback: false) is strictly rejected as infeasible.
     const reqP1: Requirement = {
       ...reqP3,
       constraints: reqP3.constraints.map((c) =>
         c.nutrientId === "cf" ? { ...c, tier: "P1" as const } : c,
       ),
     };
-    const resP1 = await solveFormulationWithRunner([highFiberFeed], reqP1, cfg, solveLpInNode);
-    expect(resP1.status).toBe("infeasible");
+    const resP1Elastic = await solveFormulationWithRunner(
+      [highFiberFeed],
+      reqP1,
+      cfg,
+      solveLpInNode,
+    );
+    expect(resP1Elastic.status).toBe("near_feasible");
+    expect(resP1Elastic.nutrients.find((n) => n.nutrientId === "cf")?.status).toBe("above_max");
+
+    const resP1Strict = await solveFormulationWithRunner(
+      [highFiberFeed],
+      reqP1,
+      { ...cfg, enableElasticFallback: false },
+      solveLpInNode,
+    );
+    expect(resP1Strict.status).toBe("infeasible");
 
     // evaluateMockFormulation parity
     const mockRes = evaluateMockFormulation([highFiberFeed], reqP3, cfg);

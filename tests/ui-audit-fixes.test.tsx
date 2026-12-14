@@ -55,7 +55,17 @@ describe("UI, Store, Storage, Mock & Export Audit Fixes", () => {
           { ...result.current.config, targetInputMode: mode },
           solveLpInNode,
         );
-        expect(solved.status).toBe("optimal");
+        if (mode === "range") {
+          expect(solved.status).toBe("optimal");
+        } else {
+          // Mode 1 Angka jujur: tidak pernah infeasible, optimal bila 0 nutrien merah,
+          // atau near_feasible bila TDN konsentrat starter (>72% BK) melampaui target titik tunggal +2,5%.
+          expect(solved.status).not.toBe("infeasible");
+          const redCount = solved.nutrients.filter(
+            (n) => n.status === "below_min" || n.status === "above_max",
+          ).length;
+          expect(solved.status).toBe(redCount === 0 ? "optimal" : "near_feasible");
+        }
       }
     }
     unmount();
@@ -537,7 +547,7 @@ describe("UI, Store, Storage, Mock & Export Audit Fixes", () => {
     const pdfText = new TextDecoder("latin1").decode(pdfBytes);
     expect(pdfText).toContain("LAPORAN FORMULASI PAKAN LENGKAP");
     expect(pdfText).toContain("Keseimbangan Ion Kustom");
-    expect(pdfText).toContain("OpenFormu v1.4.0");
+    expect(pdfText).toContain("OpenFormu v1.4.1");
   });
 
   it("Critical #2 & Minor #10: ExportDialog & PDF menampilkan catatan akurat saat optimal punya nutrien deviasi >2,5%, PDF skip baris 0%, dan CSV tidak meng-escape '-'", () => {
@@ -588,7 +598,7 @@ describe("UI, Store, Storage, Mock & Export Audit Fixes", () => {
     });
     const pdfText = new TextDecoder("latin1").decode(pdfBytes);
     expect(pdfText).toContain("1/2 TERPENUHI");
-    expect(pdfText).toContain("OpenFormu v1.4.0");
+    expect(pdfText).toContain("OpenFormu v1.4.1");
     expect(pdfText).not.toContain("Dedak Padi Halus");
   });
 

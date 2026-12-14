@@ -127,11 +127,11 @@ describe("Mode Pendekatan 1 Angka (Single-Target Precision) & Saran Bahan Indone
     );
     expect(flexRes.status).toBe("infeasible");
 
-    // Batas SK 11.2% memiliki plafon ketat +2,5% = 11.48%, sehingga rice-bran (~11.4%) tetap feasible & terpenuhi!
+    // Batas SK 11.2% memiliki plafon ketat +2,5% = 11.48%, sehingga rice-bran (~11.4% SK, ~12.9% PK) tetap feasible & terpenuhi!
     const cappedWithin25Req: Requirement = {
       ...MOCK_REQUIREMENTS[0]!,
       constraints: [
-        { nutrientId: "cp", min: 12, enabled: true },
+        { nutrientId: "cp", min: 12.9, enabled: true },
         { nutrientId: "cf", max: 11.2, enabled: true },
       ],
       ratios: [],
@@ -313,8 +313,8 @@ describe("Mode Pendekatan 1 Angka (Single-Target Precision) & Saran Bahan Indone
     expect(suggestions[0]!.availabilityTier).toBe("high");
   });
 
-  it("Mode 1 Angka mempromosikan batas maksimal SK (cf) minimal ke P2 walau preset menandainya P3", () => {
-    const reqWithP3Cf: Requirement = {
+  it("Mode 1 Angka menghormati pilihan prioritas P2 vs P3 secara jujur tanpa override tersembunyi pada SK (cf)", () => {
+    const reqP3: Requirement = {
       ...MOCK_REQUIREMENTS[0]!,
       constraints: [
         { nutrientId: "cp", min: 21, tier: "P3", enabled: true },
@@ -322,25 +322,38 @@ describe("Mode Pendekatan 1 Angka (Single-Target Precision) & Saran Bahan Indone
       ],
       ratios: [],
     };
-    const model = buildLpModel(
+    const reqP2: Requirement = {
+      ...reqP3,
+      constraints: [
+        { nutrientId: "cp", min: 21, tier: "P3", enabled: true },
+        { nutrientId: "cf", max: 5, tier: "P2", enabled: true },
+      ],
+    };
+    const modelP3 = buildLpModel(
       MOCK_INGREDIENTS,
-      reqWithP3Cf,
+      reqP3,
       { ...DEFAULT_CONFIG, targetInputMode: "single", enableElasticFallback: true },
       { elastic: true },
     );
-    const cfRow = model.rows.find(
-      (r) => r.meta.kind === "nutrient_max" && r.meta.nutrientId === "cf",
+    const modelP2 = buildLpModel(
+      MOCK_INGREDIENTS,
+      reqP2,
+      { ...DEFAULT_CONFIG, targetInputMode: "single", enableElasticFallback: true },
+      { elastic: true },
     );
-    const cpRow = model.rows.find(
-      (r) => r.meta.kind === "nutrient_min" && r.meta.nutrientId === "cp",
-    );
-    const cfSlack = model.variables.find((v) => v.varName === cfRow?.slackPosVar);
-    const cpSlack = model.variables.find((v) => v.varName === cpRow?.slackNegVar);
+    const findCfSlack = (m: typeof modelP3) => {
+      const cfRow = m.rows.find(
+        (r) => r.meta.kind === "nutrient_max" && r.meta.nutrientId === "cf",
+      );
+      return m.variables.find((v) => v.varName === cfRow?.slackPosVar);
+    };
+    const cfSlackP3 = findCfSlack(modelP3);
+    const cfSlackP2 = findCfSlack(modelP2);
 
-    expect(cfSlack).toBeDefined();
-    expect(cpSlack).toBeDefined();
-    // Penalti P2 (1e8 / 5) jauh lebih tinggi dibanding P3 (1e7 / 21)
-    expect(cfSlack!.objectiveCoeff).toBeGreaterThan(cpSlack!.objectiveCoeff * 5);
+    expect(cfSlackP3).toBeDefined();
+    expect(cfSlackP2).toBeDefined();
+    // Menaikkan SK dari P3 -> P2 wajib menaikkan penalti elastis tepat 10x (bukan identik akibat override tersembunyi)
+    expect(cfSlackP2!.objectiveCoeff).toBeCloseTo(cfSlackP3!.objectiveCoeff * 10, 4);
   });
 
   it("Ingredient Advisor memberi bobot prioritas lebih tinggi untuk celah P1 dibanding celah P5 yang setara", () => {

@@ -9,9 +9,11 @@ export { computeEnzymeUplift, computeIngredientEnzymeUplift } from "./enzymes";
 export { findMinimalIis } from "./iis";
 export {
   detectNutrientGaps,
+  diagnoseAdvisorBottleneck,
   getIndonesiaAvailabilityTier,
   recommendIngredientsForGaps,
   recommendIngredientsForGapsVerified,
+  type AdvisorBottleneckReport,
   type IndonesiaAvailabilityTier,
   type IngredientSuggestion,
   type NutrientGapInfo,
@@ -24,10 +26,12 @@ export {
   isUpperBoundOnlyNutrient,
   normalizeConstraintTier,
   resolveEffectiveConstraintBounds,
+  resolveSingleModeGreenBounds,
   resolveSingleTargetValue,
   TARGET_STATUS_TOLERANCE,
   type EvaluatedNutrientTargetStatus,
   type EvaluateNutrientTargetStatusInput,
+  type SingleModeGreenBounds,
 } from "./modelHelpers";
 export { runPrecheck } from "./precheck";
 export { evaluateRumenBiology, isRumenEvaluationRelevant } from "./rumenEvaluator";

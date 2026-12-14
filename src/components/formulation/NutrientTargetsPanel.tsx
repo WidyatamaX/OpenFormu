@@ -24,6 +24,7 @@ import {
   translateConflict,
 } from "../../i18n";
 import {
+  diagnoseAdvisorBottleneck,
   isUpperBoundOnlyNutrient,
   recommendIngredientsForGaps,
   resolveSingleTargetValue,
@@ -82,7 +83,14 @@ export interface NutrientTargetsPanelProps {
   readonly activeBasis: Basis;
   readonly targetInputMode?: TargetInputMode;
   readonly onChangeTargetInputMode?: (mode: TargetInputMode) => void;
-  readonly onActivateSuggestedIngredient?: (ingredientId: string) => void;
+  readonly onActivateSuggestedIngredient?: (
+    ingredientId: string,
+    options?: { readonly relaxAntiZero?: boolean },
+  ) => void;
+  readonly onActivateSuggestedPair?: (
+    ingredientIds: readonly string[],
+    options?: { readonly relaxAntiZero?: boolean },
+  ) => void;
   readonly enableAdvance: boolean;
   readonly tableViewTier?: TableViewTier | undefined;
   readonly showNdf?: boolean;
@@ -762,6 +770,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
   targetInputMode = config?.targetInputMode ?? "range",
   onChangeTargetInputMode,
   onActivateSuggestedIngredient,
+  onActivateSuggestedPair,
   enableAdvance,
   tableViewTier,
   showNdf = false,
@@ -918,6 +927,28 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
     );
     return filtered.slice(0, 3);
   }, [verifiedSuggestions, fastSuggestions, dismissedSuggestions, activeIngredientIds]);
+
+  const bottleneckReport = useMemo(() => {
+    if (
+      suggestions.length > 0 ||
+      verifiedSuggestions === undefined ||
+      verifiedSuggestions === null ||
+      !allIngredients ||
+      !config ||
+      !result
+    ) {
+      return null;
+    }
+    return diagnoseAdvisorBottleneck(allIngredients, requirement, config, result, allNutrients);
+  }, [
+    suggestions.length,
+    verifiedSuggestions,
+    allIngredients,
+    requirement,
+    config,
+    result,
+    allNutrients,
+  ]);
 
   const toggleNutrientExpanded = useCallback((id: string) => {
     setExpandedNutrients((prev) => {
@@ -1499,6 +1530,13 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                               </Badge>
                             )
                           )}
+                          {sug.achievesAllGreen && (
+                            <Badge tone="emerald">
+                              {sug.companionIngredient
+                                ? pickLang(language, "2 Bahan → Semua Hijau", "2 Feeds → All Green")
+                                : pickLang(language, "1 Klik → Semua Hijau", "1-Click → All Green")}
+                            </Badge>
+                          )}
                         </div>
                         <p className="mt-0.5 text-[10px] leading-snug text-[var(--text-secondary)]">
                           {(() => {
@@ -1511,7 +1549,7 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                       </div>
                     </div>
 
-                    <div className="mt-2 flex items-center justify-end gap-1.5">
+                    <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1531,10 +1569,40 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                       >
                         {pickLang(language, "Tidak", "No")}
                       </Button>
+                      {sug.companionIngredient && onActivateSuggestedPair && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() =>
+                            onActivateSuggestedPair(
+                              [sug.ingredient.id, sug.companionIngredient!.id],
+                              { relaxAntiZero: true },
+                            )
+                          }
+                          aria-label={pickLang(
+                            language,
+                            `Masukkan pasangan ${ingName} dan ${sug.companionIngredient.name}`,
+                            `Include pair ${ingName} and ${sug.companionIngredient.nameEn ?? sug.companionIngredient.name}`,
+                          )}
+                          className="min-h-11 px-3 text-[10px] md:min-h-7 md:px-2.5"
+                        >
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                          <span>{pickLang(language, "Masukkan 2 Bahan", "Include 2 Feeds")}</span>
+                        </Button>
+                      )}
                       <Button
-                        variant="primary"
+                        variant={
+                          sug.companionIngredient && onActivateSuggestedPair
+                            ? "secondary"
+                            : "primary"
+                        }
                         size="sm"
-                        onClick={() => onActivateSuggestedIngredient(sug.ingredient.id)}
+                        onClick={() =>
+                          onActivateSuggestedIngredient(
+                            sug.ingredient.id,
+                            sug.relaxAntiZeroOnInclude ? { relaxAntiZero: true } : undefined,
+                          )
+                        }
                         aria-label={pickLang(
                           language,
                           `Masukkan saran ${ingName}`,
@@ -1549,6 +1617,41 @@ export const NutrientTargetsPanel = memo(function NutrientTargetsPanel({
                   </div>
                 );
               })}
+            </div>
+          </section>
+        )}
+
+        {suggestions.length === 0 && bottleneckReport !== null && (
+          <section
+            aria-label={pickLang(
+              language,
+              "Diagnosis hambatan formulasi",
+              "Formulation bottleneck diagnostics",
+            )}
+            className="mt-3 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-soft)] p-2.5"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1">
+                <h3 className="text-[11px] font-bold text-[var(--text-primary)]">
+                  {pickLang(
+                    language,
+                    "Tidak Ada Bahan Tambahan yang Cukup — Sumber Hambatan Terdeteksi",
+                    "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected",
+                  )}
+                </h3>
+                <ul className="mt-1 list-disc space-y-1 pl-3.5 text-[10px] leading-snug text-[var(--text-secondary)]">
+                  {(language === "id"
+                    ? bottleneckReport.reasonsId
+                    : bottleneckReport.reasonsEn
+                  ).map((reason, idx) => (
+                    <li key={idx}>{reason}</li>
+                  ))}
+                </ul>
+              </div>
             </div>
           </section>
         )}

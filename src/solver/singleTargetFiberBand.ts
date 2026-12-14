@@ -34,29 +34,27 @@ export const SINGLE_TARGET_CF_RUMINANT_BAND: SingleTargetFiberBandRatios = {
 };
 
 /**
- * Pengali bobot penalti piecewise-linear relatif terhadap skala objektif aktif:
- * - Unggas: `high` (25×) >> `medium` (2.5×, tepat 10× lebih ringan) agar zona utama 83%–93% selalu menang atas
- *   deviasi lunak biaya & surplus LK (mis. dedak/CPO), zona >93%–97% dipakai halus saat perlu, dan luar band (<83%/>97%)
- *   ditolak kuat tanpa pernah menandingi penalti elastik Big-M (>= 50.000).
- * - Ruminansia: sisi bawah (`<88%`, 15×) menarik kuat masuk 88%–98% tanpa mengorbankan mineral; sisi atas (`>98%`, 2.5×)
- *   cukup kuat mengalahkan perbedaan biaya hijauan murah namun tidak pernah memaksa pelanggaran keseimbangan Ca/P/TDN
- *   ketika himpunan bahan (mis. sapi perah produksi rendah) secara fisik tidak dapat memenuhi Ca & P sekaligus SK <= 98% T.
+ * Pengali bobot penalti piecewise-linear relatif terhadap skala biaya aktif (Lapisan 3 subordinat):
+ * - Selalu jauh di bawah Lapisan 1 (kotak hijau / penalti merah 10^4–10^8) sehingga SK band TIDAK PERNAH
+ *   mendorong nutrien lain (LK/P/PK/EM/Ca) menjadi merah, dan selalu di bawah prioritas P1 nutrien lain.
+ * - Tetap cukup kuat di atas selisih harga bahan mentah (Lapisan 4) agar ketika seluruh nutrien lain
+ *   sudah hijau, SK unggas mendarat mulus di zona 83%–93% (medium >93%–97%, tepat 10× lebih ringan)
+ *   dan SK ruminansia di 88%–98%.
  */
-const POULTRY_GOAL_HIGH_PENALTY_MULTIPLIER = 25.0;
-const POULTRY_GOAL_MEDIUM_PENALTY_MULTIPLIER = 2.5;
-const RUMINANT_GOAL_UNDER_HIGH_MULTIPLIER = 15.0;
-const RUMINANT_GOAL_OVER_HIGH_MULTIPLIER = 2.5;
-const GOAL_P1_UPPER_PULL_MULTIPLIER = 0.65;
+const POULTRY_GOAL_HIGH_PENALTY_MULTIPLIER = 4.0;
+const POULTRY_GOAL_MEDIUM_PENALTY_MULTIPLIER = 0.4;
+const RUMINANT_GOAL_UNDER_HIGH_MULTIPLIER = 4.0;
+const RUMINANT_GOAL_OVER_HIGH_MULTIPLIER = 4.0;
+const GOAL_P1_UPPER_PULL_MULTIPLIER = 1.2;
 
 /**
  * Skala penalti khusus Mode 5 (Chebyshev minimax):
- * - Cukup kuat di luar band agar deviasi SK luar-band mendominasi `D` (1.0) dari surplus lunak nutrien lain (mis. LK),
- *   sekaligus tetap ribuan kali lebih kecil daripada penalti elastik Big-M.
- * - Unggas `medium` (>93%–97%) tepat 10× lebih ringan daripada `high`.
+ * - Ketat di bawah bobot minimax `D` (`1.0`) agar tidak membajak D, namun ribuan kali di atas
+ *   tie-breaker biaya (`1e-5`) sehingga zona band tetap bekerja bersih ketika nutrien lain hijau.
  */
-const POULTRY_CHEBYSHEV_HIGH_PENALTY_WEIGHT = 15.0;
-const POULTRY_CHEBYSHEV_MEDIUM_PENALTY_WEIGHT = 1.5;
-const RUMINANT_CHEBYSHEV_HIGH_PENALTY_WEIGHT = 5.0;
+const POULTRY_CHEBYSHEV_HIGH_PENALTY_WEIGHT = 0.45;
+const POULTRY_CHEBYSHEV_MEDIUM_PENALTY_WEIGHT = 0.045;
+const RUMINANT_CHEBYSHEV_HIGH_PENALTY_WEIGHT = 0.45;
 
 export interface ComputeSingleTargetFiberBandInput {
   readonly singleTargetMode: boolean;
@@ -170,7 +168,17 @@ export function computeSingleTargetFiberBand(
     };
   }
 
-  const baseScale = Math.max(input.effGoalWeight, input.wCost * 1.5, 0.25);
+  const tierScale =
+    input.tier === "P1"
+      ? 1.5
+      : input.tier === "P2"
+        ? 1.2
+        : input.tier === "P4"
+          ? 0.55
+          : input.tier === "P5"
+            ? 0.3
+            : 1.0;
+  const baseScale = Math.max(input.wCost * 3.0, 0.35) * tierScale;
   const underHighMult =
     commodity === "poultry"
       ? POULTRY_GOAL_HIGH_PENALTY_MULTIPLIER

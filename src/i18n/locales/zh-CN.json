@@ -836,5 +836,11 @@
   "Min value cannot exceed Max.": "最小值不能大于最大值。",
   "Maximum limit of 50 custom nutrients reached.": "已达到 50 个自定义营养指标的上限。",
   "DM/head/day": "干物质/头/日",
-  "As-Fed/head/day": "风干/头/日"
+  "As-Fed/head/day": "风干/头/日",
+  "2 Feeds → All Green": "2 种原料 → 全部达标",
+  "1-Click → All Green": "1 键 → 全部达标",
+  "Include 2 Feeds": "加入 2 种原料",
+  "Formulation bottleneck diagnostics": "配方瓶颈诊断",
+  "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "单一原料无法修复剩余缺口 — 检测到瓶颈",
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "在单目标模式下自动暂停，以避免与 ±2.5% 达标区间及 P1–P5 优先级发生冲突。"
 }

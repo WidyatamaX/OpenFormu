@@ -66,10 +66,40 @@ function getDialogFocusables(container: HTMLElement): HTMLElement[] {
   );
 }
 
-/** Adaptive modal/sheet dialog with Escape close, Tab focus trap, and trigger focus restoration. */
+const EXIT_DURATION_MS = 165;
+
+function shouldAnimateSheetExit(isAntiSlop: boolean, isInstantMode: boolean): boolean {
+  if (isAntiSlop || isInstantMode) return false;
+  if (typeof window === "undefined") return false;
+  if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return false;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
+  return true;
+}
+
+/** Adaptive modal/sheet dialog with Escape close, Tab focus trap, smooth slide exit, and trigger focus restoration. */
 export function SheetDialog(props: SheetDialogProps) {
-  if (!props.open) return null;
-  return <SheetDialogImpl {...props} />;
+  const themeCtx = useOptionalThemeContext();
+  const isAntiSlop = (themeCtx?.uiMode ?? "enhanced") === "profesional";
+  const isInstantMode = themeCtx?.motionEngine === "css_native";
+  const canAnimateExit = shouldAnimateSheetExit(isAntiSlop, isInstantMode);
+  const [prevOpen, setPrevOpen] = useState(props.open);
+  const [holdingExit, setHoldingExit] = useState(false);
+
+  if (props.open !== prevOpen) {
+    setPrevOpen(props.open);
+    setHoldingExit(!props.open && canAnimateExit);
+  }
+
+  useEffect(() => {
+    if (!holdingExit) return undefined;
+    const timer = window.setTimeout(() => {
+      setHoldingExit(false);
+    }, EXIT_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [holdingExit]);
+
+  if (!props.open && (!holdingExit || !canAnimateExit)) return null;
+  return <SheetDialogImpl {...props} isExiting={!props.open} />;
 }
 
 function SheetDialogImpl({
@@ -80,7 +110,8 @@ function SheetDialogImpl({
   footer,
   variant = "responsive",
   language,
-}: SheetDialogProps) {
+  isExiting = false,
+}: SheetDialogProps & { readonly isExiting?: boolean }) {
   const themeCtx = useOptionalThemeContext();
   const uiMode = themeCtx?.uiMode ?? "enhanced";
   const isAntiSlop = uiMode === "profesional";
@@ -220,8 +251,9 @@ function SheetDialogImpl({
     const panel = panelRef.current;
     if (panel && !panel.contains(document.activeElement)) {
       const focusables = getDialogFocusables(panel);
-      const target = focusables[0] ?? panel;
-      target.focus();
+      // Gunakan preventScroll: true pada elemen fokus awal agar browser mobile
+      // tidak menggeser/memotong header saat animasi slide-up bottom-sheet berjalan.
+      (focusables[0] ?? panel).focus({ preventScroll: true });
     }
 
     const handleKey = (event: KeyboardEvent) => {
@@ -300,12 +332,26 @@ function SheetDialogImpl({
         ? "rounded-2xl max-w-2xl max-h-[85dvh]"
         : "rounded-t-2xl max-h-[90dvh] md:max-w-2xl md:rounded-2xl md:max-h-[85dvh]";
 
+  const panelMotionClass =
+    variant === "bottom-sheet"
+      ? isExiting
+        ? "sheet-bottom-panel-exit"
+        : "sheet-bottom-panel-enter"
+      : variant === "dialog"
+        ? isExiting
+          ? "sheet-panel-exit"
+          : "sheet-panel-enter"
+        : isExiting
+          ? "sheet-responsive-panel-exit"
+          : "sheet-responsive-panel-enter";
+
   const dialogNode = (
     <div
       ref={backdropRef}
       data-sheet-dialog="true"
       className={cn(
-        "safe-area-dialog-backdrop sheet-backdrop-enter fixed inset-0 z-[90] flex bg-black/50",
+        "safe-area-dialog-backdrop fixed inset-0 z-[90] flex bg-black/50",
+        isExiting ? "sheet-backdrop-exit pointer-events-none" : "sheet-backdrop-enter",
         containerMode,
       )}
       role="dialog"
@@ -313,14 +359,15 @@ function SheetDialogImpl({
       aria-label={title}
       onClick={(event) => {
         event.stopPropagation();
-        onClose();
+        if (!isExiting) onClose();
       }}
     >
       <div
         ref={panelRef}
         tabIndex={-1}
         className={cn(
-          "landscape-dialog-panel sheet-panel-enter flex w-full flex-col overflow-hidden overscroll-contain border bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] focus:outline-none",
+          "landscape-dialog-panel flex w-full flex-col overflow-hidden overscroll-contain border bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] focus:outline-none",
+          panelMotionClass,
           isAntiSlop
             ? "border-[var(--border-strong)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.28)]"
             : "border-[var(--border-subtle)] shadow-[0_24px_54px_-14px_rgba(0,0,0,0.34),0_4px_16px_-4px_rgba(0,0,0,0.14)]",
@@ -334,7 +381,7 @@ function SheetDialogImpl({
           onTouchEnd={(e) => finishHeaderTouch(e, false)}
           onTouchCancel={(e) => finishHeaderTouch(e, true)}
           className={cn(
-            "landscape-dialog-head flex flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-5 pb-3.5",
+            "landscape-dialog-head relative z-[1] flex shrink-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-5 pb-3.5",
             supportsSheetDrag ? "touch-none pt-2 md:touch-auto md:pt-3.5" : "pt-3.5",
           )}
         >

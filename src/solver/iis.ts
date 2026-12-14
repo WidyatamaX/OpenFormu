@@ -1,11 +1,7 @@
 import type { ConstraintTier, FormulationConfig, IisItem, Ingredient, Requirement } from "../types";
 import { buildLpModel } from "./buildModel";
 import type { LpRunner } from "./highsTypes";
-import {
-  normalizeConstraintTier,
-  resolveActiveConstraints,
-  resolveEffectiveConstraintBounds,
-} from "./modelHelpers";
+import { normalizeConstraintTier, resolveActiveConstraints } from "./modelHelpers";
 import { parseHighsResult } from "./parseResult";
 import { toLpString } from "./toLpString";
 import type { GroupLimitRule, LpModel, LpRow } from "./types";
@@ -67,15 +63,7 @@ function rowToCandidate(row: LpRow, singleTargetMode: boolean): IisCandidate | n
           constraints: state.requirement.constraints.flatMap((c) => {
             if (c.nutrientId !== m.nutrientId) return [c];
             if (singleTargetMode) {
-              const eff = resolveEffectiveConstraintBounds(c, true, state.requirement.species);
-              const matchesBound =
-                (bound === "min" && eff.min !== undefined) ||
-                (bound === "max" && eff.max !== undefined) ||
-                (bound === "eq" &&
-                  eff.min !== undefined &&
-                  eff.max !== undefined &&
-                  Math.abs(eff.min - eff.max) <= EQ_EPS);
-              return matchesBound ? [] : [c];
+              return [];
             }
             if (bound === "eq") {
               if (c.min !== undefined && c.max !== undefined && Math.abs(c.min - c.max) <= EQ_EPS) {

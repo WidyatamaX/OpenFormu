@@ -2,6 +2,7 @@ import {
   memo,
   startTransition,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -40,14 +41,14 @@ export interface SavedRecipesPageProps {
 const RECIPE_ROW_HEIGHT_PX = 64;
 const RECIPE_VIRTUAL_THRESHOLD = 20;
 const RECIPE_OVERSCAN = 4;
-const RECIPE_TABLE_MIN_WIDTH_PX = 760;
+const RECIPE_TABLE_MIN_WIDTH_PX = 820;
 
 const RECIPE_COL_STYLES = {
   name: { flex: "1.2 0 210px", minWidth: "210px" } as CSSProperties,
   standard: { flex: "1 0 180px", minWidth: "180px" } as CSSProperties,
   feeds: { width: "68px", flex: "0 0 68px" } as CSSProperties,
-  basis: { width: "80px", flex: "0 0 80px" } as CSSProperties,
-  actions: { width: "228px", flex: "0 0 228px" } as CSSProperties,
+  basis: { width: "88px", flex: "0 0 88px" } as CSSProperties,
+  actions: { width: "274px", flex: "0 0 274px" } as CSSProperties,
 } as const;
 
 interface SavedRecipeRowProps {
@@ -86,11 +87,11 @@ const SavedRecipeRow = memo(function SavedRecipeRow({
           width: "100%",
           height: `${RECIPE_ROW_HEIGHT_PX}px`,
           transform: `translate3d(0, ${translateY}px, 0)`,
-          contain: "strict",
+          contain: "size layout style",
         }
       : {
           height: `${RECIPE_ROW_HEIGHT_PX}px`,
-          contain: "strict",
+          contain: "size layout style",
         };
 
   return (
@@ -364,7 +365,19 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
     [recipes],
   );
 
-  const useVirtual = recipeRows.length > RECIPE_VIRTUAL_THRESHOLD;
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(
+    () => typeof window !== "undefined" && window.innerWidth < 768,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const onResize = () => {
+      setIsMobileViewport(window.innerWidth < 768);
+    };
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const useVirtual = !isMobileViewport && recipeRows.length > RECIPE_VIRTUAL_THRESHOLD;
   const rowVirtualizer = useVirtualizer({
     count: useVirtual ? recipeRows.length : 0,
     getScrollElement: () => scrollRef.current,
@@ -405,7 +418,7 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           {onImportFeedJson && (
             <>
               <input
@@ -418,18 +431,40 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
                 }}
                 className="hidden"
               />
-              <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{pickLang(language, "Impor Resep", "Import Recipe")}</span>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full justify-center sm:w-auto"
+              >
+                <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {pickLang(language, "Impor Resep", "Import Recipe")}
+                </span>
               </Button>
             </>
           )}
-          <Button variant="secondary" size="sm" onClick={onOpenExport}>
-            <FileText className="h-3.5 w-3.5 text-[var(--status-success)]" aria-hidden="true" />
-            <span>{pickLang(language, "Ekspor PDF Aktif", "Export Current PDF")}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onOpenExport}
+            className="w-full justify-center sm:w-auto"
+          >
+            <FileText
+              className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]"
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              {pickLang(language, "Ekspor PDF Aktif", "Export Current PDF")}
+            </span>
           </Button>
-          <Button variant="primary" size="sm" onClick={onOpenSaveCurrent}>
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={onOpenSaveCurrent}
+            className="col-span-2 w-full justify-center sm:col-span-1 sm:w-auto"
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{pickLang(language, "Simpan Sesi Saat Ini", "Save Current Session")}</span>
           </Button>
         </div>
@@ -471,7 +506,83 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
             <span>{pickLang(language, "Simpan Sesi Saat Ini", "Save Current Session")}</span>
           </Button>
         </Card>
+      ) : isMobileViewport ? (
+        /* Compact Mobile Cards (< 768px): bebas scroll horizontal & bebas tabrakan tombol vs badge */
+        <div data-recipes-mobile-cards="true" className="space-y-2.5">
+          {recipeRows.map(({ recipe, activeFeedCount }) => {
+            const activeCount = activeFeedCount;
+            const stdName =
+              language === "id"
+                ? recipe.requirement.name
+                : (recipe.requirement.nameEn ?? recipe.requirement.name);
+            const isDm = recipe.config?.activeBasis === "dry_matter";
+            return (
+              <Card
+                key={recipe.id}
+                interactive={false}
+                className="cv-auto-card selectable-panel p-3.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-sm font-bold text-[var(--text-primary)]">
+                      {recipe.name}
+                    </h2>
+                    <p className="mt-0.5 truncate text-xs font-medium text-[var(--text-secondary)]">
+                      {stdName}
+                    </p>
+                    {recipe.notes && (
+                      <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+                        {recipe.notes}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Badge tone="neutral">
+                      {activeCount} {pickLang(language, "bahan", "feeds")}
+                    </Badge>
+                    <Badge tone={isDm ? "emerald" : "sky"}>{isDm ? dmLabel : "As-Fed"}</Badge>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleExportRecipePdfClick(recipe)}
+                    className="min-h-11 flex-1 justify-center px-3 text-xs whitespace-nowrap"
+                  >
+                    <FileText
+                      className="h-3.5 w-3.5 shrink-0 text-[var(--status-success)]"
+                      aria-hidden="true"
+                    />
+                    <span>{exportPdfLabel}</span>
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => onLoadRecipe(recipe.id)}
+                    className="min-h-11 flex-1 justify-center px-3 text-xs whitespace-nowrap"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{openLabel}</span>
+                  </Button>
+                  {onDeleteRecipe && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`${deletePrefix} ${recipe.name}`}
+                      onClick={() => onDeleteRecipe(recipe.id)}
+                      className="min-h-11 min-w-11 shrink-0 px-2.5 text-[var(--status-danger)] hover:bg-[var(--status-danger-soft)]"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
       ) : (
+        /* Tabel Desktop (>= 768px): kolom sinkron penuh 820px tanpa celah kanan thead & tanpa overlap */
         <Card interactive={false} className="contain-panel selectable-panel overflow-hidden">
           <div
             ref={scrollRef}
@@ -521,7 +632,7 @@ export const SavedRecipesPage = memo(function SavedRecipesPage({
                   <th
                     role="columnheader"
                     style={RECIPE_COL_STYLES.actions}
-                    className="px-3.5 py-2.5 text-right"
+                    className="px-3.5 py-2.5 text-center"
                   >
                     {pickLang(language, "Aksi", "Actions")}
                   </th>

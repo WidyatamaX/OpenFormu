@@ -146,6 +146,6 @@ describe("Toleransi Batas Maksimal +2,5% Menyeluruh (SK & Semua Nutrien) + Asime
     expect(cfPosSlack!.upper).toBeCloseTo(20 * MAX_BOUND_OVER_TOLERANCE, 6);
     expect(eePosSlack!.upper).toBeCloseTo(8 * MAX_BOUND_OVER_TOLERANCE, 6);
     expect(pPosSlack!.upper).toBeCloseTo(0.9 * MAX_BOUND_OVER_TOLERANCE, 6);
-    expect(cfPosSlack!.objectiveCoeff).toBeGreaterThan(cfNegSlack!.objectiveCoeff * 10);
+    expect(cfPosSlack!.objectiveCoeff).toBeGreaterThan(cfNegSlack!.objectiveCoeff);
   });
 });

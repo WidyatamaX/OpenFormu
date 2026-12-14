@@ -836,5 +836,11 @@
   "Min value cannot exceed Max.": "Der Mindestwert darf den Höchstwert nicht überschreiten.",
   "Maximum limit of 50 custom nutrients reached.": "Maximales Limit von 50 benutzerdefinierten Nährstoffen erreicht.",
   "DM/head/day": "TM/Tier/Tag",
-  "As-Fed/head/day": "Frischmasse/Tier/Tag"
+  "As-Fed/head/day": "Frischmasse/Tier/Tag",
+  "2 Feeds → All Green": "2 Futtermittel → Alles Grün",
+  "1-Click → All Green": "1 Klick → Alles Grün",
+  "Include 2 Feeds": "2 Futtermittel einfügen",
+  "Formulation bottleneck diagnostics": "Engpass-Diagnose der Formulierung",
+  "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "Kein einzelnes Futtermittel schließt alle Lücken — Engpass erkannt",
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "Im Einzelziel-Modus automatisch pausiert, um Konflikte mit dem ±2,5 %-Grünbereich und P1–P5-Prioritäten zu vermeiden."
 }
