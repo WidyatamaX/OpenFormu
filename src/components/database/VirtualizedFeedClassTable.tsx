@@ -1,9 +1,7 @@
 import {
   memo,
-  startTransition,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,7 +17,6 @@ import { isCustomIngredient } from "../../storage/catalogSync";
 import type { AppLanguage, FeedClassCode, Ingredient, Nutrient } from "../../types";
 import { cn } from "../../utils/cn";
 import { Badge } from "../ui/Badge";
-import { getRecyclePoolSize } from "../ui/virtualRecyclePool";
 import { Button } from "../ui/Button";
 import { FeedClassIcon } from "../ui/FeedClassIcon";
 import { getFormattedIngredientCache, getFormattedNutrientCell } from "./formatCache";
@@ -115,7 +112,7 @@ const EMPTY_ROW_HEIGHT_PX = 68;
 const VIEWPORT_HEIGHT_PX = 360;
 const SINGLE_TABLE_VIRTUAL_THRESHOLD = 10;
 const UNIFIED_VIRTUAL_THRESHOLD = 28;
-const UNIFIED_OVERSCAN = 5;
+const UNIFIED_OVERSCAN = 16;
 
 const BASIS_AF_CLASS =
   "inline-flex items-center gap-1 rounded-full border border-[var(--status-info-border)] bg-[var(--status-info-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--status-info)] shadow-[0_2px_10px_-2px_color-mix(in_srgb,var(--status-info)_22%,transparent)]";
@@ -139,16 +136,10 @@ function computeFlexColumnWidths(
   isMobileTable = false,
 ): FlexColumnWidths {
   const usePx = 56;
-  const namePx = isMobileTable
-    ? expandNameCol
-      ? 230
-      : Math.min(nameColWidth, 132)
-    : expandNameCol
-      ? 320
-      : nameColWidth;
-  const editPx = 122;
-  const basisPx = 68;
-  const pricePx = 106;
+  const namePx = isMobileTable ? (expandNameCol ? 240 : 152) : expandNameCol ? 320 : nameColWidth;
+  const editPx = isMobileTable ? 84 : 122;
+  const basisPx = isMobileTable ? 58 : 68;
+  const pricePx = isMobileTable ? 96 : 106;
   const dmPx = 72;
   const boundPx = 68;
   const nutPx = simpleMode ? 80 : 96;
@@ -195,20 +186,6 @@ function readIsMobileTableViewport(): boolean {
   return false;
 }
 
-function findVerticalScrollAncestor(el: HTMLElement | null): HTMLElement | null {
-  if (!el || typeof window === "undefined") return null;
-  let current: HTMLElement | null = el.parentElement;
-  while (current && current !== document.body && current !== document.documentElement) {
-    const style = window.getComputedStyle(current);
-    const overflowY = style.overflowY;
-    if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
-      return current;
-    }
-    current = current.parentElement;
-  }
-  return document.getElementById("main-content");
-}
-
 function buildRowStaticLabels(language: AppLanguage): RowStaticLabels {
   return {
     usePrefix: pickLang(language, "Pakai", "Use"),
@@ -235,7 +212,6 @@ interface UnifiedFlexRowProps {
   readonly nameColPx: number;
   readonly colStyles: FlexColumnStyles;
   readonly rowHeightPx: number;
-  readonly strictContain: boolean;
   readonly translateY?: number | undefined;
   readonly coreCols: CoreColsVisibility;
   readonly visibleNutrients: readonly Nutrient[];
@@ -250,10 +226,9 @@ interface UnifiedFlexRowProps {
 }
 
 /**
- * GPU-positioned flex table row with exact fixed height and strict/size-layout-style containment.
- * When virtualized (`translateY !== undefined`), positioned via `transform: translate3d(0, y, 0)`
- * so mounting/unmounting sibling rows NEVER shifts layout boxes (CLS === 0.0000) and NEVER
- * triggers full-table reflow.
+ * Absolutely positioned flex table row using `top: y` (without `transform` or `contain: layout`)
+ * so child `position: sticky; left: 0` cells stay composited natively without Blink sticky dropout
+ * during rapid horizontal/vertical scrolling while keeping zero CLS.
  */
 const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
   ing,
@@ -264,7 +239,6 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
   nameColPx,
   colStyles,
   rowHeightPx,
-  strictContain,
   translateY,
   coreCols,
   visibleNutrients,
@@ -281,22 +255,18 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
   const isCustom = isCustomIngredient(ing);
   const displayName = language === "id" ? ing.name : (ing.nameEn ?? ing.name);
   const formatted = getFormattedIngredientCache(ing, decimalPlaces);
-  const rowContain = strictContain ? "size layout style" : "size layout style";
 
   const rowStyle: CSSProperties =
     translateY !== undefined
       ? {
           position: "absolute",
-          top: 0,
+          top: `${translateY}px`,
           left: 0,
           width: "100%",
           height: `${rowHeightPx}px`,
-          transform: `translate3d(0, ${translateY}px, 0)`,
-          contain: rowContain,
         }
       : {
           height: `${rowHeightPx}px`,
-          contain: rowContain,
         };
 
   return (
@@ -337,7 +307,7 @@ const UnifiedFlexIngredientRow = memo(function UnifiedFlexIngredientRow({
         onClick={onToggleExpandNameCol}
         style={colStyles.name}
         className={cn(
-          "sticky left-0 z-10 flex min-w-0 cursor-pointer items-center overflow-hidden border-r border-[var(--border-subtle)] px-2 py-1 shadow-[2px_0_6px_-3px_rgba(0,0,0,0.22)] md:left-14 md:px-3",
+          "sticky left-0 z-10 flex min-w-0 cursor-pointer items-center overflow-hidden border-r border-[var(--border-subtle)] px-2 py-1 shadow-[4px_0_10px_-4px_rgba(0,0,0,0.22)] md:left-14 md:px-3",
           isCustom ? "bg-amber-50 dark:bg-amber-950/70" : "bg-[var(--bg-surface)]",
         )}
       >
@@ -507,16 +477,13 @@ const FeedClassHeaderRow = memo(function FeedClassHeaderRow({
     translateY !== undefined
       ? {
           position: "absolute",
-          top: 0,
+          top: `${translateY}px`,
           left: 0,
           width: "100%",
           height: `${HEADER_ROW_HEIGHT_PX}px`,
-          transform: `translate3d(0, ${translateY}px, 0)`,
-          contain: "size layout style",
         }
       : {
           height: `${HEADER_ROW_HEIGHT_PX}px`,
-          contain: "size layout style",
         };
 
   return (
@@ -586,16 +553,13 @@ const FeedClassEmptyRow = memo(function FeedClassEmptyRow({
     translateY !== undefined
       ? {
           position: "absolute",
-          top: 0,
+          top: `${translateY}px`,
           left: 0,
           width: "100%",
           height: `${EMPTY_ROW_HEIGHT_PX}px`,
-          transform: `translate3d(0, ${translateY}px, 0)`,
-          contain: "size layout style",
         }
       : {
           minHeight: `${EMPTY_ROW_HEIGHT_PX}px`,
-          contain: "layout style",
         };
 
   return (
@@ -655,23 +619,23 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
   return (
     <thead
       role="rowgroup"
-      className="block w-full bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)]"
+      className="sticky top-0 z-30 block w-full bg-[var(--bg-sunken)] text-[11px] font-bold text-[var(--text-secondary)] shadow-[0_2px_6px_-2px_rgba(0,0,0,0.18)]"
     >
       <tr role="row" className="flex w-full items-stretch border-b border-[var(--border-subtle)]">
         <th
           role="columnheader"
           style={colStyles.use}
-          className="flex items-center justify-center border-r border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 text-center md:sticky md:left-0 md:z-20 md:px-3"
+          className="flex items-center justify-center border-r border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 text-center md:sticky md:left-0 md:z-40 md:px-3"
         >
           {pickLang(language, "Pakai", "Use")}
         </th>
         <th
           role="columnheader"
           style={colStyles.name}
-          className="sticky left-0 z-20 flex items-center border-r border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 pr-4 shadow-[2px_0_6px_-3px_rgba(0,0,0,0.22)] md:left-14 md:px-3"
+          className="sticky left-0 z-40 flex items-center border-r border-[var(--border-subtle)] bg-[var(--bg-sunken)] px-2 py-2 pr-2 shadow-[4px_0_10px_-4px_rgba(0,0,0,0.22)] md:left-14 md:px-3 md:pr-4"
         >
           <div className="flex w-full items-center justify-between gap-1.5">
-            <span>{pickLang(language, "Nama Bahan", "Ingredient")}</span>
+            <span className="truncate">{pickLang(language, "Nama Bahan", "Ingredient")}</span>
             <button
               type="button"
               onClick={onToggleExpandNameCol}
@@ -686,7 +650,7 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
                 "Lihat nama bahan secara penuh",
                 "View full ingredient name",
               )}
-              className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 text-[10px] font-bold text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)] md:h-6 md:min-h-6 md:min-w-0 md:px-1.5"
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-1.5 text-[10px] font-bold whitespace-nowrap text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--text-primary)] md:h-6"
             >
               {expandNameCol
                 ? pickLang(language, "Ringkas", "Compact")
@@ -703,7 +667,7 @@ const UnifiedTableHeader = memo(function UnifiedTableHeader({
             )}
             style={{ touchAction: "none" }}
             onPointerDown={onStartResizeNameCol}
-            className="absolute top-0 right-0 bottom-0 flex w-3.5 cursor-col-resize items-center justify-center select-none hover:bg-[var(--primary-soft)]"
+            className="absolute top-0 right-0 bottom-0 hidden w-3.5 cursor-col-resize items-center justify-center select-none hover:bg-[var(--primary-soft)] md:flex"
           >
             <span
               aria-hidden="true"
@@ -838,14 +802,8 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
   onResetSearch,
   onResetClassFilter,
 }: UnifiedFeedDatabaseTableProps) {
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const tableWrapperRef = useRef<HTMLDivElement | null>(null);
-  const stickyHeaderViewportRef = useRef<HTMLDivElement | null>(null);
-  const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null);
-  const [scrollMargin, setScrollMargin] = useState(0);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const [isMobileTable, setIsMobileTable] = useState<boolean>(readIsMobileTableViewport);
-  const prevMarginRef = useRef(0);
-  const isScrollingRef = useRef(false);
 
   const rowHeightPx = expandNameCol ? ROW_HEIGHT_EXPANDED_PX : ROW_HEIGHT_COMPACT_PX;
   const labels = useMemo(() => buildRowStaticLabels(language), [language]);
@@ -917,71 +875,23 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
     return out;
   }, [groups, collapsedClasses]);
 
-  const measureScrollMargin = useCallback((targetScrollEl: HTMLElement | null) => {
-    if (!targetScrollEl || !tableWrapperRef.current) return;
-    const pane = tableWrapperRef.current.closest<HTMLElement>("[data-route-pane]");
-    if (pane?.getAttribute("data-route-active") === "false") return;
-    const elRect = tableWrapperRef.current.getBoundingClientRect();
-    const scrollRect = targetScrollEl.getBoundingClientRect();
-    if (elRect.height === 0 && scrollRect.height === 0) return;
-    const next = Math.max(0, Math.round(elRect.top - scrollRect.top + targetScrollEl.scrollTop));
-    if (Math.abs(next - prevMarginRef.current) > 2) {
-      prevMarginRef.current = next;
-      setScrollMargin(next);
-    }
+  useEffect(() => {
+    const syncViewport = () => {
+      setIsMobileTable(readIsMobileTableViewport());
+    };
+    window.addEventListener("resize", syncViewport, { passive: true });
+    return () => {
+      window.removeEventListener("resize", syncViewport);
+    };
   }, []);
 
-  useLayoutEffect(() => {
-    const syncScrollContainer = () => {
-      setIsMobileTable(readIsMobileTableViewport());
-      const ancestor = findVerticalScrollAncestor(cardRef.current);
-      setScrollEl((prev) => (prev === ancestor ? prev : ancestor));
-      measureScrollMargin(ancestor);
-    };
-    syncScrollContainer();
-    window.addEventListener("resize", syncScrollContainer, { passive: true });
-    return () => {
-      window.removeEventListener("resize", syncScrollContainer);
-    };
-  }, [measureScrollMargin]);
-
   useEffect(() => {
-    if (!scrollEl || !cardRef.current || typeof ResizeObserver === "undefined") return;
-    const parent = cardRef.current.parentElement;
-    if (!parent) return;
-    let measureRafId: number | null = null;
-    const ro = new ResizeObserver(() => {
-      if (isScrollingRef.current || measureRafId !== null) return;
-      if (typeof requestAnimationFrame === "function") {
-        measureRafId = requestAnimationFrame(() => {
-          measureRafId = null;
-          if (!isScrollingRef.current) {
-            measureScrollMargin(scrollEl);
-          }
-        });
-      } else {
-        measureScrollMargin(scrollEl);
-      }
-    });
-    ro.observe(parent);
-    return () => {
-      if (measureRafId !== null && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(measureRafId);
-      }
-      ro.disconnect();
-    };
-  }, [scrollEl, measureScrollMargin]);
-
-  useEffect(() => {
-    if (!scrollEl) return;
-    const pane = cardRef.current?.closest<HTMLElement>("[data-route-pane]");
-    if (pane?.getAttribute("data-route-active") === "false") return;
-    if (scrollEl.scrollTop > prevMarginRef.current + 24) {
-      scrollEl.scrollTop = 0;
+    if (tableScrollRef.current && tableScrollRef.current.scrollTop > 0) {
+      tableScrollRef.current.scrollTop = 0;
     }
-  }, [filterResetKey, scrollEl]);
+  }, [filterResetKey]);
 
-  const useVirtual = flatRows.length > UNIFIED_VIRTUAL_THRESHOLD && scrollEl !== null;
+  const useVirtual = flatRows.length > UNIFIED_VIRTUAL_THRESHOLD;
 
   const estimateRowSize = useCallback(
     (index: number) => {
@@ -994,6 +904,8 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
     [flatRows, rowHeightPx],
   );
 
+  // Sinkronisasi offset langsung per frame (rAF) tanpa throttle 96ms maupun startTransition
+  // agar scroll fling cepat di mobile tidak pernah meninggalkan lubang kosong putih.
   const observeElementOffset = useCallback(
     (
       instance: { scrollElement: HTMLElement | null },
@@ -1001,48 +913,23 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
     ) => {
       const el = instance.scrollElement;
       if (!el) return undefined;
-      const pane = cardRef.current?.closest<HTMLElement>("[data-route-pane]") ?? null;
-      const isSharedOuterScroll = Boolean(pane && !pane.contains(el));
 
       let lastCommittedOffset = el.scrollTop;
-      let lastCommitTs = 0;
-      const QUANTIZE_STEP_PX = 224;
-      const SCROLL_COALESCE_MS = 96;
-
-      const emit = (isScrolling: boolean, force = false) => {
-        if (isSharedOuterScroll && pane?.getAttribute("data-route-active") === "false") return;
-        const currentTop = el.scrollTop;
-        const delta = Math.abs(currentTop - lastCommittedOffset);
-        if (!force && isScrolling) {
-          if (delta < QUANTIZE_STEP_PX) return;
-          // Time-gate every in-flight commit (flings included); the 65ms scroll-end
-          // timer always commits the exact resting offset.
-          const now = performance.now();
-          if (now - lastCommitTs < SCROLL_COALESCE_MS) {
-            return;
-          }
-          lastCommitTs = now;
-        }
-        lastCommittedOffset = currentTop;
-        if (isScrolling && !force) {
-          startTransition(() => {
-            cb(currentTop, true);
-          });
-        } else {
-          cb(currentTop, isScrolling);
-        }
-      };
-
-      emit(false, true);
       let rafId: number | null = null;
       let scrollEndTimer: ReturnType<typeof setTimeout> | null = null;
 
-      const onScroll = () => {
-        if (isSharedOuterScroll && pane?.getAttribute("data-route-active") === "false") return;
-        if (prevMarginRef.current === 0 && pane?.getAttribute("data-route-active") !== "false") {
-          measureScrollMargin(el);
+      const emit = (isScrolling: boolean, force = false) => {
+        const currentTop = el.scrollTop;
+        if (!force && isScrolling && Math.abs(currentTop - lastCommittedOffset) < 16) {
+          return;
         }
-        isScrollingRef.current = true;
+        lastCommittedOffset = currentTop;
+        cb(currentTop, isScrolling);
+      };
+
+      emit(false, true);
+
+      const onScroll = () => {
         if (rafId === null) {
           rafId = requestAnimationFrame(() => {
             rafId = null;
@@ -1052,45 +939,26 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
         if (scrollEndTimer !== null) clearTimeout(scrollEndTimer);
         scrollEndTimer = setTimeout(() => {
           scrollEndTimer = null;
-          isScrollingRef.current = false;
           emit(false, true);
         }, 65);
       };
 
       el.addEventListener("scroll", onScroll, { passive: true });
-
-      // Selalu pantau aktivasi route pane baik pada desktop (#main-content shared scroll)
-      // maupun mobile carousel (di mana `el === pane`), agar `scrollMargin` segera terukur saat tab dibuka
-      // dan tidak pernah terkunci di 0 (mencegah lubang kosong ~300px di atas baris tabel).
-      let mo: MutationObserver | null = null;
-      if (pane && typeof MutationObserver !== "undefined") {
-        mo = new MutationObserver(() => {
-          if (pane.getAttribute("data-route-active") !== "false") {
-            measureScrollMargin(el);
-            emit(false, true);
-          }
-        });
-        mo.observe(pane, { attributes: true, attributeFilter: ["data-route-active"] });
-      }
-
       return () => {
-        isScrollingRef.current = false;
         el.removeEventListener("scroll", onScroll);
         if (rafId !== null) cancelAnimationFrame(rafId);
         if (scrollEndTimer !== null) clearTimeout(scrollEndTimer);
-        mo?.disconnect();
       };
     },
-    [measureScrollMargin],
+    [],
   );
 
   const rowVirtualizer = useVirtualizer({
     count: useVirtual ? flatRows.length : 0,
-    getScrollElement: () => scrollEl,
+    getScrollElement: () => tableScrollRef.current,
     estimateSize: estimateRowSize,
     overscan: UNIFIED_OVERSCAN,
-    scrollMargin,
-    initialRect: { width: 960, height: 840 },
+    initialRect: { width: 960, height: 640 },
     observeElementOffset,
   });
 
@@ -1098,104 +966,122 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
     if (useVirtual) {
       rowVirtualizer.measure();
     }
-  }, [useVirtual, rowHeightPx, scrollMargin, rowVirtualizer]);
-
-  useEffect(() => {
-    const bodyScroll = tableWrapperRef.current;
-    const headerScroll = stickyHeaderViewportRef.current;
-    if (!bodyScroll || !headerScroll) return;
-    const syncHorizontal = () => {
-      if (headerScroll.scrollLeft !== bodyScroll.scrollLeft) {
-        headerScroll.scrollLeft = bodyScroll.scrollLeft;
-      }
-    };
-    syncHorizontal();
-    bodyScroll.addEventListener("scroll", syncHorizontal, { passive: true });
-    return () => {
-      bodyScroll.removeEventListener("scroll", syncHorizontal);
-    };
-  }, [colWidths.totalMinWidthPx]);
+  }, [useVirtual, rowHeightPx, rowVirtualizer]);
 
   const virtualRows = useVirtual ? rowVirtualizer.getVirtualItems() : [];
   const totalVirtualSize = useVirtual ? rowVirtualizer.getTotalSize() : 0;
   const usePositionedVirtual = useVirtual && virtualRows.length > 0;
-  const slotPoolSize = getRecyclePoolSize(
-    rowVirtualizer.scrollRect?.height ?? 840,
-    Math.min(rowHeightPx, HEADER_ROW_HEIGHT_PX),
-    UNIFIED_OVERSCAN,
-    virtualRows.length,
-  );
 
   return (
-    <div ref={cardRef}>
+    <div
+      className={cn(
+        "overflow-hidden",
+        isProfesional
+          ? "rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
+          : "rounded-2xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--bg-surface-elevated)] shadow-[inset_0_1px_0_0_var(--glass-rim-top,rgba(255,255,255,0.65))]",
+      )}
+    >
+      {/* Satu kontainer gulir 2D (vertikal + horizontal): header sticky top-0 & kolom sticky left-0
+          berada di satu <table> yang sama sehingga sinkron 0 ms oleh compositor tanpa desync JS maupun lubang kosong. */}
       <div
-        className={cn(
-          isProfesional
-            ? "rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]"
-            : "rounded-2xl border border-[var(--glass-border-tint,var(--border-subtle))] bg-[var(--bg-surface-elevated)] shadow-[inset_0_1px_0_0_var(--glass-rim-top,rgba(255,255,255,0.65))]",
-        )}
+        ref={tableScrollRef}
+        style={{ touchAction: "pan-x pan-y" }}
+        className="custom-scrollbar max-h-[calc(100dvh-13.5rem)] min-h-[320px] overflow-auto overscroll-x-contain overscroll-y-auto bg-[var(--bg-surface-elevated)] md:max-h-[calc(100dvh-14rem)]"
       >
-        {/* Header kolom nutrien selalu sticky di atas (scroll vertikal) dan tersinkronisasi 1:1 saat scroll horizontal */}
-        <div
-          ref={stickyHeaderViewportRef}
-          className="sticky top-0 z-30 overflow-x-hidden rounded-t-[inherit] bg-[var(--bg-sunken)] shadow-[0_2px_6px_-2px_rgba(0,0,0,0.18)]"
+        <table
+          role="table"
+          style={{ minWidth: `${colWidths.totalMinWidthPx}px` }}
+          className="block w-full border-collapse text-left text-xs"
         >
-          <table
-            role="presentation"
-            style={{ minWidth: `${colWidths.totalMinWidthPx}px` }}
-            className="block w-full border-collapse text-left text-xs"
+          <UnifiedTableHeader
+            language={language}
+            simpleMode={simpleMode}
+            expandNameCol={expandNameCol}
+            colStyles={colStyles}
+            coreCols={coreCols}
+            visibleNutrients={visibleNutrients}
+            onToggleExpandNameCol={onToggleExpandNameCol}
+            onStartResizeNameCol={onStartResizeNameCol}
+          />
+          <tbody
+            role="rowgroup"
+            style={
+              usePositionedVirtual
+                ? {
+                    display: "block",
+                    position: "relative",
+                    width: "100%",
+                    height: `${totalVirtualSize}px`,
+                  }
+                : { display: "block", width: "100%" }
+            }
           >
-            <UnifiedTableHeader
-              language={language}
-              simpleMode={simpleMode}
-              expandNameCol={expandNameCol}
-              colStyles={colStyles}
-              coreCols={coreCols}
-              visibleNutrients={visibleNutrients}
-              onToggleExpandNameCol={onToggleExpandNameCol}
-              onStartResizeNameCol={onStartResizeNameCol}
-            />
-          </table>
-        </div>
-        <div
-          ref={tableWrapperRef}
-          style={{ touchAction: "pan-x pan-y" }}
-          className="custom-scrollbar overflow-x-auto overscroll-x-contain"
-        >
-          <table
-            role="table"
-            style={{ minWidth: `${colWidths.totalMinWidthPx}px` }}
-            className="block w-full border-collapse text-left text-xs"
-          >
-            <tbody
-              role="rowgroup"
-              style={
-                usePositionedVirtual
-                  ? {
-                      display: "block",
-                      position: "relative",
-                      width: "100%",
-                      height: `${totalVirtualSize}px`,
-                      contain: "size layout style",
-                    }
-                  : { display: "block", width: "100%" }
-              }
-            >
-              {usePositionedVirtual
-                ? virtualRows.map((vr) => {
-                    const entry = flatRows[vr.index];
-                    if (!entry) return null;
-                    const y = Math.max(0, vr.start - scrollMargin);
-                    const slotKey = `${entry.kind}-slot-${vr.index % slotPoolSize}`;
+            {usePositionedVirtual
+              ? virtualRows.map((vr) => {
+                  const entry = flatRows[vr.index];
+                  if (!entry) return null;
+                  const y = vr.start;
+                  if (entry.kind === "header") {
+                    return (
+                      <FeedClassHeaderRow
+                        key={entry.key}
+                        meta={entry.meta}
+                        itemCount={entry.itemCount}
+                        isCollapsed={entry.isCollapsed}
+                        language={language}
+                        translateY={y}
+                        onToggleGroupCollapse={onToggleGroupCollapse}
+                      />
+                    );
+                  }
+                  if (entry.kind === "empty") {
+                    return (
+                      <FeedClassEmptyRow
+                        key={entry.key}
+                        language={language}
+                        hasSearchQuery={hasSearchQuery}
+                        hasClassFilter={hasClassFilter}
+                        translateY={y}
+                        onResetSearch={onResetSearch}
+                        onResetClassFilter={onResetClassFilter}
+                      />
+                    );
+                  }
+                  return (
+                    <UnifiedFlexIngredientRow
+                      key={entry.key}
+                      ing={entry.ing}
+                      language={language}
+                      decimalPlaces={decimalPlaces}
+                      isProfesional={isProfesional}
+                      expandNameCol={expandNameCol}
+                      nameColPx={colWidths.namePx}
+                      colStyles={colStyles}
+                      rowHeightPx={rowHeightPx}
+                      translateY={y}
+                      coreCols={coreCols}
+                      visibleNutrients={visibleNutrients}
+                      labels={labels}
+                      classIcon={classIconMap[entry.classCode]}
+                      editIcon={editIcon}
+                      deleteIcon={deleteIcon}
+                      onToggleExpandNameCol={onToggleExpandNameCol}
+                      onToggleActive={onToggleActive}
+                      onEditIngredient={onEditIngredient}
+                      onDeleteIngredient={onDeleteIngredient}
+                    />
+                  );
+                })
+              : (useVirtual ? flatRows.slice(0, UNIFIED_VIRTUAL_THRESHOLD) : flatRows).map(
+                  (entry) => {
                     if (entry.kind === "header") {
                       return (
                         <FeedClassHeaderRow
-                          key={slotKey}
+                          key={entry.key}
                           meta={entry.meta}
                           itemCount={entry.itemCount}
                           isCollapsed={entry.isCollapsed}
                           language={language}
-                          translateY={y}
                           onToggleGroupCollapse={onToggleGroupCollapse}
                         />
                       );
@@ -1203,11 +1089,10 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
                     if (entry.kind === "empty") {
                       return (
                         <FeedClassEmptyRow
-                          key={slotKey}
+                          key={entry.key}
                           language={language}
                           hasSearchQuery={hasSearchQuery}
                           hasClassFilter={hasClassFilter}
-                          translateY={y}
                           onResetSearch={onResetSearch}
                           onResetClassFilter={onResetClassFilter}
                         />
@@ -1215,7 +1100,7 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
                     }
                     return (
                       <UnifiedFlexIngredientRow
-                        key={slotKey}
+                        key={entry.key}
                         ing={entry.ing}
                         language={language}
                         decimalPlaces={decimalPlaces}
@@ -1224,8 +1109,6 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
                         nameColPx={colWidths.namePx}
                         colStyles={colStyles}
                         rowHeightPx={rowHeightPx}
-                        strictContain={isMobileTable}
-                        translateY={y}
                         coreCols={coreCols}
                         visibleNutrients={visibleNutrients}
                         labels={labels}
@@ -1238,62 +1121,10 @@ export const UnifiedFeedDatabaseTable = memo(function UnifiedFeedDatabaseTable({
                         onDeleteIngredient={onDeleteIngredient}
                       />
                     );
-                  })
-                : (useVirtual ? flatRows.slice(0, UNIFIED_VIRTUAL_THRESHOLD) : flatRows).map(
-                    (entry) => {
-                      if (entry.kind === "header") {
-                        return (
-                          <FeedClassHeaderRow
-                            key={entry.key}
-                            meta={entry.meta}
-                            itemCount={entry.itemCount}
-                            isCollapsed={entry.isCollapsed}
-                            language={language}
-                            onToggleGroupCollapse={onToggleGroupCollapse}
-                          />
-                        );
-                      }
-                      if (entry.kind === "empty") {
-                        return (
-                          <FeedClassEmptyRow
-                            key={entry.key}
-                            language={language}
-                            hasSearchQuery={hasSearchQuery}
-                            hasClassFilter={hasClassFilter}
-                            onResetSearch={onResetSearch}
-                            onResetClassFilter={onResetClassFilter}
-                          />
-                        );
-                      }
-                      return (
-                        <UnifiedFlexIngredientRow
-                          key={entry.key}
-                          ing={entry.ing}
-                          language={language}
-                          decimalPlaces={decimalPlaces}
-                          isProfesional={isProfesional}
-                          expandNameCol={expandNameCol}
-                          nameColPx={colWidths.namePx}
-                          colStyles={colStyles}
-                          rowHeightPx={rowHeightPx}
-                          strictContain={isMobileTable}
-                          coreCols={coreCols}
-                          visibleNutrients={visibleNutrients}
-                          labels={labels}
-                          classIcon={classIconMap[entry.classCode]}
-                          editIcon={editIcon}
-                          deleteIcon={deleteIcon}
-                          onToggleExpandNameCol={onToggleExpandNameCol}
-                          onToggleActive={onToggleActive}
-                          onEditIngredient={onEditIngredient}
-                          onDeleteIngredient={onDeleteIngredient}
-                        />
-                      );
-                    },
-                  )}
-            </tbody>
-          </table>
-        </div>
+                  },
+                )}
+          </tbody>
+        </table>
       </div>
     </div>
   );
@@ -1399,7 +1230,6 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                   position: "relative",
                   width: "100%",
                   height: `${totalVirtualSize}px`,
-                  contain: "size layout style",
                 }
               : { display: "block", width: "100%" }
           }
@@ -1419,7 +1249,6 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                     nameColPx={colWidths.namePx}
                     colStyles={colStyles}
                     rowHeightPx={rowHeightPx}
-                    strictContain={strictMobile}
                     translateY={vr.start}
                     coreCols={coreCols}
                     visibleNutrients={visibleNutrients}
@@ -1445,7 +1274,6 @@ export const VirtualizedFeedClassTable = memo(function VirtualizedFeedClassTable
                   nameColPx={colWidths.namePx}
                   colStyles={colStyles}
                   rowHeightPx={rowHeightPx}
-                  strictContain={strictMobile}
                   coreCols={coreCols}
                   visibleNutrients={visibleNutrients}
                   labels={labels}

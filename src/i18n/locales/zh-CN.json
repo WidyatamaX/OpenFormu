@@ -842,5 +842,6 @@
   "Include 2 Feeds": "加入 2 种原料",
   "Formulation bottleneck diagnostics": "配方瓶颈诊断",
   "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "单一原料无法修复剩余缺口 — 检测到瓶颈",
-  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "在单目标模式下自动暂停，以避免与 ±2.5% 达标区间及 P1–P5 优先级发生冲突。"
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "在单目标模式下自动暂停，以避免与 ±2.5% 达标区间及 P1–P5 优先级发生冲突。",
+  "Search feed, class, or source…": "搜索原料、分类或来源…"
 }

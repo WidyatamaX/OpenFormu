@@ -842,5 +842,6 @@
   "Include 2 Feeds": "2 原料を追加",
   "Formulation bottleneck diagnostics": "配合ボトルネック診断",
   "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "単一原料では残りの不足を解消できません — ボトルネックを検出",
-  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "単一目標モードでは ±2.5% 適合帯および P1–P5 優先度との競合を防ぐため自動一時停止されます。"
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "単一目標モードでは ±2.5% 適合帯および P1–P5 優先度との競合を防ぐため自動一時停止されます。",
+  "Search feed, class, or source…": "原料名・分類・出典を検索…"
 }

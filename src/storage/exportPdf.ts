@@ -462,7 +462,7 @@ function renderStructuredPageStream(
         // Blok Metadata Rapi di Kanan Atas (Monospace untuk kode & tanggal)
         const meta1 = `NO. DOK: ${op.docCode}`;
         const meta2 = `TANGGAL: ${op.printedAt}`;
-        const meta3 = "VERSI: OpenFormu v1.4.1";
+        const meta3 = "VERSI: OpenFormu v1.4.2";
         const m1W = meta1.length * 7.2 * 0.6;
         const m2W = meta2.length * 6.8 * 0.6;
         const m3W = meta3.length * 6.4 * 0.6;

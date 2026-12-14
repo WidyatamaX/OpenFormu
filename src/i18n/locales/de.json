@@ -842,5 +842,6 @@
   "Include 2 Feeds": "2 Futtermittel einfügen",
   "Formulation bottleneck diagnostics": "Engpass-Diagnose der Formulierung",
   "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "Kein einzelnes Futtermittel schließt alle Lücken — Engpass erkannt",
-  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "Im Einzelziel-Modus automatisch pausiert, um Konflikte mit dem ±2,5 %-Grünbereich und P1–P5-Prioritäten zu vermeiden."
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "Im Einzelziel-Modus automatisch pausiert, um Konflikte mit dem ±2,5 %-Grünbereich und P1–P5-Prioritäten zu vermeiden.",
+  "Search feed, class, or source…": "Futtermittel, Klasse oder Quelle suchen…"
 }
