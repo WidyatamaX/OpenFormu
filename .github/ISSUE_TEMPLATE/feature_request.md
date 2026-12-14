@@ -1,30 +1,30 @@
 ---
-name: 💡 Feature Request
-about: Usulkan fitur atau peningkatan baru
+name: Feature Request
+about: Suggest a new feature or improvement
 title: "[FEAT] "
 labels: enhancement
 assignees: ""
 ---
 
-## Masalah yang Ingin Diselesaikan
+## Problem to solve
 
-<!-- Contoh: "Saya kesulitan menjaga rasio Ca:P saat ..." -->
+<!-- Example: "I need to hold a fixed Ca:P ratio while ..." -->
 
-## Solusi yang Diusulkan
+## Proposed solution
 
-## Alternatif yang Dipertimbangkan
+## Alternatives considered
 
-## Area Terkait
+## Related area
 
-- [ ] Solver / matematika formulasi
-- [ ] Domain nutrisi (basis BK, nutrien, profil ternak)
+- [ ] Solver / formulation math
+- [ ] Nutrition domain (DM basis, nutrients, livestock standards)
 - [ ] UI / UX
 - [ ] Offline / PWA
-- [ ] Ekspor / impor
-- [ ] Dokumentasi
+- [ ] Export / import
+- [ ] Documentation
 
-## Referensi Ilmiah (jika ada)
+## Scientific references (if any)
 
-## Kesediaan Berkontribusi
+## Contribution
 
-- [ ] Saya bersedia membantu mengimplementasikan fitur ini
+- [ ] I am willing to help implement this feature

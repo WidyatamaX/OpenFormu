@@ -1,7 +1,7 @@
 # OpenFormu
 
 <p align="center">
-  <img src="assets/banner.jpg" alt="OpenFormu - Formulasi Pakan Ternak" width="100%">
+  <img src="assets/banner.jpg" alt="OpenFormu - Livestock Feed Ration Formulation" width="100%">
 </p>
 
 <p align="center">
@@ -10,75 +10,80 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3B82F6?style=flat-square" alt="MIT License"></a>
 </p>
 
-OpenFormu adalah aplikasi formulasi ransum ternak biaya terendah (_least-cost_) berbasis Linear Programming memakai **HiGHS WebAssembly**. Aplikasi ini bisa dipasang sebagai web PWA di browser, aplikasi desktop Windows dan Linux lewat Tauri v2, atau aplikasi Android lewat Capacitor 8.
+OpenFormu is an offline-first, least-cost livestock feed formulation app built around the **HiGHS WebAssembly** linear programming solver. It runs as an installable web PWA, as a Windows and Linux desktop app via Tauri v2, and as an Android app via Capacitor 8.
 
-Semua hitungan berjalan langsung di perangkat pengguna lewat Web Worker. Katalog bahan, harga harian, bahan tambahan sendiri, standar kebutuhan, sampai resep yang disimpan tinggal di IndexedDB perangkat bersama cache Service Worker untuk file `.wasm`. Tidak ada server backend, tidak perlu buat akun, dan tidak ada data yang dikirim keluar saat dipakai di kandang atau gudang tanpa internet.
+All calculations run locally in a Web Worker on your device. Feed catalogs, local prices, custom ingredients, livestock nutrient requirements, and saved recipes stay in IndexedDB (`openformu-db`), while the Service Worker caches static assets and the `.wasm` solver binary. There is no backend server, no account signup, and no network traffic required when formulating at a barn or feed mill.
 
-Untuk panduan langkah demi langkah lengkap dengan contoh tampilan layar, unduh [Buku Panduan Lengkap OpenFormu (PDF)](docs/OpenFormu-Booklet-Panduan-Lengkap.pdf).
+A step-by-step walkthrough with screenshots is also available as an [OpenFormu User Guide (Indonesian PDF)](docs/OpenFormu-Booklet-Panduan-Lengkap.pdf).
 
-## Apa Saja yang Ada di Dalamnya
+## What it does
 
-### Mesin Optimasi Offline (HiGHS WASM)
+### Offline LP solver (HiGHS WASM)
 
-Model LP dibangun murni di TypeScript untuk keputusan proporsi bahan $x_i \in [0, 1]$ ($\sum x_i = 1$) pada basis **As-Fed** maupun **Bahan Kering (BK / Dry Matter)**, lalu dipecahkan di luar main thread dan diverifikasi pasca-solve hingga ketelitian `1e-6`. Tersedia lima mode optimasi, dari biaya termurah (Mode 1) sampai pendekatan titik tengah target Chebyshev minimax (Mode 5).
+The LP model is assembled in pure TypeScript for ingredient fractions $x_i \in [0, 1]$ ($\sum x_i = 1$) on either an **As-Fed** or **Dry Matter (DM)** basis. HiGHS solves the model off the main thread, and a post-solve check verifies every constraint to `1e-6` precision. Five optimization modes cover pure least-cost formulation (Mode 1) through Chebyshev minimax target centering (Mode 5).
 
-Target nutrien bisa diatur dalam bentuk rentang Min-Max atau pendekatan 1 angka (_Single Target_), termasuk pita serat kasar khusus unggas dan ruminansia. Di atas batas keras itu, penyeimbang lunak **Rubber Band** menjaga agar formulasi biaya terendah tidak mendorong protein atau energi terlalu berlebihan maupun menjatuhkan serat kasar terlalu dalam. Setiap kendala juga punya skala prioritas 5 tingkat (`P1` sampai `P5`). Jika kombinasi batas tidak mungkin dipenuhi, filter penghapusan Chinneck (Minimal IIS) melacak baris kendala mana yang saling bertabrakan.
+Nutrient targets work in either Min-Max range mode or Single-Target mode, including poultry and ruminant crude fiber bands. On top of the hard bounds, a two-piece linear **Rubber Band** penalty keeps least-cost mixes from overshooting protein or energy or dropping crude fiber too low. Every constraint accepts a 5-level priority (`P1` to `P5`). When a set of bounds cannot be satisfied, a Chinneck Deletion Filter (Minimal IIS) isolates the conflicting rows.
 
-### Pustaka Bahan dan Standar Ternak
+### Feed catalog and livestock standards
 
-Aplikasi membawa **355 bahan pakan** terkalibrasi yang dikelompokkan dalam 8 kelas pakan internasional (IFN), merangkum Hartadi dkk. (1980), Kearl (1982), dan NRC (1994). Nilai proksimat, `BETN`, asam amino total dan `SID Lys`, fosfor tersedia (`AvP`), serat (`NDF`, `ADF`), serta elektrolit (`Na`, `K`, `Cl`, `S`) dipisahkan antara data kosong (`null`) dan angka `0` sungguhan.
+OpenFormu ships with **355 calibrated feed ingredients** grouped into the 8 International Feed Nomenclature (IFN) classes, compiled from Hartadi et al. (1980), Kearl (1982), and NRC (1994). Proximate values, `NFE` (`BETN`), total and standardized ileal digestible amino acids (`SID Lys`), available phosphorus (`AvP`), fiber fractions (`NDF`, `ADF`), and electrolytes (`Na`, `K`, `Cl`, `S`) keep missing lab entries (`null`) strictly separate from true `0` values.
 
-Di sisi kebutuhan ternak tersedia **166 standar bawaan** yang mencakup SNI unggas dan ruminansia, unggas NRC (1994), ruminansia Kearl (1982) untuk sapi, domba, kambing, dan kerbau, serta sapi perah NRC (1988), dilengkapi rentang fisiologis lemak kasar (`EE`) dan serat kasar (`CF`) berrujukan literatur. Untuk sapi potong dan sapi perah, tersedia juga kalkulator dinamis berdasarkan bobot badan, pertambahan bobot harian, produksi susu, dan kadar lemak susu (Kearl 1982 dan NRC 1988).
+For animal requirements, the app includes **166 built-in standards** covering Indonesian National Standards (SNI) for poultry and ruminants, NRC (1994) poultry, Kearl (1982) cattle, sheep, goats, and buffalo, and NRC (1988) dairy cattle, with literature-backed ether extract (`EE`) and crude fiber (`CF`) bounds. Beef and dairy cattle also have dynamic calculators driven by body weight, average daily gain, milk yield, and milk fat percentage (Kearl 1982 and NRC 1988).
 
-### Analisis Ekonomi, Presisi, dan Operasional Gudang
+### Economics, precision modules, and feed mill tools
 
-Selain komposisi persentase, halaman hasil menampilkan Harga Bayangan (_shadow price_), rentang harga aman, kurva tangga harga beli (_Buy/No-Buy_), serta simulasi kunci porsi manual (**What-If**). Pengguna tingkat lanjut bisa mengaktifkan optimasi biaya per satuan energi/nutrien (iterasi Dinkelbach) bersama kendala `dEB`/`DCAD`, formulasi stokastik SLP (kuantil Gaussian atau batas Cantelli) untuk mengantisipasi fluktuasi kadar bahan baku, dan matriks multi-enzim sub-aditif (fitase, xilanase, protease) disertai estimasi rumen berbasis CNCPS/NASEM.
+Along with the ration percentages, the results view reports shadow prices, safe ingredient price ranges, Buy/No-Buy critical stepping ladders, and manual inclusion locks (**What-If** simulation). Optional precision modules add:
 
-Saat target belum tercapai, Saran Bahan memprioritaskan bahan pakan yang umum ditemukan di Indonesia dan mengujinya langsung ke solver HiGHS sebelum merekomendasikan tambahan bahan. Untuk keperluan timbang di gudang, tersedia kalkulator batch (kg per adukan beserta estimasi konsumsi harian BK dan segar), simpan dan impor/ekspor resep `.feed.json`, impor CSV atau tempel TSV, ekspor CSV, workbook Excel `.xlsx` 4 sheet, serta cetak PDF dalam 3 gaya tata letak (_Executive Slate_, _Swiss Minimalist_, dan _Botanical Atelier_).
+- Cost-per-nutrient fractional optimization (Dinkelbach iteration) with `dEB` and `DCAD` electrolyte bounds.
+- Stochastic chance-constrained formulation (SLP with Gaussian quantiles or Cantelli bounds) to buffer ingredient nutrient variance.
+- Sub-additive multi-enzyme uplift matrices (phytase, xylanase, protease) constrained by substrate pools and thermal retention.
+- Algebraic rumen evaluation (CNCPS/NASEM-based `peuNDF240`, estimated DMI, passage rates, microbial protein, methane prediction, and acidosis risk).
 
-Katalog bahan resmi bisa diperbarui sekali klik lewat tombol **Update Database** yang mengambil berkas JSON statis dari GitHub. Bahan buatan sendiri (`isCustom`) dan harga lokal yang sudah diubah tidak akan terhapus saat sinkronisasi.
+When targets are missed, the 3-stage Ingredient Advisor screens inactive feeds via shadow prices, verifies single or complementary 2-feed additions directly against HiGHS, and prints bottleneck diagnostics if inclusion caps block all candidates. For mixing and reporting, OpenFormu includes a batch weight calculator (with daily DM and as-fed intake estimates), `.feed.json` recipe import/export, CSV import and TSV paste, CSV export, 4-sheet Excel (`.xlsx`) workbooks, and printable PDF reports in three layouts (_Executive Slate_, _Swiss Minimalist_, and _Botanical Atelier_).
 
-## Batas Perhitungan dan Pengaman Nutrisi
+Clicking **Update Database** fetches the static catalog JSON from GitHub without overwriting user-created ingredients (`isCustom`) or local price edits. The interface supports 8 languages (`id`, `en`, `es`, `fr`, `de`, `zh-CN`, `ja`, `ko`), 6 WCAG 2.1 Light/Dark color palettes, and 3 display modes.
 
-Beberapa aturan sengaja dikunci keras agar hasil di layar tidak menyesatkan di lapangan:
+## Calculation limits and nutrition safeguards
 
-- Bila kendala keras saling bertentangan, solver melapor `infeasible` dan tidak mengarang campuran pakan.
-- Data laboratorium yang kosong (`null`) tidak pernah dianggap `0`.
-- Batas maksimum prioritas `P1` serta batas antinutrisi dan toksin (`tannin`, `liquid_fat`, `ash`, `moisture`, `aflatoxin`, `mycotoxin`, `mimosin`, `hcn`) dikunci `0%` tanpa kelonggaran, meskipun mode _Toleransi Target_ sedang aktif.
-- Di luar batas keras `0%` tersebut, _Toleransi Target_ membatasi kelonggaran batas atas hingga `+2,5%` secara global, sedangkan kelebihan Serat Kasar (`cf`) dibatasi keras pada maksimum `<= 1,15 x max`.
-- Biaya per kilogram dan biaya batch selalu dihitung murni dari harga bahan riil ($\sum x_i c_i$), terpisah dari penalti virtual Rubber Band atau relaksasi.
-- Profil konsentrat murni ruminansia (SNI 3148 dan SNI 8819) membatasi saran pemberian harian konsentrat pada kisaran `40%` konsumsi bahan kering disertai pengingat wajib pemberian hijauan pendamping. Peringatan larangan protein hewani bagi ruminansia juga muncul otomatis bila bahan asal hewan ikut diaktifkan.
+The solver enforces several hard rules so the output stays usable in practice:
 
-## Alur Singkat Mesin Hitung
+- If hard constraints conflict, the solver reports `infeasible` instead of fabricating a mix.
+- Missing lab values (`null`) are never coerced to `0`.
+- Antinutrient, toxin, and physical upper bounds (`tannin`, `liquid_fat`, `ash`, `moisture`, `aflatoxin`, `mycotoxin`, `mimosin`, `hcn`) and strict `P1` limits stay locked at `0%` over-allowance even when Target Tolerance is turned on.
+- Outside those `0%` ceilings, Target Tolerance caps global upper-bound relaxation at `+2.5%`, while crude fiber (`cf`) overage has a hard ceiling of `<= 1.15 x max`.
+- Reported cost per kg and batch cost always use actual ingredient prices ($\sum x_i c_i$), separate from virtual Rubber Band or relaxation penalties.
+- Pure ruminant concentrate profiles (SNI 3148 and SNI 8819) cap suggested concentrate intake near `40%` of dry matter intake and warn that companion forage is required. Ruminant formulations also warn automatically if any animal-origin protein ingredient is enabled.
+
+## Solver pipeline
 
 ```mermaid
 flowchart LR
-  Input["Bahan + Target + Basis"] --> Norm["Normalisasi Basis & Enzim (As-Fed / BK)"]
-  Norm --> Precheck["Precheck (Cek Awal & Kecocokan Basis)"]
-  Precheck --> Model["Builder LP + Rubber Band (buildModel)"]
+  Input["Ingredients + Targets + Basis"] --> Norm["Basis & Enzyme Normalization (As-Fed / DM)"]
+  Norm --> Precheck["Precheck (Feasibility & Basis Match)"]
+  Precheck --> Model["LP Builder + Rubber Band (buildModel)"]
   Model --> Worker["Web Worker (HiGHS WASM Simplex / SLP)"]
-  Worker --> Econ["Pass Ekonomi Murni (Shadow Price & Tangga Harga)"]
-  Worker --> Verify["Verifikasi Pasca-Solve (1e-6 + Plafon Keras)"]
+  Worker --> Econ["Pure-Cost Economic Pass (Shadow Prices & Ladders)"]
+  Worker --> Verify["Post-Solve Verification (1e-6 + Hard Ceilings)"]
   Econ --> Verify
-  Verify --> Output["Panel Hasil + Saran Bahan + IndexedDB"]
-  Worker -. "jika infeasible" .-> IIS["Chinneck Deletion Filter (Minimal IIS)"]
+  Verify --> Output["Results Panel + Advisor + IndexedDB"]
+  Worker -. "if infeasible" .-> IIS["Chinneck Deletion Filter (Minimal IIS)"]
 ```
 
-## Unduhan dan Platform
+## Downloads and platforms
 
-Semua paket rilis resmi tersedia di halaman [GitHub Releases](https://github.com/WidyatamaX/OpenFormu/releases) lengkap dengan berkas checksum `SHA256SUMS.txt` dan atestasi build GitHub.
+Official builds are published on [GitHub Releases](https://github.com/WidyatamaX/OpenFormu/releases) with `SHA256SUMS.txt` checksums and GitHub build provenance attestations.
 
-| Platform         | Paket Rilis                                                               | Catatan                                                                                                                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web (PWA)        | [widyatamax.github.io/OpenFormu](https://widyatamax.github.io/OpenFormu/) | Bisa langsung dipasang dari Chrome, Edge, atau Safari                                                                                                                                                          |
-| Windows Desktop  | `OpenFormu-Windows-x64-setup.exe`, `x86-32bit`, `arm64`                   | Tauri v2. Tanda tangan kode gratis disediakan oleh [SignPath.io](https://signpath.io/) dengan sertifikat [SignPath Foundation](https://signpath.org/) (lihat [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)) |
-| Linux Desktop    | `OpenFormu-Linux-x64.deb`, `.rpm`, `.AppImage`                            | Tauri v2; panduan paket Flatpak/Flathub di [docs/flathub-submission.md](docs/flathub-submission.md)                                                                                                            |
-| Android          | `OpenFormu-Android.apk`                                                   | Capacitor 8; persiapan build F-Droid di [docs/fdroid-submission.md](docs/fdroid-submission.md)                                                                                                                 |
-| Offline Portabel | `openformu-offline-portable.zip`                                          | Berisi hasil build statis + skrip peluncur lokal                                                                                                                                                               |
+| Platform         | Release artifacts                                                         | Notes                                                                                                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web (PWA)        | [widyatamax.github.io/OpenFormu](https://widyatamax.github.io/OpenFormu/) | Install directly from Chrome, Edge, or Safari                                                                                                                                                      |
+| Windows Desktop  | `OpenFormu-Windows-x64-setup.exe`, `x86-32bit`, `arm64`                   | Tauri v2 NSIS installers. Free code signing by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) ([CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)) |
+| Linux Desktop    | `OpenFormu-Linux-x64.deb`, `.rpm`, `.AppImage`                            | Tauri v2 packages; Flatpak/Flathub packaging notes in [docs/flathub-submission.md](docs/flathub-submission.md)                                                                                     |
+| Android          | `OpenFormu-Android.apk`                                                   | Capacitor 8; F-Droid packaging guide in [docs/fdroid-submission.md](docs/fdroid-submission.md)                                                                                                     |
+| Offline Portable | `openformu-offline-portable.zip`                                          | Static web build with local Node launcher scripts                                                                                                                                                  |
 
-## Menjalankan secara Lokal
+## Running locally
 
-Prasyarat utama cukup Node.js 22+ dan npm.
+Requires Node.js 22+ and npm.
 
 ```bash
 git clone https://github.com/WidyatamaX/OpenFormu.git
@@ -87,7 +92,7 @@ npm install
 npm run dev
 ```
 
-Sebelum mengirim perubahan, jalankan pemeriksaan berikut:
+Run the full check suite before opening a pull request:
 
 ```bash
 npm run format:check
@@ -97,33 +102,33 @@ npm test
 npm run build
 ```
 
-Untuk membangun aset aplikasi native (`.exe` / `.apk`) atau membangun ulang berkas katalog statis setelah mengubah `catalog-source/additions.csv`:
+To build native assets for Tauri/Capacitor or rebuild the static catalog JSON after editing `catalog-source/additions.csv`:
 
 ```bash
 npm run build:native
 node scripts/build-catalog.mjs
 ```
 
-## Rencana ke Depan
+## Planned work
 
-Pengembangan berikutnya tetap menjaga prinsip 100% offline di perangkat pengguna:
+Future work keeps everything 100% offline on the user's device:
 
-1. Pembulatan hasil takaran ke kelipatan karung dan resolusi timbangan gudang (ekstensi MILP _single-mix_).
-2. Koreksi susut kadar air pasca-peleting (_moisture shrink_) dan pemisahan batas lemak mixer vs _post-pellet coater_.
-3. Peringatan kombinasi aditif/obat yang tidak boleh dicampur serta batas akumulasi mikotoksin lintas bahan.
-4. Pemisahan mesin hitung ke paket mandiri (`@openformu/core`) agar bisa dipakai di skrip riset atau pengujian otomatis tanpa antarmuka web.
+1. Bag-multiple and scale-resolution rounding for single-mix batches (MILP extension).
+2. Post-pelleting moisture shrink correction and separate mixer vs. post-pellet coater fat limits.
+3. Incompatible additive/medication warnings and cross-ingredient mycotoxin accumulation limits.
+4. Extracting the solver and nutrition engine into a standalone `@openformu/core` package for scripts and automated testing without the web UI.
 
-## Dokumentasi
+## Documentation
 
-- [Buku Panduan Lengkap OpenFormu (PDF)](docs/OpenFormu-Booklet-Panduan-Lengkap.pdf)
-- [Catatan Perubahan (Changelog)](CHANGELOG.md)
-- [Matematika Formulasi dan Persamaan Nutrisi](docs/formulation-math.md)
-- [Arsitektur Sistem](docs/architecture.md)
-- [Skema Data](docs/data-schema.md)
-- [Panduan Kontribusi](CONTRIBUTING.md)
-- [Kebijakan Keamanan](SECURITY.md) dan [Kebijakan Code Signing](CODE_SIGNING_POLICY.md)
-- Panduan distribusi: [Windows Code Signing](docs/windows-signing.md), [Linux & Flathub](docs/flathub-submission.md), dan [Android & F-Droid](docs/fdroid-submission.md)
+- [OpenFormu User Guide (Indonesian PDF)](docs/OpenFormu-Booklet-Panduan-Lengkap.pdf)
+- [Changelog](CHANGELOG.md)
+- [Formulation Math and Nutrition Equations](docs/formulation-math.md)
+- [System Architecture](docs/architecture.md)
+- [Data Schema](docs/data-schema.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md) and [Code Signing Policy](CODE_SIGNING_POLICY.md)
+- Distribution guides: [Windows Code Signing](docs/windows-signing.md), [Linux and Flathub](docs/flathub-submission.md), and [Android and F-Droid](docs/fdroid-submission.md)
 
-## Lisensi
+## License
 
-Hak cipta (c) 2026 **Reza Widya Utama**. Dirilis di bawah [Lisensi MIT](LICENSE).
+Copyright (c) 2026 **Reza Widya Utama**. Released under the [MIT License](LICENSE).

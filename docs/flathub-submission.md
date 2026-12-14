@@ -1,21 +1,21 @@
-# Panduan Distribusi Linux dan Flathub
+# Linux and Flathub Distribution Guide
 
-Dokumen ini mencakup konfigurasi paket Linux **OpenFormu**, cara pengajuan ke **Flathub**, verifikasi integritas berkas `.deb`, `.rpm`, dan `.AppImage` dari GitHub Releases, serta pengujian build Flatpak di mesin Linux lokal.
+This document covers **OpenFormu** Linux packaging, **Flathub** submission steps, verifying `.deb`, `.rpm`, and `.AppImage` artifacts from GitHub Releases, and testing Flatpak builds locally on Linux.
 
-## Persiapan di Repositori
+## Repository setup
 
-- Application ID kanonik `io.github.widyatamax.openformu` sudah diseragamkan pada [src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json), [packaging/linux/io.github.widyatamax.openformu.metainfo.xml](../packaging/linux/io.github.widyatamax.openformu.metainfo.xml), dan [packaging/linux/io.github.widyatamax.openformu.yml](../packaging/linux/io.github.widyatamax.openformu.yml).
-- Metadata AppStream 1.0 di [io.github.widyatamax.openformu.metainfo.xml](../packaging/linux/io.github.widyatamax.openformu.metainfo.xml) memuat lisensi `MIT`, metadata `CC0-1.0`, rating `oars-1.1`, deskripsi Inggris dan Indonesia, serta tautan tangkapan layar desktop.
-- Manifest Flatpak [io.github.widyatamax.openformu.yml](../packaging/linux/io.github.widyatamax.openformu.yml) memakai runtime `org.gnome.Platform` / `org.gnome.Sdk` versi `51` (Freedesktop SDK `26.08` dengan WebKitGTK 4.1 dan `libsoup 3.0`), ekstensi SDK `rust-stable` dan `node22`, serta izin sandbox minimal (Wayland, fallback X11, IPC, DRI, jaringan opsional, dan ekspor berkas via XDG Desktop Portals tanpa `--filesystem=home`).
-- Workflow [.github/workflows/release-offline.yml](../.github/workflows/release-offline.yml) membangun paket `OpenFormu-Linux-x64.deb`, `OpenFormu-Linux-x64.rpm`, dan `OpenFormu-Linux-x64.AppImage` secara otomatis di runner `ubuntu-latest`, lengkap dengan `SHA256SUMS.txt` dan atestasi SLSA lewat `actions/attest-build-provenance@v2`.
+- Canonical application ID `io.github.widyatamax.openformu` is aligned across [src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json), [packaging/linux/io.github.widyatamax.openformu.metainfo.xml](../packaging/linux/io.github.widyatamax.openformu.metainfo.xml), and [packaging/linux/io.github.widyatamax.openformu.yml](../packaging/linux/io.github.widyatamax.openformu.yml).
+- AppStream 1.0 metadata in [io.github.widyatamax.openformu.metainfo.xml](../packaging/linux/io.github.widyatamax.openformu.metainfo.xml) declares `MIT` project license, `CC0-1.0` metadata license, `oars-1.1` content rating, English and Indonesian descriptions, and desktop screenshot links.
+- The Flatpak manifest [io.github.widyatamax.openformu.yml](../packaging/linux/io.github.widyatamax.openformu.yml) targets `org.gnome.Platform` / `org.gnome.Sdk` version `51` (Freedesktop SDK `26.08` with WebKitGTK 4.1 and `libsoup 3.0`), SDK extensions `rust-stable` and `node22`, and minimal sandbox permissions (Wayland, X11 fallback, IPC, DRI, optional network access, and file exports via XDG Desktop Portals without `--filesystem=home`).
+- Workflow [.github/workflows/release-offline.yml](../.github/workflows/release-offline.yml) builds `OpenFormu-Linux-x64.deb`, `OpenFormu-Linux-x64.rpm`, and `OpenFormu-Linux-x64.AppImage` on `ubuntu-latest`, publishing `SHA256SUMS.txt` and SLSA build provenance attestations via `actions/attest-build-provenance@v2`.
 
-## Pengajuan ke Flathub
+## Submitting to Flathub
 
-Jika diterima di Flathub, server build Flathub mengompilasi OpenFormu langsung dari kode sumber lalu menandatangani repositori OSTree dengan kunci GPG resmi Flathub.
+Once accepted on Flathub, Flathub build servers compile OpenFormu directly from source and sign the OSTree repository with Flathub's official GPG key.
 
-### Langkah Sebelum Membuka Pull Request
+### Before opening a pull request
 
-1. Pastikan `src-tauri/Cargo.lock` sudah di-commit sebelum membuat tag rilis karena manifest menjalankan `cargo build --release --offline --locked`:
+1. Make sure `src-tauri/Cargo.lock` is committed before tagging a release, since the manifest runs `cargo build --release --offline --locked`:
 
    ```bash
    cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
@@ -23,64 +23,64 @@ Jika diterima di Flathub, server build Flathub mengompilasi OpenFormu langsung d
    git commit -m "chore(tauri): commit Cargo.lock for reproducible Flatpak builds"
    ```
 
-   Jika tag sudah dibuat tanpa `Cargo.lock`, salin `Cargo.lock` yang sama dengan hasil generator ke root fork `flathub` lalu aktifkan blok fallback `type: file` di `sources:` pada `io.github.widyatamax.openformu.yml`.
+   If a tag was created without `Cargo.lock`, copy the generated `Cargo.lock` into the root of your `flathub` fork and uncomment the `type: file` fallback block under `sources:` in `io.github.widyatamax.openformu.yml`.
 
-2. Perbarui tag rilis pada `metainfo.xml`, merge ke `main`, buat tag rilis (misalnya `v1.4.2`), lalu catat hash commit 40 karakter untuk disematkan ke manifest:
+2. Update the `<releases>` section in `metainfo.xml`, merge to `main`, create the release tag (for example, `v1.4.2`), and record its 40-character commit hash for the manifest:
 
    ```bash
    git rev-parse v1.4.2^{commit}
    ```
 
-3. Empat tangkapan layar desktop 16:9 (`1280x720`) tersimpan di `packaging/linux/screenshots/`. Pastikan URL `<image>` di `metainfo.xml` menunjuk ke tag rilis tetap, bukan branch bergerak.
+3. Four 16:9 desktop screenshots (`1280x720`) are stored in `packaging/linux/screenshots/`. Keep `<image>` URLs in `metainfo.xml` pinned to an immutable release tag rather than a moving branch.
 
-4. Buat daftar sumber offline (`generated-sources-npm.json` dan `generated-sources-cargo.json`) karena server build Flathub berjalan tanpa akses internet:
+4. Generate offline dependency manifests (`generated-sources-npm.json` and `generated-sources-cargo.json`) because Flathub builders run without internet access:
 
    ```bash
    python3 -m venv .venv-flathub
    source .venv-flathub/bin/activate
    pip install aiohttp tomlkit "git+https://github.com/flatpak/flatpak-builder-tools.git#subdirectory=node"
 
-   # Jika package-lock.json dibuat di Windows, jalankan `npm install --package-lock-only`
-   # di Linux terlebih dahulu agar paket opsional Linux ikut tercatat.
+   # If package-lock.json was generated on Windows, run `npm install --package-lock-only`
+   # on Linux first so Linux optional dependencies are included.
    flatpak-node-generator npm package-lock.json -o generated-sources-npm.json
 
    curl -fsSLO https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
    python3 flatpak-cargo-generator.py src-tauri/Cargo.lock -o generated-sources-cargo.json
    ```
 
-### Membuka Pull Request ke `flathub/flathub`
+### Opening a pull request to `flathub/flathub`
 
-1. Fork [github.com/flathub/flathub](https://github.com/flathub/flathub) dan buat branch baru dari `new-pr` (aturan Flathub untuk aplikasi baru, bukan dari `master`):
+1. Fork [github.com/flathub/flathub](https://github.com/flathub/flathub) and branch off `new-pr` (Flathub requires new apps to target `new-pr`, not `master`):
 
    ```bash
-   git clone --branch new-pr https://github.com/<USERNAME_GITHUB>/flathub.git
+   git clone --branch new-pr https://github.com/<GITHUB_USERNAME>/flathub.git
    cd flathub
    git checkout -b add-openformu new-pr
    ```
 
-2. Salin `packaging/linux/io.github.widyatamax.openformu.yml`, `generated-sources-npm.json`, dan `generated-sources-cargo.json` ke root fork tersebut. Isi field `commit:` dengan hash 40 karakter dari tag rilis dan hapus tanda `#` pada baris `- generated-sources-npm.json` serta `- generated-sources-cargo.json`.
-3. Dorong branch dan buka PR ke `flathub/flathub` dengan base `new-pr`. Pantau hasil uji otomatis dari `@flathubbot` beserta laporan `flatpak-builder-lint`.
-4. Setelah aplikasi terbit, masuk ke [flathub.org](https://flathub.org) memakai akun `@WidyatamaX` untuk menghubungkan kepemilikan App ID `io.github.widyatamax.openformu` dan mengaktifkan status Verified.
+2. Copy `packaging/linux/io.github.widyatamax.openformu.yml`, `generated-sources-npm.json`, and `generated-sources-cargo.json` into the root of the fork. Fill in the 40-character release `commit:` hash and uncomment `- generated-sources-npm.json` and `- generated-sources-cargo.json`.
+3. Push the branch and open a PR against `flathub/flathub` with base `new-pr`. Watch automated build checks from `@flathubbot` and `flatpak-builder-lint` output.
+4. After publication, sign in to [flathub.org](https://flathub.org) with `@WidyatamaX` to claim `io.github.widyatamax.openformu` and enable Verified status.
 
-## Instalasi dan Verifikasi Paket dari GitHub Releases
+## Installing and verifying packages from GitHub Releases
 
-Instalasi cepat paket dari [GitHub Releases](https://github.com/WidyatamaX/OpenFormu/releases):
+Quick installation from [GitHub Releases](https://github.com/WidyatamaX/OpenFormu/releases):
 
 - Debian / Ubuntu / Mint: `sudo apt install ./OpenFormu-Linux-x64.deb`
 - Fedora / RHEL / openSUSE: `sudo dnf install ./OpenFormu-Linux-x64.rpm`
-- AppImage lintas distro: `chmod +x OpenFormu-Linux-x64.AppImage && ./OpenFormu-Linux-x64.AppImage` (bila distro tidak menyertakan `libfuse2`, tambahkan `--appimage-extract-and-run`)
+- Cross-distro AppImage: `chmod +x OpenFormu-Linux-x64.AppImage && ./OpenFormu-Linux-x64.AppImage` (add `--appimage-extract-and-run` if `libfuse2` is not installed)
 
-### Verifikasi Checksum SHA-256
+### SHA-256 checksum verification
 
-Unduh paket dan `SHA256SUMS.txt` dari halaman rilis yang sama, lalu jalankan:
+Download the package and `SHA256SUMS.txt` from the same release page, then run:
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
-### Verifikasi Build Provenance (GitHub CLI atau Cosign)
+### Build provenance verification (GitHub CLI or Cosign)
 
-Untuk memastikan berkas benar-benar dibangun oleh GitHub Actions dari repositori `WidyatamaX/OpenFormu`:
+To verify that a binary was built by GitHub Actions from `WidyatamaX/OpenFormu`:
 
 ```bash
 gh attestation verify OpenFormu-Linux-x64.AppImage --repo WidyatamaX/OpenFormu
@@ -88,7 +88,7 @@ gh attestation verify OpenFormu-Linux-x64.deb --repo WidyatamaX/OpenFormu
 gh attestation verify OpenFormu-Linux-x64.rpm --repo WidyatamaX/OpenFormu
 ```
 
-Atau secara offline memakai `cosign`:
+Or offline with `cosign`:
 
 ```bash
 gh attestation download OpenFormu-Linux-x64.AppImage --repo WidyatamaX/OpenFormu
@@ -101,9 +101,9 @@ cosign verify-blob-attestation \
   OpenFormu-Linux-x64.AppImage
 ```
 
-## Uji Build Flatpak Secara Lokal
+## Testing a Flatpak build locally
 
-1. Pasang runtime GNOME 51, ekstensi SDK, dan Flatpak Builder:
+1. Install the GNOME 51 runtime, SDK extensions, and Flatpak Builder:
 
    ```bash
    flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -116,7 +116,7 @@ cosign verify-blob-attestation \
      org.flatpak.Builder
    ```
 
-2. Validasi file AppStream dan manifest:
+2. Validate the AppStream file and manifest:
 
    ```bash
    appstreamcli validate --pedantic packaging/linux/io.github.widyatamax.openformu.metainfo.xml
@@ -128,7 +128,7 @@ cosign verify-blob-attestation \
      packaging/linux/io.github.widyatamax.openformu.yml
    ```
 
-3. Build, pasang lokal, cek repositori OSTree, lalu jalankan aplikasi:
+3. Build, install locally, lint the OSTree repo, and launch the app:
 
    ```bash
    flatpak run org.flatpak.Builder \
@@ -147,7 +147,7 @@ cosign verify-blob-attestation \
    flatpak run io.github.widyatamax.openformu
    ```
 
-Jika layar WebKitGTK tampil kosong pada sebagian driver NVIDIA proprietari di Wayland, uji sementara dengan mematikan renderer DMABUF:
+If WebKitGTK renders a blank window on some proprietary NVIDIA drivers under Wayland, test disabling the DMABUF renderer:
 
 ```bash
 flatpak run --env=WEBKIT_DISABLE_DMABUF_RENDERER=1 io.github.widyatamax.openformu

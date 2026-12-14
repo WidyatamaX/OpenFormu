@@ -2,7 +2,7 @@
   "name": "openformu",
   "private": true,
   "version": "1.4.2",
-  "description": "Aplikasi web open-source offline-first (PWA) untuk formulasi pakan ternak presisi.",
+  "description": "Offline-first open-source PWA for least-cost livestock feed ration formulation powered by HiGHS WebAssembly.",
   "type": "module",
   "scripts": {
     "dev": "vite",

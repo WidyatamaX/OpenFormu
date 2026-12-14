@@ -57,7 +57,7 @@ jobs:
           $targetDir = "src-tauri/target/${{ matrix.target }}/release"
           $exePath = Join-Path $targetDir "openformu.exe"
           if (-not (Test-Path $exePath)) {
-            throw "Binary openformu.exe tidak ditemukan di $exePath"
+            throw "Binary openformu.exe not found at $exePath"
           }
 
           $staging = "msix-staging"
@@ -93,7 +93,7 @@ jobs:
             Sort-Object FullName -Descending |
             Select-Object -First 1
           if (-not $makeAppx) {
-            throw "MakeAppx.exe tidak ditemukan di Windows Kits 10"
+            throw "MakeAppx.exe not found in Windows Kits 10"
           }
 
           $outFile = "msix-out/OpenFormu_${msixVersion}_${arch}.msix"
@@ -101,7 +101,7 @@ jobs:
           $packOut | ForEach-Object { Write-Host $_ }
           if ($LASTEXITCODE -ne 0) {
             $errText = ($packOut | Select-Object -Last 8) -join " | "
-            Write-Host "::error::MakeAppx pack gagal ($LASTEXITCODE): $errText"
+            Write-Host "::error::MakeAppx pack failed ($LASTEXITCODE): $errText"
             exit $LASTEXITCODE
           }
           Get-Item $outFile | Select-Object Name, Length
@@ -134,13 +134,13 @@ jobs:
             Sort-Object FullName -Descending |
             Select-Object -First 1
           if (-not $makeAppx) {
-            throw "MakeAppx.exe tidak ditemukan di Windows Kits 10"
+            throw "MakeAppx.exe not found in Windows Kits 10"
           }
 
           $bundlePath = "msix-final/OpenFormu_${msixVersion}_MicrosoftStore.msixbundle"
           & $makeAppx.FullName bundle /o /d "msix-bundle-input" /p $bundlePath
           if ($LASTEXITCODE -ne 0) {
-            throw "MakeAppx bundle gagal dengan exit code $LASTEXITCODE"
+            throw "MakeAppx bundle failed with exit code $LASTEXITCODE"
           }
 
           Copy-Item "msix-bundle-input/*.msix" -Destination "msix-final/" -Force

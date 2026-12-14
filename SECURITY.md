@@ -1,31 +1,31 @@
-# Kebijakan Keamanan
+# Security Policy
 
-## Versi yang Didukung
+## Supported versions
 
-| Versi              | Status Dukungan       |
-| ------------------ | --------------------- |
-| `main` / `v1.3.x`  | Didukung              |
-| `< 1.3` (tag lama) | Tidak lagi diperbarui |
+| Version           | Support status |
+| ----------------- | -------------- |
+| `main` / `v1.4.x` | Supported      |
+| `< 1.4`           | Not maintained |
 
-## Cara Melaporkan Kerentanan
+## Reporting a vulnerability
 
-Jangan menulis laporan celah keamanan di issue publik. Laporkan secara privat lewat [GitHub Private Vulnerability Reporting](https://github.com/WidyatamaX/OpenFormu/security/advisories/new) pada tab **Security -> Advisories** di repositori ini.
+Do not open public issues for security vulnerabilities. Report them privately through [GitHub Private Vulnerability Reporting](https://github.com/WidyatamaX/OpenFormu/security/advisories/new) under the **Security -> Advisories** tab in this repository.
 
-Sertakan informasi berikut agar penelusuran lebih cepat:
+Include the following details to speed up triage:
 
-- Penjelasan celah dan potensi dampaknya
-- Langkah reproduksi atau contoh berkas pemicu
-- Versi aplikasi atau hash commit yang terdampak
-- Saran perbaikan jika sudah ada
+- Description of the issue and its impact
+- Reproduction steps or a sample trigger file
+- Affected application version or commit hash
+- A suggested fix, if you have one
 
-## Penanganan Laporan
+## Response timeline
 
-Laporan yang masuk akan dikonfirmasi maksimal dalam 72 jam, dengan penilaian awal dalam 7 hari. Setelah perbaikan siap, advisory dipublikasikan bersama catatan rilis, dan nama pelapor dicantumkan bila berkenan.
+Reports are acknowledged within 72 hours, with an initial assessment within 7 days. Once a fix is ready, an advisory is published alongside the release notes, crediting the reporter if they wish.
 
-## Area yang Relevan
+## Scope
 
-Karena OpenFormu berjalan penuh di sisi klien tanpa server backend, fokus keamanan utama mencakup potensi XSS lewat impor berkas pengguna (`.feed.json`, CSV, TSV), keamanan rantai pasok dependensi npm/Rust/Gradle, integritas berkas `highs.wasm`, serta penanganan cache Service Worker.
+Because OpenFormu runs entirely client-side with no backend server, the main security areas are potential XSS via imported user files (`.feed.json`, CSV, TSV), supply-chain security for npm/Rust/Gradle dependencies, integrity of `highs.wasm`, and Service Worker cache handling.
 
-## Tanda Tangan Digital Rilis
+## Release code signing
 
-Aturan tanda tangan kode untuk biner rilis resmi dan prosedur pencabutan sertifikat dicatat di [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+Signing rules for official release binaries and certificate revocation procedures are documented in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).

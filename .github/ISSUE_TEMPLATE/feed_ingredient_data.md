@@ -1,51 +1,51 @@
 ---
-name: 🌽 Feed Ingredient Data
-about: Kontribusikan data kandungan nutrien bahan pakan baru atau koreksi data
-title: "[DATA] <Nama Bahan>"
+name: Feed Ingredient Data
+about: Contribute nutrient data for a new feed ingredient or correct an existing entry
+title: "[DATA] <Ingredient Name>"
 labels: data, needs-nutritionist-review
 assignees: ""
 ---
 
-## Identitas Bahan
+## Ingredient identity
 
-- **Nama (ID):**
-- **Nama (EN):**
-- **Kategori:** energi / protein / mineral / vitamin-premix / hijauan / aditif
-- **Wilayah/asal:**
-- **Kisaran harga (Rp/kg) & tanggal:**
+- **Name (EN):**
+- **Local / Indonesian name (optional):**
+- **Category:** energy / protein / mineral / premix / forage / additive / enzyme
+- **Region / origin:**
+- **Reference price (per kg) and date:**
 
-## Basis Data
+## Measurement basis
 
-- [ ] As-Fed (segar/apa adanya)
-- [ ] Bahan Kering (Dry Matter)
-- **Kadar Bahan Kering (BK, %):**
+- [ ] As-Fed
+- [ ] Dry Matter (DM)
+- **Dry Matter (%):**
 
-## Kandungan Nutrien
+## Nutrient values
 
-| Nutrien                      | Nilai | Satuan  |
-| ---------------------------- | ----- | ------- |
-| Protein Kasar (PK)           |       | %       |
-| Energi Metabolis (EM) unggas |       | kcal/kg |
-| TDN (ruminansia)             |       | %       |
-| Serat Kasar (SK)             |       | %       |
-| Lemak Kasar (LK)             |       | %       |
-| Kalsium (Ca)                 |       | %       |
-| Fosfor total / tersedia (P)  |       | %       |
-| Lisin                        |       | %       |
-| Metionin                     |       | %       |
-| Lainnya                      |       |         |
+| Nutrient                           | Value | Unit    |
+| ---------------------------------- | ----- | ------- |
+| Crude Protein (CP)                 |       | %       |
+| Metabolizable Energy (ME), poultry |       | kcal/kg |
+| TDN (ruminant)                     |       | %       |
+| Crude Fiber (CF)                   |       | %       |
+| Ether Extract (EE)                 |       | %       |
+| Calcium (Ca)                       |       | %       |
+| Total / Available Phosphorus (P)   |       | %       |
+| Lysine                             |       | %       |
+| Methionine                         |       | %       |
+| Other                              |       |         |
 
-## Batas Inklusi yang Disarankan (opsional)
+## Suggested inclusion bounds (optional)
 
-- Maksimum dalam ransum (%) dan jenis ternak:
-- Faktor antinutrisi / catatan:
+- Maximum inclusion in ration (%) and species:
+- Antinutritional factors / notes:
 
-## Sumber Data (WAJIB)
+## Data source (required)
 
-<!-- Sitasi lengkap: NRC, Feedipedia, jurnal (DOI), atau hasil lab (nama lab, metode, tanggal) -->
+<!-- Full citation: NRC, SNI, Hartadi, Kearl, Feedipedia, peer-reviewed paper (DOI), or lab assay (lab name, method, date) -->
 
 ## Checklist
 
-- [ ] Basis dan kadar BK sudah dinyatakan
-- [ ] Satuan sesuai standar (`%`, `kcal/kg`)
-- [ ] Sumber dicantumkan
+- [ ] Measurement basis and Dry Matter % are stated
+- [ ] Units follow standard conventions (`%`, `kcal/kg`, `mg/kg`)
+- [ ] Data source is cited

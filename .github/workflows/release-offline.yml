@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag rilis GitHub (contoh: v1.2.0)"
+        description: "GitHub release tag (example: v1.4.2)"
         required: true
-        default: "v1.2.0"
+        default: "v1.4.2"
 
 permissions:
   contents: read
@@ -56,7 +56,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path unsigned-artifacts, release-artifacts | Out-Null
           $exe = Get-ChildItem -Path "src-tauri/target/${{ matrix.target }}/release/bundle/nsis" -Filter "*.exe" | Select-Object -First 1
-          if (-not $exe) { throw "NSIS .exe installer tidak ditemukan untuk target ${{ matrix.target }}" }
+          if (-not $exe) { throw "NSIS .exe installer not found for target ${{ matrix.target }}" }
           Copy-Item $exe.FullName -Destination "unsigned-artifacts/${{ matrix.filename }}"
           Copy-Item $exe.FullName -Destination "release-artifacts/${{ matrix.filename }}"
       - name: Upload unsigned Windows artifact (for SignPath origin verification)
@@ -77,7 +77,7 @@ jobs:
             "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           } else {
             "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-            Write-Output "::notice::SIGNPATH_API_TOKEN / SIGNPATH_ORGANIZATION_ID belum diset; menggunakan installer Windows tanpa tanda tangan."
+            Write-Output "::notice::SIGNPATH_API_TOKEN / SIGNPATH_ORGANIZATION_ID not configured; publishing unsigned Windows installer."
           }
       - name: Sign Windows installer via SignPath Foundation
         if: steps.signpath-check.outputs.enabled == 'true'
@@ -101,7 +101,7 @@ jobs:
             Expand-Archive -Path $z.FullName -DestinationPath "./signed-artifacts/extracted" -Force
           }
           $signedExe = Get-ChildItem -Path "./signed-artifacts" -Filter "*.exe" -Recurse | Select-Object -First 1
-          if (-not $signedExe) { throw "Installer .exe bertanda tangan dari SignPath tidak ditemukan di ./signed-artifacts" }
+          if (-not $signedExe) { throw "Signed .exe installer from SignPath not found in ./signed-artifacts" }
           Copy-Item $signedExe.FullName -Destination "release-artifacts/${{ matrix.filename }}" -Force
       - name: Upload final Windows release artifact
         uses: actions/upload-artifact@v4
@@ -151,9 +151,9 @@ jobs:
           DEB_FILE=$(find src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name "*.deb" | head -n 1)
           RPM_FILE=$(find src-tauri/target/release/bundle/rpm -maxdepth 1 -type f -name "*.rpm" | head -n 1)
           APPIMAGE_FILE=$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name "*.AppImage" | head -n 1)
-          if [ -z "$DEB_FILE" ]; then echo "Paket .deb tidak ditemukan" >&2; exit 1; fi
-          if [ -z "$RPM_FILE" ]; then echo "Paket .rpm tidak ditemukan" >&2; exit 1; fi
-          if [ -z "$APPIMAGE_FILE" ]; then echo "Paket .AppImage tidak ditemukan" >&2; exit 1; fi
+          if [ -z "$DEB_FILE" ]; then echo ".deb package not found" >&2; exit 1; fi
+          if [ -z "$RPM_FILE" ]; then echo ".rpm package not found" >&2; exit 1; fi
+          if [ -z "$APPIMAGE_FILE" ]; then echo ".AppImage package not found" >&2; exit 1; fi
           cp "$DEB_FILE" release-artifacts/OpenFormu-Linux-x64.deb
           cp "$RPM_FILE" release-artifacts/OpenFormu-Linux-x64.rpm
           cp "$APPIMAGE_FILE" release-artifacts/OpenFormu-Linux-x64.AppImage
@@ -208,10 +208,10 @@ jobs:
             echo "signed=true" >> "$GITHUB_OUTPUT"
           elif [ -n "$ANDROID_KEYSTORE_BASE64" ] || [ -n "$ANDROID_KEYSTORE_PASSWORD" ] || [ -n "$ANDROID_KEY_ALIAS" ] || [ -n "$ANDROID_KEY_PASSWORD" ]; then
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Konfigurasi secret signing Android tidak lengkap (wajib isi keempatnya: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD); fallback ke assembleDebug."
+            echo "::warning::Android signing secrets are incomplete (all four are required: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD); falling back to assembleDebug."
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Secret signing Android belum diset; fallback ke assembleDebug."
+            echo "::notice::Android signing secrets are not set; falling back to assembleDebug."
           fi
       - name: Build Android Release APK (signed with release keystore)
         if: steps.android-keystore.outputs.signed == 'true'
@@ -303,19 +303,19 @@ jobs:
           });
 
           server.listen(port, "127.0.0.1", () => {
-            console.log(`OpenFormu offline siap di http://127.0.0.1:${port}`);
+            console.log(`OpenFormu offline ready at http://127.0.0.1:${port}`);
           });
           EOF
           cat << 'EOF' > release-bundle/start-windows.bat
           @echo off
-          echo Menjalankan OpenFormu Offline di http://127.0.0.1:4173 ...
+          echo Starting OpenFormu Offline at http://127.0.0.1:4173 ...
           start "" http://127.0.0.1:4173
           node "%~dp0server.mjs"
           EOF
           cat << 'EOF' > release-bundle/start-mac-linux.sh
           #!/usr/bin/env bash
           cd "$(dirname "$0")"
-          echo "Menjalankan OpenFormu Offline di http://127.0.0.1:4173 ..."
+          echo "Starting OpenFormu Offline at http://127.0.0.1:4173 ..."
           (sleep 1 && (xdg-open http://127.0.0.1:4173 || open http://127.0.0.1:4173) 2>/dev/null) &
           node server.mjs
           EOF

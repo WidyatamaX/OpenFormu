@@ -1,22 +1,22 @@
-# Panduan Kontribusi OpenFormu
+# Contributing to OpenFormu
 
-OpenFormu dibangun di persimpangan dua bidang: pengembangan perangkat lunak dan ilmu nutrisi ternak. Kontribusi kode, perbaikan bug, verifikasi rumus, maupun tambahan data bahan pakan lokal sama-sama membantu proyek ini.
+OpenFormu sits between software engineering and livestock nutrition. Code fixes, solver tests, equation audits, and verified local feed ingredient data are all useful contributions.
 
-## Alur Kerja
+## Workflow
 
-1. Cek daftar _issue_ terlebih dahulu atau buat issue baru bila belum ada.
-2. Fork repositori, lalu buat branch baru sesuai jenis perubahan (`feat/...`, `fix/...`, `docs/...`, `data/...`).
-3. Terapkan perubahan, tambahkan unit test bila relevan, dan perbarui dokumentasi yang terdampak.
-4. Gunakan format [Conventional Commits](https://www.conventionalcommits.org/), misalnya `feat(solver): add bag rounding constraint` atau `data(ingredients): add palm kernel meal`.
-5. Buka Pull Request dan isi checklist yang tersedia.
+1. Check existing issues first, or open a new one if your topic is not tracked yet.
+2. Fork the repository and create a branch named after the change type (`feat/...`, `fix/...`, `docs/...`, `data/...`).
+3. Make your changes, add unit tests where applicable, and update affected docs.
+4. Follow [Conventional Commits](https://www.conventionalcommits.org/), for example `feat(solver): add bag rounding constraint` or `data(ingredients): add palm kernel meal`.
+5. Open a pull request and fill out the PR checklist.
 
-## Untuk Pengembang
+## For developers
 
-- Kode memakai TypeScript ketat (`strict`); hindari `any` kecuali memang terpaksa dan beri alasan singkat di komentar.
-- Logika solver dan persamaan nutrisi di `src/solver/` dan `src/utils/` harus tetap murni tanpa ketergantungan React agar bisa diuji deterministik di Vitest.
-- Setiap perubahan pada model LP atau persamaan nutrisi wajib disertai unit test yang hasilnya bisa dicek manual, mencakup kasus layak (_feasible_) dan tidak layak (_infeasible_).
-- Jangan menambahkan dependensi yang membutuhkan koneksi internet atau server saat aplikasi berjalan. Prinsip _offline-first_ adalah batas yang tidak ditawar.
-- Pastikan seluruh gerbang lolos sebelum membuka PR:
+- TypeScript runs in `strict` mode. Avoid `any` unless unavoidable, and leave a short comment explaining why if you use it.
+- Keep solver logic and nutrition equations under `src/solver/` and `src/utils/` free of React imports so they remain deterministic and testable directly in Vitest.
+- Every change to the LP model or nutrition equations needs unit tests verifiable by hand, covering both `feasible` and `infeasible` cases.
+- Do not add runtime dependencies that require network access or a remote API. Offline-first execution is a hard requirement.
+- Run all checks before opening a PR:
 
 ```bash
 npm run format:check
@@ -26,19 +26,19 @@ npm test
 npm run build
 ```
 
-- Perubahan UI perlu responsif di layar HP maupun desktop, memakai label aksesibel, menjaga rasio kontras warna, dan bisa dioperasikan lewat keyboard.
+- UI changes should work on both mobile and desktop screens, include accessible labels, maintain color contrast, and remain usable with a keyboard.
 
-## Untuk Praktisi dan Ahli Nutrisi Ternak
+## For animal nutritionists and practitioners
 
-Tambahan bahan pakan lokal maupun koreksi profil kebutuhan ternak sangat berguna, terutama bila disertai angka yang bisa dipertanggungjawabkan. Aturannya sederhana:
+Additional local feed ingredients and corrections to livestock requirement profiles are always welcome when backed by traceable figures:
 
-- Sertakan sumber data yang jelas (SNI, NRC, Hartadi, Kearl, Feedipedia, jurnal ilmiah, atau hasil uji laboratorium proksimat).
-- Nyatakan basis pengukuran nilai (`as_fed` atau `dry_matter`) beserta kadar Bahan Kering (`BK` dalam `%`).
-- Gunakan satuan baku: `%` untuk PK, SK, LK, Ca, P, TDN, dan asam amino; `kcal/kg` untuk EM unggas; `mg/kg` untuk mineral mikro/elektrolit `Na`, `K`, `Cl`, `S`.
+- Cite a clear source (SNI, NRC, Hartadi, Kearl, Feedipedia, peer-reviewed papers, or proximate lab assay reports).
+- State the measurement basis (`as_fed` or `dry_matter`) and Dry Matter percentage (`DM %`).
+- Use standard units: `%` for CP, CF, EE, Ca, P, TDN, and amino acids; `kcal/kg` for poultry ME; `mg/kg` for trace minerals and electrolytes (`Na`, `K`, `Cl`, `S`).
 
-### Cara Mengusulkan Bahan Pakan Baru
+### Adding a feed ingredient
 
-Untuk bahan baru yang akan masuk ke katalog sinkronisasi resmi, tambahkan baris pada `catalog-source/additions.csv` lalu bangun ulang JSON katalog dengan `node scripts/build-catalog.mjs`. Untuk sampel atau skema JSON rujukan, ikuti struktur di [docs/data-schema.md](docs/data-schema.md):
+For new ingredients meant for the official synced catalog, add a row to `catalog-source/additions.csv` and rebuild the static catalog files with `node scripts/build-catalog.mjs`. For JSON structure details, see [docs/data-schema.md](docs/data-schema.md):
 
 ```json
 {
@@ -54,12 +54,12 @@ Untuk bahan baru yang akan masuk ke katalog sinkronisasi resmi, tambahkan baris 
 }
 ```
 
-Kalau lebih nyaman tidak menyentuh kode atau CSV, kirim datanya lewat template issue **Feed Ingredient Data**.
+If you prefer not to edit code or CSV files, submit the data using the **Feed Ingredient Data** issue template instead.
 
-## Melaporkan Bug Perhitungan
+## Reporting calculation bugs
 
-Saat melaporkan hitungan yang terasa janggal, lampirkan berkas ekspor `.feed.json` (atau daftar bahan, harga, basis, dan target nutrien), angka yang diharapkan menurut hitungan manual, dan angka yang keluar dari aplikasi.
+When reporting unexpected formulation output, attach the exported `.feed.json` file (or list the active ingredients, prices, basis, and nutrient bounds), along with your hand-calculated expected result and what the app produced.
 
-## Sikap di Diskusi
+## Discussion etiquette
 
-Jaga diskusi di issue dan Pull Request tetap sopan, langsung ke pokok persoalan, dan saling menghargai antara latar belakang programmer maupun praktisi peternakan.
+Keep issues and pull requests direct, factual, and respectful across both software and livestock nutrition backgrounds.

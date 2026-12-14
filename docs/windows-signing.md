@@ -1,63 +1,64 @@
-# Panduan Tanda Tangan Digital Windows
+# Windows Code Signing Guide
 
-Dokumen ini merangkum tiga jalur legal dan gratis untuk menandatangani paket Windows **OpenFormu** (`x64`, `32-bit x86`, dan `ARM64`) agar peringatan Windows Defender / SmartScreen berkurang secara wajar.
+This document outlines three free ways to sign and distribute **OpenFormu** Windows packages (`x64`, `32-bit x86`, and `ARM64`) and reduce Windows Defender / SmartScreen false warnings.
 
-## Persiapan yang Sudah Ada di Repositori
+## Repository setup
 
-- Workflow [.github/workflows/release-offline.yml](../.github/workflows/release-offline.yml) membangun tiga installer NSIS pada runner `windows-latest`: `OpenFormu-Windows-x64-setup.exe`, `OpenFormu-Windows-x86-32bit-setup.exe`, dan `OpenFormu-Windows-arm64-setup.exe`.
-- Jika Secrets dan Variables SignPath terisi, workflow otomatis mengirim artefak `.exe` ke `signpath/github-action-submit-signing-request@v3` lalu membuat `SHA256SUMS.txt`.
-- [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md) tersedia di root repositori dan ditautkan dari `README.md` serta `SECURITY.md` sesuai syarat evaluasi SignPath Foundation.
-- Konfigurasi WebView2 di `src-tauri/tauri.conf.json` sudah tidak memakai flag penonaktifan SmartScreen agar lolos tinjauan SignPath dan Microsoft Store.
+- Workflow [.github/workflows/release-offline.yml](../.github/workflows/release-offline.yml) builds three NSIS installers on `windows-latest`: `OpenFormu-Windows-x64-setup.exe`, `OpenFormu-Windows-x86-32bit-setup.exe`, and `OpenFormu-Windows-arm64-setup.exe`.
+- When SignPath secrets and variables are set, the workflow submits each `.exe` artifact via `signpath/github-action-submit-signing-request@v3` and generates `SHA256SUMS.txt`.
+- Workflow [.github/workflows/build-msix.yml](../.github/workflows/build-msix.yml) packages unsigned multi-architecture `.msix` files and an `.msixbundle` from [packaging/windows/AppxManifest.template.xml](../packaging/windows/AppxManifest.template.xml) for Microsoft Store submission.
+- [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md) lives at the repository root and is linked from `README.md` and `SECURITY.md` as required by SignPath Foundation.
+- WebView2 flags in `src-tauri/tauri.conf.json` do not disable SmartScreen so builds pass SignPath and Microsoft Store checks.
 
-## Jalur 1: SignPath Foundation untuk GitHub Releases
+## Path 1: SignPath Foundation for GitHub Releases
 
-Jalur ini dipakai untuk menandatangani langsung file `.exe` yang dibagikan di halaman GitHub Releases.
+Used to sign `.exe` installers published directly on GitHub Releases.
 
-### Prasyarat
+### Prerequisites
 
-1. Akun GitHub maintainer (`@WidyatamaX`) harus mengaktifkan 2FA / MFA.
-2. Repositori bersifat publik dan berlisensi OSI (`MIT`) tanpa bagian proprietary.
-3. Sudah ada rilis publik di [GitHub Releases](https://github.com/WidyatamaX/OpenFormu/releases) beserta `CODE_SIGNING_POLICY.md` di branch `main`.
+1. Maintainer GitHub account (`@WidyatamaX`) has 2FA / MFA enabled.
+2. Repository is public under an OSI-approved license (`MIT`) with no proprietary components.
+3. Public releases exist on [GitHub Releases](https://github.com/WidyatamaX/OpenFormu/releases) alongside `CODE_SIGNING_POLICY.md` on `main`.
 
-### Pendaftaran dan Konfigurasi
+### Application and configuration
 
-1. Daftar di [signpath.org/apply](https://signpath.org/apply) dengan data berikut:
+1. Apply at [signpath.org/apply](https://signpath.org/apply) with:
    - Repository URL: `https://github.com/WidyatamaX/OpenFormu`
    - License: `MIT`
    - Code Signing Policy URL: `https://github.com/WidyatamaX/OpenFormu/blob/main/CODE_SIGNING_POLICY.md`
    - Build System: GitHub Actions (`.github/workflows/release-offline.yml`)
-2. Setelah disetujui, buka dashboard SignPath: catat **Organization ID**, buat Project dengan slug `openformu`, sambungkan **Trusted Build System** ke `WidyatamaX/OpenFormu`, dan aktifkan Signing Policy `release-signing`.
-3. Pastikan **Artifact Configuration** memuat elemen root `<zip-file>` yang mencocokkan `*.exe`, karena `actions/upload-artifact@v4` membungkus artefak ke dalam `.zip`.
-4. Buat Submitter User khusus CI dan salin API Token-nya.
-5. Simpan konfigurasi di **GitHub Repo -> Settings -> Secrets and variables -> Actions**:
+2. After approval, open the SignPath dashboard: note the **Organization ID**, create a Project with slug `openformu`, connect **Trusted Build System** to `WidyatamaX/OpenFormu`, and enable Signing Policy `release-signing`.
+3. Configure the **Artifact Configuration** with a `<zip-file>` root element matching `*.exe`, because `actions/upload-artifact@v4` wraps uploaded files in a `.zip` archive.
+4. Create a CI-specific Submitter User and copy its API Token.
+5. Save the values in **GitHub Repo -> Settings -> Secrets and variables -> Actions**:
    - Secret: `SIGNPATH_API_TOKEN`
-   - Variables: `SIGNPATH_ORGANIZATION_ID`, plus opsional `SIGNPATH_PROJECT_SLUG` (default `openformu`), `SIGNPATH_SIGNING_POLICY_SLUG` (default `release-signing`), dan `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`.
-6. Saat tag rilis baru didorong, workflow menunggu persetujuan manual di dashboard SignPath hingga 60 menit (`wait-for-completion-timeout-in-seconds: 3600`) untuk ketiga arsitektur. Setelah disetujui, file `.exe` bertanda tangan otomatis diunduh kembali dan dilampirkan ke GitHub Releases.
+   - Variables: `SIGNPATH_ORGANIZATION_ID`, plus optional `SIGNPATH_PROJECT_SLUG` (defaults to `openformu`), `SIGNPATH_SIGNING_POLICY_SLUG` (defaults to `release-signing`), and `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`.
+6. When a new release tag is pushed, the workflow waits up to 60 minutes (`wait-for-completion-timeout-in-seconds: 3600`) for manual approval in SignPath across all three architectures. Once approved, signed `.exe` files are downloaded and attached to GitHub Releases.
 
-### Verifikasi Tanda Tangan di Windows
+### Verifying signatures on Windows
 
-Setelah mengunduh installer, cek tanda tangannya lewat PowerShell:
+Check an installer's Authenticode signature in PowerShell:
 
 ```powershell
 Get-AuthenticodeSignature .\OpenFormu-Windows-x64-setup.exe | Format-List Status, SignerCertificate, TimeStamperCertificate
 ```
 
-Installer bertanda tangan resmi akan menampilkan `Status : Valid` dengan penerbit **SignPath Foundation**.
+An official signed installer prints `Status : Valid` with **SignPath Foundation** as the certificate subject/issuer.
 
-## Jalur 2: Microsoft Store via MSIX
+## Path 2: Microsoft Store via MSIX
 
-Bagi pengguna Windows umum yang ingin memasang langsung tanpa peringatan _Unknown Publisher_, Microsoft Store menandatangani ulang paket `.msix` secara otomatis setelah lulus sertifikasi.
+For Windows users who want installation without _Unknown Publisher_ prompts, Microsoft Store automatically re-signs uploaded `.msixbundle` packages after certification.
 
-1. Daftar akun pengembang individu gratis di [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com) dengan verifikasi identitas.
-2. Di [Microsoft Partner Center](https://partner.microsoft.com/dashboard/), buat produk baru (**MSIX or PWA app**), pesan nama **OpenFormu**, lalu catat `Package/Identity/Name`, `Package/Identity/Publisher` (`CN=...`), dan `PublisherDisplayName` dari menu **Product identity**.
-3. Kemas hasil build Tauri (`openformu.exe`) bersama `AppxManifest.xml` menjadi paket `.msix` memakai WinApp CLI (`winget install Microsoft.winappcli --source winget`) atau MSIX Packaging Tool.
-4. Unggah `.msix` ke Partner Center. Setelah sertifikasi selesai, Microsoft melakukan _re-signing_ dengan sertifikat resmi Store tanpa perlu membeli sertifikat komersial.
+1. Register a free individual developer account at [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com) with identity verification.
+2. In [Microsoft Partner Center](https://partner.microsoft.com/dashboard/), create a new **MSIX or PWA app**, reserve the name **OpenFormu**, and confirm `Package/Identity/Name`, `Package/Identity/Publisher` (`CN=...`), and `PublisherDisplayName` under **Product identity** match [packaging/windows/AppxManifest.template.xml](../packaging/windows/AppxManifest.template.xml).
+3. Download the unsigned `OpenFormu_<version>.0_MicrosoftStore.msixbundle` artifact produced by [.github/workflows/build-msix.yml](../.github/workflows/build-msix.yml) (or pack locally with `makeappx.exe` / WinApp CLI).
+4. Upload the `.msixbundle` to Partner Center. After certification passes, Microsoft signs the package with its Store certificate without requiring a paid commercial certificate.
 
-## Jalur 3: Laporan False Positive Windows Defender (WDSI)
+## Path 3: Windows Defender false positive submission (WDSI)
 
-Rilis baru yang belum punya riwayat unduhan luas kadang tetap memicu peringatan sementara di Windows Defender atau SmartScreen. Ajukan peninjauan gratis lewat Microsoft Security Intelligence:
+Fresh releases without established download reputation can still trigger temporary Windows Defender or SmartScreen warnings. Submit them for review through Microsoft Security Intelligence:
 
-1. Buka [Microsoft Security Intelligence (WDSI) File Submission](https://www.microsoft.com/en-us/wdsi/filesubmission/).
-2. Masuk memakai akun Microsoft lalu pilih **Software developer/vendor**.
-3. Unggah installer `.exe` rilis resmi dan pilih _"Incorrectly detected as malware or PUA"_.
-4. Cantumkan tautan repositori `https://github.com/WidyatamaX/OpenFormu` dan simpan **Submission ID** untuk memantau pembaruan definisi Defender.
+1. Open [Microsoft Security Intelligence (WDSI) File Submission](https://www.microsoft.com/en-us/wdsi/filesubmission/).
+2. Sign in with a Microsoft account and select **Software developer/vendor**.
+3. Upload the official release `.exe` installer and select _"Incorrectly detected as malware or PUA"_.
+4. Include the repository link `https://github.com/WidyatamaX/OpenFormu` and save the **Submission ID** to track Defender definition updates.
