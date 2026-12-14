@@ -842,5 +842,6 @@
   "Include 2 Feeds": "원료 2종 추가",
   "Formulation bottleneck diagnostics": "배합 병목 진단",
   "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "단일 원료로 남은 격차를 해소할 수 없음 — 병목 감지됨",
-  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "단일 목표 모드에서는 ±2.5% 충족 범위 및 P1–P5 우선순위와의 충돌을 막기 위해 자동으로 일시 중지됩니다."
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "단일 목표 모드에서는 ±2.5% 충족 범위 및 P1–P5 우선순위와의 충돌을 막기 위해 자동으로 일시 중지됩니다.",
+  "Search feed, class, or source…": "원료, 분류 또는 출처 검색…"
 }

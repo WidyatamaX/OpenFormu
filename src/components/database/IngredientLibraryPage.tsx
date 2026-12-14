@@ -384,8 +384,8 @@ export const IngredientLibraryPage = memo(function IngredientLibraryPage({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={pickLang(
               language,
-              "Cari nama bahan, kelas pakan, atau sumber (Hartadi, NRC, Feedipedia)…",
-              "Search feed name, feed class, or source (Hartadi, NRC, Feedipedia)…",
+              "Cari bahan, kelas, atau sumber…",
+              "Search feed, class, or source…",
             )}
             className="pl-10"
           />

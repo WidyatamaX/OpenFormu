@@ -547,7 +547,7 @@ describe("UI, Store, Storage, Mock & Export Audit Fixes", () => {
     const pdfText = new TextDecoder("latin1").decode(pdfBytes);
     expect(pdfText).toContain("LAPORAN FORMULASI PAKAN LENGKAP");
     expect(pdfText).toContain("Keseimbangan Ion Kustom");
-    expect(pdfText).toContain("OpenFormu v1.4.1");
+    expect(pdfText).toContain("OpenFormu v1.4.2");
   });
 
   it("Critical #2 & Minor #10: ExportDialog & PDF menampilkan catatan akurat saat optimal punya nutrien deviasi >2,5%, PDF skip baris 0%, dan CSV tidak meng-escape '-'", () => {
@@ -598,7 +598,7 @@ describe("UI, Store, Storage, Mock & Export Audit Fixes", () => {
     });
     const pdfText = new TextDecoder("latin1").decode(pdfBytes);
     expect(pdfText).toContain("1/2 TERPENUHI");
-    expect(pdfText).toContain("OpenFormu v1.4.1");
+    expect(pdfText).toContain("OpenFormu v1.4.2");
     expect(pdfText).not.toContain("Dedak Padi Halus");
   });
 

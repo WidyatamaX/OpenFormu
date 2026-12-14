@@ -379,7 +379,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
       className={cn(
         "liquid-nav-root fixed inset-x-0 bottom-0 z-40 md:hidden",
         isEnhanced
-          ? "safe-area-bottom-nav pointer-events-none px-3 pt-1"
+          ? "safe-area-bottom-nav pointer-events-none px-3 pt-2 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-full before:bg-gradient-to-t before:from-[var(--bg-canvas)] before:via-[var(--bg-canvas)]/90 before:to-transparent"
           : isProfesional
             ? "safe-area-bottom-nav-dock border-t border-[var(--border-strong)] bg-[var(--bg-surface-elevated)]"
             : "safe-area-bottom-nav-dock border-t border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] shadow-[0_-2px_8px_rgba(0,0,0,0.06)]",
@@ -398,7 +398,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
           event.stopPropagation();
         }}
         className={cn(
-          "relative grid touch-none grid-cols-4 select-none",
+          "relative z-[1] grid touch-none grid-cols-4 select-none",
           isEnhanced
             ? "liquid-nav-capsule pointer-events-auto mx-auto max-w-md overflow-hidden rounded-full p-1"
             : "h-full w-full items-stretch gap-1",

@@ -144,6 +144,22 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="1.4.2" date="2026-12-14">
+      <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.4.2</url>
+      <description>
+        <p>
+          Stability and mobile rendering patch eliminating virtualized Feed Database blank scroll
+          voids, GPU card checkerboarding, sticky ingredient name dropouts, horizontal header desync,
+          and mobile layout clipping.
+        </p>
+        <ul>
+          <li>Unified Feed Database header and body inside a single 2D overflow-auto table for native 0ms horizontal header-body sync</li>
+          <li>Raised virtualizer overscan to 16 rows and replaced 96ms/startTransition scroll throttling with immediate rAF updates</li>
+          <li>Eliminated GPU tile eviction and sticky column dropout by removing tbody/tr layout containment, per-row translate3d transforms, and modulo DOM slot recycling</li>
+          <li>Polished mobile Database columns (152px compact Name, hidden desktop-only resize handle), right-edge tab fade mask, concise search placeholder, and bottom-nav backdrop scrim</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.4.1" date="2026-12-14">
       <url type="details">https://github.com/WidyatamaX/OpenFormu/releases/tag/v1.4.1</url>
       <description>

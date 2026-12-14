@@ -2,6 +2,21 @@
 
 Semua perubahan penting pada **OpenFormu** dicatat di halaman ini, diurutkan dari pembaruan paling baru ke rilis awal.
 
+## [1.4.2] - 2026-12-14
+
+Rilis tambalan yang menghilangkan lubang kosong saat scroll cepat di Database Bahan mobile, checkerboarding GPU, hilangnya sel sticky `Nama Bahan`, desync header horizontal, serta memoles tata letak kolom dan navigasi bawah mobile.
+
+### Performa & Stabilitas Scroll Database Bahan
+
+- Menyatukan `<thead>` (`sticky top-0`) dan `<tbody>` ke dalam satu `<table role="table">` dan satu kontainer gulir 2D (`overflow-auto`) sehingga sinkronisasi scroll horizontal header-data berjalan native `0 ms` tanpa lag JS.
+- Meningkatkan overscan virtualisasi dari `5` ke `16` baris dan mengganti throttle `96ms` / `QUANTIZE_STEP_PX = 224` / `startTransition` dengan pembaruan per frame `requestAnimationFrame` agar scroll fling cepat tidak lagi meninggalkan layar putih kosong 2 detik.
+- Menghapus `contain: size layout style`, `transform: translate3d` per baris, serta recycling `slotKey` (beralih ke posisi `top` + key stabil) dan melonggarkan `contain` pada `.mobile-carousel-pane`, sehingga menghilangkan checkerboarding kartu tabel dan bug hilangnya kolom sticky `Nama Bahan` pada baris daur ulang.
+
+### Polish Antarmuka Mobile
+
+- Menyembunyikan handle resize kolom yang tidak aktif di mobile (`hidden md:flex`), melebarkan `Nama Bahan` compact mobile ke `152px` (dari `132px`) sekaligus merampingkan `Edit`/`Basis`/`Harga`, dan memadatkan tombol `↔ Full`.
+- Menambahkan scrim gradasi lembut di belakang kapsul navigasi bawah agar baris konten tidak bocor di bawah pil, menambahkan fade mask pada bilah tab 8 kelas pakan, serta menyingkat placeholder pencarian agar tidak terpotong di layar ponsel.
+
 ## [1.4.1] - 2026-12-14
 
 Rilis tambalan untuk menyelaraskan mesin LP Mode Target Tunggal (_Single Mode_), menghidupkan kontrol prioritas `P1`–`P5`, merombak mesin Saran Bahan 3-tahap agar mencapai kondisi hijau dalam 1–2 klik tanpa jalan buntu, serta memperbaiki bug UI tabel Database Bahan dan antarmuka mobile.

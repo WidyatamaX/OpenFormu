@@ -333,11 +333,13 @@ describe("Zero-Conflict LP Engine & UI Regression Suite (TC-01 .. TC-09)", () =>
   });
 
   it("TC-08 & TC-09 (UI): Header Database sticky + Nama Bahan sticky mobile, SavedRecipes mobile cards + lebar 820px, dan SheetDialog bottom-sheet solid", () => {
-    // 1. UnifiedFeedDatabaseTable: header sticky top-0 terpisah dari overflow-x-auto + kolom sticky lintas viewport
+    // 1. UnifiedFeedDatabaseTable: satu <table> + satu kontainer overflow-auto (0ms sync horizontal),
+    // thead sticky top-0, baris virtual tanpa transform/contain (mencegah sticky dropout & tile eviction),
+    // dan handle resize tersembunyi di mobile (hidden md:flex).
     const sampleGroups = [
       {
         meta: FEED_CLASSES[0]!,
-        items: MOCK_INGREDIENTS.slice(0, 4),
+        items: MOCK_INGREDIENTS.slice(0, 40),
       },
     ];
     const { container: dbContainer } = render(
@@ -363,7 +365,16 @@ describe("Zero-Conflict LP Engine & UI Regression Suite (TC-01 .. TC-09)", () =>
         onResetClassFilter: () => {},
       }),
     );
-    expect(dbContainer.querySelector(".sticky.top-0")).not.toBeNull();
+    expect(dbContainer.querySelectorAll("table").length).toBe(1);
+    expect(dbContainer.querySelector("thead.sticky.top-0")).not.toBeNull();
+    const tbody = dbContainer.querySelector("tbody")!;
+    expect(tbody.style.contain).toBe("");
+    const firstBodyRow = tbody.querySelector("tr")!;
+    expect(firstBodyRow.style.transform).toBe("");
+    expect(firstBodyRow.style.contain).toBe("");
+    const resizer = screen.getByRole("separator", { name: /Geser lebar kolom nama bahan/i });
+    expect(resizer.className).toContain("hidden");
+    expect(resizer.className).toContain("md:flex");
     const useHeader = screen.getByRole("columnheader", { name: "Pakai" });
     expect(useHeader.className).toContain("md:sticky");
     const nameHeader = screen.getByRole("columnheader", { name: /Nama Bahan/i });

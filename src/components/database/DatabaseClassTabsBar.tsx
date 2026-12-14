@@ -98,7 +98,7 @@ export const DatabaseClassTabsBar = memo(function DatabaseClassTabsBar({
           "Filter 8 klasifikasi bahan pakan",
           "Filter 8 standard feed classes",
         )}
-        className="custom-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto py-0.5"
+        className="custom-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-auto py-0.5 pr-5 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]"
       >
         <button
           type="button"

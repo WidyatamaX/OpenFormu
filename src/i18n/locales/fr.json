@@ -842,5 +842,6 @@
   "Include 2 Feeds": "Inclure 2 ingrédients",
   "Formulation bottleneck diagnostics": "Diagnostic des goulots d'étranglement de formulation",
   "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "Aucun ingrédient seul ne comble les écarts restants — Goulot détecté",
-  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "Mis en pause automatiquement en mode Cible Unique pour éviter tout conflit avec la zone verte ±2,5 % et les priorités P1–P5."
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "Mis en pause automatiquement en mode Cible Unique pour éviter tout conflit avec la zone verte ±2,5 % et les priorités P1–P5.",
+  "Search feed, class, or source…": "Rechercher ingrédient, classe ou source…"
 }

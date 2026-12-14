@@ -842,5 +842,6 @@
   "Include 2 Feeds": "Incluir 2 ingredientes",
   "Formulation bottleneck diagnostics": "Diagnóstico de cuellos de botella de formulación",
   "No Single Feed Can Fix Remaining Gaps — Bottleneck Detected": "Ningún ingrediente individual resuelve las brechas restantes — Cuello de botella detectado",
-  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "Pausado automáticamente en modo Meta Única para evitar conflictos con la zona verde ±2,5 % y las prioridades P1–P5."
+  "Auto-paused in Single-Target mode to avoid conflicting with the ±2.5% green box and P1–P5 priorities.": "Pausado automáticamente en modo Meta Única para evitar conflictos con la zona verde ±2,5 % y las prioridades P1–P5.",
+  "Search feed, class, or source…": "Buscar ingrediente, clase o fuente…"
 }
