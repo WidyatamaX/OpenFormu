@@ -16,6 +16,56 @@ All calculations run locally in a Web Worker on your device. Feed catalogs, loca
 
 A step-by-step walkthrough with screenshots is also available as an [OpenFormu User Guide (Indonesian PDF)](docs/OpenFormu-Booklet-Panduan-Lengkap.pdf).
 
+## Screenshots
+
+### Windows Desktop
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/windows-1-formulation.png" alt="OpenFormu Windows - Ration Formulation Workbench" width="100%" /><br />
+      <sub><b>Ration Formulation Workbench</b> — Least-cost HiGHS solver &amp; live nutrient targets</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/windows-2-analytics.png" alt="OpenFormu Windows - Nutrient Radar and Cost Share Charts" width="100%" /><br />
+      <sub><b>Nutrient &amp; Cost Analytics</b> — Target vs. actual radar and weight vs. cost share</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/windows-3-database.png" alt="OpenFormu Windows - 355-Ingredient Feed Database" width="100%" /><br />
+      <sub><b>Ingredient Database</b> — 355 calibrated feeds across 8 IFN classes</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/windows-4-advanced.png" alt="OpenFormu Windows - Advanced Precision Modules" width="100%" /><br />
+      <sub><b>Advanced Precision Modules</b> — Cost-per-nutrient, SLP, enzymes &amp; rumen model</sub>
+    </td>
+  </tr>
+</table>
+
+### Android
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/android-1-formulation.png" alt="OpenFormu Android - Ration Formulation" width="100%" /><br />
+      <sub><b>Ration Formulation</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/android-2-results.png" alt="OpenFormu Android - Optimal Ration and Daily Intake" width="100%" /><br />
+      <sub><b>Optimal Mix &amp; Batch</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/android-3-database.png" alt="OpenFormu Android - Ingredient Database" width="100%" /><br />
+      <sub><b>Ingredient Database</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/android-4-recipes.png" alt="OpenFormu Android - Saved Recipes and Export" width="100%" /><br />
+      <sub><b>Recipes &amp; Export</b></sub>
+    </td>
+  </tr>
+</table>
+
 ## What it does
 
 ### Offline LP solver (HiGHS WASM)
